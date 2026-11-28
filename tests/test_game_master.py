@@ -678,6 +678,18 @@ def test_a_failing_secret_call_leaves_the_turn_standing(conn, scene, test_wiki):
 
 
 
+def test_no_secret_call_after_a_failed_narration(conn, scene, test_wiki):
+    """Decision 251: a turn whose narration failed does not also wait for a secret."""
+    meet_hanne(conn, test_wiki)
+    talk = {"type": "talk", "npc_id": "hanne-russ"}
+    transport = FakeTransport(decide(talk), llm.HttpResponse(500, b""))
+
+    result = master(conn, test_wiki, transport).play("r1", "Ich frage Hanne nach ihrer Kohle.")
+
+    assert result.narration is None and len(transport.requests) == 2
+    assert conn.execute("SELECT secret FROM npc").fetchone()[0] == ""
+
+
 def test_a_place_only_remembers_what_a_result_changed(conn, scene, test_wiki):
     place = "Im Schlamm vor dem Zunfthaus liegt ein umgestürzter Karren."
     transport = FakeTransport(decide(TO_TOWN), chat(json.dumps({"text": "Draußen kippt ein Karren.", "place": place})))
@@ -737,6 +749,22 @@ def test_money_paid_in_a_narration_is_taken(conn, scene, test_wiki):
     again = master(conn, test_wiki, FakeTransport()).play("r1", "Ich bestelle ein Bier.")
     assert again.replayed and money(conn) == before - 2 and again.more[0].effects[0].pennies == 2
 
+
+
+def test_a_refused_payment_in_a_narration_is_corrected_in_the_story(conn, scene, test_wiki):
+    """Decision 251: the story must not claim a payment the code refused."""
+    conn.execute("UPDATE player SET money_pennies = 1")
+    beer = {"type": "narrate", "text": "Du legst zwei Pfennig auf den Tisch.", "paid": 2,
+            "notes": [], "npcs": [], "bonds": [], "place": None, "ideas": []}
+
+    result = master(conn, test_wiki, FakeTransport(decide(beer))).play("r1", "Ich bestelle ein Bier.")
+
+    assert money(conn) == 1 and result.more[0].status == "rejected"
+    assert result.narration.startswith("Du legst zwei Pfennig") and "(Nicht bezahlt: " in result.narration
+    stored = conn.execute("SELECT narration FROM exchange WHERE request_id = 'r1'").fetchone()[0]
+    assert stored == result.narration
+    again = master(conn, test_wiki, FakeTransport()).play("r1", "Ich bestelle ein Bier.")
+    assert again.replayed and again.narration == result.narration and money(conn) == 1
 
 
 def test_ideas_come_cleaned_with_the_narration_and_are_not_stored(conn, scene, test_wiki):

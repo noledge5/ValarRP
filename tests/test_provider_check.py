@@ -116,14 +116,31 @@ def test_1_no_answer_or_a_gateway_error_hands_over_and_rests(reply):
     assert result.provider == "reserve" and set(llm.RESTING) == {"frei"}
 
 
-@pytest.mark.parametrize("reply", [llm.HttpResponse(500, b"{}"), llm.HttpResponse(401, b"{}")])
-def test_1_a_real_error_still_stops_the_chain(reply):
+@pytest.mark.parametrize("reply", [llm.HttpResponse(500, b"{}"), llm.HttpResponse(401, b"{}"), llm.HttpResponse(400, b"{}")])
+def test_1_a_real_error_hands_over_without_a_rest(reply):
+    """Decision 251 (changes 223): a real error ends only this provider's try; it does not rest, it fails fast."""
     transport = FakeTransport(reply, chat('{"ok": true}'))
 
-    with pytest.raises(llm.ModelError):
+    result = two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
+
+    assert result.provider == "reserve" and len(transport.requests) == 2 and llm.RESTING == {}
+
+
+def test_1_two_invalid_replies_hand_over_to_the_next():
+    transport = FakeTransport(chat("Unsinn"), chat("auch Unsinn"), chat('{"ok": true}'))
+
+    result = two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
+
+    assert result.provider == "reserve" and len(transport.requests) == 3
+
+
+def test_1_when_everyone_fails_the_first_real_error_is_raised():
+    transport = FakeTransport(llm.HttpResponse(500, b"{}"), llm.HttpResponse(503, b"{}"))
+
+    with pytest.raises(llm.ModelError) as error:
         two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
 
-    assert len(transport.requests) == 1 and llm.RESTING == {}
+    assert error.value.code == "provider_error" and "frei" in str(error.value)
 
 
 # --- 2: Ping: Modellliste, dann ein Mini-Aufruf ---

@@ -614,6 +614,19 @@ def record_exchange(
     )
 
 
+def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, note: str) -> None:
+    """Appends a correction from the code to a stored narration (decision 251), shortening the narration if the
+    2000-character limit needs it. Memory of the model, not hard state."""
+    suffix = "\n\n" + note.strip()
+    cursor = conn.execute(
+        "UPDATE exchange SET narration = substr(narration, 1, ?) || ?"
+        " WHERE campaign_id = ? AND request_id = ? AND narration IS NOT NULL",
+        (max(0, 2000 - len(suffix)), suffix, campaign_id, request_id),
+    )
+    if cursor.rowcount != 1:
+        raise ApplyError(f"Wechsel {request_id!r} hat keine Erzählung")
+
+
 def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, narration: str) -> None:
     """Holt eine gescheiterte Erzählung nach. Eine vorhandene wird nie überschrieben."""
     cursor = conn.execute(

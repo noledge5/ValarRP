@@ -296,7 +296,7 @@ class GameMaster:
     def play(self, request_id: str, player_input: str) -> GmResult:
         """Ein freier Zug. Fehler in Aufruf A (ModelError) ändern nichts; scheitert B, steht die Aktion."""
         result = self._play(request_id, player_input)
-        if not result.replayed:
+        if not result.replayed and result.narration is not None:  # decision 251: not after a failed narration
             self._give_secret(request_id)
         return result
 
@@ -356,6 +356,8 @@ class GameMaster:
                 if choice.paid:  # als weiterer Schritt `/b`, damit Wiederholung und Verlauf ihn kennen
                     payment = GiveMoney(pennies=choice.paid, reason="laut Erzählung")
                     paid = (self._submit_step(request_id, FOLLOW_UPS[0], payment, self._status().revision, None),)
+                    if paid[0].status == "rejected":  # decision 251: the story must not claim a payment that failed
+                        narration = self._amend(request_id, f"(Nicht bezahlt: {paid[0].message})")
                 npcs, names = self._submit_npcs(request_id, choice.npcs)
                 notes = self._submit_notes(request_id, choice.notes, names)
                 bonds = self._submit_bonds(request_id, choice.bonds, [], names)
@@ -672,6 +674,14 @@ class GameMaster:
             narration=narration,
             chronicle=chronicle,
         ))
+
+    def _amend(self, request_id: str, note: str) -> str:
+        """Appends a code-written correction to a stored narration; returns the new narration."""
+        self._write(lambda: apply.amend_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, note=note))
+        row = self.conn.execute(
+            "SELECT narration FROM exchange WHERE campaign_id = ? AND request_id = ?", (self.campaign_id, request_id)
+        ).fetchone()
+        return row["narration"]
 
     def _write(self, write: Callable[[], None]) -> None:
         self.conn.execute("BEGIN IMMEDIATE")

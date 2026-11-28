@@ -271,6 +271,15 @@ class _Unavailable(Exception):
     """Dieser Anbieter kann gerade nicht (UNAVAILABLE oder keine Antwort). Er ruht, der nächste ist dran."""
 
 
+class _Failed(Exception):
+    """This provider failed this call (another HTTP error, or two invalid replies). The next one gets the call without
+    a rest for this one (decision 251); if every provider fails, the first such error is raised."""
+
+    def __init__(self, error: "ModelError") -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
 class ModelClient:
     def __init__(
         self,
@@ -303,15 +312,21 @@ class ModelClient:
             raise ModelError("no_provider", "Kein Anbieter hat einen Schlüssel in der Umgebung.")
         now = self.clock()
         usable.sort(key=lambda pair: self.resting.get(pair[0].name, 0) > now)  # stabil: die Kette bleibt sonst gleich
+        failures: list[ModelError] = []
         for provider, key in usable:
             try:
                 value, attempts = self._ask(provider, key, month, messages, adapter, schema_name)
             except _Unavailable:
                 self.resting[provider.name] = self.clock() + REST_S
                 continue
+            except _Failed as failure:  # decision 251: a real error or two invalid replies hand over, without rest
+                failures.append(failure.error)
+                continue
             self.resting.pop(provider.name, None)
             warn = self.ledger.spent_micro_eur(month) >= self.settings.budget.warn_eur * 1_000_000
             return Reply(value, provider.name, provider.model, attempts, warn)
+        if failures:
+            raise failures[0]
         raise ModelError(
             "no_provider", "Kein Anbieter antwortet gerade: Kontingent, Guthaben, Überlastung oder Zeitüberschreitung."
         )
@@ -342,7 +357,9 @@ class ModelClient:
                     outcome="invalid",
                 )
                 if attempt == 2:
-                    raise ModelError("invalid_reply", f"{provider.name}: auch die Wiederholung passt nicht zum Schema.") from None
+                    raise _Failed(
+                        ModelError("invalid_reply", f"{provider.name}: auch die Wiederholung passt nicht zum Schema.")
+                    ) from None
                 conversation += [
                     {"role": "assistant", "content": answer.text or ""},
                     {"role": "user", "content": _correction(error)},
@@ -420,7 +437,7 @@ class ModelClient:
             raise _Unavailable()
         if response.status != 200:
             failed("error", status=response.status, error=_error_body(response))
-            raise ModelError("provider_error", f"{provider.name}: Fehler {response.status}.")
+            raise _Failed(ModelError("provider_error", f"{provider.name}: Fehler {response.status}."))
         raw = response.body.decode("utf-8", errors="replace")
         try:
             data = json.loads(response.body)

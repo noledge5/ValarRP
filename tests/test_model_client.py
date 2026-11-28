@@ -165,14 +165,16 @@ def test_1_an_invalid_answer_gets_exactly_one_retry(conn, game, bad):
 
 
 def test_1_two_invalid_answers_are_an_error_and_change_nothing(conn, game):
-    transport = FakeTransport(chat("Unsinn"), chat(json.dumps({"type": "sleep", "dc": 1})))
+    bad = (chat("Unsinn"), chat(json.dumps({"type": "sleep", "dc": 1})))
+    transport = FakeTransport(*bad, *bad)
     before = game_state(conn)
 
     with pytest.raises(llm.ModelError) as error:
         ask(conn, transport)
 
     assert error.value.code == "invalid_reply"
-    assert len(transport.requests) == 2  # kein dritter Versuch, kein Wechsel des Anbieters
+    # two tries per provider, then the next one (decision 251); no third try at the same provider
+    assert [r["headers"]["Authorization"] for r in transport.requests] == [f"Bearer {KEY}"] * 2 + [f"Bearer {OTHER_KEY}"] * 2
     assert game_state(conn) == before
 
 
@@ -320,10 +322,10 @@ def test_3_local_models_may_use_http():
 def test_4_a_provider_error_is_an_error_without_effect(conn, game, reply):
     before = game_state(conn)
     with pytest.raises(llm.ModelError) as error:
-        ask(conn, FakeTransport(reply))
+        ask(conn, FakeTransport(reply, reply))  # both providers fail (decision 251: each one is tried)
     assert error.value.code == "provider_error"
     assert game_state(conn) == before
-    assert [c[-1] for c in calls(conn)] == ["error"]
+    assert [c[-1] for c in calls(conn)] == ["error", "error"]
     assert llm.RESTING == {}  # ein echter Fehler ist kein Grund zu ruhen
 
 

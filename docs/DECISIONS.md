@@ -80,3 +80,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        failing step changes nothing. Saves older than 13 are still set aside as before.
      - The ad-hoc column addition of 239 is folded into the schema.
      - The old Valar 1 saves on the author's PC were deleted (245); the call log `protokoll.db` stays.
+251. **Bugs from the audit** (R1, part 3; changes 223 in part):
+     - **The provider chain hands over on every failure.** Before, a real HTTP error (400, 401, 403, 500 …) or two
+       invalid replies ended the turn even when another provider was configured. Now the next provider gets the call.
+       Real errors and invalid replies do not make a provider rest (it fails fast); "no answer" and 402/429/502/503/504
+       still rest it for 5 minutes. If every provider fails, the first real error is raised, else "no provider".
+     - **No secret call after a failed narration** (`gm.play`): a turn whose call B failed does not also wait for
+       the secret call of 239.
+     - **A refused payment is corrected in the story:** if `narrate` says the character paid (`paid`, 234) and the
+       code refuses the payment, the stored narration gets the code's line "(Nicht bezahlt: …)" appended
+       (`apply.amend_narration`), so neither the page nor the model's memory claims a payment that did not happen.
+     - Not changed, on purpose: the web lock stays global. With one player and one campaign it costs nothing; R2
+       revisits it with streaming. Plain HTTP to models on the home network comes with R6.
