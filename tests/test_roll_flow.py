@@ -119,12 +119,14 @@ def test_4_while_a_roll_is_open_every_other_action_is_rejected(conn, roll_scenar
     quest = submit(conn, "req-4c", expected_revision=1)  # eine ganz andere Aktion
     assert (quest.status, quest.reject_code) == ("rejected", "roll_pending")
 
-    # Auch eine andere Spielfigur: Es ist höchstens eine Probe je Kampagne offen.
-    other_player = attempt(conn, "req-4d", expected_revision=1, player_id="player-2")
-    assert other_player.reject_code == "roll_pending"
-
     assert open_roll_row(conn)["player_id"] == PLAYER
     assert campaign_row(conn)["revision"] == 1
+
+    # Another character is not blocked: one open roll per character (decision 250).
+    other_player = attempt(conn, "req-4d", expected_revision=1, player_id="player-2")
+    assert other_player.status == "awaiting_roll"
+    players = [row[0] for row in conn.execute("SELECT player_id FROM open_roll ORDER BY player_id")]
+    assert sorted(players) == sorted([PLAYER, "player-2"])
 
 
 def test_5_roll_without_an_open_roll_is_rejected(conn, roll_scenario):

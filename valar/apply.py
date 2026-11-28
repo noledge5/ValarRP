@@ -10,7 +10,8 @@ from collections.abc import Mapping
 
 from valar import character
 from valar.content import Content
-from valar.db import ATTRIBUTE_COLUMNS
+from valar.db import DEFAULT_ATTRIBUTE
+from valar.rules import ATTRIBUTES
 from valar.models import (
     CONSEQUENCES,
     EFFECTS,
@@ -72,25 +73,23 @@ def create_player(
 
     Die Figur kommt zur aktuellen Spielzeit an ihrem Ort an und ist ausgeruht; damit beginnt ihre erste Szene.
     """
-    unknown = set(attributes or {}) - set(ATTRIBUTE_COLUMNS)
+    unknown = set(attributes or {}) - set(ATTRIBUTES)
     if unknown:
         raise ValueError(f"Unbekannte Attribute: {sorted(unknown)}")
     unknown = set(skills or {}) - set(SKILLS)
     if unknown:
         raise ValueError(f"Unbekannte Skills: {sorted(unknown)}")
-    values = {attribute: 10 for attribute in ATTRIBUTE_COLUMNS} | dict(attributes or {})
-    # Spaltennamen kommen nur aus der festen Tabelle ATTRIBUTE_COLUMNS, nie aus Eingaben.
-    columns = ", ".join(ATTRIBUTE_COLUMNS.values())
-    marks = ", ".join("?" for _ in ATTRIBUTE_COLUMNS)
     conn.execute(
-        f"INSERT INTO player (campaign_id, player_id, name, location_id, money_pennies, background, keepsake,"
-        f" arrived_at, awake_since, {columns}) VALUES (?, ?, ?, ?, ?, ?, ?,"
-        f" (SELECT game_minutes FROM campaign WHERE campaign_id = ?),"
-        f" (SELECT game_minutes FROM campaign WHERE campaign_id = ?), {marks})",
-        (
-            campaign_id, player_id, name, location_id, money_pennies, background, keepsake,
-            campaign_id, campaign_id, *values.values(),
-        ),
+        "INSERT INTO player (campaign_id, player_id, name, location_id, money_pennies, background, keepsake,"
+        " arrived_at, awake_since) VALUES (?, ?, ?, ?, ?, ?, ?,"
+        " (SELECT game_minutes FROM campaign WHERE campaign_id = ?),"
+        " (SELECT game_minutes FROM campaign WHERE campaign_id = ?))",
+        (campaign_id, player_id, name, location_id, money_pennies, background, keepsake, campaign_id, campaign_id),
+    )
+    values = dict.fromkeys(ATTRIBUTES, DEFAULT_ATTRIBUTE) | dict(attributes or {})
+    conn.executemany(
+        "INSERT INTO player_attribute (campaign_id, player_id, attribute_id, value) VALUES (?, ?, ?, ?)",
+        [(campaign_id, player_id, attribute, value) for attribute, value in values.items()],
     )
     for skill_id, value in (skills or {}).items():
         conn.execute(
@@ -473,16 +472,13 @@ def _learn_knowledge(
 
 
 def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -> None:
-    unknown = set(effect.attributes) - set(ATTRIBUTE_COLUMNS)
+    unknown = set(effect.attributes) - set(ATTRIBUTES)
     if unknown:
         raise ApplyError(f"Unbekannte Attribute: {sorted(unknown)}")
-    values = {attribute: 10 for attribute in ATTRIBUTE_COLUMNS} | effect.attributes
-    # Spaltennamen kommen nur aus der festen Tabelle ATTRIBUTE_COLUMNS, nie aus Eingaben.
-    columns = ", ".join(ATTRIBUTE_COLUMNS.values())
-    marks = ", ".join("?" for _ in ATTRIBUTE_COLUMNS)
+    values = dict.fromkeys(ATTRIBUTES, DEFAULT_ATTRIBUTE) | effect.attributes
     conn.execute(
-        f"INSERT INTO npc (campaign_id, npc_id, template_id, name, description, location_id, wants, fears,"
-        f" money_pennies, {columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {marks})",
+        "INSERT INTO npc (campaign_id, npc_id, template_id, name, description, location_id, wants, fears,"
+        " money_pennies) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             campaign_id,
             effect.npc_id,
@@ -493,8 +489,11 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
             effect.wants,
             effect.fears,
             effect.money_pennies,
-            *(values[a] for a in ATTRIBUTE_COLUMNS),
         ),
+    )
+    conn.executemany(
+        "INSERT INTO npc_attribute (campaign_id, npc_id, attribute_id, value) VALUES (?, ?, ?, ?)",
+        [(campaign_id, effect.npc_id, attribute, value) for attribute, value in values.items()],
     )
     for skill_id, value in effect.skills.items():
         conn.execute(
@@ -559,13 +558,21 @@ def _add_scarcity(conn: sqlite3.Connection, campaign_id: str, effect: AddScarcit
 
 
 def _adjust_attribute(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: AdjustAttribute) -> None:
-    column = ATTRIBUTE_COLUMNS[effect.attribute]  # feste Tabelle, keine Eingabe
-    cursor = conn.execute(
-        f"UPDATE player SET {column} = {column} + ?, attribute_points = attribute_points - ?"
-        f" WHERE campaign_id = ? AND player_id = ? AND attribute_points >= ? AND {column} + ? <= ?",
-        (effect.points, effect.points, campaign_id, player_id, effect.points, effect.points, MAX_ATTRIBUTE),
+    conn.execute(  # an attribute the setting added later has no row yet
+        "INSERT OR IGNORE INTO player_attribute (campaign_id, player_id, attribute_id, value) VALUES (?, ?, ?, ?)",
+        (campaign_id, player_id, effect.attribute, DEFAULT_ATTRIBUTE),
     )
-    if cursor.rowcount != 1:
+    points = conn.execute(
+        "UPDATE player SET attribute_points = attribute_points - ?"
+        " WHERE campaign_id = ? AND player_id = ? AND attribute_points >= ?",
+        (effect.points, campaign_id, player_id, effect.points),
+    )
+    value = conn.execute(
+        "UPDATE player_attribute SET value = value + ?"
+        " WHERE campaign_id = ? AND player_id = ? AND attribute_id = ? AND value + ? <= ?",
+        (effect.points, campaign_id, player_id, effect.attribute, effect.points, MAX_ATTRIBUTE),
+    )
+    if points.rowcount != 1 or value.rowcount != 1:
         raise ApplyError(f"Attribut {effect.attribute} lässt sich nicht um {effect.points} heben")
 
 

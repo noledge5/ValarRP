@@ -70,3 +70,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      `content.py` only read. The setting is chosen per process with `VALAR_SETTING` (default `valar1`, the
      unchanged Valar 1 values). Engine maths (dice, DC tiers, progression, time) stays in code. The folder sits inside
      the package so the Docker image carries it without changes.
+250. **Schema 13 with migrations** (R1, part 2; replaces 52 and 227 from schema 13 on, and the "one open roll per
+     campaign" part of 9):
+     - Attributes are rows (`player_attribute`, `npc_attribute`) instead of columns, so which attributes exist is
+       setting data. A missing row counts as 10.
+     - At most one open roll **per character**, not per campaign: two characters in one campaign no longer block each
+       other. Game time and revision stay per campaign.
+     - From schema 13 on, `db.MIGRATIONS[n]` brings a save from version n to n + 1, each step in one transaction; a
+       failing step changes nothing. Saves older than 13 are still set aside as before.
+     - The ad-hoc column addition of 239 is folded into the schema.
+     - The old Valar 1 saves on the author's PC were deleted (245); the call log `protokoll.db` stays.

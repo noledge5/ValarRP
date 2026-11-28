@@ -22,7 +22,7 @@ from tests.helpers import (
     shards,
     skill_row,
 )
-from valar import apply
+from valar import apply, db
 from valar.content import CRYSTAL_SHARD, GUILD_HALL, GUILD_SHARD_ORDER
 from valar.models import (
     EFFECTS,
@@ -266,8 +266,8 @@ def test_record_turn_refuses_a_duplicate_request_id_and_an_unknown_campaign(conn
 def test_create_player_stores_attributes_and_skills(conn):
     add_campaign(conn, CAMPAIGN)
     add_player(conn, PLAYER, attributes={"STR": 14, "CHA": 7}, skills={SKILL: 30, "SKILL-401": 15})
-    row = conn.execute("SELECT attr_str, attr_ges, attr_cha FROM player").fetchone()
-    assert tuple(row) == (14, 10, 7)  # nicht genannt: 10
+    attributes = db.player_attributes(conn, CAMPAIGN, PLAYER)
+    assert (attributes["STR"], attributes["GES"], attributes["CHA"]) == (14, 10, 7)  # nicht genannt: 10
     assert skill_row(conn) == (30, 0, 0)  # gesetzte Startwerte zählen nicht als Aufstieg
     assert skill_row(conn, "SKILL-401") == (15, 0, 0)
     assert skill_row(conn, "SKILL-201") is None
@@ -440,8 +440,9 @@ def test_create_campaign_from_content_sets_up_the_test_figure(conn):
     player_id = apply.create_campaign_from_content(conn, "neu", CONTENT)
 
     assert player_id == CONTENT.start_player.player_id
-    row = conn.execute("SELECT name, location_id, money_pennies, attr_str FROM player WHERE campaign_id = 'neu'").fetchone()
-    assert tuple(row) == ("Testfigur", GUILD_HALL, 30, 14)
+    row = conn.execute("SELECT name, location_id, money_pennies FROM player WHERE campaign_id = 'neu'").fetchone()
+    assert tuple(row) == ("Testfigur", GUILD_HALL, 30)
+    assert db.player_attributes(conn, "neu", player_id)["STR"] == 14
     assert shards(conn, "neu", player_id) == 5
     assert quest_status(conn, "neu", player_id) == "active"
     assert not conn.in_transaction

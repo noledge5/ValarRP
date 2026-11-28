@@ -159,7 +159,7 @@ def test_5_the_npc_roll_stays_on_replay_and_after_npc_values_change(conn, scene,
     assert again.replayed and again.effects == first.effects
 
     conn.execute("UPDATE npc_skill SET value = 100 WHERE npc_id = 'ulf'")
-    conn.execute("UPDATE npc SET attr_wei = 20 WHERE npc_id = 'ulf'")
+    conn.execute("UPDATE npc_attribute SET value = 20 WHERE npc_id = 'ulf' AND attribute_id = 'WEI'")
     conn.close()
     reopened = db.connect(db_path)
     try:

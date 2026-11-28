@@ -90,6 +90,7 @@ def known(conn, test_wiki, page_id: str) -> list[str]:
 def gathered_with_seed(conn, play, seed: int) -> int:
     conn.execute("DELETE FROM inventory")
     conn.execute("DELETE FROM player_skill")
+    conn.execute("DELETE FROM player_attribute")
     conn.execute("DELETE FROM turn")
     conn.execute("DELETE FROM player")
     conn.execute("DELETE FROM campaign")
@@ -148,7 +149,7 @@ def test_3_a_stage_within_ten_plus_bonus_is_known_without_a_roll(conn, make_play
     assert known(conn, test_wiki, "sumpfkraut") == ["Naturkunde leicht."]
 
     # Naturkunde 20 und WEI 14: Bonus +4, also 14 ohne Wurf; auch beim Umsehen.
-    conn.execute("UPDATE player SET attr_wei = 14")
+    conn.execute("UPDATE player_attribute SET value = 14 WHERE attribute_id = 'WEI'")
     conn.execute("INSERT INTO player_skill (campaign_id, player_id, skill_id, value) VALUES (?, ?, 'SKILL-408', 20)",
                  (CAMPAIGN, PLAYER))
     assert known(conn, test_wiki, "sumpfkraut") == ["Naturkunde leicht.", "Naturkunde schwer."]
@@ -358,7 +359,7 @@ def test_7_the_roll_applies_what_was_stored_even_if_the_wiki_changes(conn, make_
 def test_7_examine_keeps_the_stages_from_opening(conn, make_player, play, tmp_path, test_wiki):
     make_player()
     play(examine, "e1", 0, "sumpfkraut")  # Naturkunde schwer (SG 14) und extrem (SG 20) möglich
-    conn.execute("UPDATE player SET attr_int = 20")  # Bonus steigt nach dem Öffnen: zählt nicht
+    conn.execute("UPDATE player_attribute SET value = 20 WHERE attribute_id = 'INT'")  # Bonus steigt nach dem Öffnen: zählt nicht
 
     result = play(roll, "e2", 1, value=15)
 

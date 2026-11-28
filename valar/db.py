@@ -8,10 +8,13 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
+# Saves from this version on are migrated, older ones are set aside (decision 250).
+FIRST_MIGRATABLE = 13
+# MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
+MIGRATIONS: dict[int, str] = {}
 
-# Spaltenname je Attribut (Attribute stehen als Spalten in `player`, Standardwert 10).
-ATTRIBUTE_COLUMNS = {attribute: f"attr_{attribute.lower()}" for attribute in ATTRIBUTES}
+DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
 
 # Alle Zeilen gehören zu einer Kampagne; Spieler haben zusätzlich eine player_id.
 # Geld in Pfennig als ganze Zahl (1 Gulden = 100 Pfennig).
@@ -30,12 +33,6 @@ CREATE TABLE IF NOT EXISTS player (
     name          TEXT NOT NULL,
     location_id   TEXT NOT NULL,
     money_pennies INTEGER NOT NULL DEFAULT 0 CHECK (money_pennies >= 0),
-    attr_str      INTEGER NOT NULL DEFAULT 10 CHECK (attr_str BETWEEN 1 AND 20),
-    attr_ges      INTEGER NOT NULL DEFAULT 10 CHECK (attr_ges BETWEEN 1 AND 20),
-    attr_kon      INTEGER NOT NULL DEFAULT 10 CHECK (attr_kon BETWEEN 1 AND 20),
-    attr_int      INTEGER NOT NULL DEFAULT 10 CHECK (attr_int BETWEEN 1 AND 20),
-    attr_wei      INTEGER NOT NULL DEFAULT 10 CHECK (attr_wei BETWEEN 1 AND 20),
-    attr_cha      INTEGER NOT NULL DEFAULT 10 CHECK (attr_cha BETWEEN 1 AND 20),
     attribute_points INTEGER NOT NULL DEFAULT 0 CHECK (attribute_points >= 0),
     arrived_at    INTEGER NOT NULL DEFAULT 0 CHECK (arrived_at >= 0),
     hunger        INTEGER NOT NULL DEFAULT 0 CHECK (hunger BETWEEN 0 AND 4),
@@ -44,6 +41,16 @@ CREATE TABLE IF NOT EXISTS player (
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
     PRIMARY KEY (campaign_id, player_id)
+) STRICT;
+
+-- Attributes as rows (decision 250): which attributes exist is setting data, not schema. A missing row means 10.
+CREATE TABLE IF NOT EXISTS player_attribute (
+    campaign_id  TEXT NOT NULL,
+    player_id    TEXT NOT NULL,
+    attribute_id TEXT NOT NULL,
+    value        INTEGER NOT NULL CHECK (value BETWEEN 1 AND 20),
+    PRIMARY KEY (campaign_id, player_id, attribute_id),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
 -- `background` und `keepsake` (persönlicher Gegenstand) sind weicher Zustand aus der Charaktererschaffung
@@ -110,12 +117,12 @@ CREATE TABLE IF NOT EXISTS exchange (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- Die offene Probe. Der Primärschlüssel erzwingt: höchstens eine je Kampagne.
+-- Die offene Probe. Der Primärschlüssel erzwingt: höchstens eine je Spielfigur (decision 250; before: per campaign).
 -- `minutes` werden beim Wurf gutgeschrieben, `scene` ist die Szene beim Öffnen.
 -- `on_success_json`: Folgen eines Erfolgs, beim Öffnen festgehalten (Entscheidung 61).
 -- `npc_roll_json`: bei der Vergleichsprobe der Wurf des NPCs; sein Gesamt ist `dc` (Entscheidung 63).
 CREATE TABLE IF NOT EXISTS open_roll (
-    campaign_id      TEXT NOT NULL PRIMARY KEY REFERENCES campaign (campaign_id),
+    campaign_id      TEXT NOT NULL REFERENCES campaign (campaign_id),
     player_id        TEXT NOT NULL,
     skill_id         TEXT NOT NULL,
     difficulty       TEXT NOT NULL CHECK (difficulty IN
@@ -128,6 +135,7 @@ CREATE TABLE IF NOT EXISTS open_roll (
     scene            INTEGER NOT NULL CHECK (scene >= 0),
     on_success_json  TEXT NOT NULL DEFAULT '[]',
     npc_roll_json    TEXT,
+    PRIMARY KEY (campaign_id, player_id),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
@@ -156,12 +164,6 @@ CREATE TABLE IF NOT EXISTS npc (
     fears         TEXT NOT NULL DEFAULT '',  -- wovor er Angst hat
     secret        TEXT NOT NULL DEFAULT '',  -- ab der zweiten Begegnung, nur für den Spielleiter (Entscheidung 239)
     money_pennies INTEGER NOT NULL DEFAULT 0 CHECK (money_pennies >= 0),
-    attr_str      INTEGER NOT NULL DEFAULT 10 CHECK (attr_str BETWEEN 1 AND 20),
-    attr_ges      INTEGER NOT NULL DEFAULT 10 CHECK (attr_ges BETWEEN 1 AND 20),
-    attr_kon      INTEGER NOT NULL DEFAULT 10 CHECK (attr_kon BETWEEN 1 AND 20),
-    attr_int      INTEGER NOT NULL DEFAULT 10 CHECK (attr_int BETWEEN 1 AND 20),
-    attr_wei      INTEGER NOT NULL DEFAULT 10 CHECK (attr_wei BETWEEN 1 AND 20),
-    attr_cha      INTEGER NOT NULL DEFAULT 10 CHECK (attr_cha BETWEEN 1 AND 20),
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 
@@ -195,6 +197,15 @@ CREATE TABLE IF NOT EXISTS place_memory (
     location_id  TEXT NOT NULL,
     text         TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 200),
     game_minutes INTEGER NOT NULL CHECK (game_minutes >= 0)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS npc_attribute (
+    campaign_id  TEXT NOT NULL,
+    npc_id       TEXT NOT NULL,
+    attribute_id TEXT NOT NULL,
+    value        INTEGER NOT NULL CHECK (value BETWEEN 1 AND 20),
+    PRIMARY KEY (campaign_id, npc_id, attribute_id),
+    FOREIGN KEY (campaign_id, npc_id) REFERENCES npc (campaign_id, npc_id)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS npc_skill (
@@ -290,38 +301,70 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 
 def set_aside_outdated(path: str | Path) -> Path | None:
-    """Ein Spielstand mit älterer Schema-Version wird umbenannt statt gelöscht (Entscheidung 227, keine Migration):
-    `spiel.db` → `spiel-v11-20261026-1530.db`. Gibt den neuen Namen zurück, sonst None."""
+    """A save older than FIRST_MIGRATABLE is renamed, not deleted (decisions 227 and 250):
+    `spiel.db` → `spiel-v12-20261026-1530.db`. Returns the new name, else None. Saves from FIRST_MIGRATABLE on are
+    left alone; init_schema migrates them."""
     path = Path(path)
     if not path.exists():
         return None
     with closing(sqlite3.connect(path)) as conn:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version in (0, SCHEMA_VERSION) or version > SCHEMA_VERSION:
-        return None  # neu, aktuell oder neuer als der Code: nichts anfassen, init_schema meldet es
+    if version == 0 or version >= FIRST_MIGRATABLE:
+        return None  # new, migratable, current or newer than the code: init_schema handles it
     target = path.with_name(f"{path.stem}-v{version}-{datetime.now():%Y%m%d-%H%M%S}{path.suffix}")
     try:
         for suffix in ("", "-wal", "-shm"):
             side = Path(f"{path}{suffix}")
             if side.exists():
                 side.rename(Path(f"{target}{suffix}"))
-    except OSError as error:  # unter Windows: die Datei ist noch offen, etwa in einem zweiten Server
+    except OSError as error:  # on Windows: the file is still open, e.g. in a second server
         raise RuntimeError(
-            f"Der alte Spielstand {path.name} (Schema {version}) ist noch geöffnet und lässt sich nicht beiseitelegen;"
-            f" bitte den anderen Server beenden ({type(error).__name__})."
+            f"The old save {path.name} (schema {version}) is still open and cannot be set aside;"
+            f" please stop the other server ({type(error).__name__})."
         ) from None
     return target
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
-    """Legt das Schema an, ganz oder gar nicht. Eine fremde Schema-Version bricht ab."""
+    """Creates or migrates the schema, each step all or nothing. An unknown version stops."""
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version not in (0, SCHEMA_VERSION):
+    if version == 0:
+        _script(conn, f"BEGIN;{SCHEMA}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;")
+        return
+    if not FIRST_MIGRATABLE <= version <= SCHEMA_VERSION:
         raise RuntimeError(f"Unbekannte Schema-Version {version}, erwartet {SCHEMA_VERSION}")
-    conn.executescript(f"BEGIN;{SCHEMA}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;")
-    # Die eine Ergänzung in Version 12 (Entscheidung 239, Ausnahme von 52): der Spielstand bleibt.
-    if "secret" not in {row[1] for row in conn.execute("PRAGMA table_info(npc)")}:
-        conn.execute("ALTER TABLE npc ADD COLUMN secret TEXT NOT NULL DEFAULT ''")
+    for step in range(version, SCHEMA_VERSION):
+        if step not in MIGRATIONS:
+            raise RuntimeError(f"Keine Migration von Schema {step} nach {step + 1}")
+        _script(conn, f"BEGIN;{MIGRATIONS[step]};PRAGMA user_version = {step + 1};COMMIT;")
+
+
+def _script(conn: sqlite3.Connection, script: str) -> None:
+    try:
+        conn.executescript(script)
+    except sqlite3.Error:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
+
+
+def player_attributes(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> dict[str, int]:
+    """All attributes of the setting for a player character; without a row 10."""
+    rows = conn.execute(
+        "SELECT attribute_id, value FROM player_attribute WHERE campaign_id = ? AND player_id = ?",
+        (campaign_id, player_id),
+    ).fetchall()
+    stored = {row["attribute_id"]: row["value"] for row in rows}
+    return {attribute: stored.get(attribute, DEFAULT_ATTRIBUTE) for attribute in ATTRIBUTES}
+
+
+def npc_attributes(conn: sqlite3.Connection, campaign_id: str, npc_id: str) -> dict[str, int]:
+    """All attributes of the setting for an NPC; without a row 10."""
+    rows = conn.execute(
+        "SELECT attribute_id, value FROM npc_attribute WHERE campaign_id = ? AND npc_id = ?", (campaign_id, npc_id)
+    ).fetchall()
+    stored = {row["attribute_id"]: row["value"] for row in rows}
+    return {attribute: stored.get(attribute, DEFAULT_ATTRIBUTE) for attribute in ATTRIBUTES}
 
 
 @contextmanager

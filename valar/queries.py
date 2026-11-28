@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 from valar import db, rules, search
 from valar.content import CONTENT, Content
-from valar.db import ATTRIBUTE_COLUMNS
+from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Frequency, NpcRoll
 from valar.resolve import campaign_wiki, pages_here, stages_for
 from valar.turns import UnknownCampaign
@@ -397,9 +397,10 @@ def status(
         ).fetchall()
         open_roll = conn.execute(
             "SELECT player_id, skill_id, difficulty, dc, bonus, ticks_on_success, reason, minutes, npc_roll_json,"
-            " on_success_json FROM open_roll WHERE campaign_id = ?",
-            (campaign_id,),
+            " on_success_json FROM open_roll WHERE campaign_id = ? AND player_id = ?",
+            (campaign_id, player_id),
         ).fetchone()
+        attributes = player_attributes(conn, campaign_id, player_id)
 
     scene = rules.scene_start(player["arrived_at"], game_minutes, content.start_minute_of_day)
     location = content.locations.get(player["location_id"])
@@ -412,7 +413,7 @@ def status(
         location_name=location.name if location else player["location_id"],
         scene_start=scene,
         money_pennies=player["money_pennies"],
-        attributes={name: player[column] for name, column in ATTRIBUTE_COLUMNS.items()},
+        attributes=attributes,
         attribute_points=player["attribute_points"],
         level=rules.level(sum(row["ups"] for row in skills)),
         background=player["background"],

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from valar import rules
 from valar.content import Content
-from valar.db import ATTRIBUTE_COLUMNS
+from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
     Action,
@@ -118,8 +118,8 @@ def _resolve(
 ) -> Resolution:
     open_roll = conn.execute(
         "SELECT player_id, skill_id, dc, bonus, ticks_on_success, minutes, scene, on_success_json"
-        " FROM open_roll WHERE campaign_id = ?",
-        (campaign_id,),
+        " FROM open_roll WHERE campaign_id = ? AND player_id = ?",
+        (campaign_id, player_id),
     ).fetchone()
     if isinstance(action, SubmitRoll):
         return _resolve_submit_roll(conn, campaign_id, player_id, action, open_roll)
@@ -359,10 +359,9 @@ def _ware(
 
 
 def _check_player(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> sqlite3.Row | None:
-    """Was eine Probe über die Spielfigur braucht: Ort, Ankunft, Hunger, Schlaf, Attribute."""
-    columns = ", ".join(ATTRIBUTE_COLUMNS.values())  # feste Tabelle, keine Eingabe
+    """Was eine Probe über die Spielfigur braucht: Ort, Ankunft, Hunger, Schlaf. Attribute: player_bonus."""
     return conn.execute(
-        f"SELECT player_id, location_id, arrived_at, hunger, fatigue_debt, awake_since, {columns} FROM player"
+        "SELECT player_id, location_id, arrived_at, hunger, fatigue_debt, awake_since FROM player"
         " WHERE campaign_id = ? AND player_id = ?",
         (campaign_id, player_id),
     ).fetchone()
@@ -374,7 +373,7 @@ def player_bonus(conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row
         "SELECT value FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
         (campaign_id, player["player_id"], skill_id),
     ).fetchone()
-    attributes = {name: player[column] for name, column in ATTRIBUTE_COLUMNS.items()}
+    attributes = player_attributes(conn, campaign_id, player["player_id"])
     return rules.check_bonus(skill_id, row["value"] if row else 0, attributes)
 
 
@@ -679,9 +678,8 @@ def _resolve_contest(
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
         return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
-    columns = ", ".join(ATTRIBUTE_COLUMNS.values())  # feste Tabelle, keine Eingabe
     npc = conn.execute(
-        f"SELECT location_id, {columns} FROM npc WHERE campaign_id = ? AND npc_id = ?",
+        "SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?",
         (campaign_id, action.npc_id),
     ).fetchone()
     if npc is None:
@@ -694,7 +692,7 @@ def _resolve_contest(
         "SELECT value FROM npc_skill WHERE campaign_id = ? AND npc_id = ? AND skill_id = ?",
         (campaign_id, action.npc_id, against),
     ).fetchone()
-    attributes = {name: npc[column] for name, column in ATTRIBUTE_COLUMNS.items()}
+    attributes = npc_attributes(conn, campaign_id, action.npc_id)
     npc_bonus = rules.check_bonus(against, skill["value"] if skill else 0, attributes)
     campaign = conn.execute("SELECT seed, revision FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()
     die = rules.turn_rng(campaign["seed"], campaign["revision"]).randint(1, 20)
@@ -922,10 +920,8 @@ def _resolve_raise_attribute(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: RaiseAttribute
 ) -> Resolution:
     """Punkte nur aus dem Vorrat, kein Attribut über 20 (Entscheidung 49). Kostet keine Zeit."""
-    column = ATTRIBUTE_COLUMNS[action.attribute]  # feste Tabelle; das Schema lässt nur die sechs Attribute zu
     player = conn.execute(
-        f"SELECT attribute_points, {column} AS value FROM player WHERE campaign_id = ? AND player_id = ?",
-        (campaign_id, player_id),
+        "SELECT attribute_points FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     ).fetchone()
     if player is None:
         return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
@@ -933,7 +929,7 @@ def _resolve_raise_attribute(
         return Rejected(
             "no_attribute_points", f"Im Vorrat sind nur {player['attribute_points']} Attributspunkte."
         )
-    if player["value"] + action.points > rules.MAX_ATTRIBUTE:
+    if player_attributes(conn, campaign_id, player_id)[action.attribute] + action.points > rules.MAX_ATTRIBUTE:
         return Rejected("attribute_max", f"Kein Attribut steigt über {rules.MAX_ATTRIBUTE}.")
     return Accepted([AdjustAttribute(attribute=action.attribute, points=action.points)])
 

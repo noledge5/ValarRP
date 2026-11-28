@@ -215,11 +215,12 @@ def test_while_a_roll_is_open_other_actions_are_rejected_but_the_roll_is_not(con
     open_the_roll(conn)
     for action, player_id in [
         (an_attempt(), PLAYER),
-        (an_attempt(), "player-2"),
         (SubmitQuestItems(quest_id=GUILD_SHARD_ORDER), PLAYER),
         (SubmitQuestItems(quest_id="nope"), PLAYER),  # die Sperre kommt vor jeder Regelprüfung
     ]:
         assert run_action(conn, action, player_id=player_id).code == "roll_pending"
+    # A roll blocks only its own character (decision 250).
+    assert not isinstance(run_action(conn, an_attempt(), player_id="player-2"), Rejected)
     assert isinstance(run_action(conn, SubmitRoll(value=10)), Accepted)
     assert run_action(conn, SubmitRoll(value=10), player_id="player-2").code == "no_open_roll"
 
