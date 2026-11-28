@@ -19,7 +19,7 @@ def test_skill_bonus_rounds_down(value, bonus):  # MECH-02
 
 
 def test_check_bonus_uses_the_better_lead_attribute():  # MECH-09
-    # Klingenwaffen: STR / GES. Beispiel aus REGELN.md: Skill 30 (+3) und Attribut 14 (+2) = +5.
+    # Klingenwaffen: STR / GES. Beispiel aus RULES.md: Skill 30 (+3) und Attribut 14 (+2) = +5.
     assert rules.check_bonus("SKILL-101", 30, {"STR": 14, "GES": 8}) == 5
     assert rules.check_bonus("SKILL-101", 30, {"STR": 8, "GES": 14}) == 5
     assert rules.check_bonus("SKILL-101", 30, {"STR": 8, "GES": 8}) == 2  # beide -1, der höhere zählt
@@ -90,7 +90,7 @@ def test_ticks_per_point_refuses_values_outside_the_scale(target):
         rules.ticks_per_point(target)
 
 
-def test_from_0_to_100_takes_960_ticks():  # REGELN.md: "rund 960 Ticks"
+def test_from_0_to_100_takes_960_ticks():  # RULES.md: "rund 960 Ticks"
     assert sum(rules.ticks_per_point(v) for v in range(1, 101)) == 960
 
 

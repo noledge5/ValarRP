@@ -1,4 +1,4 @@
-"""Charaktererschaffung (Schritt 1i, CHAR aus REGELN.md, Entscheidungen 30, 31, 33 und 148 bis 152).
+"""Charaktererschaffung (Schritt 1i, CHAR aus RULES.md, Entscheidungen 30, 31, 33 und 148 bis 152).
 
 Prüft einen Charakterbogen gegen die Regeln. Liest keine Datenbank und schreibt nichts; angelegt wird die Figur
 in `apply.create_character`. Jede Abweichung ist ein `CharacterError` mit Code und deutscher Meldung.

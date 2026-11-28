@@ -1,4 +1,4 @@
-"""Rules engine: tables and pure calculations from docs/REGELN.md. No database access.
+"""Rules engine: tables and pure calculations from docs/RULES.md. No database access.
 
 The IDs (MECH, DIFF, SKILL, PROG) are stable; the code refers to them. Setting-specific tables (attributes, skills,
 contest pairs, currency, weather, names, character creation) come from the setting's rules.yaml (decision 249).
@@ -33,7 +33,7 @@ def attribute_modifier(value: int) -> int:
 class Skill:
     name: str
     attributes: tuple[str, ...]  # Leit-Attribute; MECH-09: der höhere Modifikator zählt
-    group: str  # Kategorie aus REGELN.md; die Weboberfläche gliedert die Erschaffung danach
+    group: str  # Kategorie aus RULES.md; die Weboberfläche gliedert die Erschaffung danach
 
 
 SKILLS: dict[str, Skill] = {key: Skill(s.name, s.attributes, s.group) for key, s in _DATA.skills.items()}

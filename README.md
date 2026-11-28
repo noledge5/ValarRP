@@ -11,7 +11,7 @@ model narrates, and the code keeps the rules, the dice and the game state honest
 
 - Decisions: [docs/DECISIONS.md](docs/DECISIONS.md) (from 241), archive of 1 to 240 in German:
   [docs/archive/DECISIONS-valar-1-de.md](docs/archive/DECISIONS-valar-1-de.md)
-- Rules engine: [docs/REGELN.md](docs/REGELN.md) (German, rewritten in R1)
+- Rules engine: [docs/RULES.md](docs/RULES.md)
 - Which models to use: [docs/MODEL-GUIDE.md](docs/MODEL-GUIDE.md)
 
 ## Core idea
@@ -26,8 +26,8 @@ has a `request_id` (a repeated request changes nothing), a revision check and on
 |---|---|---|
 | Valar 1 | Engine, rules, wiki, GM loop, web UI, model rotation, call log, replay, stress test (steps 1 to 4n) | done |
 | R0 | Brief: decisions 241 to 248, archive, English docs, branch `rework/akademie` | done |
-| R1 | Setting as data, attributes and skills as key/value, migrations from schema 13, known bugs | next |
-| R2 | New turn: one call, changes checked by the world laws, corrections, names instead of IDs, companions | |
+| R1 | Setting as data (`valar/settings/`), schema 13 with migrations, one open roll per character, provider chain hands over on errors, English rules doc | done |
+| R2 | New turn: one call, changes checked by the world laws, corrections, names instead of IDs, companions | next |
 | R3 | Academy content: campus, Circles, teachers, classmates, timetable, new prompt; "The first week" playable | |
 | R4 | Magic: formulas, charge, storm-burn | |
 | R5 | School systems: time blocks, calendar, standing, grades, threads, recap, repetition guard | |
@@ -144,7 +144,8 @@ they pass on Linux and in CI.
 valar/
   models.py      actions, effects, turn results (Pydantic)
   rules.py       rule tables and pure calculations; no database access
-  content.py     map, quests and starting kits (to become data in R1)
+  setting.py     loads the setting (VALAR_SETTING, default valar1) from settings/<name>/rules.yaml and content.yaml
+  content.py     shape and checks of the content (places, routes, quests, starting kits)
   db.py          schema and connection
   resolve.py     reads state, returns effects; never writes
   apply.py       the only code that writes game state

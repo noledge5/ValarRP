@@ -14,10 +14,10 @@ As of the rework, these hold unless a later decision changes them:
   time, skills, spells, charge, standing) changes only through resolvers; only `apply.py` writes. Every turn has a
   `request_id`, a revision check and one transaction. At most one open roll per character.
 - **The four world laws (196):** source, scale, truth, continuity. Too large is trimmed, not rejected.
-- **Rolls (9, 10, REGELN.md):** d20 + attribute modifier + skill bonus against a DC tier. The model proposes skill,
+- **Rolls (9, 10, RULES.md):** d20 + attribute modifier + skill bonus against a DC tier. The model proposes skill,
   tier and reason; the code computes DC, bonus and ticks. The player sees skill, DC and reason before rolling. Near
   miss counts as failure with a cost; natural 20 and 1 win. Contested rolls: the code rolls for the NPC.
-- **Progression (PROG in REGELN.md):** ticks, anti-grinding (no ticks for routine, once per skill and scene).
+- **Progression (PROG in RULES.md):** ticks, anti-grinding (no ticks for routine, once per skill and scene).
 - **NPCs with a soul (197, 227 to 229, 239):** wants, fears, attitude −2 to 2 as a roll modifier, memory, a secret for
   important NPCs that falls only after a won roll.
 - **Context for small models (137 to 147, 158):** state-triggered lorebook with a budget, ranking and manifest;
