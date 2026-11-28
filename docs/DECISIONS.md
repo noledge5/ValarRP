@@ -1,0 +1,62 @@
+# Decisions
+
+Decisions 1 to 240 (Valar 1, the grim crystal-rush world) are archived in German in
+[archive/DECISIONS-valar-1-de.md](archive/DECISIONS-valar-1-de.md). Code comments cite them by number, so the numbers
+stay valid. This file continues the numbering from 241.
+
+A decision changes only through a new decision that names the one it replaces.
+
+## What still applies from Valar 1
+
+As of the rework, these hold unless a later decision changes them:
+
+- **Core architecture (7 to 10, 37 to 39):** the model proposes, the code decides. Hard state (money, items, location,
+  time, skills, spells, charge, standing) changes only through resolvers; only `apply.py` writes. Every turn has a
+  `request_id`, a revision check and one transaction. At most one open roll per character.
+- **The four world laws (196):** source, scale, truth, continuity. Too large is trimmed, not rejected.
+- **Rolls (9, 10, REGELN.md):** d20 + attribute modifier + skill bonus against a DC tier. The model proposes skill,
+  tier and reason; the code computes DC, bonus and ticks. The player sees skill, DC and reason before rolling. Near
+  miss counts as failure with a cost; natural 20 and 1 win. Contested rolls: the code rolls for the NPC.
+- **Progression (PROG in REGELN.md):** ticks, anti-grinding (no ticks for routine, once per skill and scene).
+- **NPCs with a soul (197, 227 to 229, 239):** wants, fears, attitude −2 to 2 as a roll modifier, memory, a secret for
+  important NPCs that falls only after a won roll.
+- **Context for small models (137 to 147, 158):** state-triggered lorebook with a budget, ranking and manifest;
+  knowledge the character hasn't learned never reaches the model.
+- **Magic system (17 to 26):** magic comes from storms; drawers hold energy in the body; five effects; storm-burn;
+  crystals store charge; charged beasts and elementals. Widened by decision 241.
+- **Measure, don't guess (222, 224, 226, 231, 237):** prompt and pipeline changes are measured with replay and stress
+  tests before they stay.
+- **Tooling and operations (153 to 157, 167 to 177, 188, 200, 205 to 213, 223):** model client with provider chain,
+  circuit breaker and budget; call log and report button; web UI security; Docker on the Synology via ghcr.io.
+- **Content (35):** no tricks against provider safety filters. Tightened by decision 243.
+
+Everything else from Valar 1 (crystal-rush setting, Gulden economy details, rations, hunger, gathering, scarcity,
+travel in minutes, turn-in quests) is superseded by the rework and will be removed in its packages.
+
+## Rework: the academy
+
+28.11.2026, chosen by the author after the review in [REWORK-ACADEMY.md](REWORK-ACADEMY.md).
+
+241. **Valar becomes a magic academy** (replaces 14 to 16, 26 to 29 and the setting parts of 30 to 33). The game plays
+     inside Valar, with magic woven much deeper into the world: wizards are a recognised estate, with old families and
+     storm-born children; brewing, artefacts, charged creatures and storm-lore are everyday magic. The player is a new
+     student at the academy (working title *Sturmfels*): a castle above a storm lake, five Circles (one per effect)
+     with points and a Storm Cup, feasts, prefects, curfew, a locked library section and a forbidden wing. The feel is
+     the classic wizarding boarding school; all names, characters and mechanics are original. The year runs on a
+     timetable and calendar from the code and an authored mystery with clues. Details: REWORK-ACADEMY.md, part 3.
+242. **English** (replaces the language rule in CLAUDE.md): the game (UI, prompts, wiki, narration), documentation,
+     code and identifiers are English. German parts are translated by the package that touches them. The old README
+     and decision log are archived in German.
+243. **Age and content** (tightens 35): students start at 15, the player too. No sexual content at all; crushes and
+     friendship are fine. Violence, injury, cruelty and death may be written plainly. No tricks against provider
+     safety filters; a model that refuses this is replaced, not tricked.
+244. **Dice stay analog** (confirms 9): the player rolls a real d20 and enters the result. Entry becomes quicker (tap
+     a number).
+245. **Old saves are dropped** (replaces the set-aside rule of 52 for the rework): the rework starts at schema 13 with
+     an empty database. From then on, numbered migrations keep saves alive across updates.
+246. **Models** (confirms 4 and 215): local hardware stays at 16 GB VRAM; OpenRouter stays the default. Candidate
+     models and how to measure them: [MODEL-GUIDE.md](MODEL-GUIDE.md).
+247. **How decisions work from now on** (replaces the rule "don't reopen decisions"): decisions change only through a
+     new, explicit decision that names what it replaces. The archive keeps the history.
+248. **Roadmap:** packages R0 to R8 as in REWORK-ACADEMY.md, part 5. Each package ends with 30 minutes of real play
+     and reports. First goal: the playable slice "The first week" (R3).
