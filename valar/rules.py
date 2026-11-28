@@ -1,6 +1,7 @@
-"""Regel-Engine: Tabellen und reine Rechenfunktionen aus docs/REGELN.md. Kein Datenbankzugriff.
+"""Rules engine: tables and pure calculations from docs/REGELN.md. No database access.
 
-Die IDs (MECH, DIFF, SKILL, PROG) sind stabil; der Code verweist darauf.
+The IDs (MECH, DIFF, SKILL, PROG) are stable; the code refers to them. Setting-specific tables (attributes, skills,
+contest pairs, currency, weather, names, character creation) come from the setting's rules.yaml (decision 249).
 """
 
 import math
@@ -9,19 +10,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from valar.models import AttemptDuration, DifficultyId, Frequency, Outcome, RouteKind
+from valar.setting import SETTING
+
+_DATA = SETTING.rules
 
 # --- Attribute (ATTR-01 bis ATTR-06) ---
 
-ATTRIBUTES = ("STR", "GES", "KON", "INT", "WEI", "CHA")
-ATTRIBUTE_NAMES = {
-    "STR": "Stärke",
-    "GES": "Geschick",
-    "KON": "Konstitution",
-    "INT": "Intelligenz",
-    "WEI": "Weisheit",
-    "CHA": "Charisma",
-}
-MAX_ATTRIBUTE = 20  # auch mit Punkten aus dem Vorrat nie höher (PROG, Entscheidung 49)
+ATTRIBUTES = tuple(a.id for a in _DATA.attributes)
+ATTRIBUTE_NAMES = {a.id: a.name for a in _DATA.attributes}
+MAX_ATTRIBUTE = _DATA.max_attribute  # auch mit Punkten aus dem Vorrat nie höher (PROG, Entscheidung 49)
 
 
 def attribute_modifier(value: int) -> int:
@@ -39,39 +36,8 @@ class Skill:
     group: str  # Kategorie aus REGELN.md; die Weboberfläche gliedert die Erschaffung danach
 
 
-# SKILL-501 (Ziehen) fehlt, bis es die Begabung gibt; bei der Erschaffung ist es gesperrt (LOCKED_SKILLS).
-SKILLS: dict[str, Skill] = {
-    "SKILL-101": Skill("Klingenwaffen", ("STR", "GES"), "Kampf (Nah)"),
-    "SKILL-102": Skill("Wuchtwaffen", ("STR",), "Kampf (Nah)"),
-    "SKILL-103": Skill("Stangenwaffen", ("STR", "GES"), "Kampf (Nah)"),
-    "SKILL-104": Skill("Waffenloser Kampf", ("STR", "GES"), "Kampf (Nah)"),
-    "SKILL-105": Skill("Bogen", ("GES",), "Kampf (Fern)"),
-    "SKILL-106": Skill("Armbrust", ("GES",), "Kampf (Fern)"),
-    "SKILL-107": Skill("Wurfwaffen", ("STR", "GES"), "Kampf (Fern)"),
-    "SKILL-108": Skill("Parade / Schild", ("STR", "KON"), "Kampf (Taktik)"),
-    "SKILL-109": Skill("Rüstungsgewöhnung", ("KON", "STR"), "Kampf (Taktik)"),
-    "SKILL-110": Skill("Kriegskunst", ("INT",), "Kampf (Taktik)"),
-    "SKILL-201": Skill("Schleichen", ("GES",), "Diebeskunst"),
-    "SKILL-202": Skill("Schlösser knacken", ("GES",), "Diebeskunst"),
-    "SKILL-203": Skill("Taschendiebstahl", ("GES",), "Diebeskunst"),
-    "SKILL-204": Skill("Fallenkunde", ("INT", "GES"), "Diebeskunst"),
-    "SKILL-301": Skill("Überzeugen", ("CHA",), "Soziales"),
-    "SKILL-302": Skill("Täuschen", ("CHA",), "Soziales"),
-    "SKILL-303": Skill("Einschüchtern", ("STR", "CHA"), "Soziales"),
-    "SKILL-304": Skill("Feilschen", ("CHA", "INT"), "Soziales"),
-    "SKILL-305": Skill("Menschenkenntnis", ("WEI",), "Soziales"),
-    "SKILL-306": Skill("Anführen", ("CHA",), "Soziales"),
-    "SKILL-307": Skill("Verführen", ("CHA",), "Soziales"),
-    "SKILL-401": Skill("Erste Hilfe", ("INT", "WEI"), "Wissen"),
-    "SKILL-402": Skill("Überleben", ("WEI",), "Wissen"),
-    "SKILL-403": Skill("Athletik", ("STR", "KON"), "Körper"),
-    "SKILL-404": Skill("Akrobatik", ("GES",), "Körper"),
-    "SKILL-405": Skill("Wahrnehmung", ("WEI",), "Wissen"),
-    "SKILL-406": Skill("Handwerk (Allgemein)", ("INT", "GES"), "Handwerk"),
-    "SKILL-407": Skill("Alchemie", ("INT",), "Handwerk"),
-    "SKILL-408": Skill("Naturkunde", ("INT", "WEI"), "Handwerk"),
-    "SKILL-409": Skill("Monsterkunde", ("INT", "WEI"), "Wissen"),
-}
+SKILLS: dict[str, Skill] = {key: Skill(s.name, s.attributes, s.group) for key, s in _DATA.skills.items()}
+PERCEPTION_SKILL = _DATA.perception_skill  # das Wetter wirkt auf diesen Skill (Entscheidung 101)
 
 MAX_SKILL = 100
 
@@ -121,20 +87,7 @@ def ticks_on_success(difficulty: DifficultyId, bonus: int, *, ticked_this_scene:
 # --- Vergleichsprobe (MECH-05, Entscheidungen 63 und 100) ---
 
 # Spieler-Skill → Gegen-Skill des NPCs. Ein Skill ohne Paar kann keine Vergleichsprobe sein.
-CONTEST_PAIRS: dict[str, str] = {
-    "SKILL-201": "SKILL-405",  # Schleichen gegen Wahrnehmung
-    "SKILL-203": "SKILL-405",  # Taschendiebstahl gegen Wahrnehmung
-    "SKILL-301": "SKILL-305",  # Überzeugen gegen Menschenkenntnis
-    "SKILL-302": "SKILL-305",  # Täuschen gegen Menschenkenntnis
-    "SKILL-303": "SKILL-305",  # Einschüchtern gegen Menschenkenntnis
-    "SKILL-304": "SKILL-304",  # Feilschen gegen Feilschen
-    "SKILL-305": "SKILL-302",  # Menschenkenntnis gegen Täuschen
-    "SKILL-306": "SKILL-306",  # Anführen gegen Anführen
-    "SKILL-307": "SKILL-305",  # Verführen gegen Menschenkenntnis
-    "SKILL-403": "SKILL-403",  # Athletik gegen Athletik
-    "SKILL-404": "SKILL-404",  # Akrobatik gegen Akrobatik
-    "SKILL-405": "SKILL-201",  # Wahrnehmung gegen Schleichen
-}
+CONTEST_PAIRS: dict[str, str] = dict(_DATA.contest_pairs)
 
 
 def contest_difficulty(npc_total: int) -> DifficultyId | None:
@@ -209,7 +162,7 @@ def level(skill_ups: int) -> int:
 MINUTES_PER_DAY = 24 * 60
 
 # Dauer freier Versuche: Das Modell wählt die Kategorie, der Code die Minuten.
-ATTEMPT_MINUTES: dict[AttemptDuration, int] = {"moment": 5, "hour": 60, "half_day": 360}
+ATTEMPT_MINUTES: dict[AttemptDuration, int] = dict(_DATA.attempt_minutes)  # type: ignore[arg-type]
 
 
 def clock(game_minutes: int, start_minute_of_day: int) -> tuple[int, int]:
@@ -240,7 +193,7 @@ def scene_start(arrived_at: int, game_minutes: int, start_minute_of_day: int) ->
 Point = tuple[int, int]
 
 # Reisetempo zu Fuß je Wegart, in Metern pro Stunde. Vorschlag, Testwerte.
-TRAVEL_METERS_PER_HOUR: dict[RouteKind, int] = {"road": 5000, "path": 4000, "rough": 2500}
+TRAVEL_METERS_PER_HOUR: dict[RouteKind, int] = dict(_DATA.travel_meters_per_hour)  # type: ignore[arg-type]
 
 COMPASS = ("N", "NO", "O", "SO", "S", "SW", "W", "NW")
 
@@ -266,15 +219,19 @@ def compass(origin: Point, target: Point) -> str | None:
 
 # --- Geld (Entscheidung 32) ---
 
+# Stückelung der Währung, größte zuerst, gespeichert wird in der kleinsten (Valar 1: Gulden, Groschen, Pfennig).
+CURRENCY: tuple[tuple[str, int], ...] = tuple((d.name, d.value) for d in _DATA.currency)
+
 
 def format_money(pennies: int) -> str:
-    """Pfennig als Gulden, Groschen und Pfennig (1 : 10 : 100, Entscheidung 32)."""
-    gulden, rest = divmod(pennies, 100)
-    groschen, pfennig = divmod(rest, 10)
-    parts = [f"{gulden} Gulden"] if gulden else []
-    parts += [f"{groschen} Groschen"] if groschen else []
-    parts += [f"{pfennig} Pfennig"] if pfennig or not parts else []
-    return ", ".join(parts)
+    """Betrag in der kleinsten Einheit als Stückelung, z. B. „1 Gulden, 2 Groschen“; null als „0 Pfennig“."""
+    parts = []
+    rest = pennies
+    for name, value in CURRENCY:
+        count, rest = divmod(rest, value)
+        if count:
+            parts.append(f"{count} {name}")
+    return ", ".join(parts) if parts else f"0 {CURRENCY[-1][0]}"
 
 
 # --- Zufall des Codes (Entscheidung 62) ---
@@ -299,10 +256,7 @@ def passive_known(bonus: int, dc: int) -> bool:
 # Sammeln je Häufigkeit: Stufe der Probe und höchste Menge bei Erfolg (1 bis Höchstmenge, gleich verteilt).
 # Vorschlag, Testwerte.
 GATHER: dict[Frequency, tuple[DifficultyId, int]] = {
-    "common": ("DIFF-02", 6),
-    "uncommon": ("DIFF-03", 4),
-    "rare": ("DIFF-04", 2),
-    "very_rare": ("DIFF-05", 1),
+    key: (entry.difficulty, entry.max_quantity) for key, entry in _DATA.gather.items()  # type: ignore[misc]
 }
 
 
@@ -324,35 +278,27 @@ class PageTemplate:
 # Obergrenze eines Gewinns nach Stufe der Probe in Pfennig (Entscheidung 196: ½, 1, 3, 10, 30, 100, 300 Tagelöhne
 # zu 10 Pfennig). Ein kritischer Erfolg bringt Geld doppelt, nie mehr als die Quelle hat; ein Fehlschlag kostet
 # höchstens die Hälfte (Entscheidung 231).
-STAKE_CAP: dict[DifficultyId, int] = {
-    "DIFF-01": 5, "DIFF-02": 10, "DIFF-03": 30, "DIFF-04": 100, "DIFF-05": 300, "DIFF-06": 1000, "DIFF-07": 3000,
-}
-WARE_TEMPLATE = "ware"  # Kampagnen-Seite einer Ware aus einem Einsatz
+STAKE_CAP: dict[DifficultyId, int] = dict(_DATA.stake_cap)  # type: ignore[arg-type]
+WARE_TEMPLATE = _DATA.ware_template  # Kampagnen-Seite einer Ware aus einem Einsatz
 
 PAGE_TEMPLATES: dict[str, PageTemplate] = {
-    "wissen": PageTemplate("Wissen"),
-    "brauch": PageTemplate("Brauch", "common"),
-    "ereignis": PageTemplate("Ereignis", "uncommon"),
-    "tier": PageTemplate("Tier", "uncommon"),
-    "pflanze": PageTemplate("Pflanze", "uncommon"),
-    "heilkraut": PageTemplate("Pflanze", "uncommon", 4, "SKILL-408"),
-    "seltenes-kraut": PageTemplate("Pflanze", "rare", 12, "SKILL-408"),
+    key: PageTemplate(**t.model_dump()) for key, t in _DATA.page_templates.items()  # type: ignore[arg-type]
 }
 
 
 # --- Tageswechsel mit Folgen (Entscheidungen 12, 57 und 101) ---
 
-RATION = "ration"  # Gegenstand im Gepäck; Wiki-Seite gegenstaende/ration
+RATION = _DATA.ration  # Gegenstand im Gepäck; Wiki-Seite gegenstaende/ration
 MAX_STAGE = 4
 CONDITION_MALUS = (0, -1, -2, -4, -6)  # je Stufe von Hunger und Erschöpfung
-HUNGER_NAMES = ("Satt", "Hungrig", "Mager", "Ausgemergelt", "Auszehrend")
+HUNGER_NAMES = _DATA.names.hunger
 # Haltung eines NPCs zur Spielfigur (Entscheidung 197): harte Skala, zählt als Bonus in der Vergleichsprobe.
-ATTITUDE_NAMES = {-2: "feindlich", -1: "misstrauisch", 0: "neutral", 1: "gewogen", 2: "verbündet"}
+ATTITUDE_NAMES = dict(_DATA.names.attitude)
 MAX_NPC_MEMORY_SHOWN = 4  # so viele Zeilen „was zwischen euch geschah“ stehen im Kontext
 MAX_PLACE_MEMORY_SHOWN = 5  # Orts-Gedächtnis (Entscheidung 198)
 # Wohlstand eines Orts im Wiki, 1 bis 5 (Entscheidung 203)
-WEALTH_NAMES = {1: "bettelarm", 2: "arm", 3: "auskömmlich", 4: "wohlhabend", 5: "reich"}
-EXHAUSTION_NAMES = ("Ausgeruht", "Müde", "Übermüdet", "Erschöpft", "Gerädert")
+WEALTH_NAMES = dict(_DATA.names.wealth)
+EXHAUSTION_NAMES = _DATA.names.exhaustion
 EXHAUSTION_HOURS = (18, 24, 36, 48)  # ab so vielen Stunden ohne Schlaf eine Stufe mehr
 SLEEP_MINUTES_PER_STAGE = 6 * 60  # je 6 Stunden Schlaf am Stück eine Stufe weniger
 WAKE_MINUTE_OF_DAY = 6 * 60  # Testwert: geschlafen wird bis 6 Uhr
@@ -392,13 +338,8 @@ class Weather:
 
 
 # (höchster W20-Wert, Wetter)
-WEATHER_TABLE: tuple[tuple[int, Weather], ...] = (
-    (4, Weather("Kühler Altweibersommer")),
-    (8, Weather("Herbstlicher Frühnebel", perception=-2)),
-    (12, Weather("Nasskalter Dauerregen", travel=1.5)),
-    (15, Weather("Rauer Schneeregen", checks=-1, travel=1.5)),
-    (18, Weather("Heulender Böenwind", perception=-2)),
-    (20, Weather("Unwetter", perception=-2, travel=2.0)),
+WEATHER_TABLE: tuple[tuple[int, Weather], ...] = tuple(
+    (w.up_to, Weather(w.name, w.perception, w.checks, w.travel)) for w in _DATA.weather
 )
 
 
@@ -422,7 +363,7 @@ def weather_of_day(seed: int, day: int) -> Weather:
 def check_malus(skill_id: str, hunger: int, exhaustion_stage: int, today: Weather) -> int:
     """Malus beim Öffnen einer Probe: Hunger und Erschöpfung zählen zusammen, dazu das Wetter."""
     malus = CONDITION_MALUS[hunger] + CONDITION_MALUS[exhaustion_stage] + today.checks
-    return malus + (today.perception if skill_id == "SKILL-405" else 0)
+    return malus + (today.perception if skill_id == PERCEPTION_SKILL else 0)
 
 
 def travel_minutes_in(minutes: int, today: Weather) -> int:
@@ -443,13 +384,14 @@ def harder(difficulty: DifficultyId) -> DifficultyId:
 
 # --- Charaktererschaffung (CHAR, Entscheidungen 30, 31, 33) ---
 
-START_ATTRIBUTE = 8  # alle Attribute starten hier
-START_ATTRIBUTE_POINTS = 18  # dazu genau so viele Punkte, je Punkt +1
-MAX_START_ATTRIBUTE = 15
-MAIN_SKILLS, MAIN_SKILL_VALUE = 2, 30
-SIDE_SKILLS, SIDE_SKILL_VALUE = 4, 15
+_CHAR = _DATA.character
+START_ATTRIBUTE = _CHAR.start_attribute  # alle Attribute starten hier
+START_ATTRIBUTE_POINTS = _CHAR.start_attribute_points  # dazu genau so viele Punkte, je Punkt +1
+MAX_START_ATTRIBUTE = _CHAR.max_start_attribute
+MAIN_SKILLS, MAIN_SKILL_VALUE = _CHAR.main_skills, _CHAR.main_skill_value
+SIDE_SKILLS, SIDE_SKILL_VALUE = _CHAR.side_skills, _CHAR.side_skill_value
 # Begabungen, die es noch nicht gibt (Energie hat noch keine Zahlen): wählbar erst später.
-LOCKED_SKILLS = {"SKILL-501": "Ziehen"}
+LOCKED_SKILLS = dict(_DATA.locked_skills)
 
 
 def attribute_points_spent(attributes: Mapping[str, int]) -> int:

@@ -60,3 +60,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      new, explicit decision that names what it replaces. The archive keeps the history.
 248. **Roadmap:** packages R0 to R8 as in REWORK-ACADEMY.md, part 5. Each package ends with 30 minutes of real play
      and reports. First goal: the playable slice "The first week" (R3).
+
+## Package R1: engine without a fixed setting
+
+249. **Setting as data** (R1, part 1): the setting-specific tables (attributes, skills, contest pairs, perception
+     skill, currency, travel speeds, attempt durations, weather, gathering, stake caps, page templates, names, character
+     creation numbers) live in `valar/settings/<name>/rules.yaml`, the content (places, routes, quests, test character,
+     starting kits, titles) in `content.yaml`. `valar/setting.py` loads and checks them; `rules.py` and
+     `content.py` only read. The setting is chosen per process with `VALAR_SETTING` (default `valar1`, the
+     unchanged Valar 1 values). Engine maths (dice, DC tiers, progression, time) stays in code. The folder sits inside
+     the package so the Docker image carries it without changes.

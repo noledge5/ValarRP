@@ -1,7 +1,8 @@
-"""Testgebiet, vorerst fest im Code.
+"""Content of a setting: places, routes, quests, starting kits. The data lives in the setting's content.yaml
+(decision 249); this module defines and checks its shape.
 
-Die Namen stammen aus der Startregion Rauhenau (Entscheidung 85). Lage, Wege, Zahlen, Testfigur und
-Auftrag sind Testwerte, kein fester Weltinhalt.
+Valar 1: the names come from the start region Rauhenau (decision 85). Positions, routes, numbers, test character and
+quest are test values, not fixed world content. The ID constants below belong to the setting "valar1".
 """
 
 from typing import Annotated
@@ -11,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from valar import rules
 from valar.models import RouteKind
 from valar.rules import MINUTES_PER_DAY, Point
+from valar.setting import SETTING
 
 # Koordinaten in Metern liegen in diesem Rahmen um den Nullpunkt der Karte (Entscheidung 75).
 MAP_LIMIT = 1_000_000
@@ -218,108 +220,4 @@ class Content(BaseModel):
         return result
 
 
-CONTENT = Content(
-    quests={
-        GUILD_SHARD_ORDER: QuestDef(
-            quest_id=GUILD_SHARD_ORDER,
-            turn_in_location_id=GUILD_HALL,
-            item_id=CRYSTAL_SHARD,
-            quantity=5,
-            reward_pennies=100,  # 1 Gulden
-        ),
-    },
-    action_minutes={"submit_quest_items": 10, "examine": 10, "gather": 60, "talk": 10},  # Testwerte
-    locations={
-        BOOMTOWN: LocationDef(
-            location_id=BOOMTOWN,
-            name="Sturmhagen",
-            description="Hastig gezimmerte Buden, Schlamm bis an die Knöchel, überall Schürfer."
-            " Die Leute nennen den Ort nur Guldenbretter.",
-            x=20_000,
-            y=20_000,
-            wiki="sturmhagen",
-        ),
-        GUILD_HALL: LocationDef(
-            location_id=GUILD_HALL,
-            name="Zunfthaus",
-            description="Ein Steinbau zwischen den Bretterbuden. Hier kauft die Zunft Kristalle an.",
-            x=20_000,
-            y=19_600,
-            parent_id=BOOMTOWN,
-            indoors=True,
-        ),
-        TAVERN: LocationDef(
-            location_id=TAVERN,
-            name="Schenke",
-            description="Rauch, dünnes Bier und Gerüchte über den Glasgrund.",
-            x=20_300,
-            y=20_250,
-            parent_id=BOOMTOWN,
-            indoors=True,
-        ),
-        CRYSTAL_FIELD: LocationDef(
-            location_id=CRYSTAL_FIELD,
-            name="Glasgrund",
-            description="Aufgerissene Erde, glitzernder Splitterstaub, Wachen der Fürsten am Rand.",
-            x=24_500,
-            y=26_000,
-            wiki="glasgrund",
-        ),
-        VILLAGE: LocationDef(
-            location_id=VILLAGE,
-            name="Lindenheim",
-            description="Alte Höfe um eine mächtige Linde, dahinter ein Hain mit Opfersteinen."
-            " Man misstraut Fremden.",
-            x=35_400,
-            y=15_800,
-            wiki="lindenheim",
-        ),
-    },
-    # Testwerte. Gerechnete Reisezeiten: 5, 5, 90, 240 und 180 Minuten.
-    routes=(
-        Route(a=BOOMTOWN, b=GUILD_HALL),  # 400 m Straße
-        Route(a=BOOMTOWN, b=TAVERN),  # 391 m Straße
-        Route(a=BOOMTOWN, b=CRYSTAL_FIELD),  # 7,5 km Straße
-        Route(a=BOOMTOWN, b=VILLAGE, kind="path"),  # 16 km Pfad
-        Route(a=CRYSTAL_FIELD, b=VILLAGE),  # 14,9 km Straße
-    ),
-    start_minute_of_day=8 * 60,  # Spielbeginn um 8 Uhr
-    # Die Figur aus den Testfällen 1 und 1b: Klingenwaffen 30 und STR 14 ergeben Bonus +5.
-    start_player=PlayerTemplate(
-        player_id="testfigur",
-        name="Testfigur",
-        location_id=GUILD_HALL,
-        money_pennies=30,
-        attributes={"STR": 14, "GES": 8},
-        skills={"SKILL-101": 30, "SKILL-405": 10},
-        items={CRYSTAL_SHARD: 5, RATION: 3},
-        active_quests=(GUILD_SHARD_ORDER,),
-    ),
-    # Neue Figuren beginnen im Zunfthaus. Testliste der Startausrüstung, je etwa 3 Gulden wert.
-    start_location_id=GUILD_HALL,
-    start_kits={
-        "wanderer": StartKit(
-            kit_id="wanderer",
-            name="Wanderer",
-            money_pennies=250,
-            items={RATION: 5},
-            description="Wenig Gepäck, aber Vorrat für fast eine Woche und das meiste Geld.",
-        ),
-        "herbalist": StartKit(
-            kit_id="herbalist",
-            name="Kräuterkundige",
-            money_pennies=200,
-            items={RATION: 3, "blutwurz": 2},
-            description="Kennt Kraut und Wurzel; zwei Blutwurz im Beutel.",
-        ),
-        "mercenary": StartKit(
-            kit_id="mercenary",
-            name="Söldner",
-            money_pennies=150,
-            items={RATION: 3, CRYSTAL_SHARD: 1},
-            description="Wenig Geld, dafür ein Kristallsplitter aus dem letzten Sold.",
-        ),
-    },
-    titles={CRYSTAL_SHARD: "Kristallsplitter", GUILD_SHARD_ORDER: "Splitter für die Zunft"},
-    pages={CRYSTAL_SHARD: "kristallsplitter"},
-)
+CONTENT = Content.model_validate(SETTING.content)

@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from valar.setting import SETTING
+
 _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 DifficultyId = Literal["DIFF-01", "DIFF-02", "DIFF-03", "DIFF-04", "DIFF-05", "DIFF-06", "DIFF-07"]
@@ -14,8 +16,8 @@ AttemptDuration = Literal["moment", "hour", "half_day"]
 RouteKind = Literal["road", "path", "rough"]
 # Wie oft etwas vorkommt (Entscheidung 88), von häufig bis sehr selten. Die Zahlen kommen mit 1e.
 Frequency = Literal["common", "uncommon", "rare", "very_rare"]
-# Die sechs Attribute (ATTR-01 bis ATTR-06), wie rules.ATTRIBUTES.
-AttributeId = Literal["STR", "GES", "KON", "INT", "WEI", "CHA"]
+# Die Attribute des Settings (Valar 1: ATTR-01 bis ATTR-06), wie rules.ATTRIBUTES (Entscheidung 249).
+AttributeId = Literal[tuple(a.id for a in SETTING.rules.attributes)]  # type: ignore[valid-type]
 
 
 # --- Aktionen: das Modell fordert sie an, der Code bestimmt die Folgen ---

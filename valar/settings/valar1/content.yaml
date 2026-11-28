@@ -1,0 +1,111 @@
+# Content of the setting "valar1": test area, quests, starting kits. Test values, not fixed world content.
+# Validated by valar.content.Content. Coordinates in metres (x east, y north).
+
+quests:
+  guild_shard_order:
+    quest_id: guild_shard_order
+    turn_in_location_id: guild_hall
+    item_id: crystal_shard
+    quantity: 5
+    reward_pennies: 100
+action_minutes:
+  submit_quest_items: 10
+  examine: 10
+  gather: 60
+  talk: 10
+locations:
+  boomtown:
+    location_id: boomtown
+    name: Sturmhagen
+    description: Hastig gezimmerte Buden, Schlamm bis an die Knöchel, überall Schürfer. Die Leute nennen den Ort nur Guldenbretter.
+    x: 20000
+    y: 20000
+    wiki: sturmhagen
+  guild_hall:
+    location_id: guild_hall
+    name: Zunfthaus
+    description: Ein Steinbau zwischen den Bretterbuden. Hier kauft die Zunft Kristalle an.
+    x: 20000
+    y: 19600
+    parent_id: boomtown
+    indoors: true
+  tavern:
+    location_id: tavern
+    name: Schenke
+    description: Rauch, dünnes Bier und Gerüchte über den Glasgrund.
+    x: 20300
+    y: 20250
+    parent_id: boomtown
+    indoors: true
+  crystal_field:
+    location_id: crystal_field
+    name: Glasgrund
+    description: Aufgerissene Erde, glitzernder Splitterstaub, Wachen der Fürsten am Rand.
+    x: 24500
+    y: 26000
+    wiki: glasgrund
+  village:
+    location_id: village
+    name: Lindenheim
+    description: Alte Höfe um eine mächtige Linde, dahinter ein Hain mit Opfersteinen. Man misstraut Fremden.
+    x: 35400
+    y: 15800
+    wiki: lindenheim
+routes:
+- a: boomtown
+  b: guild_hall
+- a: boomtown
+  b: tavern
+- a: boomtown
+  b: crystal_field
+- a: boomtown
+  b: village
+  kind: path
+- a: crystal_field
+  b: village
+start_minute_of_day: 480
+start_player:
+  player_id: testfigur
+  name: Testfigur
+  location_id: guild_hall
+  money_pennies: 30
+  attributes:
+    STR: 14
+    GES: 8
+  skills:
+    SKILL-101: 30
+    SKILL-405: 10
+  items:
+    crystal_shard: 5
+    ration: 3
+  active_quests: [guild_shard_order]
+start_location_id: guild_hall
+start_kits:
+  wanderer:
+    kit_id: wanderer
+    name: Wanderer
+    money_pennies: 250
+    items:
+      ration: 5
+    description: Wenig Gepäck, aber Vorrat für fast eine Woche und das meiste Geld.
+  herbalist:
+    kit_id: herbalist
+    name: Kräuterkundige
+    money_pennies: 200
+    items:
+      ration: 3
+      blutwurz: 2
+    description: Kennt Kraut und Wurzel; zwei Blutwurz im Beutel.
+  mercenary:
+    kit_id: mercenary
+    name: Söldner
+    money_pennies: 150
+    items:
+      ration: 3
+      crystal_shard: 1
+    description: Wenig Geld, dafür ein Kristallsplitter aus dem letzten Sold.
+titles:
+  crystal_shard: Kristallsplitter
+  guild_shard_order: Splitter für die Zunft
+pages:
+  crystal_shard: kristallsplitter

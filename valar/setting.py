@@ -1,0 +1,167 @@
+"""Setting data: rule tables and content as YAML files under valar/settings/<name>/ (decision 249).
+
+The setting is chosen once per process with the environment variable VALAR_SETTING (default "valar1").
+Engine maths (dice, DC tiers, progression, time) stays in rules.py. This module only loads and validates the data
+and imports nothing from valar, so models.py and rules.py can build on it.
+"""
+
+import os
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+SETTINGS_DIR = Path(__file__).parent / "settings"
+DEFAULT_SETTING = "valar1"
+
+DifficultyKey = str  # "DIFF-01" … "DIFF-07"; checked below
+DIFFICULTY_KEYS = tuple(f"DIFF-0{n}" for n in range(1, 8))
+ROUTE_KINDS = ("road", "path", "rough")
+ATTEMPT_DURATIONS = ("moment", "hour", "half_day")
+FREQUENCIES = ("common", "uncommon", "rare", "very_rare")
+
+
+class _Data(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class AttributeDef(_Data):
+    id: str = Field(pattern=r"^[A-Z]{2,4}$")
+    name: str = Field(min_length=1)
+
+
+class SkillDef(_Data):
+    name: str = Field(min_length=1)
+    attributes: tuple[str, ...] = Field(min_length=1)  # lead attributes; the higher modifier counts
+    group: str = Field(min_length=1)  # category; the web UI groups character creation by it
+
+
+class Denomination(_Data):
+    name: str = Field(min_length=1)
+    value: int = Field(gt=0)  # in the smallest unit
+
+
+class WeatherDef(_Data):
+    up_to: int = Field(ge=1, le=20)  # highest d20 roll for this weather
+    name: str = Field(min_length=1)
+    perception: int = 0  # modifier on the perception skill
+    checks: int = 0  # modifier on all checks
+    travel: float = Field(default=1.0, gt=0)  # factor on travel time
+
+
+class GatherDef(_Data):
+    difficulty: DifficultyKey
+    max_quantity: int = Field(gt=0)
+
+
+class PageTemplateDef(_Data):
+    type: str = Field(min_length=1)
+    frequency: str | None = None
+    value_pennies: int | None = Field(default=None, ge=0)
+    gather_skill: str | None = None
+
+
+class Names(_Data):
+    hunger: tuple[str, ...] = Field(min_length=5, max_length=5)
+    exhaustion: tuple[str, ...] = Field(min_length=5, max_length=5)
+    attitude: dict[int, str]
+    wealth: dict[int, str]
+
+
+class CharacterDef(_Data):
+    start_attribute: int = Field(ge=1)
+    start_attribute_points: int = Field(ge=0)
+    max_start_attribute: int = Field(ge=1)
+    main_skills: int = Field(ge=0)
+    main_skill_value: int = Field(ge=0, le=100)
+    side_skills: int = Field(ge=0)
+    side_skill_value: int = Field(ge=0, le=100)
+
+
+class RulesData(_Data):
+    attributes: tuple[AttributeDef, ...] = Field(min_length=1)
+    max_attribute: int = Field(ge=1, le=20)  # the database allows 1 to 20
+    skills: dict[str, SkillDef] = Field(min_length=1)
+    locked_skills: dict[str, str] = {}  # gifts that cannot be chosen yet: id → name
+    perception_skill: str  # weather modifiers on perception apply to this skill
+    contest_pairs: dict[str, str]  # player skill → the NPC's opposing skill
+    currency: tuple[Denomination, ...] = Field(min_length=1)  # largest first, the last one has value 1
+    travel_meters_per_hour: dict[str, int]
+    attempt_minutes: dict[str, int]
+    weather: tuple[WeatherDef, ...] = Field(min_length=1)
+    gather: dict[str, GatherDef]
+    stake_cap: dict[DifficultyKey, int]
+    ware_template: str
+    page_templates: dict[str, PageTemplateDef]
+    ration: str
+    names: Names
+    character: CharacterDef
+
+    @model_validator(mode="after")
+    def _check(self) -> "RulesData":
+        ids = [a.id for a in self.attributes]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"duplicate attribute ids: {ids}")
+        for skill_id, skill in self.skills.items():
+            unknown = set(skill.attributes) - set(ids)
+            if unknown:
+                raise ValueError(f"skill {skill_id} names unknown attributes {sorted(unknown)}")
+        for name, skill_id in [("perception_skill", self.perception_skill), *self.contest_pairs.items()]:
+            if skill_id not in self.skills:
+                raise ValueError(f"{name} names unknown skill {skill_id!r}")
+        for skill_id in self.contest_pairs:
+            if skill_id not in self.skills:
+                raise ValueError(f"contest pair for unknown skill {skill_id!r}")
+        values = [d.value for d in self.currency]
+        if values != sorted(values, reverse=True) or values[-1] != 1 or len(set(values)) != len(values):
+            raise ValueError("currency: largest first, distinct values, the last one 1")
+        if set(self.travel_meters_per_hour) != set(ROUTE_KINDS):
+            raise ValueError(f"travel_meters_per_hour needs exactly {ROUTE_KINDS}")
+        if set(self.attempt_minutes) != set(ATTEMPT_DURATIONS):
+            raise ValueError(f"attempt_minutes needs exactly {ATTEMPT_DURATIONS}")
+        limits = [w.up_to for w in self.weather]
+        if limits != sorted(set(limits)) or limits[-1] != 20:
+            raise ValueError("weather: up_to rising, the last one 20")
+        if set(self.gather) - set(FREQUENCIES):
+            raise ValueError(f"gather keys must be among {FREQUENCIES}")
+        if set(self.stake_cap) != set(DIFFICULTY_KEYS):
+            raise ValueError(f"stake_cap needs exactly {DIFFICULTY_KEYS}")
+        for key, entry in self.gather.items():
+            if entry.difficulty not in DIFFICULTY_KEYS:
+                raise ValueError(f"gather {key}: unknown difficulty {entry.difficulty!r}")
+        for key, template in self.page_templates.items():
+            if template.frequency is not None and template.frequency not in FREQUENCIES:
+                raise ValueError(f"page template {key}: unknown frequency {template.frequency!r}")
+            if template.gather_skill is not None and template.gather_skill not in self.skills:
+                raise ValueError(f"page template {key}: unknown skill {template.gather_skill!r}")
+        if self.character.max_start_attribute > self.max_attribute:
+            raise ValueError("character.max_start_attribute is above max_attribute")
+        return self
+
+
+class Setting(_Data):
+    name: str
+    rules: RulesData
+    content: dict[str, Any]  # validated by valar.content.Content
+
+
+def _read(path: Path) -> Any:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+@cache
+def load(name: str | None = None) -> Setting:
+    """Loads a setting by folder name; without a name the one from VALAR_SETTING, else the default."""
+    name = name or os.environ.get("VALAR_SETTING") or DEFAULT_SETTING
+    folder = SETTINGS_DIR / name
+    if not folder.is_dir():
+        raise RuntimeError(f"Unknown setting {name!r}: there is no folder {folder}")
+    try:
+        return Setting(name=name, rules=_read(folder / "rules.yaml"), content=_read(folder / "content.yaml"))
+    except (OSError, yaml.YAMLError, ValidationError) as error:
+        raise RuntimeError(f"Setting {name!r} cannot be loaded: {error}") from error
+
+
+SETTING = load()
