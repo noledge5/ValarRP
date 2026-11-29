@@ -4,10 +4,10 @@ A text roleplay game with a language model as game master, D&D style: you write 
 model narrates, and the code keeps the rules, the dice and the game state honest. Runs with a model over an API
 (OpenRouter by default) or locally (Ollama, llama.cpp, LM Studio).
 
-> **Rework in progress.** Valar is becoming a magic academy: you play a 15-year-old new student at a castle school of
-> storm magic. Plan and roadmap: [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md). Until package R3 the playable game is
-> still the old German crystal-rush version. The previous README (German) is in
-> [docs/archive/README-valar-1-de.md](docs/archive/README-valar-1-de.md).
+> **Rework in progress.** Valar is becoming a magic academy: you play a 15-year-old new student at Sturmfels, a castle
+> school of storm magic. Plan and roadmap: [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md). Since R3 the game is the
+> academy (setting `academy`, the first week); the old crystal-rush setting `valar1` stays as test data. The previous
+> README (German) is in [docs/archive/README-valar-1-de.md](docs/archive/README-valar-1-de.md).
 
 - Decisions: [docs/DECISIONS.md](docs/DECISIONS.md) (from 241), archive of 1 to 240 in German:
   [docs/archive/DECISIONS-valar-1-de.md](docs/archive/DECISIONS-valar-1-de.md)
@@ -28,7 +28,7 @@ has a `request_id` (a repeated request changes nothing), a revision check and on
 | R0 | Brief: decisions 241 to 248, archive, English docs, branch `rework/akademie` | done |
 | R1 | Setting as data (`valar/settings/`), schema 13 with migrations, one open roll per character, provider chain hands over on errors, English rules doc | done |
 | R2 | New turn: one call with proposed changes checked by the code, corrections, names instead of IDs, companions, routine without rolls, tap-to-roll; measured in [docs/STRESS-R2.md](docs/STRESS-R2.md) | done |
-| R3 | Academy content: campus, Circles, teachers, classmates, timetable, new prompt; "The first week" playable | next |
+| R3 | Academy content: campus, Circles, teachers, classmates, timetable, English game; "The first week" playable | in progress: content and engine done, English UI next, then playtest |
 | R4 | Magic: formulas, charge, storm-burn | |
 | R5 | School systems: time blocks, calendar, standing, grades, threads, recap, repetition guard | |
 | R6 | Local models: prose + data block, streaming, profiles, LAN access; new stress test | |
@@ -136,7 +136,8 @@ python -m valar.geo export > docs/testgebiet.geojson
 PYTHONUTF8=1 .venv/Scripts/python -m pytest -q
 ```
 
-About 1,176 tests. On Windows 3 fail by design (file mode 0600 twice, `Wolf.md` on a case-insensitive file system);
+About 1,220 tests; the engine suite runs on the setting valar1, tests/academy runs in its own process with
+VALAR_SETTING=academy. On Windows 3 fail by design (file mode 0600 twice, `Wolf.md` on a case-insensitive file system);
 they pass on Linux and in CI.
 
 ## Layout
@@ -145,7 +146,11 @@ they pass on Linux and in CI.
 valar/
   models.py      actions, effects, turn results (Pydantic)
   rules.py       rule tables and pure calculations; no database access
-  setting.py     loads the setting (VALAR_SETTING, default valar1) from settings/<name>/rules.yaml and content.yaml
+  setting.py     loads the setting (VALAR_SETTING, default academy) from settings/<name>/: rules.yaml, content.yaml,
+                 world.md and an optional wiki/
+  settings/      academy (Sturmfels, the default) and valar1 (the old crystal rush, test data)
+  schedule.py    the academy's timetable: what is on now and next, where the cast is
+  texts.py       code strings shown in the story, in the setting's language
   content.py     shape and checks of the content (places, routes, quests, starting kits)
   db.py          schema and connection
   resolve.py     reads state, returns effects; never writes

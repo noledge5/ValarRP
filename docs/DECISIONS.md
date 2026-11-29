@@ -131,3 +131,37 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        the chain: as faithful in the stress test, about 6 s per call, cheaper than Mistral Medium 3.5.
      - Not carried into the one-call turn: handing in the Valar 1 guild quest, gathering and examining as their own
        actions. The academy brings its own (R3 to R5).
+
+## Package R3: the academy, part 1
+
+254. **The academy is the game** (R3; REWORK-ACADEMY.md 3.1 to 3.4; changes 249 and 252 in part):
+     - **Setting `academy`** (`valar/settings/academy/`) is the default; `valar1` stays as test data for the engine
+       suite. English rules data: six attributes, 22 skills (the five effects, study, people, body, mischief), autumn
+       weather; content: Sturmfels with 20 places (ferry landing, Gate Court, Storm Hall, library and sealed stacks,
+       classrooms, five common rooms, the Old Wing, Kesselhaven across the lake), five Circles, the first week's
+       timetable, four start kits; `world.md`; its own English wiki (`wiki/`), which `wiki.DEFAULT_ROOT` follows.
+     - **The written cast** (`content.cast`): 6 teachers (5 heads of Circle and the Rector), 3 staff, 8 first-years,
+       each with pronouns, title, Circle, wants, fears and a secret. They are created with the campaign. Whenever time
+       passes, the code moves each of them where the timetable puts them (class, meal, event, free place, home at
+       night); companions stay with the character. The context lists the cast who are elsewhere as a roster (pronouns,
+       title, Circle), and a `new_person` with a cast name is dropped, so the model uses them and makes no doubles.
+     - **Timetable** (`content.timetable`, `valar/schedule.py`): classes, meals and events by weekday or game day;
+       game day 1 is the arrival, a Sunday at 18:00; curfew 21:30 to 06:30. The state shows "Today", "Now", "Next"
+       and the curfew to the model and to the player.
+     - **Circles:** the change `circle` (action `join_circle`) sets `player.circle` once (schema 15). The model gets
+       the Circle list only while the character has none.
+     - **Time in the one-call turn:** the change `time` (minutes, quarter hour, hour, until next). "Until next" is
+       refused while something on the timetable is going on where the character is (measured: a model skipped the
+       Trial to breakfast), and in the evening "until tomorrow" becomes sleep. A turn in which nothing else takes time
+       takes `turn_minutes` (5). Prompt rule 6: the clock in the state is the truth.
+     - **Campus rules:** `meals_provided` (no rations, no hunger), `multi_hop_moves` (a move takes the shortest way
+       over several routes).
+     - While a roll is open, text input is not sent to the model; the player is asked to roll first.
+     - `campaign.setting` (schema 15): a save of another setting is set aside like an outdated one (renamed, not
+       deleted), so the old crystal-rush saves cannot break the academy.
+     - Code strings in the story (announcement, corrections) come from `valar/texts.py` in the setting's language.
+     - Measured by playing the first evening and morning with Mistral Large 2512 and DeepSeek V4 Flash over
+       OpenRouter (about $0.10): moves, the Trial, the Circle choice, the first night, breakfast and the first
+       Formulae lesson come out right with DeepSeek. Mistral Large 2512 was rate-limited upstream (HTTP 429) during
+       the test; the chain should have a second OpenRouter model behind it.
+     - Not yet (R4, R5): formulas, charge and storm-burn; Circle points, standing, grades, threads; locked rooms.
