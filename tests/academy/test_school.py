@@ -145,3 +145,95 @@ def test_the_cup_shows_on_the_web_page(conn):
     s = status(conn)
     assert "<h3>Circle Cup</h3>" in webview.render_status(SimpleNamespace(title=str), s)
     assert "Farsight 15 pts" in webview.render_situation(s, "/")
+
+
+def prompt(transport, number=0):
+    import json
+    return json.dumps(transport.requests[number], ensure_ascii=False)
+
+
+WEDNESDAY_0700 = 2 * 24 * 60 + 13 * 60  # day 4, 07:00: Lifeflow 08:30, Crystal Lore 10:30 in the vault, lunch 12:00
+
+
+def test_a_named_lesson_elsewhere_is_walked_to_and_waited_for(conn):
+    """Measured (decision 258): "I go to Crystal Lore" at 07:18 put the character in the empty lecture hall."""
+    setup(conn, "wellspring_room", WEDNESDAY_0700, circle="wellspring")
+    transport = FakeTransport(story("You climb to the lecture hall.", [{"type": "move", "to": "Lecture Hall"}]))
+    teller(conn, transport).play("t1", "I go to Crystal Lore and slip in at the back.")
+    assert "Timetable: the player's words name Crystal Lore (Crystal Vault, 10:30–12:00)" in prompt(transport)
+    assert (status(conn).location_id, clock(conn).time) == ("crystal_vault", "10:30")
+
+
+def test_lunch_named_at_breakfast_is_waited_for_and_speech_and_skipping_are_not(conn):
+    """Measured (decision 258): "At lunch I ask Lene" at 07:35 was told as lunch at breakfast; "I skip Lifeflow" and
+    a question in quotes must not wait."""
+    setup(conn, "wellspring_room", WEDNESDAY_0700 + 35, circle="wellspring")
+    transport = FakeTransport(story("You find Lene at the Wellspring table."),
+                              story(), story())
+    master = teller(conn, transport)
+    master.play("t1", "At lunch I ask Lene Achterberg if Mother Holm noticed.")
+    assert (status(conn).location_id, clock(conn).time) == ("storm_hall", "12:00")
+    setup(conn, "wellspring_room", WEDNESDAY_0700, circle="wellspring")
+    master.play("t2", "I skip Lifeflow and Healing and go down to the beast yard instead.")
+    assert clock(conn).time < "07:30"
+    master.play("t3", '"Did you have lunch yet?" I ask.')
+    assert clock(conn).time < "07:30"
+
+
+def test_back_before_supper_does_not_wait_for_supper(conn):
+    setup(conn, "storm_hall", 14 * 60 + 40)  # Monday 08:40
+    transport = FakeTransport(story())
+    teller(conn, transport).play("t1", "I'll be back before supper, I look around the hall.")
+    assert clock(conn).time < "09:30"
+
+
+def test_a_lesson_named_in_the_curfew_morning_is_waited_for_before_the_walk(conn):
+    """Measured (decision 258): "In the morning I go to Formulae" at 06:00 walked into the patrol."""
+    setup(conn, "farsight_room", 3 * 24 * 60 + 12 * 60)  # day 5, Thursday 06:00, curfew until 06:30
+    transport = FakeTransport(story("You wait for the light.", [{"type": "move", "to": "Formulae Room"}]))
+    teller(conn, transport).play("t1", "In the morning I go to Formulae and learn what Kaltenbach teaches.")
+    assert status(conn).open_roll is None
+    assert (status(conn).location_id, clock(conn).time) == ("formulae_room", "08:30")
+    assert status(conn).magic.formulas  # learned in the lesson
+
+
+def test_the_dormitory_is_the_circle_s_common_room_and_the_pack_is_named(conn):
+    """Measured (decision 258): "go to the dormitory" was no place; a honey drop was handed over from an empty pack."""
+    setup(conn, "library", 14 * 60 + 40, circle="wellspring")
+    transport = FakeTransport(story("You climb to the dormitory.", [{"type": "move", "to": "Dormitory"}]))
+    result = teller(conn, transport).play("t1", "I go up to bed.")
+    assert status(conn).location_id == "wellspring_room" and result.corrections == ()
+    assert "The character's pack (nothing else can be handed over" in prompt(transport)
+
+
+def test_going_to_bed_early_sleeps_in_the_circle_s_tower(conn):
+    """Measured (decision 258): "I go to bed early" at 18:05 in the library was refused as day sleep and left the
+    character among the shelves past curfew."""
+    setup(conn, "library", WEDNESDAY_0700 + 11 * 60 + 5, circle="wellspring")  # 18:05
+    transport = FakeTransport(story("You climb to the Wellspring tower and draw the curtain round your bed.",
+                                    [{"type": "sleep"}]))
+    result = teller(conn, transport).play("t1", "I go to bed early.")
+    assert result.corrections == ()
+    assert status(conn).location_id == "wellspring_room" and clock(conn).day == 5
+
+
+def test_a_lesson_of_tomorrow_named_in_the_afternoon_sleeps_first(conn):
+    """Measured (decision 258): "In the morning I go to Formulae" at 14:11 told a night that never came and put the
+    character in the empty Formulae Room at 18:30."""
+    setup(conn, "library", WEDNESDAY_0700 + 7 * 60 + 11, circle="wellspring")  # Wednesday 14:11; Formulae is Thursday
+    transport = FakeTransport(story("The evening passes over your books; you sleep in the Wellspring tower.",
+                                    [{"type": "sleep"}, {"type": "move", "to": "Formulae Room"}]))
+    result = teller(conn, transport).play("t1", "In the morning I go to Formulae and learn what Kaltenbach teaches.")
+    assert "Formulae tomorrow" in prompt(transport)
+    assert result.corrections == () and status(conn).open_roll is None
+    assert (status(conn).location_id, clock(conn).day, clock(conn).time) == ("formulae_room", 5, "08:30")
+
+
+def test_after_the_lesson_waits_for_its_end_and_english_keeps_its_quotes(conn):
+    """Measured (decision 258): "After the lesson I ask Magistra Funck" at 08:45 asked her in the middle of Ember Arts;
+    an English story came with German low quotes."""
+    setup(conn, "formulae_room", 14 * 60 + 45)  # Monday 08:45, Formulae until 10:00
+    transport = FakeTransport(story("When the bell goes you stay behind. „Yes?“ he asks.", [{"type": "time", "passes": "hour"}]))
+    result = teller(conn, transport).play("t1", "After the lesson I ask Kaltenbach about the homework.")
+    assert "wait for the end of Formulae (10:00)" in prompt(transport)
+    assert clock(conn).time == "10:00" and "“Yes?“" in result.narration

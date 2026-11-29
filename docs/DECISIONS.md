@@ -244,3 +244,30 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Labels and buttons in sentence case without tracking; status entries are divided by hairlines, not middle dots;
        side stripes became hairline boxes; disabled controls change fill, ink and cursor, not only opacity.
      - Every colour goes through a token at `:root` (tints with `color-mix`); `overflow-x: clip` on html and body.
+
+258. **The timetable in the player's words** (measured in playtests R6; widens the waiting of decision 256):
+     - **Appointments:** a lesson or meal of today that the player's words name, anywhere in the castle and up to
+       twelve hours ahead, is kept by the code: the clock runs to fifteen minutes before it, the character walks there,
+       the clock runs to its start (measured: "I go to Crystal Lore" at 07:18 put the character in the empty lecture
+       hall; "At lunch I ask Lene" at 07:35 was told as lunch at breakfast). A lesson already on is walked into late.
+       The reply form tells the model where and when ("propose no move and no time"); the model's own moves and time
+       in that reply are dropped. Waiting first and walking after keeps the early-morning walk out of the curfew
+       (measured: "In the morning I go to Formulae" at 06:00 walked into the patrol).
+     - Not an appointment: a name inside quotes (speech), after "before", "after", "skip", "miss", "instead of" and
+       the like (measured: "back before supper" waited for supper). Words too common to stand for a lesson alone
+       (storm, crystal, beast, ember, village) count only as the whole name. "Dinner" is supper.
+     - **Tomorrow:** with "tomorrow", "in the morning", "the next day" or "after breakfast", a morning lesson of the
+       next day that the words name is kept too: the evening passes to 19:00 if it is earlier, the character walks to
+       their Circle's common room and sleeps, then keeps the appointment (measured: told at 14:11, the model narrated
+       a night that never came). The same holds for a lesson named after midnight before waking.
+     - **After the lesson:** "after the lesson", "after class", "after lunch" or "when Formulae is over", while that
+       lesson or meal goes on where the character is, runs the clock to its end before anything else in the turn
+       (measured: "After the lesson I ask Magistra Funck" asked in the middle of Ember Arts).
+     - **Bed:** sleep is taken in the Circle's common room; a character elsewhere walks there first (measured: asleep in
+       the library past curfew). "The dormitory", "bed", "my room" as a place is the Circle's common room. The
+       player's own words "bed", "sleep", "turn in" allow sleep from 17:00; before that, and without such words before
+       19:00, day sleep stays refused (decision 254).
+     - Points named by someone not here after a roll are dropped silently: the roll's stake gave them (measured: the
+       patrol's caretaker was "not here").
+     - The reply form lists the pack: nothing else can be handed over (measured: a honey drop from an empty pack).
+     - In an English game German low quotes in the story become English ones.
