@@ -291,3 +291,21 @@ def test_waiting_with_a_roll_waits_for_the_roll(conn):
               "against": None}))
     teller(conn, transport).play("t1", "I try to get through the grille into the sealed stacks.")
     assert clock(conn).day == 1 and status(conn).open_roll.reason == "Get past the brass padlock on the iron grille"
+
+
+def test_after_the_feast_the_common_room_is_not_a_night_s_sleep_and_six_is_no_bedtime(conn):
+    """Measured (decision 258): "After the feast I go to the Ironwind common room" at 20:10 waited "until next" and
+    slept through the night; "then sleep" at 06:00 slept a whole day."""
+    setup(conn, "storm_hall", 2 * 60 + 10, circle="ironwind")  # day 1, 20:10, the feast runs to 22:30
+    transport = FakeTransport(
+        story("The feast winds down and Konrad Asmus leads you up the south tower.",
+              [{"type": "move", "to": "Ironwind Common Room"}, {"type": "time", "passes": "until_next"}]),
+        story("You lie back and listen to the wind.", [{"type": "sleep"}]),
+    )
+    master = teller(conn, transport)
+    master.play("t1", "After the feast I go to the Ironwind common room.")
+    assert status(conn).location_id == "ironwind_room" and clock(conn).day == 1
+    setup(conn, "ironwind_room", 12 * 60, circle="ironwind")  # day 2, 06:00
+    result = master.play("t2", "I lie awake and listen to the storm, then sleep.")
+    assert result.corrections == ("Did not happen: a night's sleep in the middle of the day",)
+    assert clock(conn).time < "07:00"

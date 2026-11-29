@@ -290,8 +290,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        "until next" became a night's sleep in the library, and the lock was rolled in the morning). Sleep that comes
        from waiting "until tomorrow" walks to the Circle's common room first, like any sleep.
      - Soft changes (notes, secrets, memories) in another script are not kept (measured: a secret in Chinese).
+     - Waiting "until next" in the evening becomes sleep only when the player's words say sleep, bed or morning;
+       otherwise it is a quiet turn (measured: "After the feast I go to the common room" slept the night through).
+       Sleep is refused from 06:00 until the evening, not only outside the curfew (measured: "then sleep" at 06:00
+       slept a whole day).
 
 259. **Updates on the Synology by Watchtower:** the compose file runs `containrrr/watchtower` beside ValarRP, polling every
      5 minutes, limited by label and scope `valarrp` to this project, cleaning up old images. The original project is
      archived (December 2025) and the container gets the Docker socket; the author accepted that risk for automatic
      updates. A plain stop and start still fetches nothing; Watchtower or a project rebuild does.
+
+260. **A prefect for every Circle** (content): Konrad Asmus (Ironwind), Grete Sommerfeld (Emberhold), Henrike Vossberg
+     (Wardstone), Tilo Kehr (Wellspring) and Ilse Marquardt (Farsight) join the roster as older students. World text:
+     they lead the first-years to the towers after the feast, hand out the post and keep order; no other prefect is made
+     up, and classmates end up in the Circle the roster gives them (measured: each opening invented prefects, once
+     Rosamund Eck as a "sixth-year Farsight prefect", and the Trial sorted Jorin into Ironwind).

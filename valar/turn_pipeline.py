@@ -614,7 +614,8 @@ class Storyteller(GameMaster):
                 clock = self._status().clock
                 minute = int(clock.time[:2]) * 60 + int(clock.time[3:])
                 early = minute >= EARLY_BED and SLEEP_WORDS.search(getattr(self, "_said", "") or "")  # "to bed early" (258)
-                if self.content.timetable and not (minute >= EVENING or early or schedule.curfew(self.content, minute)):
+                # before waking, not in the curfew's last half hour (measured: asleep again at 06:00 for a day, 258)
+                if self.content.timetable and not (minute >= EVENING or early or minute < rules.WAKE_MINUTE_OF_DAY):
                     return None, t("no_day_sleep")  # measured: a night's sleep at 08:35 skipped the school day
                 return Sleep(), ""
             case CirclePoints():  # decision 256
@@ -842,8 +843,13 @@ class Storyteller(GameMaster):
         if busy is not None:  # an event is played, not skipped (measured: the Trial skipped to breakfast)
             return None, t("wait_busy", what=busy.what)
         if found.next_day is not None:
-            if minute >= EVENING or found.curfew:  # waiting for tomorrow in the evening means going to bed
+            said = getattr(self, "_said", "") or ""
+            # waiting for tomorrow in the evening is going to bed, but only when the player says so (measured: "after
+            # the feast I go to the common room" slept the night through, 258)
+            if (minute >= EVENING or found.curfew) and (SLEEP_WORDS.search(said) or MORNING_WORDS.search(said)):
                 return Sleep(), ""
+            if minute >= EVENING or found.curfew:
+                return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""
             return None, t("wait_overnight", what=found.next.what)
         return PassTime(minutes=max(1, schedule.minute_of(found.next.start) - minute)), ""
 
