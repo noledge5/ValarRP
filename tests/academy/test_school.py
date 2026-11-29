@@ -82,3 +82,33 @@ def test_the_storyteller_announces_the_lock_and_drops_its_own_roll(conn):
     assert status(conn).open_roll.reason == "Get past the brass padlock on the iron grille"
     assert result.corrections == ()
     assert clock(conn).time == "08:40"
+
+
+def test_named_meals_and_lessons_are_waited_for_and_arriving_is_not_sitting_through(conn):
+    """Measured (decision 256): "At lunch I sit with Jorin" at 10:30 walked into an empty hall; "I go to supper"
+    sat through supper to its end and the talk happened as everyone left."""
+    setup(conn, "lecture_hall", 14 * 60 + 40 + 120)  # day 2, 10:40
+    transport = FakeTransport(
+        story("You make your way down to the Storm Hall and find the bench by the window.", [{"type": "move", "to": "Storm Hall"}]),
+        story("You slide onto the bench beside Lene with your plate.", [{"type": "move", "to": "Lecture Hall"},
+                                                                       {"type": "move", "to": "Storm Hall"},
+                                                                       {"type": "time", "passes": "until_next"}]),
+    )
+    master = teller(conn, transport)
+    master.play("t1", "At lunch I sit with Jorin.")
+    assert clock(conn).time == "12:00"
+    master.play("t2", "I go out and come back in.")
+    assert clock(conn).time < "12:30"  # arrived: the meal is played, not sat through
+
+
+def test_a_sneak_that_succeeded_is_not_rolled_again_by_the_patrol(conn):
+    setup(conn, "farsight_room", NIGHT)
+    transport = FakeTransport(
+        story("You wait until the breathing around you is slow and even.",
+              roll={"skill": "Stealth", "difficulty": "average", "reason": "Get out unheard", "against": None}),
+        story("You slip down the stair and along the dark corridor to the library.", [{"type": "move", "to": "Library"}]),
+    )
+    master = teller(conn, transport)
+    master.play("t1", "I sneak out to the library.")
+    master.roll("t2", 18)
+    assert status(conn).location_id == "library" and status(conn).open_roll is None

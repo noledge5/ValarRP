@@ -241,7 +241,7 @@ def test_roll_resolves_with_the_values_stored_at_opening(conn, roll_scenario):
             MarkSkillScene(skill_id=SKILL, scene=0),
             AdvanceTime(minutes=5),
         ],
-        CheckResult(die=7, bonus=5, total=12, dc=12, outcome="success", ticks=2, skill_points=0),
+        CheckResult(die=7, bonus=5, total=12, dc=12, outcome="success", ticks=2, skill_points=0, skill_id=SKILL),
     )
 
 

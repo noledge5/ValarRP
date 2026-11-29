@@ -77,6 +77,16 @@ class Move(BaseModel):
     destination_id: str = Field(min_length=1)
 
 
+class SneakMove(BaseModel):
+    """A move right after a successful sneak (decision 256): the curfew patrol has been beaten already; locks still
+    hold. Only the code makes it, never a model."""
+
+    model_config = _STRICT
+
+    type: Literal["sneak_move"] = "sneak_move"
+    destination_id: str = Field(min_length=1)
+
+
 class Examine(BaseModel):
     """Eine Wiki-Seite am Ort genauer untersuchen (Entscheidungen 64 und 92). Nennt nur die Seite;
     Skill und Stufe kommen aus der nächsten unbekannten Wissensstufe."""
@@ -360,6 +370,7 @@ Action = Annotated[
     | JoinCircle
     | LearnFormula
     | GivePoints
+    | SneakMove
     | PassTime,
     Field(discriminator="type"),
 ]
@@ -877,6 +888,7 @@ class CheckResult(BaseModel):
     outcome: Outcome
     ticks: int  # Ticks, die diese Probe eingebracht hat
     skill_points: int  # daraus entstandene Skill-Aufstiege
+    skill_id: str | None = None  # the skill rolled (decision 256)
 
 
 class TurnResult(BaseModel):

@@ -200,3 +200,30 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        roll and once added a nosebleed the code had not given; rule 15 now says so.
      - Not yet: contests with magic (a duel) and NPC casting (R8), charged items and crystals as batteries, formula
        lists in the student creation (R7).
+
+256. **Playtest fixes and school life: Circle Cup, locks, curfew patrol** (R5.1; measured with DeepSeek V4 Flash):
+     - **Magic needs its roll:** a turn whose player text uses magic (a known formula name capitalized, or words like
+       cast, spell, draw raw, storm energy) gets a reply schema that requires a roll; a reply without one is asked
+       again once, then the turn goes on without the rule. A roll whose formula the model left out takes the formula
+       named in its reason or the player's words. Practising a formula that the lesson or book here teaches now
+       learns it first (measured: practising Featherlift in Formulae was charged as a raw draw); "I learn what X
+       teaches" without a learn change learns what is taught here. "Already known" is no correction.
+     - **Waiting:** the time change has `until` with a clock time ("in the evening"); waiting while a lesson or meal
+       goes on here sits through it; a lesson or meal named in the player's words that begins here within four hours
+       is waited for ("At lunch I sit with Jorin" at 10:30). Arriving in a meal or lesson plays the scene instead of
+       sitting it out (measured: the supper talk happened as everyone left).
+     - **Circle Cup:** schema 17, table `circle_points`. Change `points` (action `give_points`): a teacher or staff
+       member present gives or takes up to 20 points for the character's Circle. Every night each Circle gains 0 to
+       12 from the other students (seeded per day), so the Cup moves. The Cup shows in the state line for the
+       model, the web page (panel and chip) and the command line.
+     - **Locks:** a place may have `lock` (skills, difficulty, text). Moving there opens a roll on the character's
+       best lock skill; a success unlocks it for good (table `unlocked`) and enters it. Academy: the Old Wing
+       (warded door, DC 16) and the sealed stacks (padlocked grille, DC 12).
+     - **Curfew patrol:** content `patrol` (skill, difficulty, points, by). A move during curfew by a character with
+       a Circle that does not end in their own common room opens a stealth roll; a failure costs the points and ends
+       in the common room. A move right after a successful sneak roll on the patrol skill is a `sneak_move` that the
+       patrol does not roll again (measured: two rolls for one sneak). Academy: Ottilie Grimm, the caretaker, DC 12,
+       10 points.
+     - When a hard change opens a roll (a lock, the patrol), the reply's own roll and the rest of its changes, time and
+       learning are dropped; the code announces its roll at the end of the narration.
+     - `CheckResult.skill_id` names the skill rolled.

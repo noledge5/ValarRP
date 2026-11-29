@@ -66,7 +66,7 @@ def test_2_roll_resolves_the_check_and_stores_it_with_the_turn(conn, roll_scenar
     result = roll(conn, "req-2b", expected_revision=1, value=7)
 
     expected_check = CheckResult(
-        die=7, bonus=5, total=12, dc=12, outcome="success", ticks=2, skill_points=0
+        die=7, bonus=5, total=12, dc=12, outcome="success", ticks=2, skill_points=0, skill_id=SKILL
     )
     assert result.status == "accepted"
     assert result.check == expected_check

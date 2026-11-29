@@ -16,6 +16,7 @@ from valar.models import (
     AddFormula,
     AwardPoints,
     GivePoints,
+    SneakMove,
     Unlock,
     AdjustAttribute,
     AdjustFormula,
@@ -175,6 +176,9 @@ def _resolve(
             return _resolve_attempt(conn, campaign_id, player_id, action, content, wiki)
         case Move():
             return _resolve_move(conn, campaign_id, player_id, action, content)
+        case SneakMove():
+            return _resolve_move(conn, campaign_id, player_id, Move(destination_id=action.destination_id), content,
+                                 unseen=True)
         case Examine():
             world = campaign_wiki(conn, campaign_id, wiki or default_wiki())
             return _resolve_examine(conn, campaign_id, player_id, action, content, world)
@@ -279,7 +283,7 @@ def _game_minutes(conn: sqlite3.Connection, campaign_id: str) -> int:
 
 
 def _resolve_move(
-    conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Move, content: Content
+    conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Move, content: Content, *, unseen: bool = False
 ) -> Resolution:
     player = conn.execute(
         "SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?",
@@ -301,7 +305,8 @@ def _resolve_move(
 
     # Die Ankunft beginnt eine neue Szene (Entscheidung 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
-    guarded = _guarded_move(conn, campaign_id, player_id, action.destination_id, minutes, arrived_at, content)
+    guarded = _guarded_move(conn, campaign_id, player_id, action.destination_id, minutes, arrived_at, content,
+                            unseen=unseen)
     if guarded is not None:  # a lock or the curfew patrol stands between (decision 256)
         return guarded
     # Companions come along (decision 252).
@@ -462,7 +467,7 @@ def _resolve_give_points(
 
 def _guarded_move(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, destination: str, minutes: int, arrived_at: int,
-    content: Content,
+    content: Content, *, unseen: bool = False,
 ) -> Resolution | None:
     """A move into a locked place, or one during curfew that does not end in the character's own common room, is a
     roll: a lock on the best of its skills, the patrol on stealth. Caught by the patrol costs Circle points and ends in
@@ -478,7 +483,7 @@ def _guarded_move(
     _, minute = rules.clock(now, content.start_minute_of_day)
     circle = content.circles.get(circle_id or "")
     patrol = content.patrol if (content.patrol is not None and circle is not None and schedule.curfew(content, minute)
-                                and destination != circle.common_room) else None
+                                and destination != circle.common_room and not unseen) else None
     if lock is None and patrol is None:
         return None
     enter = EnterLocation(location_id=destination, arrived_at=arrived_at)
@@ -1012,7 +1017,7 @@ def _day_changes(
         roll = rules.weather_roll(campaign["seed"], day)
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
-        points = {key: drift.randint(-4, 12) for key in content.circles}
+        points = {key: drift.randint(0, 12) for key in content.circles}
         days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players),
                               points={k: v for k, v in points.items() if v}))
     return days
@@ -1409,5 +1414,6 @@ def _resolve_submit_roll(
         outcome=result,
         ticks=gained,
         skill_points=points,
+        skill_id=open_roll["skill_id"],
     )
     return Accepted(effects, check)

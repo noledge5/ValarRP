@@ -25,6 +25,7 @@ from valar import apply, context, queries, rules
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    SneakMove,
     GivePoints,
     LearnFormula,
     ACTIONS,
@@ -1005,7 +1006,7 @@ class GameMaster:
     def _action_text(self, action: Action, title: Callable[[str], str]) -> str:
         npcs = self._npc_names()
         match action:
-            case Move():
+            case Move() | SneakMove():
                 location = self.content.locations.get(action.destination_id)
                 return f"go to {location.name if location else action.destination_id}"
             case Examine() | Gather():
