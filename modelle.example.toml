@@ -4,6 +4,10 @@
 # Preise in Euro je Million Tokens; 0 heißt kostenlos und zählt nicht zum Budget.
 # output: json_schema (Anbieter prüft gegen das Schema), json_object (nur gültiges JSON) oder none.
 
+# Which game master runs the turn (decision 252): "two_calls" (action, then narration) or "one_call"
+# (narration with proposed changes, checked by the code).
+pipeline = "two_calls"
+
 [budget]
 warn_eur = 10  # ab hier eine Warnung
 stop_eur = 20  # ab hier ruft der Client nichts mehr auf
@@ -16,14 +20,26 @@ stop_eur = 20  # ab hier ruft der Client nichts mehr auf
 # Abrechnung für das freie Kontingent und einen mit Abrechnung für die bezahlte Reserve.
 
 # Zuerst bezahlt über OpenRouter (Entscheidungen 214 und 215): ein Schlüssel, unabhängig von Googles Überlastung.
-# Mistral Medium wählte im Härtetest die Aktionen am treuesten. Preise mit den 5,5 % Gebühr beim Aufladen, Oktober 2026.
+# Mistral Medium 3.1 is gone from OpenRouter (HTTP 404, November 2026); Mistral Large 2512 replaced it after the stress
+# test of decision 253: as faithful, about 6 s per call. Prices incl. the 5.5 % top-up fee, November 2026.
 [[provider]]
 name = "openrouter"
 base_url = "https://openrouter.ai/api/v1"
-model = "mistralai/mistral-medium-3.1"
+model = "mistralai/mistral-large-2512"
 key_env = "OPENROUTER_API_KEY"
-input_eur_per_million = 0.42
-output_eur_per_million = 2.11
+input_eur_per_million = 0.49
+output_eur_per_million = 1.46
+output = "json_schema"
+
+# Second on OpenRouter (decision 254): Mistral Large was rate-limited upstream during the academy test; DeepSeek V4
+# Flash played the first evening right and costs a tenth.
+[[provider]]
+name = "openrouter-deepseek"
+base_url = "https://openrouter.ai/api/v1"
+model = "deepseek/deepseek-v4-flash"
+key_env = "OPENROUTER_API_KEY"
+input_eur_per_million = 0.09
+output_eur_per_million = 0.18
 output = "json_schema"
 
 [[provider]]

@@ -1,0 +1,61 @@
+"""Player-facing strings of the code in the game's language (decisions 242 and 254).
+
+The setting's `language` picks the table; German stays for the old setting valar1 until it goes. A key missing in a
+table falls back to English.
+"""
+
+from valar.setting import SETTING
+
+TEXTS: dict[str, dict[str, str]] = {
+    "English": {
+        "not_happened": "Did not happen: {what}",
+        "too_much": "Too much at once, did not happen: {what}",
+        "trimmed_gift": "Trimmed: {who} gives only {got} instead of {asked}",
+        "more": "… and {count} more",
+        "not_here": "“{who}” is not here",
+        "not_here_gives": "“{who}” is not here and gives nothing",
+        "failed_gives": "{who} gives nothing, the attempt failed",
+        "no_place": "go to “{to}” (there is no such place)",
+        "not_in_pack": "hand over “{item}” (not in the pack)",
+        "no_circle": "join “{name}” (there is no such Circle)",
+        "unknown_change": "unknown change",
+        "as_told": "as told",
+        "announce": "You set out to:",
+        "announce_end": "Now the die decides.",
+        "chronicle_talk": "Day {day}, {time}: “{text}”",
+        "no_skill": "there is no skill “{skill}”",
+        "roll_first": "A roll is open: roll your d20 first.",
+        "wait_busy": "skipping ahead ({what} is going on here)",
+        "wait_overnight": "waiting until tomorrow's {what} (that is sleep)",
+        "no_day_sleep": "a night's sleep in the middle of the day",
+        "no_formula": "learn “{name}” (there is no such formula)",
+    },
+    "German": {
+        "not_happened": "Nicht geschehen: {what}",
+        "too_much": "Zu viel auf einmal, nicht geschehen: {what}",
+        "trimmed_gift": "Gekürzt: {who} gibt nur {got} statt {asked}",
+        "more": "… und {count} weitere",
+        "not_here": "„{who}“ ist nicht hier",
+        "not_here_gives": "„{who}“ ist nicht hier und gibt nichts",
+        "failed_gives": "{who} gibt nichts, der Versuch ist gescheitert",
+        "no_place": "gehen nach „{to}“ (diesen Ort gibt es nicht)",
+        "not_in_pack": "„{item}“ abgeben (nicht im Gepäck)",
+        "no_circle": "„{name}“ beitreten (diesen Kreis gibt es nicht)",
+        "unknown_change": "unbekannte Änderung",
+        "as_told": "laut Erzählung",
+        "announce": "Du setzt an:",
+        "announce_end": "Jetzt entscheidet der Wurf.",
+        "chronicle_talk": "Tag {day}, {time}: „{text}“",
+        "no_skill": "den Skill „{skill}“ gibt es nicht",
+        "roll_first": "Eine Probe ist offen: erst würfeln.",
+        "wait_busy": "vorspulen ({what} läuft hier gerade)",
+        "wait_overnight": "warten bis morgen, {what} (das ist Schlaf)",
+        "no_day_sleep": "Nachtschlaf mitten am Tag",
+        "no_formula": "„{name}“ lernen (diese Formel gibt es nicht)",
+    },
+}
+
+
+def t(key: str, language: str | None = None, **values) -> str:
+    table = TEXTS.get(language or SETTING.rules.language, TEXTS["English"])
+    return (table.get(key) or TEXTS["English"][key]).format(**values)

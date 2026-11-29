@@ -1,4 +1,4 @@
-"""Charaktererschaffung (Schritt 1i, CHAR aus REGELN.md, Entscheidungen 30, 31, 33 und 148 bis 152).
+"""Charaktererschaffung (Schritt 1i, CHAR aus RULES.md, Entscheidungen 30, 31, 33 und 148 bis 152).
 
 Prüft einen Charakterbogen gegen die Regeln. Liest keine Datenbank und schreibt nichts; angelegt wird die Figur
 in `apply.create_character`. Jede Abweichung ist ein `CharacterError` mit Code und deutscher Meldung.
@@ -23,7 +23,7 @@ MAX_BACKGROUND = 600
 def _printable(text: str) -> str:
     """Keine Steuerzeichen: Der Text landet später im Terminal und im Kontext des Modells."""
     if any(unicodedata.category(char) == "Cc" for char in text):
-        raise ValueError("Steuerzeichen sind nicht erlaubt")
+        raise ValueError("Control characters are not allowed")
     return text
 
 
@@ -82,8 +82,8 @@ def check_text(text: str, max_length: int, *, required: bool = True) -> str:
     """Name, Gegenstand oder Hintergrund wie im Bogen: getrimmt, Länge, keine Steuerzeichen."""
     text = text.strip()
     if (required and not text) or len(text) > max_length:
-        limit = f"1 bis {max_length}" if required else f"höchstens {max_length}"
-        raise CharacterError("invalid_text", f"Bitte {limit} Zeichen.")
+        limit = f"1 to {max_length}" if required else f"at most {max_length}"
+        raise CharacterError("invalid_text", f"Please use {limit} characters.")
     try:
         return _printable(text)
     except ValueError as error:
@@ -94,7 +94,7 @@ def check_name(name: str) -> str:
     """Gibt die player_id zurück, die aus dem Namen entsteht."""
     player_id = slug(name)
     if not player_id:
-        raise CharacterError("invalid_name", "Der Name braucht wenigstens einen Buchstaben oder eine Ziffer.")
+        raise CharacterError("invalid_name", "The name needs at least one letter or digit.")
     return player_id
 
 
@@ -102,19 +102,19 @@ def check_attributes(attributes: Mapping[str, int]) -> dict[str, int]:
     """Punktekauf: alle starten bei 8, genau 18 Punkte dazu, keines über 15. Gibt alle sechs Werte zurück."""
     unknown = sorted(set(attributes) - set(rules.ATTRIBUTES))
     if unknown:
-        raise CharacterError("unknown_attribute", f"Unbekannte Attribute: {', '.join(unknown)}.")
+        raise CharacterError("unknown_attribute", f"Unknown attributes: {', '.join(unknown)}.")
     values = {attribute: rules.START_ATTRIBUTE for attribute in rules.ATTRIBUTES} | dict(attributes)
     wrong = [a for a, v in values.items() if not rules.START_ATTRIBUTE <= v <= rules.MAX_START_ATTRIBUTE]
     if wrong:
         raise CharacterError(
             "attribute_range",
-            f"Attribute zum Start zwischen {rules.START_ATTRIBUTE} und {rules.MAX_START_ATTRIBUTE}: {', '.join(wrong)}.",
+            f"Starting attributes go from {rules.START_ATTRIBUTE} to {rules.MAX_START_ATTRIBUTE}: {', '.join(wrong)}.",
         )
     spent = rules.attribute_points_spent(values)
     if spent != rules.START_ATTRIBUTE_POINTS:
         raise CharacterError(
             "points_not_spent",
-            f"Genau {rules.START_ATTRIBUTE_POINTS} Punkte verteilen, verteilt sind {spent}.",
+            f"Spend exactly {rules.START_ATTRIBUTE_POINTS} points; spent: {spent}.",
         )
     return values
 
@@ -124,29 +124,29 @@ def check_skill_choice(chosen: Sequence[str], count: int, what: str) -> None:
     for skill_id in chosen:
         if skill_id in rules.LOCKED_SKILLS:
             raise CharacterError(
-                "skill_locked", f"{rules.LOCKED_SKILLS[skill_id]} ist noch gesperrt, bis es Zahlen für Energie gibt."
+                "skill_locked", f"{rules.LOCKED_SKILLS[skill_id]} is still locked."
             )
         if skill_id not in rules.SKILLS:
-            raise CharacterError("unknown_skill", f"Den Skill {skill_id!r} gibt es nicht.")
+            raise CharacterError("unknown_skill", f"There is no skill {skill_id!r}.")
     if len(chosen) != count:
-        raise CharacterError("skill_count", f"Genau {count} {what} wählen, gewählt sind {len(chosen)}.")
+        raise CharacterError("skill_count", f"Choose exactly {count} {what}; chosen: {len(chosen)}.")
     if len(set(chosen)) != len(chosen):
-        raise CharacterError("skill_twice", "Jeder Skill zählt nur einmal.")
+        raise CharacterError("skill_twice", "Each skill counts only once.")
 
 
 def check_skills(main: Sequence[str], side: Sequence[str]) -> dict[str, int]:
     """2 Hauptskills auf 30, 4 Nebenskills auf 15, jeder nur einmal. Gibt die Startwerte zurück."""
-    check_skill_choice(main, rules.MAIN_SKILLS, "Hauptskills")
-    check_skill_choice(side, rules.SIDE_SKILLS, "Nebenskills")
+    check_skill_choice(main, rules.MAIN_SKILLS, "main skills")
+    check_skill_choice(side, rules.SIDE_SKILLS, "side skills")
     if set(main) & set(side):
-        raise CharacterError("skill_twice", "Jeder Skill zählt nur einmal.")
+        raise CharacterError("skill_twice", "Each skill counts only once.")
     return rules.start_skills(main, side)
 
 
 def check_kit(kit_id: str, content: Content) -> StartKit:
     kit = content.start_kits.get(kit_id)
     if kit is None:
-        raise CharacterError("unknown_kit", f"Diese Ausrüstung gibt es nicht. Zur Wahl: {', '.join(content.start_kits)}.")
+        raise CharacterError("unknown_kit", f"There is no such starting kit. To choose from: {', '.join(content.start_kits)}.")
     return kit
 
 
@@ -159,9 +159,9 @@ FAMILY_NAMES = (
     "Krähenbühl", "Schwarzkopf", "Weidner", "Rotbart", "Haselbach", "Sturmfels", "Lindner",
 )
 KEEPSAKES = (
-    "Ein abgegriffener Würfel aus Knochen", "Ein Knopf aus Horn", "Eine Locke im Leinentuch", "Ein rostiger Schlüssel",
-    "Ein Pilgerzeichen aus Zinn", "Ein Brief, den du nie geöffnet hast", "Eine geschnitzte Holzfigur",
-    "Ein gesprungener Ring aus Messing", "Ein Stück blasser Bernstein", "Ein Würfelbecher aus Leder",
+    "A worn bone die", "A horn button", "A lock of hair in a linen cloth", "A rusty key",
+    "A pewter pilgrim's badge", "A letter you never opened", "A carved wooden figure",
+    "A cracked brass ring", "A piece of pale amber", "A leather dice cup",
 )
 
 
@@ -192,7 +192,7 @@ def random_sheet(content: Content, rng: random.Random) -> CharacterSheet:
 def check_sheet(sheet: CharacterSheet, content: Content) -> None:
     """Prüft den ganzen Bogen gegen Regeln und Inhalt."""
     if content.start_location_id is None:
-        raise CharacterError("no_start_location", "Der Inhalt nennt keinen Startort für neue Figuren.")
+        raise CharacterError("no_start_location", "The content names no start location for new characters.")
     check_name(sheet.name)
     check_attributes(sheet.attributes)
     check_skills(sheet.main_skills, sheet.side_skills)

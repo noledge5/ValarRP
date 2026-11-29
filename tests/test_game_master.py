@@ -102,10 +102,10 @@ def test_1_one_turn_action_resolution_narration(conn, scene, test_wiki):
     assert len(transport.requests) == 2
     assert "# Aufgabe A" in user_message(transport, 0) and "# Aufgabe B" in user_message(transport, 1)
     assert "Die Figur ist laut Code jetzt hier: Zunfthaus." in user_message(transport, 0)  # Entscheidung 222
-    assert "Gewählte Aktion: gehen nach Sturmhagen\nAngekommen: Sturmhagen\nDauer: 5 Min." in user_message(transport, 1)
+    assert "Chosen action: go to Sturmhagen\nArrived: Sturmhagen\nTook 5 min." in user_message(transport, 1)
     row = exchange(conn, "r1")
     assert (row["player_input"], row["turn_request_id"], row["narration"], row["chronicle"]) == (
-        "Ich gehe hinaus nach Sturmhagen.", "r1/a", "Du trittst hinaus in den Schlamm.", "Tag 1, 08:05: gehen nach Sturmhagen"
+        "Ich gehe hinaus nach Sturmhagen.", "r1/a", "Du trittst hinaus in den Schlamm.", "Day 1, 08:05: go to Sturmhagen"
     )
 
 
@@ -155,8 +155,8 @@ def test_1_a_check_is_announced_and_the_player_rolls(conn, scene, test_wiki):
     assert rolled.turn.check.outcome == "success"
     told = user_message(transport, 2)
     assert "Probe zu: Tür aufbrechen. Erzähle Anlauf und Ausgang zusammen." in told
-    assert "Wurf: W20 15 +0 = 15 gegen SG 12: Erfolg" in told
-    assert exchange(conn, "r3")["chronicle"] == "Tag 1, 09:00: Wurf eingetragen: 15 → Erfolg"
+    assert "Roll: d20 15 +0 = 15 against DC 12: success" in told
+    assert exchange(conn, "r3")["chronicle"] == "Day 1, 09:00: roll entered: 15 → success"
     assert conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 1  # die Notiz kommt nach dem Wurf
 
 
@@ -174,7 +174,7 @@ def test_1_a_rejected_action_is_narrated_and_changes_nothing(conn, scene, test_w
     result = master(conn, test_wiki, transport).play("r1", "Ich spreche den Grafen an.")
 
     assert result.turn.reject_code == "important_figure"
-    assert "Abgelehnt:" in user_message(transport, 1)
+    assert "Rejected:" in user_message(transport, 1)
     after = game_state(conn)
     assert {t: rows for t, rows in after.items() if t not in ("turn", "exchange")} == {
         t: rows for t, rows in before.items() if t not in ("turn", "exchange")
@@ -295,7 +295,7 @@ def test_3_a_hidden_stage_reaches_the_model_only_once_learned(conn, scene, test_
     assert all(SECRET not in text for text in transport.prompts())
 
     game_master.roll("r3", 20)
-    assert f"Die Figur erfährt über testdorf: {SECRET}" in user_message(transport, 3)
+    assert f"The character learns about testdorf: {SECRET}" in user_message(transport, 3)
 
 
 def test_3_npc_values_stay_hidden(conn, scene, test_wiki):
@@ -306,9 +306,9 @@ def test_3_npc_values_stay_hidden(conn, scene, test_wiki):
 
     result = user_message(transport, 1).split("# Ergebnis des Codes\n")[1].split("\n\n")[0]
     assert result.splitlines() == [
-        "Gewählte Aktion: neuen NPC ansprechen: Hanne Ruß",
-        "Neu: Hanne Ruß (Köhler), Rußige Hände",
-        "Dauer: 10 Min. Jetzt: Tag 1, 08:10",
+        "Chosen action: speak to a new NPC: Hanne Ruß",
+        "New: Hanne Ruß (Köhler), Rußige Hände",
+        "Took 10 min. Now: Day 1, 08:10",
     ]
 
 
@@ -382,9 +382,9 @@ def test_memory_last_six_exchanges_verbatim_older_ones_as_chronicle(conn, scene,
     master(conn, test_wiki, transport).play("r9", "Ich schlafe.")
 
     message = user_message(transport, 0)
-    assert message.count("Spieler: Gang") == 6 and "Spieler: Gang 2\n" in message and "Gang 1\n" not in message
-    chronicle = message.split("# Chronik\n")[1].split("\n\n")[0].splitlines()
-    assert chronicle == ["- Tag 1, 08:05: gehen nach Sturmhagen", "- Tag 1, 08:10: gehen nach Zunfthaus"]
+    assert message.count("Player: Gang") == 6 and "Player: Gang 2\n" in message and "Gang 1\n" not in message
+    chronicle = message.split("# Chronicle\n")[1].split("\n\n")[0].splitlines()
+    assert chronicle == ["- Day 1, 08:05: go to Sturmhagen", "- Day 1, 08:10: go to Zunfthaus"]
     manifest = json.loads(conn.execute("SELECT context_json FROM turn WHERE request_id = 'r9/a'").fetchone()[0])
     assert (manifest["history"], manifest["chronicle"]) == (6, 2)
 
@@ -396,23 +396,23 @@ def test_memory_long_narrations_respect_the_history_budget(conn, scene, test_wik
     master(conn, test_wiki, transport).play("r9", "Ich schlafe.")
 
     message = user_message(transport, 0)
-    history = message.split("# Bisher\n")[1].split("\n\n# Zustand")[0]
-    assert message.count("Spieler: Gang") == 2 and context.estimate_tokens(history) <= gm.HISTORY_BUDGET
-    assert message.count("- Tag 1") == 2
+    history = message.split("# So far\n")[1].split("\n\n# State")[0]
+    assert message.count("Player: Gang") == 2 and context.estimate_tokens(history) <= gm.HISTORY_BUDGET
+    assert message.count("- Day 1") == 2
 
 
 def test_memory_the_chronicle_has_a_budget_newest_kept(conn, scene, test_wiki):
-    walk(conn, test_wiki, 40)
+    walk(conn, test_wiki, 50)
     transport = FakeTransport(decide({"type": "sleep"}), tell())
 
     master(conn, test_wiki, transport).play("r", "Ich schlafe.")
 
-    chronicle = user_message(transport, 0).split("# Chronik\n")[1].split("\n\n")[0]
+    chronicle = user_message(transport, 0).split("# Chronicle\n")[1].split("\n\n")[0]
     assert context.estimate_tokens(chronicle) <= gm.CHRONICLE_BUDGET + 30  # Zeilen ohne „- “ gezählt
     lines = chronicle.splitlines()
-    assert lines[-1] == "- Tag 1, 10:50: gehen nach Zunfthaus"  # Gang 33, der neueste vor den sechs wörtlichen
-    assert "- Tag 1, 08:05: gehen nach Sturmhagen" not in lines  # die ältesten fallen weg
-    assert "Spieler: Gang 34" in user_message(transport, 0) and "Spieler: Gang 33" not in user_message(transport, 0)
+    assert lines[-1] == "- Day 1, 11:40: go to Zunfthaus"  # Gang 43, der neueste vor den sechs wörtlichen
+    assert "- Day 1, 08:05: go to Sturmhagen" not in lines  # die ältesten fallen weg
+    assert "Player: Gang 44" in user_message(transport, 0) and "Player: Gang 43" not in user_message(transport, 0)
 
 
 def test_memory_long_or_empty_input_is_refused_without_a_call(conn, scene, test_wiki):
@@ -478,7 +478,7 @@ def test_no_notes_after_a_failed_check(conn, scene, test_wiki):
 
     assert result.turn.check.outcome == "failure" and result.notes == ()
     assert conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 0
-    assert "Die Figur erfährt und gewinnt dadurch nichts; keine Notizen." in user_message(transport, 1)
+    assert "The character learns and gains nothing from it; no notes." in user_message(transport, 1)
 
 
 def test_the_opening_tells_a_scene_from_what_occurs_here(conn, test_wiki):
@@ -507,7 +507,7 @@ def test_a_payment_is_a_turn_and_the_narration_hears_the_amount(conn, scene, tes
     master(conn, test_wiki, transport).play("r1", "Ich zahle einen Groschen fürs Bett.")
 
     assert money(conn) == before - 10
-    assert "Bezahlt: 1 Groschen" in user_message(transport, 1)
+    assert "Paid: 1 Groschen" in user_message(transport, 1)
     assert "- give_money: Geld geben oder bezahlen" in user_message(transport, 0)
 
 
@@ -529,9 +529,9 @@ def test_several_steps_run_in_order_and_are_narrated_together(conn, scene, test_
     assert location(conn) == "crystal_field"
     assert (result.turn.request_id, [t.request_id for t in result.more]) == ("r1/a", ["r1/b"])
     told = user_message(transport, 1)
-    assert "Gewählte Aktion: gehen nach Sturmhagen\nAngekommen: Sturmhagen\nDanach: gehen nach Glasgrund" in told
-    assert "Dauer: 95 Min." in told
-    assert exchange(conn, "r1")["chronicle"] == "Tag 1, 09:35: gehen nach Sturmhagen; gehen nach Glasgrund"
+    assert "Chosen action: go to Sturmhagen\nArrived: Sturmhagen\nThen: go to Glasgrund" in told
+    assert "Took 95 min." in told
+    assert exchange(conn, "r1")["chronicle"] == "Day 1, 09:35: go to Sturmhagen; go to Glasgrund"
     replay = master(conn, test_wiki, FakeTransport()).play("r1", "Ich gehe über Sturmhagen zum Glasgrund.")
     assert [t.request_id for t in replay.more] == ["r1/b"] and location(conn) == "crystal_field"
 
@@ -553,8 +553,8 @@ def test_a_rejected_step_ends_the_steps_without_a_clock_line(conn, scene, test_w
 
     assert [t.status for t in result.more] == ["accepted", "rejected"] and location(conn) == "crystal_field"
     result_part = user_message(transport, 1).split("# Ergebnis des Codes")[1]
-    assert "Danach: gehen nach Glasgrund\nAngekommen: Glasgrund\nDanach: gehen nach Schenke\nAbgelehnt:" in result_part
-    assert "Jetzt: Tag" not in result_part
+    assert "Then: go to Glasgrund\nArrived: Glasgrund\nThen: go to Schenke\nRejected:" in result_part
+    assert "Now: Day" not in result_part
 
 
 def test_narrate_before_steps_gives_way_to_the_steps(conn, scene, test_wiki):
@@ -628,7 +628,7 @@ def test_better_needs_a_success_or_a_gift_worse_always_works(conn, scene, test_w
     narrate = {"type": "narrate", "text": "Hanne schnaubt.", "notes": [], "npcs": [], "bonds": [rude]}
     master(conn, test_wiki, FakeTransport(decide(narrate))).play("r3", "Ich nenne sie eine Betrügerin.")
     assert bond_row(conn)[0] == 0
-    assert "Haltung zur Figur: neutral. Bisher zwischen ihnen:" in master(conn, test_wiki, FakeTransport())._context("", "").render()
+    assert "Attitude toward the character: neutral. So far between them:" in master(conn, test_wiki, FakeTransport())._context("", "").render()
 
 
 def test_from_the_second_encounter_a_npc_gets_one_secret_only_the_master_sees(conn, scene, test_wiki):
@@ -645,7 +645,7 @@ def test_from_the_second_encounter_a_npc_gets_one_secret_only_the_master_sees(co
     assert "Will: " in user_message(transport, 2) and "Erfinde sein Geheimnis" in user_message(transport, 2)
     assert conn.execute("SELECT secret FROM npc").fetchone()[0] == "Sie hat ihren Mann im Meiler verbrannt."
     told = master(conn, test_wiki, FakeTransport())._context("", "").render()
-    assert "Hütet ein Geheimnis; worum es geht, weißt du nicht." in told and "Meiler" not in told  # sonst gestand er
+    assert "Keeps a secret; you do not know what it is." in told and "Meiler" not in told  # sonst gestand er
 
     again = FakeTransport(decide(talk), tell("Hanne schweigt."))  # nur zwei Antworten: kein neuer Aufruf
     master(conn, test_wiki, again).play("r2", "Ich frage weiter.")
@@ -664,7 +664,7 @@ def test_a_won_contest_makes_the_npc_confess_his_secret(conn, scene, test_wiki):
     assert "Hanne Ruß gesteht jetzt das Geheimnis: Sie hat ihren Mann im Meiler verbrannt." in user_message(transport, 1)
     assert [r[0] for r in conn.execute("SELECT text FROM fact")] == ["Sie hat ihren Mann im Meiler verbrannt."]
     told = master(conn, test_wiki, FakeTransport())._context("", "").render()
-    assert "Geheimnis, das die Figur kennt: Sie hat ihren Mann im Meiler verbrannt." in told
+    assert "Secret the character knows: Sie hat ihren Mann im Meiler verbrannt." in told
 
 
 
@@ -678,6 +678,18 @@ def test_a_failing_secret_call_leaves_the_turn_standing(conn, scene, test_wiki):
 
 
 
+def test_no_secret_call_after_a_failed_narration(conn, scene, test_wiki):
+    """Decision 251: a turn whose narration failed does not also wait for a secret."""
+    meet_hanne(conn, test_wiki)
+    talk = {"type": "talk", "npc_id": "hanne-russ"}
+    transport = FakeTransport(decide(talk), llm.HttpResponse(500, b""))
+
+    result = master(conn, test_wiki, transport).play("r1", "Ich frage Hanne nach ihrer Kohle.")
+
+    assert result.narration is None and len(transport.requests) == 2
+    assert conn.execute("SELECT secret FROM npc").fetchone()[0] == ""
+
+
 def test_a_place_only_remembers_what_a_result_changed(conn, scene, test_wiki):
     place = "Im Schlamm vor dem Zunfthaus liegt ein umgestürzter Karren."
     transport = FakeTransport(decide(TO_TOWN), chat(json.dumps({"text": "Draußen kippt ein Karren.", "place": place})))
@@ -688,7 +700,7 @@ def test_a_place_only_remembers_what_a_result_changed(conn, scene, test_wiki):
     master(conn, test_wiki, announced).play("r2", "Ich stelle den Karren auf.")  # Probe offen: noch kein Ergebnis
 
     assert [r[0] for r in conn.execute("SELECT text FROM place_memory WHERE location_id = ?", (BOOMTOWN,))] == [place]
-    assert "# Was hier geschah (gilt)" in master(conn, test_wiki, FakeTransport())._context("", "").render()
+    assert "# What happened here (true)" in master(conn, test_wiki, FakeTransport())._context("", "").render()
 
 
 def test_a_narrated_change_without_a_roll_is_remembered_too(conn, scene, test_wiki):
@@ -707,9 +719,9 @@ def test_a_stake_is_offered_cut_by_the_code_and_announced_to_the_narration(conn,
     master(conn, test_wiki, transport).play("r1", "Ich suche unter dem Tisch nach Münzen.")
 
     assert '"fund"' in json.dumps(action_schema(transport, 0))  # Quelle nur ein NPC hier oder ein Fund
-    assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.stakes[0] == "Bei Erfolg: 5 Pfennig als Fund"
+    assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.stakes[0] == "On success: 5 Pfennig as a find"
     master(conn, test_wiki, transport).roll("r2", 15)
-    assert "Erhalten: 5 Pfennig" in user_message(transport, 1)
+    assert "Received: 5 Pfennig" in user_message(transport, 1)
 
 
 
@@ -721,7 +733,7 @@ def test_a_critical_find_is_narrated_as_one_sum(conn, scene, test_wiki):
     master(conn, test_wiki, transport).roll("r2", 20)
 
     told = user_message(transport, 1)
-    assert "Erhalten: 1 Groschen" in told and told.count("Erhalten:") == 1  # 5 und noch einmal 5 Pfennig
+    assert "Received: 1 Groschen" in told and told.count("Received:") == 1  # 5 und noch einmal 5 Pfennig
 
 
 
@@ -739,6 +751,22 @@ def test_money_paid_in_a_narration_is_taken(conn, scene, test_wiki):
 
 
 
+def test_a_refused_payment_in_a_narration_is_corrected_in_the_story(conn, scene, test_wiki):
+    """Decision 251: the story must not claim a payment the code refused."""
+    conn.execute("UPDATE player SET money_pennies = 1")
+    beer = {"type": "narrate", "text": "Du legst zwei Pfennig auf den Tisch.", "paid": 2,
+            "notes": [], "npcs": [], "bonds": [], "place": None, "ideas": []}
+
+    result = master(conn, test_wiki, FakeTransport(decide(beer))).play("r1", "Ich bestelle ein Bier.")
+
+    assert money(conn) == 1 and result.more[0].status == "rejected"
+    assert result.narration.startswith("Du legst zwei Pfennig") and "(Nicht bezahlt: " in result.narration
+    stored = conn.execute("SELECT narration FROM exchange WHERE request_id = 'r1'").fetchone()[0]
+    assert stored == result.narration
+    again = master(conn, test_wiki, FakeTransport()).play("r1", "Ich bestelle ein Bier.")
+    assert again.replayed and again.narration == result.narration and money(conn) == 1
+
+
 def test_ideas_come_cleaned_with_the_narration_and_are_not_stored(conn, scene, test_wiki):
     ideas = [{"kind": "handlung", "text": " Ich  frage nach\nArbeit. "}, {"kind": "handlung", "text": "ich frage nach arbeit."},
              {"kind": "rede", "text": "„Wer hat hier das Sagen?“"}]
@@ -752,7 +780,7 @@ def test_ideas_come_cleaned_with_the_narration_and_are_not_stored(conn, scene, t
 def test_cli_free_text_goes_to_the_game_master_commands_need_a_bang(tmp_path, monkeypatch):
     monkeypatch.setenv("FREI_KEY", "k")
     settings = tmp_path / "modelle.toml"
-    settings.write_text('[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
+    settings.write_text('pipeline = "two_calls"\n[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
     transport = FakeTransport(decide(TO_TOWN), tell("Du stapfst durch den Schlamm nach Sturmhagen."))
     script = "Ich gehe raus, nach Sturmhagen.\n!gehe Zunfthaus\nstatus\nende\n"
     out = io.StringIO()
@@ -761,16 +789,16 @@ def test_cli_free_text_goes_to_the_game_master_commands_need_a_bang(tmp_path, mo
 
     text = out.getvalue()
     assert code == 0 and len(transport.requests) == 2
-    assert "Du stapfst durch den Schlamm nach Sturmhagen.\n\nAngekommen: Sturmhagen. Neue Szene." in text
-    assert "Angekommen: Zunfthaus. Neue Szene." in text  # mit ! ohne Modell
+    assert "Du stapfst durch den Schlamm nach Sturmhagen.\n\nArrived: Sturmhagen. New scene." in text
+    assert "Arrived: Zunfthaus. New scene." in text  # mit ! ohne Modell
 
 
 def test_cli_a_model_error_is_reported_and_nothing_happens(tmp_path, monkeypatch):
     monkeypatch.delenv("FREI_KEY", raising=False)
     settings = tmp_path / "modelle.toml"
-    settings.write_text('[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
+    settings.write_text('pipeline = "two_calls"\n[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
     out = io.StringIO()
 
     cli.main(["--db", str(tmp_path / "s.db"), "--testfigur", "--modell", str(settings)], io.StringIO("Hallo\n"), out, FakeTransport())
 
-    assert "Spielleiter nicht erreichbar, nichts ist passiert: Kein Anbieter hat einen Schlüssel" in out.getvalue()
+    assert "Game master unreachable, nothing happened: No provider has a key" in out.getvalue()

@@ -1,0 +1,202 @@
+# Decisions
+
+Decisions 1 to 240 (Valar 1, the grim crystal-rush world) are archived in German in
+[archive/DECISIONS-valar-1-de.md](archive/DECISIONS-valar-1-de.md). Code comments cite them by number, so the numbers
+stay valid. This file continues the numbering from 241.
+
+A decision changes only through a new decision that names the one it replaces.
+
+## What still applies from Valar 1
+
+As of the rework, these hold unless a later decision changes them:
+
+- **Core architecture (7 to 10, 37 to 39):** the model proposes, the code decides. Hard state (money, items, location,
+  time, skills, spells, charge, standing) changes only through resolvers; only `apply.py` writes. Every turn has a
+  `request_id`, a revision check and one transaction. At most one open roll per character.
+- **The four world laws (196):** source, scale, truth, continuity. Too large is trimmed, not rejected.
+- **Rolls (9, 10, RULES.md):** d20 + attribute modifier + skill bonus against a DC tier. The model proposes skill,
+  tier and reason; the code computes DC, bonus and ticks. The player sees skill, DC and reason before rolling. Near
+  miss counts as failure with a cost; natural 20 and 1 win. Contested rolls: the code rolls for the NPC.
+- **Progression (PROG in RULES.md):** ticks, anti-grinding (no ticks for routine, once per skill and scene).
+- **NPCs with a soul (197, 227 to 229, 239):** wants, fears, attitude −2 to 2 as a roll modifier, memory, a secret for
+  important NPCs that falls only after a won roll.
+- **Context for small models (137 to 147, 158):** state-triggered lorebook with a budget, ranking and manifest;
+  knowledge the character hasn't learned never reaches the model.
+- **Magic system (17 to 26):** magic comes from storms; drawers hold energy in the body; five effects; storm-burn;
+  crystals store charge; charged beasts and elementals. Widened by decision 241.
+- **Measure, don't guess (222, 224, 226, 231, 237):** prompt and pipeline changes are measured with replay and stress
+  tests before they stay.
+- **Tooling and operations (153 to 157, 167 to 177, 188, 200, 205 to 213, 223):** model client with provider chain,
+  circuit breaker and budget; call log and report button; web UI security; Docker on the Synology via ghcr.io.
+- **Content (35):** no tricks against provider safety filters. Tightened by decision 243.
+
+Everything else from Valar 1 (crystal-rush setting, Gulden economy details, rations, hunger, gathering, scarcity,
+travel in minutes, turn-in quests) is superseded by the rework and will be removed in its packages.
+
+## Rework: the academy
+
+28.11.2026, chosen by the author after the review in [REWORK-ACADEMY.md](REWORK-ACADEMY.md).
+
+241. **Valar becomes a magic academy** (replaces 14 to 16, 26 to 29 and the setting parts of 30 to 33). The game plays
+     inside Valar, with magic woven much deeper into the world: wizards are a recognised estate, with old families and
+     storm-born children; brewing, artefacts, charged creatures and storm-lore are everyday magic. The player is a new
+     student at the academy (working title *Sturmfels*): a castle above a storm lake, five Circles (one per effect)
+     with points and a Storm Cup, feasts, prefects, curfew, a locked library section and a forbidden wing. The feel is
+     the classic wizarding boarding school; all names, characters and mechanics are original. The year runs on a
+     timetable and calendar from the code and an authored mystery with clues. Details: REWORK-ACADEMY.md, part 3.
+242. **English** (replaces the language rule in CLAUDE.md): the game (UI, prompts, wiki, narration), documentation,
+     code and identifiers are English. German parts are translated by the package that touches them. The old README
+     and decision log are archived in German.
+243. **Age and content** (tightens 35): students start at 15, the player too. No sexual content at all; crushes and
+     friendship are fine. Violence, injury, cruelty and death may be written plainly. No tricks against provider
+     safety filters; a model that refuses this is replaced, not tricked.
+244. **Dice stay analog** (confirms 9): the player rolls a real d20 and enters the result. Entry becomes quicker (tap
+     a number).
+245. **Old saves are dropped** (replaces the set-aside rule of 52 for the rework): the rework starts at schema 13 with
+     an empty database. From then on, numbered migrations keep saves alive across updates.
+246. **Models** (confirms 4 and 215): local hardware stays at 16 GB VRAM; OpenRouter stays the default. Candidate
+     models and how to measure them: [MODEL-GUIDE.md](MODEL-GUIDE.md).
+247. **How decisions work from now on** (replaces the rule "don't reopen decisions"): decisions change only through a
+     new, explicit decision that names what it replaces. The archive keeps the history.
+248. **Roadmap:** packages R0 to R8 as in REWORK-ACADEMY.md, part 5. Each package ends with 30 minutes of real play
+     and reports. First goal: the playable slice "The first week" (R3).
+
+## Package R1: engine without a fixed setting
+
+249. **Setting as data** (R1, part 1): the setting-specific tables (attributes, skills, contest pairs, perception
+     skill, currency, travel speeds, attempt durations, weather, gathering, stake caps, page templates, names, character
+     creation numbers) live in `valar/settings/<name>/rules.yaml`, the content (places, routes, quests, test character,
+     starting kits, titles) in `content.yaml`. `valar/setting.py` loads and checks them; `rules.py` and
+     `content.py` only read. The setting is chosen per process with `VALAR_SETTING` (default `valar1`, the
+     unchanged Valar 1 values). Engine maths (dice, DC tiers, progression, time) stays in code. The folder sits inside
+     the package so the Docker image carries it without changes.
+250. **Schema 13 with migrations** (R1, part 2; replaces 52 and 227 from schema 13 on, and the "one open roll per
+     campaign" part of 9):
+     - Attributes are rows (`player_attribute`, `npc_attribute`) instead of columns, so which attributes exist is
+       setting data. A missing row counts as 10.
+     - At most one open roll **per character**, not per campaign: two characters in one campaign no longer block each
+       other. Game time and revision stay per campaign.
+     - From schema 13 on, `db.MIGRATIONS[n]` brings a save from version n to n + 1, each step in one transaction; a
+       failing step changes nothing. Saves older than 13 are still set aside as before.
+     - The ad-hoc column addition of 239 is folded into the schema.
+     - The old Valar 1 saves on the author's PC were deleted (245); the call log `protokoll.db` stays.
+251. **Bugs from the audit** (R1, part 3; changes 223 in part):
+     - **The provider chain hands over on every failure.** Before, a real HTTP error (400, 401, 403, 500 …) or two
+       invalid replies ended the turn even when another provider was configured. Now the next provider gets the call.
+       Real errors and invalid replies do not make a provider rest (it fails fast); "no answer" and 402/429/502/503/504
+       still rest it for 5 minutes. If every provider fails, the first real error is raised, else "no provider".
+     - **No secret call after a failed narration** (`gm.play`): a turn whose call B failed does not also wait for
+       the secret call of 239.
+     - **A refused payment is corrected in the story:** if `narrate` says the character paid (`paid`, 234) and the
+       code refuses the payment, the stored narration gets the code's line "(Nicht bezahlt: …)" appended
+       (`apply.amend_narration`), so neither the page nor the model's memory claims a payment that did not happen.
+     - Not changed, on purpose: the web lock stays global. With one player and one campaign it costs nothing; R2
+       revisits it with streaming. Plain HTTP to models on the home network comes with R6.
+
+## Package R2: the new turn
+
+252. **One call per turn** (R2; REWORK-ACADEMY.md 4.1; widens 196 and 197, changes 9 and 233 in part). A second game
+     master, `turn_pipeline.Storyteller`, next to the old two-call `gm.GameMaster` until the measurement decides:
+     - **One call** returns the narration, a list of **proposed changes** and an optional **roll**. Changes:
+       `move`, `joins`, `leaves`, `pay`, `receive`, `hand_over`, `sleep` (hard), and `new_person`,
+       `bond`, `note`, `place` (soft). Threads, clues, spells, merits and charge come with R4 and R5.
+     - **Names instead of IDs:** the model writes names; `changes.match` finds the ID (exact, unique first or last
+       name, close spelling). New people come first, so later changes of the same reply can name them.
+     - **The code decides:** every change becomes an ordinary action, so resolvers check it (world laws of 196) and
+       only `apply.py` writes. Too large is trimmed: a gift without a roll (`receive_gift`) is at most what the
+       person has and at most `GIFT_CAP` (the stake cap of an average check).
+     - **Corrections:** whatever the code refuses or trims becomes a line in `exchange.corrections` (schema 14). The
+       page shows it in small print; the model sees it next to the story that claimed it and bends the story back.
+     - **Companions:** `npc.follows` (schema 14). Whoever joins moves along on every move until they leave.
+     - **Handing over a thing** (`give_item`) needs it in the pack; NPC inventories are not kept.
+     - **Rolls:** with a roll the text stops at the run-up and the code appends the announcement (as in 233); after
+       the d20 a second call narrates the outcome with its own changes. After a failure the character learns nothing
+       and is given nothing.
+     - **Routine is not rolled** (changes 9): if DC minus bonus is 5 or less, an attempt succeeds at once, without
+       ticks, and its outcome is narrated right away. Contests are always rolled.
+     - **Attitude** (widens 197): talk alone can lift a cool or neutral attitude by one step; above neutral only a
+       success or a gift does. Worse is always allowed.
+     - **Every turn leaves a chronicle line**, talk included (the player's words when nothing hard happened).
+     - The prompt (`valar/prompts/storyteller.md`) is English; it narrates in the setting's `language` and
+       describes the world from the setting's `world.md`. Player-facing strings of the code stay in the game's
+       language (German until R3).
+253. **The one-call turn is the default** (R2, measured in [STRESS-R2.md](STRESS-R2.md); replaces 215 in part):
+     - `pipeline = "one_call"` is the default in `modelle.toml`; `"two_calls"` stays selectable until R3 has
+       been played, then it goes.
+     - The measured slips are absorbed by the code: a narration under 20 characters is an invalid reply; names that
+       mean nobody are ignored; "leaves" for someone who is not following, "joins" for someone already following or
+       not known here, and gifts "from" a place after a roll change nothing and are not shown; repeated changes count
+       once; a model's own copy of the roll announcement is cut; at most 3 corrections are shown per call.
+     - **Mistral Medium 3.1 is gone from OpenRouter** (HTTP 404). Mistral Large 2512 takes its place at the head of
+       the chain: as faithful in the stress test, about 6 s per call, cheaper than Mistral Medium 3.5.
+     - Not carried into the one-call turn: handing in the Valar 1 guild quest, gathering and examining as their own
+       actions. The academy brings its own (R3 to R5).
+
+## Package R3: the academy, part 1
+
+254. **The academy is the game** (R3; REWORK-ACADEMY.md 3.1 to 3.4; changes 249 and 252 in part):
+     - **Setting `academy`** (`valar/settings/academy/`) is the default; `valar1` stays as test data for the engine
+       suite. English rules data: six attributes, 22 skills (the five effects, study, people, body, mischief), autumn
+       weather; content: Sturmfels with 20 places (ferry landing, Gate Court, Storm Hall, library and sealed stacks,
+       classrooms, five common rooms, the Old Wing, Kesselhaven across the lake), five Circles, the first week's
+       timetable, four start kits; `world.md`; its own English wiki (`wiki/`), which `wiki.DEFAULT_ROOT` follows.
+     - **The written cast** (`content.cast`): 6 teachers (5 heads of Circle and the Rector), 3 staff, 8 first-years,
+       each with pronouns, title, Circle, wants, fears and a secret. They are created with the campaign. Whenever time
+       passes, the code moves each of them where the timetable puts them (class, meal, event, free place, home at
+       night); companions stay with the character. The context lists the cast who are elsewhere as a roster (pronouns,
+       title, Circle), and a `new_person` with a cast name is dropped, so the model uses them and makes no doubles.
+     - **Timetable** (`content.timetable`, `valar/schedule.py`): classes, meals and events by weekday or game day;
+       game day 1 is the arrival, a Sunday at 18:00; curfew 21:30 to 06:30. The state shows "Today", "Now", "Next"
+       and the curfew to the model and to the player.
+     - **Circles:** the change `circle` (action `join_circle`) sets `player.circle` once (schema 15). The model gets
+       the Circle list only while the character has none.
+     - **Time in the one-call turn:** the change `time` (minutes, quarter hour, hour, until next). "Until next" is
+       refused while something on the timetable is going on where the character is (measured: a model skipped the
+       Trial to breakfast), and in the evening "until tomorrow" becomes sleep. A turn in which nothing else takes time
+       takes `turn_minutes` (5). Prompt rule 6: the clock in the state is the truth.
+     - **Campus rules:** `meals_provided` (no rations, no hunger), `multi_hop_moves` (a move takes the shortest way
+       over several routes).
+     - While a roll is open, text input is not sent to the model; the player is asked to roll first.
+     - `campaign.setting` (schema 15): a save of another setting is set aside like an outdated one (renamed, not
+       deleted), so the old crystal-rush saves cannot break the academy.
+     - Code strings in the story (announcement, corrections) come from `valar/texts.py` in the setting's language.
+     - Measured by playing the first evening and morning with Mistral Large 2512 and DeepSeek V4 Flash over
+       OpenRouter (about $0.10): moves, the Trial, the Circle choice, the first night, breakfast and the first
+       Formulae lesson come out right with DeepSeek. Mistral Large 2512 was rate-limited upstream (HTTP 429) during
+       the test; the chain should have a second OpenRouter model behind it.
+     - Not yet (R4, R5): formulas, charge and storm-burn; Circle points, standing, grades, threads; locked rooms.
+
+## Package R4: magic
+
+255. **Formulas, charge and storm-burn** (R4; REWORK-ACADEMY.md 3.4 "Spells" and "Charge"):
+     - **Setting data:** `rules.yaml` gets `formulas` (name, effect skill, charge cost, description, books) and
+       `magic` (effect skills, charge base and attribute, regeneration, raw cost, mastery of a new formula, overdraw
+       penalty, the storm-burn table, the collapse place). A setting without them has no magic (valar1).
+     - **Charge** (schema 16: `player.charge`, `charge_at`): cap = base + modifier of the charge attribute (academy:
+       5 + CON); one point comes back per `regen_minutes` (60), counted from `charge_at` when read, and a night's
+       sleep fills it. "Faster during storms" from the plan is left out for now.
+     - **Casting:** a check on an effect skill draws charge. With a formula the character knows: its cost, and its
+       mastery adds like a skill (one per full ten); a success with ticks also trains the formula (`player_formula`,
+       mastery 0 to 100, `add_ticks` as for skills). Without one: raw drawing, one difficulty step harder, at the raw
+       cost (3). The charge is drawn at every outcome, also when routine needs no roll. The player sees the price with
+       the open roll ("Draws 1 charge (Push); you hold 0: overdrawing risks storm-burn").
+     - **Storm-burn:** drawing more than one holds is allowed. The code throws its own d20 when the check opens (like an
+       NPC's roll; stored in `open_roll.cast_json`), and at the roll adds the charge attribute's modifier and takes
+       `overdraw_penalty` (3) per point overdrawn. The table: nosebleed, fever (−1), tremors (−2), frost-mark (−2 and
+       a lasting mark), burned out (−3, a mark, CON −1 for good, collapse: wakes 6 hours later in the infirmary). The
+       malus weighs on every check until the next night's sleep (`player.burn`); marks are counted
+       (`player.storm_marks`). The player's d20 stays analog; this is code randomness like weather and NPC rolls.
+     - **Learning:** change `learn` (action `learn_formula`): only a formula that a lesson going on here teaches
+       (timetable `teaches`) or a book here holds (`books`); the character starts with none. Learning is applied
+       after the turn's waiting, so "wait for Formulae and learn" works in one reply (measured). The timetable lines
+       name what a lesson teaches, so the model uses real names (measured: it made up "Ironhand").
+     - **Academy:** 16 first-year formulas, 3 or 4 per effect; Monday to Friday lessons teach 14 of them, the library
+       holds Glow and Still Air, the sealed stacks Flare, Seal and Find. Prompt rule 15; world text; wiki page
+       "Formulas".
+     - Joins and leaves no longer count toward the four hard changes per reply (measured: the whole class "joining"
+       on the way to the feast gave four corrections); they have their own limit of 8.
+     - Measured with DeepSeek V4 Flash over OpenRouter: learning Push in Monday's Formulae, casting it (1 charge,
+       mastery ticks), a raw draw (3 charge, DC one step up) come out right. The model once told a raw draw without a
+       roll and once added a nosebleed the code had not given; rule 15 now says so.
+     - Not yet: contests with magic (a duel) and NPC casting (R8), charged items and crystals as batteries, formula
+       lists in the student creation (R7).

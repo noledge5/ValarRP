@@ -1,8 +1,8 @@
 {
   "name": "ValarRP",
   "short_name": "ValarRP",
-  "description": "Text-Rollenspiel in der Welt Valar",
-  "lang": "de",
+  "description": "Text roleplay game in the world of Valar",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

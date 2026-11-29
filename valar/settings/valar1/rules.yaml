@@ -1,0 +1,272 @@
+# Rules data of the setting "valar1" (Valar 1, the crystal rush). Loaded by valar/setting.py.
+# Engine maths (dice, DC tiers, progression, time) stays in valar/rules.py. Names are German until R3.
+
+language: German
+attributes:
+- id: STR
+  name: Stärke
+- id: GES
+  name: Geschick
+- id: KON
+  name: Konstitution
+- id: INT
+  name: Intelligenz
+- id: WEI
+  name: Weisheit
+- id: CHA
+  name: Charisma
+max_attribute: 20
+skills:
+  SKILL-101:
+    name: Klingenwaffen
+    attributes: [STR, GES]
+    group: Kampf (Nah)
+  SKILL-102:
+    name: Wuchtwaffen
+    attributes: [STR]
+    group: Kampf (Nah)
+  SKILL-103:
+    name: Stangenwaffen
+    attributes: [STR, GES]
+    group: Kampf (Nah)
+  SKILL-104:
+    name: Waffenloser Kampf
+    attributes: [STR, GES]
+    group: Kampf (Nah)
+  SKILL-105:
+    name: Bogen
+    attributes: [GES]
+    group: Kampf (Fern)
+  SKILL-106:
+    name: Armbrust
+    attributes: [GES]
+    group: Kampf (Fern)
+  SKILL-107:
+    name: Wurfwaffen
+    attributes: [STR, GES]
+    group: Kampf (Fern)
+  SKILL-108:
+    name: Parade / Schild
+    attributes: [STR, KON]
+    group: Kampf (Taktik)
+  SKILL-109:
+    name: Rüstungsgewöhnung
+    attributes: [KON, STR]
+    group: Kampf (Taktik)
+  SKILL-110:
+    name: Kriegskunst
+    attributes: [INT]
+    group: Kampf (Taktik)
+  SKILL-201:
+    name: Schleichen
+    attributes: [GES]
+    group: Diebeskunst
+  SKILL-202:
+    name: Schlösser knacken
+    attributes: [GES]
+    group: Diebeskunst
+  SKILL-203:
+    name: Taschendiebstahl
+    attributes: [GES]
+    group: Diebeskunst
+  SKILL-204:
+    name: Fallenkunde
+    attributes: [INT, GES]
+    group: Diebeskunst
+  SKILL-301:
+    name: Überzeugen
+    attributes: [CHA]
+    group: Soziales
+  SKILL-302:
+    name: Täuschen
+    attributes: [CHA]
+    group: Soziales
+  SKILL-303:
+    name: Einschüchtern
+    attributes: [STR, CHA]
+    group: Soziales
+  SKILL-304:
+    name: Feilschen
+    attributes: [CHA, INT]
+    group: Soziales
+  SKILL-305:
+    name: Menschenkenntnis
+    attributes: [WEI]
+    group: Soziales
+  SKILL-306:
+    name: Anführen
+    attributes: [CHA]
+    group: Soziales
+  SKILL-307:
+    name: Verführen
+    attributes: [CHA]
+    group: Soziales
+  SKILL-401:
+    name: Erste Hilfe
+    attributes: [INT, WEI]
+    group: Wissen
+  SKILL-402:
+    name: Überleben
+    attributes: [WEI]
+    group: Wissen
+  SKILL-403:
+    name: Athletik
+    attributes: [STR, KON]
+    group: Körper
+  SKILL-404:
+    name: Akrobatik
+    attributes: [GES]
+    group: Körper
+  SKILL-405:
+    name: Wahrnehmung
+    attributes: [WEI]
+    group: Wissen
+  SKILL-406:
+    name: Handwerk (Allgemein)
+    attributes: [INT, GES]
+    group: Handwerk
+  SKILL-407:
+    name: Alchemie
+    attributes: [INT]
+    group: Handwerk
+  SKILL-408:
+    name: Naturkunde
+    attributes: [INT, WEI]
+    group: Handwerk
+  SKILL-409:
+    name: Monsterkunde
+    attributes: [INT, WEI]
+    group: Wissen
+locked_skills:
+  SKILL-501: Ziehen
+perception_skill: SKILL-405
+contest_pairs:
+  SKILL-201: SKILL-405
+  SKILL-203: SKILL-405
+  SKILL-301: SKILL-305
+  SKILL-302: SKILL-305
+  SKILL-303: SKILL-305
+  SKILL-304: SKILL-304
+  SKILL-305: SKILL-302
+  SKILL-306: SKILL-306
+  SKILL-307: SKILL-305
+  SKILL-403: SKILL-403
+  SKILL-404: SKILL-404
+  SKILL-405: SKILL-201
+currency:
+- name: Gulden
+  value: 100
+- name: Groschen
+  value: 10
+- name: Pfennig
+  value: 1
+travel_meters_per_hour:
+  road: 5000
+  path: 4000
+  rough: 2500
+attempt_minutes:
+  moment: 5
+  hour: 60
+  half_day: 360
+weather:
+- up_to: 4
+  name: Kühler Altweibersommer
+  perception: 0
+  checks: 0
+  travel: 1.0
+- up_to: 8
+  name: Herbstlicher Frühnebel
+  perception: -2
+  checks: 0
+  travel: 1.0
+- up_to: 12
+  name: Nasskalter Dauerregen
+  perception: 0
+  checks: 0
+  travel: 1.5
+- up_to: 15
+  name: Rauer Schneeregen
+  perception: 0
+  checks: -1
+  travel: 1.5
+- up_to: 18
+  name: Heulender Böenwind
+  perception: -2
+  checks: 0
+  travel: 1.0
+- up_to: 20
+  name: Unwetter
+  perception: -2
+  checks: 0
+  travel: 2.0
+gather:
+  common:
+    difficulty: DIFF-02
+    max_quantity: 6
+  uncommon:
+    difficulty: DIFF-03
+    max_quantity: 4
+  rare:
+    difficulty: DIFF-04
+    max_quantity: 2
+  very_rare:
+    difficulty: DIFF-05
+    max_quantity: 1
+stake_cap:
+  DIFF-01: 5
+  DIFF-02: 10
+  DIFF-03: 30
+  DIFF-04: 100
+  DIFF-05: 300
+  DIFF-06: 1000
+  DIFF-07: 3000
+ware_template: ware
+page_templates:
+  wissen:
+    type: Wissen
+  brauch:
+    type: Brauch
+    frequency: common
+  ereignis:
+    type: Ereignis
+    frequency: uncommon
+  tier:
+    type: Tier
+    frequency: uncommon
+  pflanze:
+    type: Pflanze
+    frequency: uncommon
+  heilkraut:
+    type: Pflanze
+    frequency: uncommon
+    value_pennies: 4
+    gather_skill: SKILL-408
+  seltenes-kraut:
+    type: Pflanze
+    frequency: rare
+    value_pennies: 12
+    gather_skill: SKILL-408
+ration: ration
+names:
+  hunger: [Satt, Hungrig, Mager, Ausgemergelt, Auszehrend]
+  exhaustion: [Ausgeruht, Müde, Übermüdet, Erschöpft, Gerädert]
+  attitude:
+    -2: feindlich
+    -1: misstrauisch
+    0: neutral
+    1: gewogen
+    2: verbündet
+  wealth:
+    1: bettelarm
+    2: arm
+    3: auskömmlich
+    4: wohlhabend
+    5: reich
+character:
+  start_attribute: 8
+  start_attribute_points: 18
+  max_start_attribute: 15
+  main_skills: 2
+  main_skill_value: 30
+  side_skills: 4
+  side_skill_value: 15

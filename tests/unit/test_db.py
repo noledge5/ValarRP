@@ -33,11 +33,11 @@ def test_an_outdated_game_is_set_aside_not_deleted(tmp_path):
     path = tmp_path / "spiel.db"
     with closing(sqlite3.connect(path)) as old:
         old.execute("CREATE TABLE altes (x)")
-        old.execute(f"PRAGMA user_version = {db.SCHEMA_VERSION - 1}")
+        old.execute(f"PRAGMA user_version = {db.FIRST_MIGRATABLE - 1}")
 
     moved = db.set_aside_outdated(path)
 
-    assert not path.exists() and moved.name.startswith(f"spiel-v{db.SCHEMA_VERSION - 1}-") and moved.exists()
+    assert not path.exists() and moved.name.startswith(f"spiel-v{db.FIRST_MIGRATABLE - 1}-") and moved.exists()
     with closing(sqlite3.connect(moved)) as kept:
         assert kept.execute("SELECT name FROM sqlite_master").fetchone()[0] == "altes"
 
@@ -90,8 +90,10 @@ def test_connect_settings(conn):
         f"INSERT INTO inventory VALUES ('{CAMPAIGN}', 'nobody', 'x', 1)",
         f"INSERT INTO quest_state VALUES ('{CAMPAIGN}', 'nobody', 'q', 'active')",
         f"DELETE FROM campaign WHERE campaign_id = '{CAMPAIGN}'",  # Spieler hängen daran
-        "UPDATE player SET attr_str = 0",  # Attribute: 1 bis 20
-        "UPDATE player SET attr_cha = 21",
+        "UPDATE player_attribute SET value = 0 WHERE attribute_id = 'STR'",  # Attribute: 1 bis 20
+        "UPDATE player_attribute SET value = 21 WHERE attribute_id = 'CHA'",
+        f"INSERT INTO player_attribute VALUES ('{CAMPAIGN}', 'nobody', 'STR', 10)",
+        f"INSERT INTO player_attribute VALUES ('{CAMPAIGN}', '{PLAYER}', 'STR', 10)",  # doppelt
         "UPDATE player SET attribute_points = -1",
         f"UPDATE player_skill SET value = 101 WHERE skill_id = '{SKILL}'",
         f"UPDATE player_skill SET value = -1 WHERE skill_id = '{SKILL}'",
@@ -173,15 +175,16 @@ OPEN_ROLL_INSERT = (
 )
 
 
-def test_only_one_roll_can_be_open_per_campaign(conn, roll_scenario):
+def test_only_one_roll_can_be_open_per_character(conn, roll_scenario):
     add_player(conn, "player-2")
     add_campaign(conn, "campaign-2")
     add_player(conn, PLAYER, campaign_id="campaign-2")
 
     conn.execute(OPEN_ROLL_INSERT, (CAMPAIGN, PLAYER, "DIFF-03", 12, 2))
-    with pytest.raises(sqlite3.IntegrityError):  # auch nicht für eine andere Spielfigur
-        conn.execute(OPEN_ROLL_INSERT, (CAMPAIGN, "player-2", "DIFF-03", 12, 2))
-    conn.execute(OPEN_ROLL_INSERT, ("campaign-2", PLAYER, "DIFF-03", 12, 2))  # andere Kampagne: erlaubt
+    with pytest.raises(sqlite3.IntegrityError):  # a second one for the same character
+        conn.execute(OPEN_ROLL_INSERT, (CAMPAIGN, PLAYER, "DIFF-03", 12, 2))
+    conn.execute(OPEN_ROLL_INSERT, (CAMPAIGN, "player-2", "DIFF-03", 12, 2))  # another character (decision 250)
+    conn.execute(OPEN_ROLL_INSERT, ("campaign-2", PLAYER, "DIFF-03", 12, 2))  # another campaign
 
 
 @pytest.mark.parametrize(
@@ -225,21 +228,59 @@ def test_new_players_start_with_attribute_10_and_no_points(conn):
     add_campaign(conn, CAMPAIGN)
     add_player(conn, PLAYER)
     row = conn.execute("SELECT * FROM player").fetchone()
-    assert [row[f"attr_{a}"] for a in ("str", "ges", "kon", "int", "wei", "cha")] == [10] * 6
+    assert db.player_attributes(conn, CAMPAIGN, PLAYER) == dict.fromkeys(("STR", "GES", "KON", "INT", "WEI", "CHA"), 10)
     assert row["attribute_points"] == 0
 
 
-def test_a_game_of_version_12_without_secrets_gets_the_column_and_keeps_its_npcs(db_path):
-    """Entscheidung 239: die eine Ergänzung ohne neuen Spielstand."""
-    conn = db.connect(db_path)
-    old = db.SCHEMA.replace("    secret        TEXT NOT NULL DEFAULT '',  -- ab der zweiten Begegnung, nur für den Spielleiter (Entscheidung 239)\n", "")
-    assert old != db.SCHEMA
-    conn.executescript(f"BEGIN;{old}PRAGMA user_version = {db.SCHEMA_VERSION};COMMIT;")
+def _game_at_current_version(path):
+    conn = db.connect(path)
+    db.init_schema(conn)
     conn.execute("INSERT INTO campaign (campaign_id, seed) VALUES ('c', 1)")
-    conn.execute("INSERT INTO npc (campaign_id, npc_id, template_id, name, description, location_id) VALUES ('c', 'n', 't', 'N', 'd', 'l')")
+    return conn
+
+
+def test_a_save_from_the_first_migratable_version_on_is_migrated_and_keeps_its_data(db_path, monkeypatch):
+    """Decision 250: from schema 13 on, numbered migrations instead of setting the save aside."""
+    conn = _game_at_current_version(db_path)
+    monkeypatch.setattr(db, "SCHEMA_VERSION", db.SCHEMA_VERSION + 1)
+    monkeypatch.setattr(db, "MIGRATIONS", {db.SCHEMA_VERSION - 1: "ALTER TABLE campaign ADD COLUMN note TEXT"})
+    assert db.set_aside_outdated(db_path) is None and db_path.exists()
 
     db.init_schema(conn)
-    db.init_schema(conn)
+    db.init_schema(conn)  # a second time: nothing left to do
 
-    assert tuple(conn.execute("SELECT name, secret FROM npc").fetchone()) == ("N", "")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+    assert tuple(conn.execute("SELECT campaign_id, note FROM campaign").fetchone()) == ("c", None)
     conn.close()
+
+
+def test_a_failing_migration_changes_nothing(db_path, monkeypatch):
+    conn = _game_at_current_version(db_path)
+    version = db.SCHEMA_VERSION
+    monkeypatch.setattr(db, "SCHEMA_VERSION", version + 1)
+    monkeypatch.setattr(db, "MIGRATIONS", {version: "ALTER TABLE campaign ADD COLUMN note TEXT; SELECT * FROM nope"})
+
+    with pytest.raises(sqlite3.Error):
+        db.init_schema(conn)
+
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == version
+    assert "note" not in {row[1] for row in conn.execute("PRAGMA table_info(campaign)")}
+    assert not conn.in_transaction
+    conn.close()
+
+
+def test_a_missing_migration_stops_with_a_reason(db_path, monkeypatch):
+    conn = _game_at_current_version(db_path)
+    monkeypatch.setattr(db, "SCHEMA_VERSION", db.SCHEMA_VERSION + 1)
+    monkeypatch.setattr(db, "MIGRATIONS", {})
+    with pytest.raises(RuntimeError, match="Keine Migration"):
+        db.init_schema(conn)
+    conn.close()
+
+
+def test_attributes_without_a_row_count_as_10(conn):
+    add_campaign(conn, CAMPAIGN)
+    add_player(conn, PLAYER, attributes={"STR": 14})
+    conn.execute("DELETE FROM player_attribute WHERE attribute_id = 'CHA'")
+    attributes = db.player_attributes(conn, CAMPAIGN, PLAYER)
+    assert (attributes["STR"], attributes["CHA"]) == (14, 10)

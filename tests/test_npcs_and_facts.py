@@ -24,7 +24,7 @@ from tests.helpers import (
     submit,
     write_wiki,
 )
-from valar import queries, wiki
+from valar import db, queries, wiki
 from valar.content import BOOMTOWN, GUILD_HALL
 from valar.models import (
     ACTIONS, CreatePage, Gather, GiveMoney, MeetNpc, Move, NotePlace, RecordFact, RememberNpc, SubmitRoll, Talk,
@@ -84,19 +84,21 @@ def test_1_meeting_a_new_npc_creates_it_here_with_values_from_template_and_chanc
     assert result.status == "accepted"
     row = npc_row(conn, "hanne-russ")
     assert (row["name"], row["template_id"], row["location_id"]) == ("Hanne Ruß", "koehler", GUILD_HALL)
-    assert 9 <= row["attr_str"] <= 13 and row["attr_wei"] == 12 and row["attr_cha"] == 10  # nicht genannt: 10
+    attributes = db.npc_attributes(conn, CAMPAIGN, "hanne-russ")
+    assert 9 <= attributes["STR"] <= 13 and attributes["WEI"] == 12 and attributes["CHA"] == 10  # nicht genannt: 10
     assert 10 <= npc_skills(conn, "hanne-russ")["SKILL-402"] <= 30
     assert 0 <= row["money_pennies"] <= 40
     assert campaign_row(conn)["game_minutes"] == TALK_MINUTES
     # Was der Code würfelt, steht im Spielzug (Entscheidung 62).
     created = result.effects[0]
-    assert (created.attributes["STR"], created.money_pennies) == (row["attr_str"], row["money_pennies"])
+    assert (created.attributes["STR"], created.money_pennies) == (attributes["STR"], row["money_pennies"])
 
 
 def test_1_same_seed_same_npc(conn, make_player, play):
     make_player(seed=11)
     first = play("n1", 0, meet()).effects[0]
     conn.execute("DELETE FROM npc_skill")
+    conn.execute("DELETE FROM npc_attribute")
     conn.execute("DELETE FROM npc")
     second = play("n2", 1, meet()).effects[0]  # andere Revision: anders gewürfelt, aber nachvollziehbar
     assert first.npc_id == second.npc_id == "hanne-russ"

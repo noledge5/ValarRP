@@ -52,7 +52,7 @@ def test_scene_counts_actions_checks_and_cost(tmp_path):
     assert [r.action for r in results] == ["narrate", "submit_quest_items", "narrate", "sleep"]
     assert [r.action_ok for r in results] == [True, True, True, False]
     assert [r.check_ok for r in results] == [True, True, None, True]  # Schlafen ändert das Geld nicht
-    assert results[1].code_result[-1].startswith("Dauer: 10 Min.")
+    assert results[1].code_result[-1].startswith("Took 10 min.")
     summary = stress.summarize("probe", results)
     assert (summary.steps, summary.calls, summary.action_ok, summary.check_ok) == (4, 6, 3, 3)
     assert summary.cost_usd == 0.004  # nur Aufrufe, die Kosten melden
@@ -114,3 +114,29 @@ def test_hanging_call_ends_after_total_timeout():
     with pytest.raises(llm.TransportError, match="Gesamtzeit"):
         transport.post("https://x.example/v1/chat/completions", {}, b"{}", 0.1)
     assert transport.calls[0].status == 0 and transport.calls[0].error == "Gesamtzeit überschritten"
+
+
+def story(text: str, changes=(), roll=None, cost: float = 0.001):
+    content = json.dumps({"text": text, "changes": list(changes), "roll": roll, "ideas": []})
+    body = {"choices": [{"message": {"content": content}}], "usage": {"prompt_tokens": 100, "completion_tokens": 10, "cost": cost}}
+    return llm.HttpResponse(200, json.dumps(body).encode())
+
+
+def test_the_one_call_pipeline_is_measured_by_its_changes(tmp_path):
+    """Decision 252: a turn fits if any of its changes is expected; talk is narration; corrections are reported."""
+    transport = FakeTransport(
+        story("Die Wege sind matschig.", [{"type": "move", "to": "Lindenheim"}]),
+        story("Der Bauer kratzt sich am Kopf.", [{"type": "pay", "amount": 99999, "to": None, "reason": "Auskunft"}]),
+        story("Du rollst dich unter der Linde ein.", [{"type": "sleep"}]),
+        story("Zurück durch den Matsch.", [{"type": "move", "to": "Sturmhagen"}]),
+    )
+    results = stress.run_scene(
+        PROVIDER, SCENES["wege"], 1, db_path=tmp_path / "probe.db", wiki=default_wiki(), budget=stress.Budget(1.0),
+        transport=transport, environ={"PROBE_KEY": KEY}, pipeline="one_call",
+    )
+    assert [r.action for r in results] == ["move", "give_money", "sleep", "move"]
+    assert [r.action_ok for r in results] == [True, False, True, True]
+    assert [r.check_ok for r in results] == [True, True, True, True]
+    assert results[1].corrections and results[1].corrections[0].startswith("Nicht geschehen: ")
+    assert "- Korrekturen: Nicht geschehen: " in stress.transcript("probe", results)
+    assert len(transport.requests) == 4

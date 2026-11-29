@@ -102,7 +102,7 @@ def _submit(
 
     if expected_revision != revision:
         resolution = Rejected(
-            "stale_revision", "Der Spielstand hat sich geändert. Bitte neu laden."
+            "stale_revision", "The game state has changed. Please reload."
         )
     else:
         with db.read_only(conn):

@@ -111,6 +111,9 @@ button.klein{padding:.2rem .6rem;font-size:.75rem}
 .wurf-feld{display:flex;gap:.5rem;align-items:center}
 .wurf-feld label{font-family:var(--sans);font-weight:500;white-space:nowrap}
 .wurf-feld input{width:4.6rem;text-align:center;font-size:1.2rem;margin-left:.3rem}
+.wuerfel{grid-column:1/-1;display:grid;grid-template-columns:repeat(10,1fr);gap:.3rem;border:0;padding:0;margin:0}
+.wuerfel legend{font-family:var(--sans);font-weight:500;padding:0 0 .3rem}
+.wuerfel button{font-family:var(--sans);font-size:1.05rem;padding:.45rem 0;min-width:0}
 .nachholen{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin-bottom:.8rem;font-family:var(--sans)}
 .nachholen p{margin:0;flex:1}
 .eingabe{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem .5rem;align-items:end;margin:0 auto}
@@ -125,7 +128,7 @@ button.klein{padding:.2rem .6rem;font-size:.75rem}
 .eingabe:has(input[value=rede]:checked) textarea{font-style:italic}
 .du.rede{font-style:italic}
 .eingabe button{height:2.9rem}
-.wartend .eingabe textarea,.wartend .wurf input{opacity:.6}
+.wartend .eingabe textarea,.wartend .wurf button{opacity:.6}
 
 /* Melde-Knopf an jedem Zug (Entscheidung 206): leise, rechts unter dem Zug; offen ein kleines Formular. */
 .melden{margin:.35rem 0 0;font:500 .82rem/1.4 var(--sans)}
@@ -274,6 +277,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .erzaehlung p{text-align:left}
   .wurf{grid-template-columns:1fr;padding:.6rem .8rem}
   .wurf-feld{justify-content:space-between}
+  .wuerfel{grid-template-columns:repeat(5,1fr)}
   .unten{position:sticky;bottom:0;z-index:4;background:var(--papier-dunkel);
     padding:.5rem var(--rand) calc(.7rem + env(safe-area-inset-bottom))}
   /* Ohne Skript steht die Seitenleiste unter dem Chat. */

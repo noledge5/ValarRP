@@ -1,0 +1,235 @@
+"""The one-call turn's reply (decision 252): narration plus proposed changes and an optional roll, with names instead of
+IDs. This module only describes and matches; the turn pipeline submits the changes as ordinary actions, so resolvers
+check them and only apply.py writes."""
+
+import difflib
+import re
+from typing import Annotated, Literal, Union
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
+
+from valar.wiki import slug
+
+_STRICT = ConfigDict(extra="forbid", frozen=True)
+
+MAX_CHANGES = 8
+MAX_TEXT = 2000
+MIN_TEXT = 20
+# measured (decision 254): DeepSeek once narrated a whole turn and a roll reason in Chinese. The games are written in
+# Latin script, so a reply with CJK characters is invalid and the client asks again.
+FOREIGN_SCRIPT = re.compile("[%s]" % "".join(f"{chr(low)}-{chr(high)}" for low, high in (
+    (0x3040, 0x30FF), (0x3400, 0x9FFF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF))))
+# what models write when they mean nobody (measured: "niemand", "x"); such a name is no person
+PLACEHOLDERS = {"", "x", "niemand", "keiner", "keine", "nobody", "none", "null", "no-one", "noone", "unknown",
+                "unbekannt", "n-a"}
+FOUND = "found"  # the source of an ownerless find
+DIFFICULTY_WORDS = {
+    "very_easy": "DIFF-01",
+    "easy": "DIFF-02",
+    "average": "DIFF-03",
+    "hard": "DIFF-04",
+    "very_hard": "DIFF-05",
+    "extreme": "DIFF-06",
+    "legendary": "DIFF-07",
+}
+
+
+# --- What the model may propose ---
+
+
+class MoveTo(BaseModel):
+    model_config = _STRICT
+    type: Literal["move"] = "move"
+    to: str = Field(min_length=1, max_length=80)
+
+
+class Joins(BaseModel):
+    model_config = _STRICT
+    type: Literal["joins"] = "joins"
+    who: str = Field(min_length=1, max_length=80)
+
+
+class Leaves(BaseModel):
+    model_config = _STRICT
+    type: Literal["leaves"] = "leaves"
+    who: str = Field(min_length=1, max_length=80)
+
+
+class Pay(BaseModel):
+    model_config = _STRICT
+    type: Literal["pay"] = "pay"
+    amount: int = Field(gt=0, le=1_000_000)
+    to: str | None = Field(default=None, max_length=80)
+    reason: str = Field(min_length=1, max_length=120)
+
+
+class Receive(BaseModel):
+    model_config = _STRICT
+    type: Literal["receive"] = "receive"
+    giver: str = Field(min_length=1, max_length=80)
+    what: Literal["money", "item"] = "money"
+    item: str | None = Field(default=None, max_length=60)
+    amount: int = Field(default=0, ge=0, le=1_000_000)  # an upper bound; 0: what the code allows
+    reason: str = Field(min_length=1, max_length=120)
+
+
+class HandOver(BaseModel):
+    model_config = _STRICT
+    type: Literal["hand_over"] = "hand_over"
+    item: str = Field(min_length=1, max_length=60)
+    quantity: int = Field(default=1, ge=1, le=100)
+    to: str | None = Field(default=None, max_length=80)
+
+
+class GoToSleep(BaseModel):
+    model_config = _STRICT
+    type: Literal["sleep"] = "sleep"
+
+
+class NewPerson(BaseModel):
+    model_config = _STRICT
+    type: Literal["new_person"] = "new_person"
+    template: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=60)
+    description: str = Field(min_length=1, max_length=300)
+    wants: str = Field(min_length=1, max_length=200)
+    fears: str = Field(min_length=1, max_length=200)
+
+
+class BondChange(BaseModel):
+    model_config = _STRICT
+    type: Literal["bond"] = "bond"
+    who: str = Field(min_length=1, max_length=80)
+    memory: str = Field(min_length=1, max_length=200)
+    attitude: Literal["better", "worse", "same"] = "same"
+
+
+class NoteChange(BaseModel):
+    model_config = _STRICT
+    type: Literal["note"] = "note"
+    kind: Literal["fact", "rumor"] = "fact"
+    text: str = Field(min_length=1, max_length=300)
+    subject: str | None = Field(default=None, max_length=80)
+    source: str | None = Field(default=None, max_length=80)
+
+
+class TimePasses(BaseModel):
+    """How long the turn takes when nothing else in it takes time (decision 254). "until_next": up to the next thing
+    on the timetable, e.g. waiting for class or sitting through the feast."""
+
+    model_config = _STRICT
+    type: Literal["time"] = "time"
+    passes: Literal["minutes", "quarter_hour", "hour", "until_next"] = "minutes"
+
+
+class ChooseCircle(BaseModel):
+    """The player's choice at the Trial of the Circles (decision 254); once, and only when the player chose."""
+
+    model_config = _STRICT
+    type: Literal["circle"] = "circle"
+    name: str = Field(min_length=1, max_length=60)
+
+
+class LearnSpell(BaseModel):
+    """The character learns a formula a lesson or a book here teaches now (decision 255)."""
+
+    model_config = _STRICT
+    type: Literal["learn"] = "learn"
+    formula: str = Field(min_length=1, max_length=60)
+
+
+class PlaceChange(BaseModel):
+    model_config = _STRICT
+    type: Literal["place"] = "place"
+    text: str = Field(min_length=1, max_length=200)
+
+
+Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | TimePasses
+          | NewPerson | BondChange | NoteChange | PlaceChange)
+HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell)  # become game turns with consequences
+
+
+class RollProposal(BaseModel):
+    model_config = _STRICT
+    skill: str = Field(min_length=1)
+    difficulty: Literal[tuple(DIFFICULTY_WORDS)] = "average"  # type: ignore[valid-type]
+    against: str | None = Field(default=None, max_length=80)
+    reason: str = Field(min_length=1, max_length=200)
+    duration: Literal["moment", "hour", "half_day"] = "moment"
+    win: Literal["nothing", "money", "item"] = "nothing"
+    item: str | None = Field(default=None, max_length=60)
+    source: str | None = Field(default=None, max_length=80)  # a person here or "found"
+    loss: bool = False
+    formula: str | None = Field(default=None, max_length=60)  # a formula cast with an effect skill (decision 255)
+
+
+class Suggestion(BaseModel):
+    model_config = _STRICT
+    kind: Literal["action", "speech"]
+    text: str = Field(min_length=1, max_length=120)
+
+
+class StoryReply(BaseModel):
+    model_config = _STRICT
+    # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
+    text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
+    changes: tuple[Change, ...] = Field(default=(), max_length=MAX_CHANGES)
+    roll: RollProposal | None = None
+    ideas: tuple[Suggestion, ...] = Field(default=(), max_length=3)
+
+    @model_validator(mode="after")
+    def _one_script(self) -> "StoryReply":
+        if FOREIGN_SCRIPT.search(self.model_dump_json()):
+            raise ValueError("the reply must be written in the game's language, not in another script")
+        return self
+
+
+def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
+                  kinds: tuple[type[BaseModel], ...] | None = None) -> TypeAdapter:
+    """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
+    places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field."""
+    members = []
+    for model in kinds or Change.__args__:
+        if model is NewPerson:
+            if not templates:
+                continue
+            model = create_model("NewPerson", __base__=NewPerson, template=(Literal[templates], ...))
+        members.append(model)
+    change = members[0] if len(members) == 1 else Annotated[Union[tuple(members)], Field(discriminator="type")]
+    fields: dict = {"changes": (tuple[change, ...], Field(default=(), max_length=MAX_CHANGES))}
+    if roll:
+        proposal = create_model("RollProposal", __base__=RollProposal, skill=(Literal[skills], ...))
+        fields["roll"] = (proposal | None, None)
+    else:
+        fields["roll"] = (None, None)
+    return TypeAdapter(create_model("StoryReply", __base__=StoryReply, **fields))
+
+
+# --- Names instead of IDs ---
+
+
+def placeholder(given: str | None) -> bool:
+    """True for an empty name or one that means nobody."""
+    return given is None or slug(given) in PLACEHOLDERS
+
+
+def match(given: str | None, names: dict[str, str]) -> str | None:
+    """The ID whose name fits `given` (decision 252): the ID itself, the same name, a unique first or last name, or a
+    close spelling. `names` maps ID → name. None if nothing fits or two fit equally."""
+    if placeholder(given):
+        return None
+    if given in names:
+        return given
+    wanted = slug(given)
+    exact = [key for key, name in names.items() if slug(name) == wanted or slug(key) == wanted]
+    if len(exact) == 1:
+        return exact[0]
+    parts = [key for key, name in names.items() if wanted and wanted in slug(name).split("-")]
+    if len(parts) == 1:
+        return parts[0]
+    slugs = {slug(name): key for key, name in names.items()}
+    close = difflib.get_close_matches(wanted, list(slugs), n=2, cutoff=0.8)
+    if len(close) == 1 or (len(close) == 2 and difflib.SequenceMatcher(None, wanted, close[0]).ratio()
+                           > difflib.SequenceMatcher(None, wanted, close[1]).ratio()):
+        return slugs[close[0]]
+    return None

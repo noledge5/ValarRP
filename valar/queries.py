@@ -5,11 +5,11 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import db, rules, search
+from valar import db, rules, schedule, search
 from valar.content import CONTENT, Content
-from valar.db import ATTRIBUTE_COLUMNS
-from valar.models import CONSEQUENCES, Frequency, NpcRoll
-from valar.resolve import campaign_wiki, pages_here, stages_for
+from valar.db import player_attributes
+from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
+from valar.resolve import campaign_wiki, known_formulas, pages_here, stages_for, teachable_formulas
 from valar.turns import UnknownCampaign
 from valar.wiki import Page, Wiki, default_wiki
 
@@ -71,6 +71,7 @@ class NpcView(BaseModel):
     attitude: int = 0  # Haltung zur abfragenden Figur, -2 bis 2; 0 auch ohne Figur
     memories: list[str] = []  # was zwischen beiden geschah, älteste zuerst, höchstens MAX_NPC_MEMORY_SHOWN
     secret: str = ""  # nur für den Spielleiter, nie für die Seite (Entscheidung 239)
+    follows: bool = False  # accompanies the asking character (decision 252)
 
 
 class FactView(BaseModel):
@@ -110,8 +111,8 @@ class LookResult(BaseModel):
     @property
     def standing(self) -> list[str]:
         """Wohlstand und Herrschaft in Worten, z. B. ["Wohlstand: arm", "Herrschaft: Die Fürsten"]."""
-        return ([f"Wohlstand: {rules.WEALTH_NAMES[self.wealth]}"] if self.wealth else []) + (
-            [f"Herrschaft: {self.ruled_by}"] if self.ruled_by else []
+        return ([f"Wealth: {rules.WEALTH_NAMES[self.wealth]}"] if self.wealth else []) + (
+            [f"Ruled by: {self.ruled_by}"] if self.ruled_by else []
         )
 
 
@@ -153,6 +154,32 @@ class OpenRollView(BaseModel):
     stakes: tuple[str, ...] = ()  # der Einsatz in Worten, schon gekürzt (Entscheidung 231)
 
 
+class FormulaView(BaseModel):
+    """A formula the character knows (decision 255)."""
+
+    model_config = _FROZEN
+
+    formula_id: str
+    name: str
+    effect: str  # the effect skill's name
+    mastery: int
+    cost: int
+
+
+class MagicView(BaseModel):
+    """Charge, storm-burn and formulas (decision 255); None in a setting without magic."""
+
+    model_config = _FROZEN
+
+    charge: int
+    cap: int
+    regen_minutes: int
+    burn: int  # malus on all checks until the next sleep
+    marks: int  # lasting frost-marks
+    formulas: list[FormulaView]
+    taught_here: list[str]  # names of the formulas a lesson or book here teaches now and the character lacks
+
+
 class ConditionView(BaseModel):
     """Hunger, Erschöpfung und Wetter (Entscheidung 101), mit dem Malus, den sie beim Öffnen einer Probe geben."""
 
@@ -188,6 +215,9 @@ class StatusResult(BaseModel):
     quests: dict[str, str]
     open_roll: OpenRollView | None
     condition: ConditionView
+    circle: str | None = None  # name of the academy Circle (decision 254)
+    agenda: list[str] = []  # "Now: …", "Next: …", "Curfew" from the timetable (decision 254)
+    magic: MagicView | None = None  # decision 255
 
 
 def look(
@@ -225,10 +255,10 @@ def look(
             for page, frequency in (around.occurring if around else ())
         ]
         npcs = conn.execute(
-            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret FROM npc"
-            " WHERE campaign_id = ? AND location_id = ?"
+            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, follows = ? AS follows"
+            " FROM npc WHERE campaign_id = ? AND location_id = ?"
             " ORDER BY name, npc_id",
-            (campaign_id, location_id),
+            (player_id, campaign_id, location_id),
         ).fetchall()
         bonds = _bonds(conn, campaign_id, player_id)
         place_memory = [row["text"] for row in conn.execute(
@@ -334,6 +364,7 @@ def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {}))
         wants=row["wants"],
         fears=row["fears"],
         secret=row["secret"] if "secret" in row.keys() else "",
+        follows=bool(row["follows"]) if "follows" in row.keys() else False,
         attitude=attitudes.get(row["npc_id"], 0),
         memories=memories.get(row["npc_id"], []),
     )
@@ -397,9 +428,11 @@ def status(
         ).fetchall()
         open_roll = conn.execute(
             "SELECT player_id, skill_id, difficulty, dc, bonus, ticks_on_success, reason, minutes, npc_roll_json,"
-            " on_success_json FROM open_roll WHERE campaign_id = ?",
-            (campaign_id,),
+            " on_success_json, cast_json FROM open_roll WHERE campaign_id = ? AND player_id = ?",
+            (campaign_id, player_id),
         ).fetchone()
+        attributes = player_attributes(conn, campaign_id, player_id)
+        formulas = known_formulas(conn, campaign_id, player_id) if rules.MAGIC is not None else {}
 
     scene = rules.scene_start(player["arrived_at"], game_minutes, content.start_minute_of_day)
     location = content.locations.get(player["location_id"])
@@ -412,7 +445,7 @@ def status(
         location_name=location.name if location else player["location_id"],
         scene_start=scene,
         money_pennies=player["money_pennies"],
-        attributes={name: player[column] for name, column in ATTRIBUTE_COLUMNS.items()},
+        attributes=attributes,
         attribute_points=player["attribute_points"],
         level=rules.level(sum(row["ups"] for row in skills)),
         background=player["background"],
@@ -429,9 +462,49 @@ def status(
         ],
         inventory={row["item_id"]: row["quantity"] for row in inventory},
         quests={row["quest_id"]: row["status"] for row in quests},
-        open_roll=_open_roll_view(open_roll) if open_roll else None,
+        open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content)) if open_roll else None,
         condition=_condition(player, game_minutes, seed, content),
+        circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
+        agenda=agenda_lines(content, game_minutes),
+        magic=_magic(player, attributes, formulas, game_minutes, content),
     )
+
+
+def _magic(player, attributes, formulas, game_minutes: int, content: Content) -> MagicView | None:
+    if rules.MAGIC is None:
+        return None
+    cap = rules.charge_cap(attributes)
+    return MagicView(
+        charge=rules.charge_now(player["charge"], player["charge_at"], game_minutes, cap),
+        cap=cap,
+        regen_minutes=rules.MAGIC.regen_minutes,
+        burn=player["burn"],
+        marks=player["storm_marks"],
+        formulas=[
+            FormulaView(formula_id=key, name=rules.FORMULAS[key].name, effect=rules.SKILLS[rules.FORMULAS[key].effect].name,
+                        mastery=row["mastery"], cost=rules.FORMULAS[key].cost)
+            for key, row in formulas.items() if key in rules.FORMULAS
+        ],
+        taught_here=[rules.FORMULAS[key].name for key in teachable_formulas(content, player["location_id"], game_minutes)
+                     if key not in formulas],
+    )
+
+
+def agenda_lines(content: Content, game_minutes: int) -> list[str]:
+    """What the timetable says now and next (decision 254); empty without a timetable."""
+    day, minute = rules.clock(game_minutes, content.start_minute_of_day)
+    found = schedule.agenda(content, day, minute)
+    if found is None:
+        return []
+    names = {member.npc_id: member.name for member in content.cast}
+    lines = [f"Today: {found.weekday}, day {day}"] if found.weekday else []
+    lines += [f"Now: {schedule.describe(entry, content, names)}" for entry in found.now]
+    if found.next is not None:
+        when = f"{schedule.weekday_name(content, found.next_day)} " if found.next_day else ""
+        lines.append(f"Next: {when}{schedule.describe(found.next, content, names)}")
+    if found.curfew:
+        lines.append(f"Curfew ({content.curfew[0]}–{content.curfew[1]}): students belong in their common rooms")
+    return lines
 
 
 def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Content) -> ConditionView:
@@ -449,11 +522,21 @@ def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Conte
     )
 
 
-def _open_roll_view(row: sqlite3.Row) -> OpenRollView:
-    values = {key: row[key] for key in row.keys() if key not in ("npc_roll_json", "on_success_json")}
+def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None) -> OpenRollView:
+    values = {key: row[key] for key in row.keys() if key not in ("npc_roll_json", "on_success_json", "cast_json")}
     npc_roll = NpcRoll.model_validate_json(row["npc_roll_json"]) if row["npc_roll_json"] else None
     stakes = tuple(c.line() for c in CONSEQUENCES.validate_json(row["on_success_json"]) if c.type == "stake")
+    if "cast_json" in row.keys() and row["cast_json"]:  # decision 255: the price of the magic, before the roll
+        stakes += (cast_line(Cast.model_validate_json(row["cast_json"]), magic.charge if magic else None),)
     return OpenRollView(**values, npc_roll=npc_roll, stakes=stakes)
+
+
+def cast_line(cast: Cast, charge: int | None) -> str:
+    how = rules.FORMULAS[cast.formula_id].name if cast.formula_id in rules.FORMULAS else "raw, without a formula: one step harder"
+    line = f"Draws {cast.cost} charge ({how})"
+    if charge is not None and charge < cast.cost:
+        line += f"; you hold {charge}: overdrawing risks storm-burn"
+    return line
 
 
 def _campaign(conn: sqlite3.Connection, campaign_id: str) -> tuple[int, int]:

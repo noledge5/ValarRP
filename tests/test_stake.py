@@ -59,20 +59,20 @@ def test_a_gain_is_cut_to_the_cap_of_the_stage_and_shown_before_the_roll(conn, s
     try_for(conn, Gain(source="udo", pennies=500), loss=True)  # SG 12: höchstens 3 Tagelöhne
 
     assert stakes(conn) == (
-        "Bei Erfolg: 3 Groschen von Udo", "Bei kritischem Erfolg dazu: 2 Groschen", "Bei Fehlschlag: du verlierst 1 Groschen, 5 Pfennig an Udo"
+        "On success: 3 Groschen from Udo", "On a critical success, also: 2 Groschen", "On failure: you lose 1 Groschen, 5 Pfennig to Udo"
     )
 
 
 def test_an_npc_gives_at_most_what_is_in_his_purse(conn, scene):
     try_for(conn, Gain(source="udo", pennies=500), difficulty="DIFF-05")  # Obergrenze 300, Beutel 50
 
-    assert stakes(conn) == ("Bei Erfolg: 5 Groschen von Udo",)  # kritisch: nichts mehr im Beutel
+    assert stakes(conn) == ("On success: 5 Groschen from Udo",)  # kritisch: nichts mehr im Beutel
 
 
 def test_without_a_number_the_code_takes_what_stage_and_source_allow(conn, scene):
     try_for(conn, Gain(source="udo"))  # das Modell nennt meist keinen Betrag: SG 12 gibt 3 Groschen
 
-    assert stakes(conn)[0] == "Bei Erfolg: 3 Groschen von Udo"
+    assert stakes(conn)[0] == "On success: 3 Groschen from Udo"
 
 
 def test_nothing_at_stake_and_no_loss_without_the_model_naming_one(conn, scene):
@@ -116,7 +116,7 @@ def test_a_failure_costs_at_most_half_and_goes_to_the_source(conn, scene, die):
 def test_a_herrenless_find_needs_no_purse(conn, scene):
     try_for(conn, Gain(source="fund", pennies=10), difficulty="DIFF-01")  # SG 8: höchstens ½ Tagelohn
 
-    assert stakes(conn) == ("Bei Erfolg: 5 Pfennig als Fund", "Bei kritischem Erfolg dazu: 5 Pfennig")
+    assert stakes(conn) == ("On success: 5 Pfennig as a find", "On a critical success, also: 5 Pfennig")
 
 
 def test_a_contest_loss_goes_to_the_opponent(conn, scene):
@@ -124,7 +124,7 @@ def test_a_contest_loss_goes_to_the_opponent(conn, scene):
                      gain=Gain(source="udo", pennies=40))
     submit(conn, "s1", 0, action=action)
 
-    assert stakes(conn)[-1].endswith("an Udo")
+    assert stakes(conn)[-1].endswith("to Udo")
     assert open_roll_row(conn) is not None
 
 
@@ -133,7 +133,7 @@ def test_a_contest_loss_goes_to_the_opponent(conn, scene):
 
 def test_a_new_ware_becomes_a_page_whose_value_the_code_caps(conn, scene, test_wiki):
     try_for(conn, Gain(kind="ware", source="udo", pennies=900, item="Silberring"), test_wiki=test_wiki)
-    assert stakes(conn) == ("Bei Erfolg: Silberring (Wert 3 Groschen) von Udo",)
+    assert stakes(conn) == ("On success: Silberring (worth 3 Groschen) from Udo",)
 
     roll(conn, "s2", 1, value=20, wiki=test_wiki)  # eine Ware kommt auch kritisch nur einmal
 

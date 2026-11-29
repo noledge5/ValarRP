@@ -119,12 +119,14 @@ def test_4_while_a_roll_is_open_every_other_action_is_rejected(conn, roll_scenar
     quest = submit(conn, "req-4c", expected_revision=1)  # eine ganz andere Aktion
     assert (quest.status, quest.reject_code) == ("rejected", "roll_pending")
 
-    # Auch eine andere Spielfigur: Es ist höchstens eine Probe je Kampagne offen.
-    other_player = attempt(conn, "req-4d", expected_revision=1, player_id="player-2")
-    assert other_player.reject_code == "roll_pending"
-
     assert open_roll_row(conn)["player_id"] == PLAYER
     assert campaign_row(conn)["revision"] == 1
+
+    # Another character is not blocked: one open roll per character (decision 250).
+    other_player = attempt(conn, "req-4d", expected_revision=1, player_id="player-2")
+    assert other_player.status == "awaiting_roll"
+    players = [row[0] for row in conn.execute("SELECT player_id FROM open_roll ORDER BY player_id")]
+    assert sorted(players) == sorted([PLAYER, "player-2"])
 
 
 def test_5_roll_without_an_open_roll_is_rejected(conn, roll_scenario):
@@ -193,15 +195,12 @@ def test_7b_tenth_skill_up_gives_a_level_and_an_attribute_point(
 
 
 def test_8_routine_gives_no_ticks(conn, roll_scenario):
-    # DIFF-01 hat SG 8; mit Bonus +5 reicht eine 3. Das ist Routine.
-    opened = attempt(conn, "req-8a", expected_revision=0, difficulty="DIFF-01")
-    assert opened.effects[0].ticks_on_success == 0
+    # DIFF-01 hat SG 8; mit Bonus +5 reicht eine 3. Das ist Routine: no roll at all (decision 252).
+    result = attempt(conn, "req-8a", expected_revision=0, difficulty="DIFF-01")
 
-    result = roll(conn, "req-8b", expected_revision=1, value=10)
-
-    assert result.check.outcome == "success"
-    assert result.check.ticks == 0
-    assert result.effects == [ClearOpenRoll(), MOMENT]  # Routine verbraucht die Szene nicht
+    assert result.status == "accepted" and open_roll_row(conn) is None
+    assert result.check == CheckResult(die=None, bonus=5, total=None, dc=8, outcome="success", ticks=0, skill_points=0)
+    assert result.effects == [MOMENT]  # Routine verbraucht die Szene nicht
     assert skill_row(conn) == (30, 0, 0)
 
 

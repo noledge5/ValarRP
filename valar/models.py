@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from valar.setting import SETTING
+
 _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 DifficultyId = Literal["DIFF-01", "DIFF-02", "DIFF-03", "DIFF-04", "DIFF-05", "DIFF-06", "DIFF-07"]
@@ -14,8 +16,8 @@ AttemptDuration = Literal["moment", "hour", "half_day"]
 RouteKind = Literal["road", "path", "rough"]
 # Wie oft etwas vorkommt (Entscheidung 88), von häufig bis sehr selten. Die Zahlen kommen mit 1e.
 Frequency = Literal["common", "uncommon", "rare", "very_rare"]
-# Die sechs Attribute (ATTR-01 bis ATTR-06), wie rules.ATTRIBUTES.
-AttributeId = Literal["STR", "GES", "KON", "INT", "WEI", "CHA"]
+# Die Attribute des Settings (Valar 1: ATTR-01 bis ATTR-06), wie rules.ATTRIBUTES (Entscheidung 249).
+AttributeId = Literal[tuple(a.id for a in SETTING.rules.attributes)]  # type: ignore[valid-type]
 
 
 # --- Aktionen: das Modell fordert sie an, der Code bestimmt die Folgen ---
@@ -63,6 +65,7 @@ class AttemptAction(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
     gain: Gain | None = None  # Einsatz (Entscheidung 231)
     loss: bool = False  # ein Fehlschlag kostet Geld; wie viel, bestimmt der Code
+    formula_id: str | None = None  # a formula cast with an effect skill (decision 255)
 
 
 class Move(BaseModel):
@@ -239,6 +242,77 @@ class MarkScarcity(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class PassTime(BaseModel):
+    """Time passes without anything else happening: talk, waiting, a lesson listened to (decision 254)."""
+
+    model_config = _STRICT
+
+    type: Literal["pass_time"] = "pass_time"
+    minutes: int = Field(gt=0, le=16 * 60)
+
+
+class JoinCircle(BaseModel):
+    """The character joins a Circle of the academy, once (decision 254). The player chooses at the Trial."""
+
+    model_config = _STRICT
+
+    type: Literal["join_circle"] = "join_circle"
+    circle_id: str = Field(min_length=1)
+
+
+class LearnFormula(BaseModel):
+    """The character learns a formula that a lesson here or a book here teaches (decision 255)."""
+
+    model_config = _STRICT
+
+    type: Literal["learn_formula"] = "learn_formula"
+    formula_id: str = Field(min_length=1)
+
+
+class JoinNpc(BaseModel):
+    """An NPC here comes along with the character until it leaves (decision 252). No roll, no time."""
+
+    model_config = _STRICT
+
+    type: Literal["join_npc"] = "join_npc"
+    npc_id: str = Field(min_length=1)
+
+
+class LeaveNpc(BaseModel):
+    """A companion stays behind (decision 252)."""
+
+    model_config = _STRICT
+
+    type: Literal["leave_npc"] = "leave_npc"
+    npc_id: str = Field(min_length=1)
+
+
+class ReceiveGift(BaseModel):
+    """An NPC here gives the character money or a thing without a roll (decision 252). The world laws trim it: at
+    most what the NPC has and at most GIFT_CAP; the code decides the amount, the model's number is an upper bound."""
+
+    model_config = _STRICT
+
+    type: Literal["receive_gift"] = "receive_gift"
+    npc_id: str = Field(min_length=1)
+    kind: Literal["money", "item"] = "money"
+    item: str | None = Field(default=None, min_length=1, max_length=60)
+    pennies: int = Field(default=0, ge=0, le=1_000_000)
+    reason: str = Field(min_length=1, max_length=120)
+
+
+class GiveItem(BaseModel):
+    """The character hands over or leaves a thing it carries (decision 252); to an NPC here or to no one."""
+
+    model_config = _STRICT
+
+    type: Literal["give_item"] = "give_item"
+    item_id: str = Field(min_length=1)
+    quantity: int = Field(default=1, ge=1, le=100)
+    npc_id: str | None = Field(default=None, min_length=1)
+    reason: str = Field(min_length=1, max_length=120)
+
+
 class SubmitRoll(BaseModel):
     """Der Spieler tippt das Ergebnis seines analogen W20 ein."""
 
@@ -267,7 +341,14 @@ Action = Annotated[
     | GiveMoney
     | RememberNpc
     | NotePlace
-    | KeepSecret,
+    | KeepSecret
+    | JoinNpc
+    | LeaveNpc
+    | ReceiveGift
+    | GiveItem
+    | JoinCircle
+    | LearnFormula
+    | PassTime,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -487,10 +568,10 @@ class Stake(BaseModel):
 
     def line(self) -> str:
         if "failure" in self.outcomes:
-            return f"Bei Fehlschlag: {self.label}"
+            return f"On failure: {self.label}"
         if self.outcomes == ("critical_success",):
-            return f"Bei kritischem Erfolg dazu: {self.label}"
-        return f"Bei Erfolg: {self.label}"
+            return f"On a critical success, also: {self.label}"
+        return f"On success: {self.label}"
 
 
 # Was ein Ausgang bewirkt; beim Öffnen festgehalten, beim Wurf angewandt (Entscheidung 61). Ohne `Stake` nur Erfolg.
@@ -508,6 +589,17 @@ class NpcRoll(BaseModel):
     die: int = Field(ge=1, le=20)
     bonus: int
     total: int
+
+
+class Cast(BaseModel):
+    """Magic in a check (decision 255): what it draws and the code's d20 for a storm-burn, thrown when the check opens
+    like an NPC's roll. Without `formula_id` the character draws raw."""
+
+    model_config = _STRICT
+
+    formula_id: str | None = None
+    cost: int = Field(ge=1)
+    burn_die: int = Field(ge=1, le=20)
 
 
 class OpenRoll(BaseModel):
@@ -530,6 +622,7 @@ class OpenRoll(BaseModel):
     scene: int = Field(ge=0)
     on_success: tuple[RollConsequence, ...] = ()
     npc_roll: NpcRoll | None = None  # nur bei der Vergleichsprobe
+    cast: Cast | None = None  # magic: charge and storm-burn are settled at the roll (decision 255)
 
 
 class ClearOpenRoll(BaseModel):
@@ -567,6 +660,86 @@ class GrantAttributePoints(BaseModel):
     points: int = Field(gt=0)
 
 
+class SetFollows(BaseModel):
+    """An NPC starts or stops accompanying the acting character (decision 252)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_follows"] = "set_follows"
+    npc_id: str = Field(min_length=1)
+    follows: bool
+
+
+class SetCircle(BaseModel):
+    """The character's Circle (decision 254)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_circle"] = "set_circle"
+    circle_id: str = Field(min_length=1)
+
+
+class MoveNpc(BaseModel):
+    """A companion arrives with the character (decision 252), or the timetable moves a member of the cast (254)."""
+
+    model_config = _STRICT
+
+    type: Literal["move_npc"] = "move_npc"
+    npc_id: str = Field(min_length=1)
+    location_id: str = Field(min_length=1)
+
+
+class SetCharge(BaseModel):
+    """The character's charge as of game minute `at` (decision 255); it comes back by itself from there."""
+
+    model_config = _STRICT
+
+    type: Literal["set_charge"] = "set_charge"
+    charge: int = Field(ge=0)
+    at: int = Field(ge=0)
+
+
+class SetBurn(BaseModel):
+    """Storm-burn (decision 255): `malus` on all checks until the next night's sleep, `marks` new frost-marks.
+    `label` is the table row, for the story."""
+
+    model_config = _STRICT
+
+    type: Literal["set_burn"] = "set_burn"
+    malus: int = Field(ge=0, le=6)
+    marks: int = Field(default=0, ge=0)
+    label: str = ""
+
+
+class LowerAttribute(BaseModel):
+    """An attribute lost for good (storm-burn); never below 1."""
+
+    model_config = _STRICT
+
+    type: Literal["lower_attribute"] = "lower_attribute"
+    attribute: AttributeId
+    points: int = Field(gt=0)
+
+
+class AddFormula(BaseModel):
+    model_config = _STRICT
+
+    type: Literal["add_formula"] = "add_formula"
+    formula_id: str = Field(min_length=1)
+    mastery: int = Field(ge=0, le=100)
+
+
+class AdjustFormula(BaseModel):
+    """Mastery of a formula rises like a skill: `points` up, `ticks` added (negative when spent)."""
+
+    model_config = _STRICT
+
+    type: Literal["adjust_formula"] = "adjust_formula"
+    formula_id: str = Field(min_length=1)
+    points: int = Field(ge=0)
+    ticks: int
+
+
 class AdjustAttribute(BaseModel):
     """Hebt ein Attribut um `points` und nimmt ebenso viele Punkte aus dem Vorrat."""
 
@@ -601,7 +774,15 @@ Effect = Annotated[
     | DayChange
     | Rest
     | AddScarcity
-    | AdjustAttribute,
+    | AdjustAttribute
+    | SetFollows
+    | MoveNpc
+    | SetCircle
+    | SetCharge
+    | SetBurn
+    | LowerAttribute
+    | AddFormula
+    | AdjustFormula,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -636,6 +817,14 @@ RejectCode = Literal[
     "no_attribute_points",
     "attribute_max",
     "not_enough_money",
+    "already_following",
+    "not_following",
+    "nothing_to_give",
+    "already_in_circle",
+    "unknown_circle",
+    "unknown_formula",
+    "formula_known",
+    "not_taught_here",
 ]
 
 
@@ -644,9 +833,9 @@ class CheckResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    die: int
+    die: int | None  # None: routine, succeeded without a roll (decision 252)
     bonus: int
-    total: int
+    total: int | None
     dc: int
     outcome: Outcome
     ticks: int  # Ticks, die diese Probe eingebracht hat

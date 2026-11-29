@@ -181,7 +181,6 @@ def test_attempt_awaits_a_roll_with_dc_bonus_and_ticks(conn, roll_scenario):
         ({}, {}, "DIFF-03", 0, 12, 2),  # Skill ohne Eintrag zählt 0
         ({SKILL: 18}, {"STR": 12}, "DIFF-04", 2, 14, 3),  # +1 (Skill) +1 (STR 12)
         ({SKILL: 30}, {"STR": 8, "GES": 14}, "DIFF-06", 5, 20, 6),  # GES ist besser
-        ({SKILL: 30}, {"STR": 14}, "DIFF-02", 5, 10, 0),  # nur eine 5 nötig: Routine
         ({SKILL: 30}, {"STR": 8, "GES": 8}, "DIFF-07", 2, 24, 8),
     ],
 )
@@ -191,6 +190,13 @@ def test_attempt_calculates_from_the_players_values(
     make_roll_scenario(skills=skills, attributes=attributes)
     opened = run_action(conn, an_attempt(difficulty=difficulty)).effects[0]
     assert (opened.bonus, opened.dc, opened.ticks_on_success) == (bonus, dc, ticks)
+
+
+def test_routine_succeeds_without_a_roll(conn, make_roll_scenario):
+    """Decision 252: a check where a 5 or less would do is not rolled."""
+    make_roll_scenario(skills={SKILL: 30}, attributes={"STR": 14})
+    check = CheckResult(die=None, bonus=5, total=None, dc=10, outcome="success", ticks=0, skill_points=0)
+    assert run_action(conn, an_attempt(difficulty="DIFF-02")) == Accepted([AdvanceTime(minutes=5)], check)
 
 
 @pytest.mark.parametrize(
@@ -215,11 +221,12 @@ def test_while_a_roll_is_open_other_actions_are_rejected_but_the_roll_is_not(con
     open_the_roll(conn)
     for action, player_id in [
         (an_attempt(), PLAYER),
-        (an_attempt(), "player-2"),
         (SubmitQuestItems(quest_id=GUILD_SHARD_ORDER), PLAYER),
         (SubmitQuestItems(quest_id="nope"), PLAYER),  # die Sperre kommt vor jeder Regelprüfung
     ]:
         assert run_action(conn, action, player_id=player_id).code == "roll_pending"
+    # A roll blocks only its own character (decision 250).
+    assert not isinstance(run_action(conn, an_attempt(), player_id="player-2"), Rejected)
     assert isinstance(run_action(conn, SubmitRoll(value=10)), Accepted)
     assert run_action(conn, SubmitRoll(value=10), player_id="player-2").code == "no_open_roll"
 

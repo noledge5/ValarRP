@@ -1,16 +1,18 @@
-"""Testgebiet, vorerst fest im Code.
+"""Content of a setting: places, routes, quests, starting kits. The data lives in the setting's content.yaml
+(decision 249); this module defines and checks its shape.
 
-Die Namen stammen aus der Startregion Rauhenau (Entscheidung 85). Lage, Wege, Zahlen, Testfigur und
-Auftrag sind Testwerte, kein fester Weltinhalt.
+Valar 1: the names come from the start region Rauhenau (decision 85). Positions, routes, numbers, test character and
+quest are test values, not fixed world content. The ID constants below belong to the setting "valar1".
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from valar import rules
 from valar.models import RouteKind
 from valar.rules import MINUTES_PER_DAY, Point
+from valar.setting import SETTING
 
 # Koordinaten in Metern liegen in diesem Rahmen um den Nullpunkt der Karte (Entscheidung 75).
 MAP_LIMIT = 1_000_000
@@ -107,6 +109,72 @@ class StartKit(BaseModel):
     description: str = ""  # ein Satz für die Auswahl bei der Erschaffung
 
 
+ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class CircleDef(BaseModel):
+    """One of the academy's Circles (decision 241): one per effect, with a tower and a common room."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    circle_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    effect: str = Field(min_length=1)
+    common_room: str  # location_id
+    colours: str = ""
+    reputation: str = ""
+
+
+class CastMember(BaseModel):
+    """A person the author wrote (decision 254): created with the campaign, moved by the timetable."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    npc_id: str = Field(pattern=r"^[a-z0-9_]+$")
+    name: str = Field(min_length=1)
+    template: str = Field(min_length=1)  # wiki page of the NPC template
+    role: Literal["teacher", "student", "staff"]
+    title: str = ""  # "teaches Formulae, head of Ironwind"
+    description: str = Field(min_length=1, max_length=300)
+    wants: str = ""
+    fears: str = ""
+    secret: str = Field(default="", max_length=200)
+    pronouns: Literal["she", "he", "they"] = "they"
+    circle: str | None = None
+    home: str  # location_id: where they are at night and when nothing else is on
+    free: str | None = None  # location_id in free time by day; default: home
+    attributes: dict[str, int] = {}
+    skills: dict[str, int] = {}
+    money_pennies: int = Field(default=0, ge=0)
+
+
+class ScheduleEntry(BaseModel):
+    """Something on the calendar: a class, a meal, an event. `weekdays` repeats it (1 to 7), `day` is one game day.
+    `who`: students go to it; the teacher goes to their own class; "everyone" brings teachers too (meals, feasts)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    what: str = Field(min_length=1)
+    kind: Literal["class", "meal", "event"] = "class"
+    start: ClockTime
+    end: ClockTime
+    location_id: str
+    weekdays: tuple[Annotated[int, Field(ge=1, le=7)], ...] = ()
+    day: int | None = Field(default=None, ge=1)
+    except_days: tuple[int, ...] = ()  # game days a repeating entry skips (the feast replaces supper)
+    teacher: str | None = None  # npc_id
+    who: Literal["students", "everyone"] = "students"
+    teaches: tuple[str, ...] = ()  # formula ids this lesson teaches (decision 255)
+
+    @model_validator(mode="after")
+    def _check(self) -> "ScheduleEntry":
+        if bool(self.weekdays) == (self.day is not None):
+            raise ValueError(f"{self.what}: either weekdays or day")
+        if self.end <= self.start:
+            raise ValueError(f"{self.what}: end before start")
+        return self
+
+
 class Content(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -125,6 +193,13 @@ class Content(BaseModel):
     titles: dict[str, str] = {}
     # Wiki-Seite zu einer ID, die keine gültige Seiten-ID ist (Entscheidung 95), z. B. wegen Unterstrich.
     pages: dict[str, str] = {}
+    # The academy (decision 254): Circles, the written cast, the calendar. Empty in settings without a school.
+    circles: dict[str, CircleDef] = {}
+    cast: tuple[CastMember, ...] = ()
+    timetable: tuple[ScheduleEntry, ...] = ()
+    weekdays: tuple[str, ...] = ()  # names, Monday first; empty: no weekdays
+    first_weekday: int = Field(default=1, ge=1, le=7)  # weekday of game day 1
+    curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""
@@ -178,10 +253,43 @@ class Content(BaseModel):
 
         if self.start_location_id is not None and self.start_location_id not in self.locations:
             raise ValueError(f"Startort {self.start_location_id!r} unbekannt")
+        self._check_school()
         for key, kit in self.start_kits.items():
             if key != kit.kit_id:
                 raise ValueError(f"Schlüssel {key!r} passt nicht zu {kit.kit_id!r}")
         return self
+
+    def _check_school(self) -> None:
+        for key, circle in self.circles.items():
+            if key != circle.circle_id:
+                raise ValueError(f"circle key {key!r} does not match {circle.circle_id!r}")
+            if circle.common_room not in self.locations:
+                raise ValueError(f"circle {key!r}: unknown common room {circle.common_room!r}")
+        ids = [member.npc_id for member in self.cast]
+        if len(set(ids)) != len(ids):
+            raise ValueError("cast: duplicate npc_id")
+        for member in self.cast:
+            for where in (member.home, member.free):
+                if where is not None and where not in self.locations:
+                    raise ValueError(f"cast {member.npc_id}: unknown place {where!r}")
+            if member.circle is not None and member.circle not in self.circles:
+                raise ValueError(f"cast {member.npc_id}: unknown circle {member.circle!r}")
+        for entry in self.timetable:
+            if entry.location_id not in self.locations:
+                raise ValueError(f"timetable {entry.what}: unknown place {entry.location_id!r}")
+            if entry.teacher is not None and entry.teacher not in ids:
+                raise ValueError(f"timetable {entry.what}: unknown teacher {entry.teacher!r}")
+            for formula_id in entry.teaches:
+                if formula_id not in rules.FORMULAS:
+                    raise ValueError(f"timetable {entry.what}: unknown formula {formula_id!r}")
+        for formula_id, formula in rules.FORMULAS.items():
+            for where in formula.books:
+                if where not in self.locations:
+                    raise ValueError(f"formula {formula_id}: unknown book place {where!r}")
+        if rules.MAGIC is not None and rules.MAGIC.collapse_location not in (None, *self.locations):
+            raise ValueError(f"magic: unknown collapse location {rules.MAGIC.collapse_location!r}")
+        if self.weekdays and len(self.weekdays) != 7:
+            raise ValueError("weekdays: seven names or none")
 
     def route_points(self, route: Route) -> list[Point]:
         """Der Weg als Linienzug: Punkt von `a`, Zwischenpunkte, Punkt von `b`."""
@@ -207,6 +315,23 @@ class Content(BaseModel):
         route = self.route_between(origin, destination)
         return None if route is None else self.route_time(route)
 
+    def path_minutes(self, origin: str, destination: str) -> int | None:
+        """Shortest travel time over any number of routes (Dijkstra), or None if unreachable (decision 254)."""
+        best = {origin: 0}
+        todo = [(0, origin)]
+        while todo:
+            todo.sort()
+            minutes, here = todo.pop(0)
+            if here == destination:
+                return minutes
+            if minutes > best.get(here, minutes):
+                continue
+            for neighbour, step in self.exits(here):
+                if minutes + step < best.get(neighbour, 1 << 60):
+                    best[neighbour] = minutes + step
+                    todo.append((minutes + step, neighbour))
+        return None
+
     def exits(self, origin: str) -> list[tuple[str, int]]:
         """Alle von `origin` aus erreichbaren Orte mit Reisezeit, in der Reihenfolge des Inhalts."""
         result = []
@@ -218,108 +343,4 @@ class Content(BaseModel):
         return result
 
 
-CONTENT = Content(
-    quests={
-        GUILD_SHARD_ORDER: QuestDef(
-            quest_id=GUILD_SHARD_ORDER,
-            turn_in_location_id=GUILD_HALL,
-            item_id=CRYSTAL_SHARD,
-            quantity=5,
-            reward_pennies=100,  # 1 Gulden
-        ),
-    },
-    action_minutes={"submit_quest_items": 10, "examine": 10, "gather": 60, "talk": 10},  # Testwerte
-    locations={
-        BOOMTOWN: LocationDef(
-            location_id=BOOMTOWN,
-            name="Sturmhagen",
-            description="Hastig gezimmerte Buden, Schlamm bis an die Knöchel, überall Schürfer."
-            " Die Leute nennen den Ort nur Guldenbretter.",
-            x=20_000,
-            y=20_000,
-            wiki="sturmhagen",
-        ),
-        GUILD_HALL: LocationDef(
-            location_id=GUILD_HALL,
-            name="Zunfthaus",
-            description="Ein Steinbau zwischen den Bretterbuden. Hier kauft die Zunft Kristalle an.",
-            x=20_000,
-            y=19_600,
-            parent_id=BOOMTOWN,
-            indoors=True,
-        ),
-        TAVERN: LocationDef(
-            location_id=TAVERN,
-            name="Schenke",
-            description="Rauch, dünnes Bier und Gerüchte über den Glasgrund.",
-            x=20_300,
-            y=20_250,
-            parent_id=BOOMTOWN,
-            indoors=True,
-        ),
-        CRYSTAL_FIELD: LocationDef(
-            location_id=CRYSTAL_FIELD,
-            name="Glasgrund",
-            description="Aufgerissene Erde, glitzernder Splitterstaub, Wachen der Fürsten am Rand.",
-            x=24_500,
-            y=26_000,
-            wiki="glasgrund",
-        ),
-        VILLAGE: LocationDef(
-            location_id=VILLAGE,
-            name="Lindenheim",
-            description="Alte Höfe um eine mächtige Linde, dahinter ein Hain mit Opfersteinen."
-            " Man misstraut Fremden.",
-            x=35_400,
-            y=15_800,
-            wiki="lindenheim",
-        ),
-    },
-    # Testwerte. Gerechnete Reisezeiten: 5, 5, 90, 240 und 180 Minuten.
-    routes=(
-        Route(a=BOOMTOWN, b=GUILD_HALL),  # 400 m Straße
-        Route(a=BOOMTOWN, b=TAVERN),  # 391 m Straße
-        Route(a=BOOMTOWN, b=CRYSTAL_FIELD),  # 7,5 km Straße
-        Route(a=BOOMTOWN, b=VILLAGE, kind="path"),  # 16 km Pfad
-        Route(a=CRYSTAL_FIELD, b=VILLAGE),  # 14,9 km Straße
-    ),
-    start_minute_of_day=8 * 60,  # Spielbeginn um 8 Uhr
-    # Die Figur aus den Testfällen 1 und 1b: Klingenwaffen 30 und STR 14 ergeben Bonus +5.
-    start_player=PlayerTemplate(
-        player_id="testfigur",
-        name="Testfigur",
-        location_id=GUILD_HALL,
-        money_pennies=30,
-        attributes={"STR": 14, "GES": 8},
-        skills={"SKILL-101": 30, "SKILL-405": 10},
-        items={CRYSTAL_SHARD: 5, RATION: 3},
-        active_quests=(GUILD_SHARD_ORDER,),
-    ),
-    # Neue Figuren beginnen im Zunfthaus. Testliste der Startausrüstung, je etwa 3 Gulden wert.
-    start_location_id=GUILD_HALL,
-    start_kits={
-        "wanderer": StartKit(
-            kit_id="wanderer",
-            name="Wanderer",
-            money_pennies=250,
-            items={RATION: 5},
-            description="Wenig Gepäck, aber Vorrat für fast eine Woche und das meiste Geld.",
-        ),
-        "herbalist": StartKit(
-            kit_id="herbalist",
-            name="Kräuterkundige",
-            money_pennies=200,
-            items={RATION: 3, "blutwurz": 2},
-            description="Kennt Kraut und Wurzel; zwei Blutwurz im Beutel.",
-        ),
-        "mercenary": StartKit(
-            kit_id="mercenary",
-            name="Söldner",
-            money_pennies=150,
-            items={RATION: 3, CRYSTAL_SHARD: 1},
-            description="Wenig Geld, dafür ein Kristallsplitter aus dem letzten Sold.",
-        ),
-    },
-    titles={CRYSTAL_SHARD: "Kristallsplitter", GUILD_SHARD_ORDER: "Splitter für die Zunft"},
-    pages={CRYSTAL_SHARD: "kristallsplitter"},
-)
+CONTENT = Content.model_validate(SETTING.content)

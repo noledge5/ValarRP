@@ -1,0 +1,717 @@
+# Content of the setting "academy": Sturmfels, the castle school on the storm lake (decisions 241 and 254).
+# The first week of the first year. Validated by valar.content.Content. Coordinates in metres (x east, y north); on
+# the campus every route has fixed minutes.
+
+quests: {}
+action_minutes:
+  submit_quest_items: 10
+  examine: 10
+  gather: 60
+  talk: 10
+locations:
+  ferry_landing:
+    location_id: ferry_landing
+    name: Ferry Landing
+    description: "A stone jetty under the crag, lanterns on poles, the black lake slapping at the steps. The Hundred Steps climb from here to the gate."
+    x: 0
+    y: 0
+    wiki: sturmfels
+  sturmfels:
+    location_id: sturmfels
+    name: Gate Court
+    description: "The courtyard inside the gate of Sturmfels: wet flagstones, five towers around it, crystal lamps humming on the walls."
+    x: 0
+    y: 400
+    wiki: sturmfels
+  storm_hall:
+    location_id: storm_hall
+    name: Storm Hall
+    description: "The great hall: five long tables under the Circle banners, a ceiling of glass where the clouds race, and the storm-glass on its plinth by the high table."
+    x: 0
+    y: 480
+    parent_id: sturmfels
+    indoors: true
+  library:
+    location_id: library
+    name: Library
+    description: "Three floors of shelves around a well of light, ladders on rails, a librarian's desk, and an iron door at the back."
+    x: -80
+    y: 420
+    parent_id: sturmfels
+    indoors: true
+  sealed_stacks:
+    location_id: sealed_stacks
+    name: Sealed Stacks
+    description: "The locked section behind the iron door: chained books, cold air, and shelves that seem longer than the room."
+    x: -100
+    y: 420
+    parent_id: library
+    indoors: true
+  lecture_hall:
+    location_id: lecture_hall
+    name: Lecture Hall
+    description: "Tiered benches carved with generations of initials, a map of the realms on the wall, and a lectern that has seen many tired students."
+    x: 60
+    y: 420
+    parent_id: sturmfels
+    indoors: true
+  formulae_room:
+    location_id: formulae_room
+    name: Formulae Room
+    description: "A round tower room with chalk circles on the floor, scorch marks on the walls, and a rack of focus crystals behind glass."
+    x: 80
+    y: 380
+    parent_id: sturmfels
+    indoors: true
+  practice_hall:
+    location_id: practice_hall
+    name: Practice Hall
+    description: "A bare hall with sand on the floor, warded pillars, padded targets, and a gallery where older students watch and jeer."
+    x: 40
+    y: 340
+    parent_id: sturmfels
+    indoors: true
+  brewing_cellar:
+    location_id: brewing_cellar
+    name: Brewing Cellar
+    description: "Vaulted, warm and steaming: copper kettles, shelves of jars, and a smell of herbs, sulphur and something burnt."
+    x: 20
+    y: 450
+    parent_id: sturmfels
+    indoors: true
+  infirmary:
+    location_id: infirmary
+    name: Infirmary
+    description: "Clean white beds, herb bundles drying from the beams, and a cabinet of draughts with a very good lock."
+    x: -40
+    y: 460
+    parent_id: sturmfels
+    indoors: true
+  storm_tower:
+    location_id: storm_tower
+    name: Storm Tower
+    description: "The highest tower: an open platform with brass instruments, lightning rods, and the whole lake below. The wind never stops here."
+    x: -60
+    y: 360
+    parent_id: sturmfels
+    indoors: true
+  crystal_vault:
+    location_id: crystal_vault
+    name: Crystal Vault
+    description: "A guarded chamber deep in the rock, where crystals glow in racks and teachers keep the school's charge."
+    x: 0
+    y: 360
+    parent_id: sturmfels
+    indoors: true
+  old_wing:
+    location_id: old_wing
+    name: Old Wing
+    description: "The sealed wing: a bricked-up corridor with a newer door in it, a warning painted in red, and a draught that smells of ozone."
+    x: 100
+    y: 460
+    parent_id: sturmfels
+    indoors: true
+  beast_yard:
+    location_id: beast_yard
+    name: Beast Yard
+    description: "Pens and stables at the edge of the moor below the walls, where the warden keeps charged beasts. Something large breathes in the dark stall."
+    x: 120
+    y: 300
+    parent_id: sturmfels
+    indoors: false
+  ironwind_room:
+    location_id: ironwind_room
+    name: Ironwind Common Room
+    description: "High in the grey tower: iron braziers, battered armchairs, trophies from duels, and a window that rattles in every wind."
+    x: -20
+    y: 520
+    parent_id: sturmfels
+    indoors: true
+  emberhold_room:
+    location_id: emberhold_room
+    name: Emberhold Common Room
+    description: "A warm room of red hangings and gold-leafed beams, a fire that never quite goes out, and portraits of famous alumni."
+    x: 20
+    y: 520
+    parent_id: sturmfels
+    indoors: true
+  wardstone_room:
+    location_id: wardstone_room
+    name: Wardstone Common Room
+    description: "Slate floor, blue rugs, a long table with a rota of chores pinned to it, and wards humming quietly in the walls."
+    x: -60
+    y: 520
+    parent_id: sturmfels
+    indoors: true
+  wellspring_room:
+    location_id: wellspring_room
+    name: Wellspring Common Room
+    description: "Low and green, full of potted plants, mismatched cushions, a kettle always on, and the smell of bread."
+    x: 60
+    y: 520
+    parent_id: sturmfels
+    indoors: true
+  farsight_room:
+    location_id: farsight_room
+    name: Farsight Common Room
+    description: "A violet-lit room at the top of a narrow stair, with star charts, a telescope, and more secrets than chairs."
+    x: 0
+    y: 560
+    parent_id: sturmfels
+    indoors: true
+  kesselhaven:
+    location_id: kesselhaven
+    name: Kesselhaven
+    description: "The village across the water: a crooked harbour, a sweet shop, a post office with messenger ravens, and the Drowned Bell inn."
+    x: 2000
+    y: -1500
+    wiki: kesselhaven
+routes:
+- a: ferry_landing
+  b: sturmfels
+  kind: path
+  minutes: 10
+- a: ferry_landing
+  b: kesselhaven
+  minutes: 25
+- a: library
+  b: sealed_stacks
+  minutes: 1
+- a: sturmfels
+  b: storm_hall
+  minutes: 2
+- a: sturmfels
+  b: library
+  minutes: 3
+- a: sturmfels
+  b: lecture_hall
+  minutes: 3
+- a: sturmfels
+  b: formulae_room
+  minutes: 3
+- a: sturmfels
+  b: practice_hall
+  minutes: 3
+- a: sturmfels
+  b: brewing_cellar
+  minutes: 3
+- a: sturmfels
+  b: infirmary
+  minutes: 3
+- a: sturmfels
+  b: storm_tower
+  minutes: 6
+- a: sturmfels
+  b: crystal_vault
+  minutes: 5
+- a: sturmfels
+  b: old_wing
+  minutes: 5
+- a: sturmfels
+  b: beast_yard
+  minutes: 6
+- a: sturmfels
+  b: ironwind_room
+  minutes: 3
+- a: sturmfels
+  b: emberhold_room
+  minutes: 3
+- a: sturmfels
+  b: wardstone_room
+  minutes: 3
+- a: sturmfels
+  b: wellspring_room
+  minutes: 3
+- a: sturmfels
+  b: farsight_room
+  minutes: 5
+- a: storm_hall
+  b: lecture_hall
+  minutes: 2
+- a: storm_hall
+  b: library
+  minutes: 2
+# Game day 1 is the arrival, a Sunday, at 18:00 on the ferry landing.
+start_minute_of_day: 1080
+first_weekday: 7
+weekdays: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
+curfew: ["21:30", "06:30"]
+start_player:
+  player_id: test_student
+  name: Test Student
+  location_id: ferry_landing
+  money_pennies: 80
+  attributes: {STR: 10, DEX: 12, CON: 13, INT: 12, WIS: 13, CHA: 11}
+  skills: {SKILL-105: 25, SKILL-404: 20, SKILL-201: 10}
+  items: {letter_from_home: 1}
+start_location_id: ferry_landing
+start_kits:
+  old_family:
+    kit_id: old_family
+    name: "Old family"
+    money_pennies: 400
+    items: {focus_crystal: 1, signet_ring: 1}
+    description: "A full purse, the family focus crystal, and a name the teachers already know."
+  storm_born:
+    kit_id: storm_born
+    name: "Storm-born"
+    money_pennies: 60
+    items: {letter_from_home: 1, sweets: 4}
+    description: "Nobody in your family has the gift. A scholarship pays the fees; your mother's letter is in your pocket."
+  church_ward:
+    kit_id: church_ward
+    name: "Church ward"
+    money_pennies: 30
+    items: {prayer_beads: 1, letter_from_home: 1}
+    description: "Raised by the Church of the First Storm: little money, plain clothes, and a sister who expects letters."
+  merchant_child:
+    kit_id: merchant_child
+    name: "Merchant's child"
+    money_pennies: 250
+    items: {sweets: 10, pocket_knife: 1}
+    description: "A League family: some money, a pocket knife, and sweets enough to buy a few friends."
+titles:
+  focus_crystal: family focus crystal
+  signet_ring: signet ring
+  letter_from_home: letter from home
+  sweets: honey sweets
+  prayer_beads: prayer beads
+  pocket_knife: pocket knife
+circles:
+  ironwind:
+    circle_id: ironwind
+    name: Ironwind
+    effect: Force
+    common_room: ironwind_room
+    colours: iron grey and white
+    reputation: "bold and loud, first into any fight; many become war-mages for the princes"
+  emberhold:
+    circle_id: emberhold
+    name: Emberhold
+    effect: Ember
+    common_room: emberhold_room
+    colours: red and gold
+    reputation: "proud, quick-tempered and ambitious; the merchant League courts them"
+  wardstone:
+    circle_id: wardstone
+    name: Wardstone
+    effect: Shield
+    common_room: wardstone_room
+    colours: slate blue
+    reputation: "steady, loyal keepers of rules; the church trusts them most"
+  wellspring:
+    circle_id: wellspring
+    name: Wellspring
+    effect: Lifeflow
+    common_room: wellspring_room
+    colours: green and bronze
+    reputation: "kind and stubborn, healers and brewers; many of them storm-born"
+  farsight:
+    circle_id: farsight
+    name: Farsight
+    effect: Sensing
+    common_room: farsight_room
+    colours: violet and silver
+    reputation: "watchful, clever and secretive; the crystal guild's favourites"
+cast:
+- npc_id: raabe
+  name: "Rector Mechthild Raabe"
+  pronouns: she
+  template: teacher
+  role: teacher
+  title: "Rector of Sturmfels, teaches History of the Realms"
+  description: "A tall woman of sixty with iron-grey braids, a scar of storm-burn across one hand, and a voice that fills the hall without rising"
+  wants: "to keep the academy free of every power that sits on its board"
+  fears: "that the old wing will be opened in her lifetime"
+  secret: "She keeps the only key to the Old Wing on a chain under her collar and goes there alone on storm nights."
+  home: lecture_hall
+  free: library
+  attributes: {STR: 9, DEX: 10, CON: 12, INT: 16, WIS: 17, CHA: 15}
+  skills: {SKILL-103: 60, SKILL-201: 65, SKILL-207: 80, SKILL-301: 60, SKILL-304: 70}
+- npc_id: kaltenbach
+  name: "Magister Ruprecht Kaltenbach"
+  pronouns: he
+  template: teacher
+  role: teacher
+  title: "teaches Formulae, head of Ironwind"
+  description: "A broad, red-bearded man in a duelling coat, who claps loudly when a spell goes well and louder when it fails"
+  wants: "war-mages for the princes, and the Storm Cup for Ironwind"
+  fears: "looking soft in front of the board"
+  secret: "Count Albrecht von Dornhagen pays him to report on promising students."
+  circle: ironwind
+  home: formulae_room
+  free: practice_hall
+  attributes: {STR: 15, DEX: 11, CON: 15, INT: 13, WIS: 10, CHA: 13}
+  skills: {SKILL-101: 70, SKILL-201: 60, SKILL-303: 55, SKILL-304: 40, SKILL-401: 50}
+- npc_id: funck
+  name: "Magistra Leonore Funck"
+  pronouns: she
+  template: teacher
+  role: teacher
+  title: "teaches Ember Arts, head of Emberhold"
+  description: "Elegant and sharp-tongued, with gloves she never takes off and a ring for every city of the League"
+  wants: "Emberhold students placed in the great merchant houses"
+  fears: "an old inquiry being reopened"
+  secret: "Twelve years ago a student of hers burned out in her class; she wrote it down as a fever."
+  circle: emberhold
+  home: practice_hall
+  free: emberhold_room
+  attributes: {STR: 9, DEX: 13, CON: 13, INT: 14, WIS: 12, CHA: 16}
+  skills: {SKILL-102: 75, SKILL-201: 50, SKILL-301: 60, SKILL-302: 50, SKILL-304: 55}
+- npc_id: hartig
+  name: "Brother Anselm Hartig"
+  pronouns: he
+  template: teacher
+  role: teacher
+  title: "teaches Wardcraft, head of Wardstone"
+  description: "A former warden of the Church of the First Storm in a plain grey habit, soft-spoken, who notices everything"
+  wants: "order, and to see the church and the academy keep the peace"
+  fears: "his own past catching up with him"
+  secret: "He hunted the Marked for the church for ten years while hiding that he can draw himself."
+  circle: wardstone
+  home: practice_hall
+  free: wardstone_room
+  attributes: {STR: 12, DEX: 11, CON: 14, INT: 13, WIS: 16, CHA: 11}
+  skills: {SKILL-103: 75, SKILL-207: 45, SKILL-302: 40, SKILL-304: 65, SKILL-404: 60}
+- npc_id: holm
+  name: "Mother Wiebke Holm"
+  pronouns: she
+  template: teacher
+  role: teacher
+  title: "teaches Lifeflow and Healing and Brewing, head of Wellspring"
+  description: "Small, round and fast, sleeves always rolled up, smelling of herbs, with a laugh you can hear two corridors away"
+  wants: "students who can heal the poor, not just serve the rich"
+  fears: "the infirmary filling up the way it did after the century storm"
+  secret: "She brews forbidden draughts for the sick of Kesselhaven at night."
+  circle: wellspring
+  home: infirmary
+  free: brewing_cellar
+  attributes: {STR: 10, DEX: 13, CON: 12, INT: 14, WIS: 16, CHA: 13}
+  skills: {SKILL-104: 75, SKILL-204: 75, SKILL-205: 80, SKILL-206: 40, SKILL-304: 50}
+- npc_id: weil
+  name: "Magister Konstantin Weil"
+  pronouns: he
+  template: teacher
+  role: teacher
+  title: "teaches Storm Lore and Crystal Lore, head of Farsight"
+  description: "A thin, pale man with ink on his fingers and spectacles of crystal glass, who speaks as if every sentence were a secret"
+  wants: "to read the next century storm before anyone else does"
+  fears: "the crystal guild learning what he has found"
+  secret: "He knows the storm-glass at the Trial can be steered and has done it before."
+  circle: farsight
+  home: storm_tower
+  free: library
+  attributes: {STR: 8, DEX: 11, CON: 11, INT: 17, WIS: 15, CHA: 10}
+  skills: {SKILL-105: 75, SKILL-201: 65, SKILL-202: 80, SKILL-203: 85, SKILL-302: 45}
+- npc_id: moorbeck
+  name: "Jost Moorbeck"
+  pronouns: he
+  template: castle-staff
+  role: staff
+  title: "grounds warden, teaches Beast Lore"
+  description: "A huge, slow-spoken man in an oilskin coat with a burned beard and a storm-hound at his heels"
+  wants: "his beasts treated with respect"
+  fears: "the thing in the dark stall getting loose"
+  secret: "The beast in the dark stall was found inside the Old Wing."
+  home: beast_yard
+  attributes: {STR: 17, DEX: 10, CON: 16, INT: 10, WIS: 14, CHA: 9}
+  skills: {SKILL-206: 75, SKILL-303: 45, SKILL-401: 60, SKILL-404: 55}
+- npc_id: grimm
+  name: "Ottilie Grimm"
+  pronouns: she
+  template: castle-staff
+  role: staff
+  title: "caretaker, keeps the curfew"
+  description: "A bony old woman with a ring of keys, felt slippers that make no sound, and a lantern that always seems to be pointed at you"
+  wants: "every student in bed by curfew"
+  fears: "the castle remembering what she has done in it"
+  secret: "She knows a passage from the cellars into the Old Wing and keeps it blocked with a barrel."
+  home: sturmfels
+  attributes: {STR: 8, DEX: 12, CON: 11, INT: 12, WIS: 15, CHA: 7}
+  skills: {SKILL-304: 50, SKILL-403: 55, SKILL-404: 70, SKILL-406: 60}
+- npc_id: vossberg
+  name: "Henrike Vossberg"
+  pronouns: she
+  template: older-student
+  role: staff
+  title: "Wardstone prefect, seventeen"
+  description: "A tall, freckled girl of seventeen with a prefect's badge polished to a shine and a notebook for names"
+  wants: "to become Head Girl next year"
+  fears: "being laughed at by the Ironwind boys"
+  home: wardstone_room
+  free: sturmfels
+  attributes: {STR: 11, DEX: 11, CON: 12, INT: 13, WIS: 13, CHA: 12}
+  skills: {SKILL-103: 40, SKILL-301: 30, SKILL-304: 40, SKILL-404: 40}
+- npc_id: achterberg
+  name: "Lene Achterberg"
+  pronouns: she
+  template: student
+  role: student
+  title: "first-year, storm-born, from Lindenheim"
+  description: "A sturdy farm girl with sunburned cheeks, a patched coat and a stare that dares anyone to say something"
+  wants: "to prove that the storm-born belong here"
+  fears: "being sent home"
+  secret: "Her gift woke the night lightning killed her father, and she believes she called it."
+  circle: wellspring
+  home: wellspring_room
+  free: beast_yard
+  attributes: {STR: 13, DEX: 11, CON: 14, INT: 10, WIS: 13, CHA: 10}
+  skills: {SKILL-104: 20, SKILL-206: 20, SKILL-303: 15, SKILL-401: 25}
+- npc_id: dornhagen
+  name: "Casimir von Dornhagen"
+  pronouns: he
+  template: student
+  role: student
+  title: "first-year, nephew of Count Albrecht von Dornhagen"
+  description: "A pale, beautifully dressed boy who talks as if he owned the castle and looks as if he had never slept in it"
+  wants: "his uncle's approval"
+  fears: "being found ordinary"
+  secret: "His gift is weak; a charged crystal amulet under his shirt does most of his casting."
+  circle: ironwind
+  home: ironwind_room
+  free: storm_hall
+  attributes: {STR: 10, DEX: 12, CON: 10, INT: 13, WIS: 9, CHA: 14}
+  skills: {SKILL-101: 15, SKILL-207: 25, SKILL-301: 20, SKILL-302: 20}
+  money_pennies: 600
+- npc_id: kessler
+  name: "Ida Kessler"
+  pronouns: she
+  template: student
+  role: student
+  title: "first-year, guild child from Sturmhagen"
+  description: "A small, quick girl with ink-stained fingers who prices everything she looks at, including people"
+  wants: "to own a crystal house one day"
+  fears: "the guild finding out what is in her trunk"
+  secret: "Her trunk has a false bottom full of smuggled crystal shards from the Glasgrund."
+  circle: farsight
+  home: farsight_room
+  free: library
+  attributes: {STR: 8, DEX: 14, CON: 10, INT: 15, WIS: 12, CHA: 12}
+  skills: {SKILL-105: 15, SKILL-202: 30, SKILL-301: 20, SKILL-405: 20}
+  money_pennies: 150
+- npc_id: brandt
+  name: "Matthis Brandt"
+  pronouns: he
+  template: student
+  role: student
+  title: "first-year, ward of the Church of the First Storm"
+  description: "A serious, thin boy in a church-grey coat who prays before meals and blushes when anyone notices"
+  wants: "to be good, and to be told he is"
+  fears: "that his gift is a sin"
+  secret: "The church sent him to report on the academy, and he writes to a priest every week."
+  circle: wardstone
+  home: wardstone_room
+  free: library
+  attributes: {STR: 10, DEX: 10, CON: 12, INT: 13, WIS: 14, CHA: 10}
+  skills: {SKILL-103: 20, SKILL-207: 20, SKILL-304: 20, SKILL-404: 15}
+- npc_id: lorch
+  name: "Fenna Lorch"
+  pronouns: she
+  template: student
+  role: student
+  title: "first-year, merchant's daughter from the League"
+  description: "A bright, laughing girl in a coat slightly too fine for her, who makes friends in a minute and tells a different story to each"
+  wants: "to be liked by everyone who matters"
+  fears: "anyone learning the truth about her family"
+  secret: "Her family is bankrupt and her school fees have not been paid."
+  circle: emberhold
+  home: emberhold_room
+  free: sturmfels
+  attributes: {STR: 9, DEX: 12, CON: 10, INT: 12, WIS: 10, CHA: 16}
+  skills: {SKILL-102: 15, SKILL-301: 30, SKILL-302: 30, SKILL-304: 15}
+  money_pennies: 20
+- npc_id: hagedorn
+  name: "Jorin Hagedorn"
+  pronouns: he
+  template: student
+  role: student
+  title: "first-year, quiet, draws without trying"
+  description: "A dark-haired boy who hardly speaks, whose hair stands up when a storm is near and who is always cold"
+  wants: "to understand what is happening to him"
+  fears: "the voice"
+  secret: "He hears a voice from the Old Wing at night and has started to walk toward it in his sleep."
+  circle: farsight
+  home: farsight_room
+  free: storm_tower
+  attributes: {STR: 9, DEX: 11, CON: 9, INT: 14, WIS: 15, CHA: 8}
+  skills: {SKILL-105: 30, SKILL-203: 20, SKILL-403: 20}
+- npc_id: pfaff
+  name: "Wendel Pfaff"
+  pronouns: he
+  template: student
+  role: student
+  title: "first-year, baker's son from Kesselhaven"
+  description: "A round, cheerful boy with flour still in the seams of his coat and a tin of biscuits for anyone who looks sad"
+  wants: "friends, and to not fail everything"
+  fears: "deep water"
+  secret: "He nearly drowned on the ferry as a child and still has nightmares about the lake."
+  circle: wardstone
+  home: wardstone_room
+  free: storm_hall
+  attributes: {STR: 12, DEX: 9, CON: 13, INT: 10, WIS: 12, CHA: 13}
+  skills: {SKILL-103: 15, SKILL-204: 20, SKILL-205: 15, SKILL-301: 15}
+- npc_id: eck
+  name: "Rosamund Eck"
+  pronouns: she
+  template: student
+  role: student
+  title: "first-year, wants to duel everyone"
+  description: "A wiry girl with a cropped head and a split lip, who walks like a fencer and grins at trouble"
+  wants: "to win the first-year duelling cup"
+  fears: "being pitied"
+  secret: "She ran away from a convent school to come here, and the church is looking for her."
+  circle: ironwind
+  home: ironwind_room
+  free: practice_hall
+  attributes: {STR: 13, DEX: 15, CON: 12, INT: 10, WIS: 10, CHA: 11}
+  skills: {SKILL-101: 25, SKILL-303: 20, SKILL-401: 25, SKILL-402: 30}
+timetable:
+- what: Formulae
+  start: "08:30"
+  end: "10:00"
+  location_id: formulae_room
+  weekdays: [1]
+  teacher: kaltenbach
+  teaches: [FORM-111, FORM-112]
+- what: History of the Realms
+  start: "10:30"
+  end: "12:00"
+  location_id: lecture_hall
+  weekdays: [1]
+  teacher: raabe
+- what: Brewing
+  start: "14:00"
+  end: "15:30"
+  location_id: brewing_cellar
+  weekdays: [1]
+  teacher: holm
+  teaches: [FORM-142]
+- what: Wardcraft
+  start: "08:30"
+  end: "10:00"
+  location_id: practice_hall
+  weekdays: [2]
+  teacher: hartig
+  teaches: [FORM-131]
+- what: Storm Lore
+  start: "10:30"
+  end: "12:00"
+  location_id: storm_tower
+  weekdays: [2]
+  teacher: weil
+  teaches: [FORM-151]
+- what: Beast Lore
+  start: "14:00"
+  end: "15:30"
+  location_id: beast_yard
+  weekdays: [2]
+  teacher: moorbeck
+- what: Lifeflow and Healing
+  start: "08:30"
+  end: "10:00"
+  location_id: infirmary
+  weekdays: [3]
+  teacher: holm
+  teaches: [FORM-141, FORM-143]
+- what: Crystal Lore
+  start: "10:30"
+  end: "12:00"
+  location_id: crystal_vault
+  weekdays: [3]
+  teacher: weil
+- what: Ember Arts
+  start: "14:00"
+  end: "15:30"
+  location_id: practice_hall
+  weekdays: [3]
+  teacher: funck
+  teaches: [FORM-121, FORM-123]
+- what: Formulae
+  start: "08:30"
+  end: "10:00"
+  location_id: formulae_room
+  weekdays: [4]
+  teacher: kaltenbach
+  teaches: [FORM-113, FORM-152]
+- what: Wardcraft
+  start: "10:30"
+  end: "12:00"
+  location_id: practice_hall
+  weekdays: [4]
+  teacher: hartig
+  teaches: [FORM-132]
+- what: Brewing
+  start: "14:00"
+  end: "15:30"
+  location_id: brewing_cellar
+  weekdays: [4]
+  teacher: holm
+- what: Ember Arts
+  start: "08:30"
+  end: "10:00"
+  location_id: practice_hall
+  weekdays: [5]
+  teacher: funck
+  teaches: [FORM-122]
+- what: History of the Realms
+  start: "10:30"
+  end: "12:00"
+  location_id: lecture_hall
+  weekdays: [5]
+  teacher: raabe
+- what: Storm Lore
+  start: "14:00"
+  end: "15:30"
+  location_id: storm_tower
+  weekdays: [5]
+  teacher: weil
+  teaches: [FORM-151]
+- what: Breakfast
+  kind: meal
+  start: "07:00"
+  end: "08:00"
+  location_id: storm_hall
+  weekdays: [1, 2, 3, 4, 5, 6, 7]
+  who: everyone
+- what: Lunch
+  kind: meal
+  start: "12:00"
+  end: "13:00"
+  location_id: storm_hall
+  weekdays: [1, 2, 3, 4, 5, 6, 7]
+  who: everyone
+- what: Supper
+  kind: meal
+  start: "18:30"
+  end: "19:30"
+  location_id: storm_hall
+  weekdays: [1, 2, 3, 4, 5, 6, 7]
+  except_days: [1]
+  who: everyone
+- what: "Arrival: the ferry crossing and the climb up the Hundred Steps"
+  kind: event
+  start: "18:00"
+  end: "20:00"
+  location_id: ferry_landing
+  day: 1
+- what: Opening Feast and the Trial of the Circles
+  kind: event
+  start: "20:00"
+  end: "22:30"
+  location_id: storm_hall
+  day: 1
+  teacher: raabe
+  who: everyone
+- what: "Storm watch: the first autumn storm over the lake"
+  kind: event
+  start: "21:00"
+  end: "23:00"
+  location_id: storm_tower
+  day: 4
+  teacher: weil
+- what: "Village afternoon: first-years may take the ferry to Kesselhaven"
+  kind: event
+  start: "13:00"
+  end: "17:00"
+  location_id: kesselhaven
+  weekdays: [6]

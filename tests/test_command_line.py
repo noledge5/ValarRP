@@ -111,8 +111,8 @@ def test_1b_queries_and_controls(session, line, command):
 def test_1c_a_command_is_played_as_a_turn(session):
     output = play(session, "gehe Sturmhagen")
 
-    assert "Angekommen: Sturmhagen" in output
-    assert "Jetzt: Tag 1, 08:05" in output
+    assert "Arrived: Sturmhagen" in output
+    assert "Now: Day 1, 08:05" in output
     assert turns(session.conn) == [("t-1", "accepted", None)]
 
 
@@ -143,14 +143,14 @@ def test_2_wrong_input_shows_help_and_is_no_turn(session, line):
 
     output = play(session, line)
 
-    assert "Befehle:" in output
+    assert "Commands:" in output
     assert (session.status(), turns(session.conn)) == before
 
 
 def test_2b_rejected_actions_are_turns_not_input_errors(session):
     output = play(session, "gehe Atlantis", "versuche SKILL-999 3 stunde x", "wurf 7")
 
-    assert "Befehle:" not in output
+    assert "Commands:" not in output
     assert [code for _, _, code in turns(session.conn)] == ["unknown_location", "unknown_skill", "no_open_roll"]
 
 
@@ -171,7 +171,7 @@ def test_3b_stale_revision_reads_again_and_retries_with_a_new_request_id(db_path
 
         output = play(second, "schau", "gehe Zunfthaus")
 
-        assert "neu gelesen" in output
+        assert "read it again" in output
         assert turns(second.conn) == [
             ("a-1", "accepted", None),
             ("b-1", "rejected", "stale_revision"),
@@ -214,18 +214,18 @@ def run_cli(db_file: Path, script: str) -> str:
 def test_4_a_whole_run_from_standard_input(tmp_path):
     output = run_cli(tmp_path / "spiel.db", SCRIPT)
 
-    assert output.startswith("Neue Kampagne mit der Testfigur angelegt.")
-    assert "[Tag 1, 08:00 · Zunfthaus] > schau" in output  # Eingaben stehen im Protokoll
-    assert "Probe offen: Klingenwaffen, SG 12 (durchschnitt), Bonus +5" in output
-    assert "Abgelehnt: Eine Probe ist offen. Erst würfeln. (roll_pending)" in output
-    assert "W20 7 +5 = 12 gegen SG 12: Erfolg, 2 Ticks" in output
-    assert "Geld: 3 Groschen" in output
+    assert output.startswith("New campaign with the test character created.")
+    assert "[Day 1, 08:00 · Zunfthaus] > schau" in output  # Eingaben stehen im Protokoll
+    assert "Open check: Klingenwaffen, DC 12 (average), bonus +5" in output
+    assert "Rejected: A check is open. Roll first. (roll_pending)" in output
+    assert "d20 7 +5 = 12 against DC 12: success, 2 ticks" in output
+    assert "Money: 3 Groschen" in output
     assert "> gehe Zunfthaus" not in output  # nach `ende` wird nichts mehr gelesen
 
 
 def test_4b_end_of_input_ends_the_run(tmp_path):
     output = run_cli(tmp_path / "spiel.db", "gehe Sturmhagen\n")
-    assert "Angekommen: Sturmhagen" in output
+    assert "Arrived: Sturmhagen" in output
 
 
 # --- 5: Beenden und neu starten ---
@@ -237,43 +237,51 @@ def test_5_state_and_open_roll_survive_a_restart(tmp_path):
 
     output = run_cli(db_file, "status\nwurf 7\n")
 
-    assert "Neue Kampagne" not in output  # keine zweite Kampagne
-    assert "[Tag 1, 08:05 · Sturmhagen · Probe offen] > status" in output
-    assert "Probe offen: Klingenwaffen" in output
-    assert "W20 7 +5 = 12 gegen SG 12: Erfolg" in output
-    assert "Jetzt: Tag 1, 14:05" in output  # halber Tag gutgeschrieben
+    assert "New campaign" not in output  # keine zweite Kampagne
+    assert "[Day 1, 08:05 · Sturmhagen · check open] > status" in output
+    assert "Open check: Klingenwaffen" in output
+    assert "d20 7 +5 = 12 against DC 12: success" in output
+    assert "Now: Day 1, 14:05" in output  # halber Tag gutgeschrieben
 
 
 # --- Anzeige ---
 
 
 def test_status_shows_money_clock_figure_and_open_roll(session):
-    output = play(session, "versuche Klingenwaffen 1 moment Kleinigkeit", "status")
+    output = play(session, "versuche Klingenwaffen 3 moment Kleinigkeit", "status")
 
     assert "Testfigur · Level 1 · Zunfthaus" in output
-    assert "Tag 1, 08:00 · Revision 1" in output
-    assert "Geld: 3 Groschen" in output
-    assert "Klingenwaffen 30 (0 Ticks)" in output
-    assert "Keine Ticks: Routine." in output
-    assert "Jetzt würfeln" in output
+    assert "Day 1, 08:00 · Revision 1" in output
+    assert "Money: 3 Groschen" in output
+    assert "Klingenwaffen 30 (0 ticks)" in output
+    assert "Open check: Klingenwaffen, DC 12" in output
+    assert "Roll now" in output
+
+
+def test_routine_succeeds_without_a_roll(session):
+    """Decision 252: if a 5 or less would do, there is no roll."""
+    output = play(session, "versuche Klingenwaffen 1 moment Kleinigkeit", "status")
+
+    assert "Routine (bonus +5 against DC 8): succeeds without a roll" in output
+    assert "Roll now" not in output and "Day 1, 08:05 · Revision 1" in output
 
 
 def test_second_success_in_the_scene_says_why_there_are_no_ticks(session):
     output = play(session, "versuche Klingenwaffen 3 moment a", "wurf 7", "versuche Klingenwaffen 3 moment b")
-    assert "Keine Ticks: Skill hat in dieser Szene schon Ticks gebracht." in output
+    assert "No ticks: the skill already earned ticks this scene." in output
 
 
 def test_look_shows_exits_with_direction_distance_and_time(session):
     output = play(session, "gehe Sturmhagen", "schau")
-    assert "Sturmhagen · Tag 1, 08:05" in output
-    assert "  Glasgrund (NO, 7,5 km, 90 Min)" in output
-    assert "  Zunfthaus (S, 400 m, 5 Min)" in output
+    assert "Sturmhagen · Day 1, 08:05" in output
+    assert "  Glasgrund (NO, 7.5 km, 90 min)" in output
+    assert "  Zunfthaus (S, 400 m, 5 min)" in output
 
 
 def test_quest_turn_in_shows_the_reward(session):
     output = play(session, "abgeben")
-    assert "Erhalten: 1 Gulden" in output
-    assert "Auftrag erledigt: guild_shard_order" in output
+    assert "Received: 1 Gulden" in output
+    assert "Quest done: guild_shard_order" in output
 
 
 def test_queries_change_nothing(session):
@@ -310,30 +318,30 @@ def wiki_session(db_path, tmp_path):
 
 def test_1e_look_lists_what_occurs_here(wiki_session):
     out = play(wiki_session, "schau")
-    assert "Region: testland · Landschaft: moor" in out
-    assert "  Sumpfkraut (Pflanze, häufig, sammelbar)" in out
-    assert "  wolf (Tier, gelegentlich)" in out
+    assert "Region: testland · Landscape: moor" in out
+    assert "  Sumpfkraut (Pflanze, common, gatherable)" in out
+    assert "  wolf (Tier, uncommon)" in out
 
 
 def test_1e_examine_and_gather_by_name(wiki_session):
     out = play(wiki_session, "betrachte Sumpfkraut")
-    assert "Sumpfkraut (Pflanze)" in out and "Du weißt: Naturkunde leicht." in out
+    assert "Sumpfkraut (Pflanze)" in out and "You know: Naturkunde leicht." in out
     assert turns(wiki_session.conn) == []  # Betrachten ist kein Spielzug
 
     out = play(wiki_session, "untersuche sumpfkraut", "wurf 20")
-    assert "Grund: Sumpfkraut untersuchen" in out
-    assert "Neu erfahren: Naturkunde extrem." in out
+    assert "Reason: examine Sumpfkraut" in out
+    assert "Learned: Naturkunde extrem." in out
 
     out = play(wiki_session, "sammle Sumpfkraut", "wurf 15")
-    assert "Grund: Sumpfkraut sammeln" in out and "Gesammelt: " in out
-    assert "Sumpfkraut" in play(wiki_session, "status").split("Gepäck: ")[1]
+    assert "Reason: gather Sumpfkraut" in out and "Gathered: " in out
+    assert "Sumpfkraut" in play(wiki_session, "status").split("Pack: ")[1]
 
 
 def test_1e_unknown_things(wiki_session):
-    assert play(wiki_session, "betrachte Bär") == "Das gibt es hier nicht.\n"
+    assert play(wiki_session, "betrachte Bär") == "That is not here.\n"
     assert "(unknown_page)" in play(wiki_session, "sammle Bär")
     assert "(not_gatherable)" in play(wiki_session, "sammle wolf")
-    assert "Was?" in play(wiki_session, "untersuche")
+    assert "What?" in play(wiki_session, "untersuche")
 
 
 # --- Schritt 1f: NPCs, Notizen, Kampagnen-Seiten ---
@@ -341,24 +349,24 @@ def test_1e_unknown_things(wiki_session):
 
 def test_1f_meet_talk_note_and_page(wiki_session):
     out = play(wiki_session, 'triff köhler "Hanne Ruß" Rußige Hände')
-    assert "Neu: Hanne Ruß (Köhler), ID hanne-russ" in out
-    assert "Leute: Hanne Ruß (Köhler): Rußige Hände" in play(wiki_session, "schau")
-    assert "Du sprichst mit Hanne Ruß (Köhler)." in play(wiki_session, "rede Hanne")
+    assert "New: Hanne Ruß (Köhler), ID hanne-russ" in out
+    assert "People: Hanne Ruß (Köhler): Rußige Hände" in play(wiki_session, "schau")
+    assert "You speak with Hanne Ruß (Köhler)." in play(wiki_session, "rede Hanne")
 
-    assert "Notiert (Gerücht)." in play(wiki_session, "notiere gerücht Im Moor spukt es")
-    assert "Gerücht: Im Moor spukt es" in play(wiki_session, "notizen")
+    assert "Noted (rumor)." in play(wiki_session, "notiere gerücht Im Moor spukt es")
+    assert "Rumor: Im Moor spukt es" in play(wiki_session, "notizen")
 
     out = play(wiki_session, 'seite heilkraut "Graue Minze" Wächst im Schlamm')
-    assert "Neue Kampagnen-Seite: Graue Minze (Pflanze), ID graue-minze" in out
-    assert "Graue Minze (Pflanze, gelegentlich, sammelbar)" in play(wiki_session, "schau")
+    assert "New campaign page: Graue Minze (Pflanze), ID graue-minze" in out
+    assert "Graue Minze (Pflanze, uncommon, gatherable)" in play(wiki_session, "schau")
 
 
 def test_1f_wrong_input(wiki_session):
     assert "(unknown_template)" in play(wiki_session, 'triff drache "Bob" groß')
-    assert "Treffen braucht" in play(wiki_session, "triff köhler")
+    assert "meet needs" in play(wiki_session, "triff köhler")
     assert "(important_figure)" in play(wiki_session, 'triff köhler "Graf Kuno von Testhausen" Ein Graf')
     assert "(unknown_npc)" in play(wiki_session, "rede niemand")
-    assert "Noch nichts notiert." in play(wiki_session, "notizen")
+    assert "Nothing noted yet." in play(wiki_session, "notizen")
 
 
 # --- Schritt 1g: Vergleichsprobe ---
@@ -367,11 +375,11 @@ def test_1f_wrong_input(wiki_session):
 def test_1g_contest_shows_the_npc_roll_before_the_players_roll(wiki_session):
     play(wiki_session, 'triff köhler "Hanne Ruß" Rußige Hände')
     out = play(wiki_session, "vergleiche Täuschen Hanne augenblick Sie soll mir glauben")
-    assert "Gegenprobe: Hanne Ruß würfelt" in out and "(Menschenkenntnis). Das ist der SG" in out
-    assert "Probe offen: Täuschen, SG" in out
-    assert "W20 20" in play(wiki_session, "wurf 20")
+    assert "Opposed roll: Hanne Ruß rolls" in out and "(Menschenkenntnis). That is the DC" in out
+    assert "Open check: Täuschen, DC" in out
+    assert "d20 20" in play(wiki_session, "wurf 20")
     assert "(no_counter_skill)" in play(wiki_session, "vergleiche Naturkunde Hanne augenblick x")
-    assert "Vergleichsprobe braucht" in play(wiki_session, "vergleiche Täuschen Hanne")
+    assert "contest needs" in play(wiki_session, "vergleiche Täuschen Hanne")
 
 
 # --- Schritt 1h: Schlafen, Zustand, Knappheit ---
@@ -379,18 +387,18 @@ def test_1g_contest_shows_the_npc_roll_before_the_players_roll(wiki_session):
 
 def test_1h_sleep_status_and_scarcity(wiki_session):
     out = play(wiki_session, "status")
-    assert "Hunger: Satt · Erschöpfung: Ausgeruht (0 Std. wach) · Wetter: Kühler Altweibersommer" in out
+    assert "Hunger: Satt · Exhaustion: Ausgeruht (0 h awake) · Weather: Kühler Altweibersommer" in out
     assert "3 ration" in out  # im Test-Wiki ohne eigene Seite: die ID
 
     out = play(wiki_session, "schlafe")
-    assert "Geschlafen. Ausgeruht." in out and "Jetzt: Tag 1, 20:00" in out  # 8 Uhr: höchstens 12 Stunden
+    assert "Slept. Rested." in out and "Now: Day 1, 20:00" in out  # 8 Uhr: höchstens 12 Stunden
     out = play(wiki_session, "schlafe")
-    assert "Mitternacht: Tag 2, Wetter: " in out and "Ration gegessen." in out
+    assert "Midnight: Day 2, weather: " in out and "Ate a ration." in out
 
     out = play(wiki_session, "knapp Sumpfkraut weg woche Abgegrast")
-    assert "Vermerkt: Sumpfkraut ist hier weg." in out
+    assert "Marked: Sumpfkraut is gone here." in out
     assert "(scarce)" in play(wiki_session, "sammle Sumpfkraut")
-    assert "STUFE: knapp oder weg" in play(wiki_session, "knapp Sumpfkraut viel tag x")
+    assert "LEVEL: scarce or gone" in play(wiki_session, "knapp Sumpfkraut viel tag x")
 
 
 # --- Schritt 1j: Nachschlagen und Kontext ---
@@ -399,7 +407,7 @@ def test_1h_sleep_status_and_scarcity(wiki_session):
 def test_1j_lookup_and_context_are_queries(wiki_session):
     out = play(wiki_session, "suche Sumpfkraut")
     assert out.startswith("1. Sumpfkraut")
-    assert "Nichts gefunden." in play(wiki_session, "suche xyzzy")
+    assert "Nothing found." in play(wiki_session, "suche xyzzy")
     out = play(wiki_session, "kontext Ich pflücke Sumpfkraut")
-    assert out.startswith("# Zustand") and "# Genannt" in out and "Tokens Weltwissen" in out
+    assert out.startswith("# State") and "# Mentioned" in out and "tokens of world knowledge" in out
     assert turns(wiki_session.conn) == []

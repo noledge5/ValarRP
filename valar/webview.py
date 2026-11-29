@@ -18,43 +18,49 @@ from valar.turns import stored_result
 STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
 MAX_STORY_EXCHANGES = 200  # ohne Skript: so weit reicht „Ältere Züge“
 # Reiter der Seitenleiste
-TABS = {"status": "Zustand", "schau": "Umsehen", "karte": "Karte", "personen": "Personen", "notizen": "Notizen", "hilfe": "Hilfe"}
+TABS = {"status": "Status", "schau": "Look", "karte": "Map", "personen": "People", "notizen": "Notes", "hilfe": "Help"}
 # Harte Folgen: Zeilen der Sitzung, die so beginnen, bekommen ein Etikett; die Zeile selbst bleibt ganz stehen.
 CONSEQUENCE_LABELS = (
-    ("Angekommen:", "Ort"),
-    ("Jetzt:", "Zeit"),
-    ("W20 ", "Probe"),
-    ("Probe offen:", "Probe"),
-    ("Probe angesagt:", "Probe"),
-    ("Gegenprobe:", "Probe"),
-    ("Keine Ticks:", "Probe"),
-    ("Grund:", "Grund"),
-    ("Einsatz:", "Einsatz"),
-    ("Erhalten:", "Geld"),
-    ("Bezahlt:", "Geld"),
-    ("Gesammelt:", "Gepäck"),
-    ("Neu erfahren:", "Wissen"),
-    ("Neu:", "Neu"),
-    ("Merkt sich", "Person"),
-    ("Ort verändert:", "Ort"),
-    ("Neue Kampagnen-Seite:", "Neu"),
-    ("Notiert", "Notiz"),
-    ("Vermerkt:", "Notiz"),
-    ("Mitternacht:", "Tag"),
-    ("Geschlafen.", "Schlaf"),
-    ("Auftrag erledigt:", "Auftrag"),
-    ("Levelaufstieg:", "Level"),
-    ("Warnung:", "Budget"),
-    ("Abgelehnt:", "Abgelehnt"),
-    ("(Erzählung fehlt", "Fehler"),
-    ("Spielleiter nicht erreichbar", "Fehler"),
+    ("Arrived:", "Place"),
+    ("Now:", "Time"),
+    ("d20 ", "Check"),
+    ("Routine ", "Check"),
+    ("Comes with you:", "Person"),
+    ("Stays behind:", "Person"),
+    ("Correction:", "Correction"),
+    ("Open check:", "Check"),
+    ("Check called:", "Check"),
+    ("Opposed roll:", "Check"),
+    ("No ticks:", "Check"),
+    ("Reason:", "Reason"),
+    ("Stake:", "Stake"),
+    ("Received:", "Money"),
+    ("Paid:", "Money"),
+    ("Gathered:", "Pack"),
+    ("Learned:", "Knowledge"),
+    ("New:", "New"),
+    ("Remembered by", "Person"),
+    ("Place changed:", "Place"),
+    ("New campaign page:", "New"),
+    ("Noted", "Note"),
+    ("Marked:", "Note"),
+    ("Midnight:", "Day"),
+    ("Slept.", "Sleep"),
+    ("Quest done:", "Quest"),
+    ("Level up:", "Level"),
+    ("Warning:", "Budget"),
+    ("Rejected:", "Rejected"),
+    ("(Narration missing", "Error"),
+    ("Game master unreachable", "Error"),
 )
-BAD_LABELS = {"Abgelehnt", "Fehler", "Budget"}
-ROLL_CARD_LINES = ("Probe offen:", "Gegenprobe:", "Grund:", "Einsatz:", "Jetzt würfeln:")  # stehen schon im Würfelfeld
+BAD_LABELS = {"Rejected", "Error", "Budget", "Correction"}
+ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll now:")  # stehen schon im Würfelfeld
 MAX_SUGGESTED_EXITS = 4
 MAX_SUGGESTED_THINGS = 2
 SLEEP_FROM_HOUR, SLEEP_UNTIL_HOUR = 20, 6  # ab dann schlägt die Seite Schlafen vor
-SPEECH = re.compile(r"Ich sage: „(.*)“", re.S)  # Eingabe im Modus Rede (Entscheidung 192)
+# Eingabe im Modus Rede (Entscheidung 192); older saves hold the German form
+SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
+ROLL_INPUT = re.compile(r"(?:wurf|roll) (\d+)")  # a roll as the session stores it
 
 e = html.escape
 
@@ -74,25 +80,31 @@ def render_situation(status: queries.StatusResult, url: str) -> str:
     """Kopf des Chats: Name und die harten Werte, die sich mit jedem Zug ändern können."""
     c = status.condition
     chips = [
-        (None, f"Tag {status.clock.day}, {e(status.clock.time)}"),
+        (None, f"Day {status.clock.day}, {e(status.clock.time)}"),
         ("ort", e(status.location_name)),
         ("geld", e(rules.format_money(status.money_pennies))),
         ("wetter", e(c.weather)),
     ]
+    if status.circle:  # the academy (decision 254)
+        chips.append(("circle", f"Circle: {e(status.circle)}"))
+    if status.magic is not None:  # decision 255
+        chips.append(("charge", f"Charge {status.magic.charge}/{status.magic.cap}"))
     warn = []
-    if c.hunger:
+    if status.magic is not None and status.magic.burn:
+        warn.append(("burn", f"Storm-burn −{status.magic.burn}"))
+    if c.hunger and not rules.MEALS_PROVIDED:  # the academy feeds everyone
         warn.append(("hunger", e(c.hunger_name)))
     if c.exhaustion:
         warn.append(("erschoepfung", e(c.exhaustion_name)))
     if c.malus:
         warn.append(("malus", f"Malus {signed(c.malus)}"))
     if status.open_roll:
-        warn.append(("probe", "Probe offen"))
+        warn.append(("probe", "Roll pending"))
     spans = "".join(f"<span{key_attr(k)}>{text}</span>" for k, text in chips)
     spans += "".join(f'<span class="warn"{key_attr(k)}>{text}</span>' for k, text in warn)
     return (
         f'<h1>{e(status.name)}</h1><p class="chips">{spans}</p>'
-        f'<a class="seite-auf" href="{e(url)}?zeige=status#seite" data-seite-auf>Lage</a>'
+        f'<a class="seite-auf" href="{e(url)}?zeige=status#seite" data-seite-auf>Status</a>'
     )
 
 
@@ -144,7 +156,7 @@ def render_story(
         story.insert(
             0,
             f'<p class="aelter"><a href="{e(url)}?verlauf={min(limit + STORY_EXCHANGES, MAX_STORY_EXCHANGES)}"'
-            f' data-aelter="{oldest}">Ältere Züge</a></p>',
+            f' data-aelter="{oldest}">Older turns</a></p>',
         )
     return "".join(story)
 
@@ -153,12 +165,13 @@ def render_exchange(
     player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = ""
 ) -> str:
     """Ein Wechsel im Verlauf: Eingabe, Erzählung des Modells, darunter getrennt die harten Folgen und der Melde-Knopf."""
-    roll = re.fullmatch(r"wurf (\d+)", player_input)
+    roll = ROLL_INPUT.fullmatch(player_input)
     spoken = SPEECH.fullmatch(player_input)
-    said = f"Gewürfelt: {roll.group(1)}" if roll else (f"„{spoken.group(1)}“" if spoken else player_input)
+    words = spoken and (spoken.group(1) if spoken.group(1) is not None else spoken.group(2))
+    said = f"Rolled: {roll.group(1)}" if roll else (f"“{words}”" if spoken else player_input)
     told = (
         '<div class="erzaehlung">' + "".join(f"<p>{emphasis(e(p))}</p>" for p in paragraphs(narration)) + "</div>"
-        if narration else '<p class="klein">(ohne Erzählung)</p>'
+        if narration else '<p class="klein">(no narration)</p>'
     )
     you = "" if player_input == gm.OPENING_INPUT else f'<p class="du{" rede" if spoken else ""}">{e(said)}</p>'
     return f'<article class="wechsel{" neu" if newest else ""}">{you}{told}{render_consequences(consequences or [])}{report}</article>'
@@ -173,14 +186,14 @@ def render_report(url: str, turn: str, reported: str | None, request_id: str) ->
         f'<label><input type="radio" name="was" value="{key}" required><span>{e(label)}</span></label>'
         for key, label in journal.REPORT_KINDS.items()
     )
-    summary = f"Gemeldet: {journal.REPORT_KINDS[reported]}" if reported in journal.REPORT_KINDS else "Melden"
+    summary = f"Reported: {journal.REPORT_KINDS[reported]}" if reported in journal.REPORT_KINDS else "Report"
     return (
         f'<details class="melden"><summary{" class=\"gemeldet\"" if reported else ""}>{e(summary)}</summary>'
         f'<form method="post" action="{e(url)}/melden" data-melden>'
         f'<input type="hidden" name="request_id" value="{e(request_id)}"><input type="hidden" name="zug" value="{e(turn)}">'
-        f'<fieldset class="melde-art"><legend>Was war an diesem Zug?</legend>{kinds}</fieldset>'
+        f'<fieldset class="melde-art"><legend>What was it about this turn?</legend>{kinds}</fieldset>'
         f'<div class="melde-satz"><input name="satz" maxlength="{journal.MAX_NOTE}" autocomplete="off"'
-        ' placeholder="Ein Satz dazu (freiwillig)" aria-label="Ein Satz dazu"><button>Melden</button></div></form></details>'
+        ' placeholder="A sentence about it (optional)" aria-label="A sentence about it"><button>Report</button></div></form></details>'
     )
 
 
@@ -191,7 +204,7 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
     parts = []
     days = [effect.day for effect in turn.effects if effect.type == "day_change"]
     if days:
-        parts.append(f"Tag {max(days)}")
+        parts.append(f"Day {max(days)}")
     places = [effect.location_id for effect in turn.effects if effect.type == "enter_location"]
     if places and places[-1] in session.content.locations:
         parts.append(session.content.locations[places[-1]].name)
@@ -200,7 +213,7 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
 
 def render_output(said: str | None, output: str) -> str:
     """Ausgabe der Sitzung ohne Wechsel des Spielleiters: Befehle, Abfragen, Ablehnung, Fehler."""
-    lines = [line for line in output.splitlines() if not line.startswith("Jetzt würfeln:")]
+    lines = [line for line in output.splitlines() if not line.startswith("Roll now:")]
     text = "\n".join(lines).strip("\n")
     said_html = f'<p class="du">{e(said)}</p>' if said else ""
     return f'<article class="wechsel neu system">{said_html}<div class="ausgabe">{e(text)}</div></article>'
@@ -223,7 +236,7 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
             roll = next((effect for effect in step.effects if effect.type == "open_roll"), None)
             if roll is not None:
                 name = rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id
-                lines.append(f"Probe angesagt: {name}, SG {roll.dc}. Grund: {roll.reason}")
+                lines.append(f"Check called: {name}, DC {roll.dc}. Reason: {roll.reason}")
             continue
         out, session.out = session.out, io.StringIO()
         try:
@@ -231,19 +244,19 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
             text = session.out.getvalue()
         finally:
             session.out = out
-        lines += [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("Jetzt:")]
+        lines += [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("Now:")]
     for number in range(1, gm.MAX_NPCS + 1):
         npc = stored_result(session.conn, session.campaign_id, f"{request_id}/p{number}")
         for effect in npc.effects if npc and npc.status == "accepted" else ():
             if effect.type == "create_npc":
-                lines.append(f"Neu: {effect.name} ({session.title(effect.template_id)})")
+                lines.append(f"New: {effect.name} ({session.title(effect.template_id)})")
     extra = [stored_result(session.conn, session.campaign_id, f"{request_id}/{s}") for s in ("h1", "h2", "o1")]
     lines += cli.bond_and_place_lines(session, [r for r in extra if r is not None and r.status == "accepted"])
     for number in range(1, gm.MAX_NOTES + 1):
         note = stored_result(session.conn, session.campaign_id, f"{request_id}/n{number}")
         for effect in note.effects if note and note.status == "accepted" else ():
             if effect.type == "add_fact":
-                lines.append(f"Notiert{' (Gerücht)' if effect.kind == 'rumor' else ''}: {effect.text}")
+                lines.append(f"Noted{' (rumor)' if effect.kind == 'rumor' else ''}: {effect.text}")
     return lines
 
 
@@ -266,7 +279,7 @@ def render_consequences(lines: list[str]) -> str:
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ""
         items.append(f"<li{bad}>" + (f"<b>{label}</b> " if label else "") + f"{e(line)}</li>")
-    return f'<ul class="folgen" aria-label="Folgen">{"".join(items)}</ul>'
+    return f'<ul class="folgen" aria-label="Consequences">{"".join(items)}</ul>'
 
 
 # --- Eingabe ---
@@ -280,19 +293,21 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
         npc = roll.npc_roll
         who = {n.npc_id: n.name for n in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki)}
         against = (
-            f'<p class="klein">Gegenprobe: {e(who.get(npc.npc_id, npc.npc_id))} würfelt {npc.die} {npc.bonus:+d} = {npc.total};'
-            " das ist der SG, Gleichstand gewinnst du.</p>"
+            f'<p class="klein">Opposed roll: {e(who.get(npc.npc_id, npc.npc_id))} rolls {npc.die} {npc.bonus:+d} = {npc.total};'
+            " that is the DC, you win a tie.</p>"
         )
-    ticks = f"{roll.ticks_on_success} Ticks bei Erfolg" if roll.ticks_on_success else "keine Ticks"
+    ticks = f"{roll.ticks_on_success} ticks on success" if roll.ticks_on_success else "no ticks"
     stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # Entscheidung 231
     return (
         f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
-        f"<p class=\"probe-titel\">Probe offen: <strong>{e(name)}</strong>, SG {roll.dc} · Bonus {roll.bonus:+d} ·"
-        f" nötig {max(roll.dc - roll.bonus, 1)}+</p>"
-        f'<p class="grund">Grund: {e(roll.reason)}</p>{stakes}{against}<p class="klein">{ticks} · Dauer {roll.minutes} Min</p></div>'
+        f"<p class=\"probe-titel\">Open check: <strong>{e(name)}</strong>, DC {roll.dc} · bonus {roll.bonus:+d} ·"
+        f" need {max(roll.dc - roll.bonus, 1)}+</p>"
+        f'<p class="grund">Reason: {e(roll.reason)}</p>{stakes}{against}<p class="klein">{ticks} · takes {roll.minutes} min</p></div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
-        '<div class="wurf-feld"><label>Dein W20 <input type="number" name="wurf" min="1" max="20" required inputmode="numeric"'
-        ' placeholder="1–20"></label><button>Wurf eintragen</button></div></form>'
+        # decision 252: one tap per number instead of typing (244: the die stays analog)
+        '<fieldset class="wuerfel"><legend>Your d20</legend>'
+        + "".join(f'<button type="submit" name="wurf" value="{n}">{n}</button>' for n in range(1, 21))
+        + "</fieldset></form>"
     )
 
 
@@ -302,25 +317,25 @@ def render_suggestions(
     """Knöpfe über dem Eingabefeld. Sie füllen nur das Feld; was geschieht, entscheidet der Zug. Hat der Spielleiter
     Vorschläge gemacht, stehen sie zwischen Umsehen und den Wegen statt Reden, Sammeln und Schlafen (Entscheidung 201)."""
     seen = session.look()
-    ideas: list[tuple[str, str, str]] = [("Umsehen", "Ich sehe mich um." if with_master else "schau", "handlung")]
-    model_ideas = [(f"„{i.text}“" if i.kind == "rede" else i.text, i.text, i.kind) for i in from_model]
+    ideas: list[tuple[str, str, str]] = [("Look around", "I look around." if with_master else "look", "handlung")]
+    model_ideas = [(f"“{i.text}”" if i.kind == "rede" else i.text, i.text, i.kind) for i in from_model]
     ideas += model_ideas
     if not model_ideas:
         for npc in seen.npcs:
-            ideas.append((f"Mit {npc.name} reden", f"Ich spreche mit {npc.name}." if with_master else f"rede {npc.name}", "handlung"))
+            ideas.append((f"Talk to {npc.name}", f"I talk to {npc.name}." if with_master else f"talk {npc.name}", "handlung"))
     for exit_ in sorted(seen.exits, key=lambda x: x.minutes)[:MAX_SUGGESTED_EXITS]:
-        ideas.append((f"→ {exit_.name}", f"Ich gehe nach {exit_.name}." if with_master else f"gehe {exit_.name}", "handlung"))
+        ideas.append((f"→ {exit_.name}", go_prompt(exit_.name, with_master), "handlung"))
     hour = int(status.clock.time[:2])
     if not model_ideas:
         for thing in [t for t in seen.things if t.gatherable][:MAX_SUGGESTED_THINGS]:
-            ideas.append((f"{thing.title} sammeln", f"Ich sammle {thing.title}." if with_master else f"sammle {thing.title}", "handlung"))
+            ideas.append((f"Gather {thing.title}", f"I gather {thing.title}." if with_master else f"gather {thing.title}", "handlung"))
         if status.condition.exhaustion or hour >= SLEEP_FROM_HOUR or hour < SLEEP_UNTIL_HOUR:
-            ideas.append(("Schlafen", "Ich lege mich schlafen." if with_master else "schlafe", "handlung"))
+            ideas.append(("Sleep", "I lie down to sleep." if with_master else "sleep", "handlung"))
     buttons = "".join(
         f'<button type="button" class="vorschlag" data-eingabe="{e(text)}" data-art="{kind}">{e(label)}</button>'
         for label, text, kind in ideas
     )
-    return f'<div class="vorschlaege nur-js" aria-label="Vorschläge">{buttons}</div>'
+    return f'<div class="vorschlaege nur-js" aria-label="Suggestions">{buttons}</div>'
 
 
 # --- Seitenleiste ---
@@ -332,38 +347,58 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<div{key_attr("attr-" + a)}><span>{a}</span><b>{v}</b><small>{signed(rules.attribute_modifier(v))}</small></div>'
         for a, v in status.attributes.items()
     )
-    fields = [
-        ("geld", "Geld", rules.format_money(status.money_pennies)),
-        ("hunger", "Hunger", c.hunger_name),
-        ("erschoepfung", "Erschöpfung", f"{c.exhaustion_name} ({c.awake_hours} Std. wach)"),
-        ("wetter", "Wetter", c.weather),
+    fields = [("geld", "Money", rules.format_money(status.money_pennies))]
+    if status.circle:  # the academy (decision 254)
+        fields.append(("circle", "Circle", status.circle))
+    if status.magic is not None:  # decision 255
+        m = status.magic
+        fields.append(("charge", "Charge", f"{m.charge} of {m.cap} (one back every {m.regen_minutes} min)"))
+        if m.burn:
+            fields.append(("burn", "Storm-burn", f"−{m.burn} on all checks until you sleep"))
+        if m.marks:
+            fields.append(("marks", "Frost-marks", str(m.marks)))
+    if not rules.MEALS_PROVIDED:  # the academy feeds everyone: no hunger to show
+        fields.append(("hunger", "Hunger", c.hunger_name))
+    fields += [
+        ("erschoepfung", "Exhaustion", f"{c.exhaustion_name} ({c.awake_hours} h awake)"),
+        ("wetter", "Weather", c.weather),
     ]
     if c.malus:
-        fields.append(("malus", "Malus auf Proben", signed(c.malus)))
+        fields.append(("malus", "Malus on checks", signed(c.malus)))
     if status.attribute_points:
-        fields.append(("punkte", "Attributspunkte im Vorrat", str(status.attribute_points)))
+        fields.append(("punkte", "Attribute points in the pool", str(status.attribute_points)))
+    agenda = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
     skills = "".join(
-        f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· Ticks in dieser Szene</small>' if s.ticked_this_scene else ''}</span>"
-        f"<span>{s.value} <small>({s.ticks} Ticks)</small></span></li>"
+        f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· ticks this scene</small>' if s.ticked_this_scene else ''}</span>"
+        f"<span>{s.value} <small>({s.ticks} ticks)</small></span></li>"
         for s in status.skills
     )
+    formulas = "".join(
+        f"<li{key_attr('formula-' + f.formula_id)}><span>{e(f.name)} <small>· {e(f.effect)}, {f.cost} charge</small></span>"
+        f"<span>{f.mastery}</span></li>"
+        for f in (status.magic.formulas if status.magic else ())
+    )
+    taught = ", ".join(status.magic.taught_here) if status.magic else ""
     pack = "".join(
         f"<li{key_attr('item-' + item)}><span>{e(session.title(item))}</span><span>{q}</span></li>"
         for item, q in status.inventory.items()
     )
     quests = "".join(
-        f"<li{key_attr('quest-' + quest)}><span>{e(session.title(quest))}</span><span>{'aktiv' if state == 'active' else 'erledigt'}</span></li>"
+        f"<li{key_attr('quest-' + quest)}><span>{e(session.title(quest))}</span><span>{'active' if state == 'active' else 'done'}</span></li>"
         for quest, state in status.quests.items()
     )
     return (
         f'<h2>{e(status.name)}</h2><p class="klein">Level {status.level} · {e(status.location_name)}</p>'
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
+        + (f'<h3>Timetable</h3><ul class="punkte agenda">{agenda}</ul>' if agenda else "")
+        + (f'<h3>Formulas</h3><ul class="liste">{formulas}</ul>' if formulas else "")
+        + (f'<p class="klein">Taught here now: {e(taught)}</p>' if taught else "")
         + (f'<h3>Skills</h3><ul class="liste">{skills}</ul>' if skills else "")
-        + (f'<h3>Gepäck</h3><ul class="liste">{pack}</ul>' if pack else "")
-        + (f'<h3>Aufträge</h3><ul class="liste">{quests}</ul>' if quests else "")
-        + (f"<h3>Persönlicher Gegenstand</h3><p>{e(status.keepsake)}</p>" if status.keepsake else "")
-        + (f"<h3>Hintergrund</h3><p>{e(status.background)}</p>" if status.background else "")
+        + (f'<h3>Pack</h3><ul class="liste">{pack}</ul>' if pack else "")
+        + (f'<h3>Quests</h3><ul class="liste">{quests}</ul>' if quests else "")
+        + (f"<h3>Keepsake</h3><p>{e(status.keepsake)}</p>" if status.keepsake else "")
+        + (f"<h3>Background</h3><p>{e(status.background)}</p>" if status.background else "")
     )
 
 
@@ -375,22 +410,22 @@ def render_look(session: cli.Session, with_master: bool) -> str:
         parts.append(f'<p class="klein">in {e(parent.name)}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")
     if seen.others_here:
-        parts.append(f'<p><b class="etikett">Hier:</b> {e(", ".join(seen.others_here))}</p>')
+        parts.append(f'<p><b class="etikett">Here:</b> {e(", ".join(seen.others_here))}</p>')
     if seen.npcs:
         people = "".join(f"<li><b>{e(n.name)}</b> ({e(n.template_title)}): {e(n.description)}</li>" for n in seen.npcs)
-        parts.append(f'<p class="etikett">Leute:</p><ul class="punkte">{people}</ul>')
-    parts.append(f'<p class="etikett">Wege:</p>{render_exits(seen, with_master)}')
+        parts.append(f'<p class="etikett">People:</p><ul class="punkte">{people}</ul>')
+    parts.append(f'<p class="etikett">Ways:</p>{render_exits(seen, with_master)}')
     if seen.regions:
-        landscapes = [f"Landschaft: {', '.join(seen.landscapes)}"] if seen.landscapes else []
+        landscapes = [f"Landscape: {', '.join(seen.landscapes)}"] if seen.landscapes else []
         parts.append(f'<p class="klein">{e(" · ".join([f"Region: {seen.regions[0]}", *landscapes, *seen.standing]))}</p>')
     for text in seen.known_here:
-        parts.append(f'<p><b class="etikett">Du weißt:</b> {e(text)}</p>')
+        parts.append(f'<p><b class="etikett">You know:</b> {e(text)}</p>')
     if seen.things:
         things = "".join(
-            f"<li><span>{e(t.title)} <small>({e(t.type)}, {cli.FREQUENCY_NAMES[t.frequency]}{', sammelbar' if t.gatherable else ''})</small></span></li>"
+            f"<li><span>{e(t.title)} <small>({e(t.type)}, {cli.FREQUENCY_NAMES[t.frequency]}{', gatherable' if t.gatherable else ''})</small></span></li>"
             for t in seen.things
         )
-        parts.append(f'<p class="etikett">Hier kommt vor:</p><ul class="liste">{things}</ul>')
+        parts.append(f'<p class="etikett">Found here:</p><ul class="liste">{things}</ul>')
     return "".join(parts)
 
 
@@ -398,13 +433,13 @@ def render_exits(seen: queries.LookResult, with_master: bool) -> str:
     exits = []
     for exit_ in seen.exits:
         direction = f"{exit_.direction}, " if exit_.direction else ""
-        prompt = f"Ich gehe nach {exit_.name}." if with_master else f"gehe {exit_.name}"
+        prompt = go_prompt(exit_.name, with_master)
         exits.append(
             f"<li><span>{e(exit_.name)} <small>({e(direction)}{e(cli.format_distance(exit_.distance_m))},"
-            f" {exit_.minutes} Min)</small></span>"
-            f'<button type="button" class="leise klein nur-js" data-eingabe="{e(prompt)}">Hin</button></li>'
+            f" {exit_.minutes} min)</small></span>"
+            f'<button type="button" class="leise klein nur-js" data-eingabe="{e(prompt)}">Go</button></li>'
         )
-    return f'<ul class="liste">{"".join(exits) or "<li>keine</li>"}</ul>'
+    return f'<ul class="liste">{"".join(exits) or "<li>none</li>"}</ul>'
 
 
 def render_map(session: cli.Session, with_master: bool) -> str:
@@ -420,7 +455,7 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     for exit_ in seen.exits:
         target = exit_.location_id
         if content.locations[target].parent_id is None:
-            reachable[target] = f"Ich gehe nach {exit_.name}." if with_master else f"gehe {exit_.name}"
+            reachable[target] = go_prompt(exit_.name, with_master)
     places = [loc for loc in content.locations.values() if loc.parent_id is None]
     points = [(loc.x, loc.y) for loc in places] + [p for route in content.routes for p in content.route_points(route)]
     min_x, max_x = min(x for x, _ in points), max(x for x, _ in points)
@@ -451,13 +486,13 @@ def render_map(session: cli.Session, with_master: bool) -> str:
             f'<text x="{cx}" y="{float(cy) - unit * 3.4:.0f}" font-size="{unit * 4.2:.0f}">{e(label)}</text></g>'
         )
     svg = (
-        f'<svg class="karte" viewBox="0 0 {width} {height}" role="img" aria-label="Karte: du bist in {e(seen.name)}">'
+        f'<svg class="karte" viewBox="0 0 {width} {height}" role="img" aria-label="Map: you are at {e(seen.name)}">'
         f'<g stroke-width="{unit * 0.7:.0f}">{"".join(lines)}</g>{"".join(marks)}</svg>'
     )
     return (
-        f'<h2>Karte</h2>{svg}<p class="klein">Norden oben. Rot: du; umrandet: von hier erreichbar.'
-        f'{" Tipp auf einen Ort füllt das Eingabefeld." if reachable else ""}</p>'
-        f'<p class="etikett">Wege von {e(seen.name)}:</p>{render_exits(seen, with_master)}'
+        f'<h2>Map</h2>{svg}<p class="klein">North is up. Red: you; ringed: reachable from here.'
+        f'{" Tap a place to fill the input field." if reachable else ""}</p>'
+        f'<p class="etikett">Ways from {e(seen.name)}:</p>{render_exits(seen, with_master)}'
     )
 
 
@@ -468,7 +503,7 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     items = []
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
-        where = "hier" if npc.location_id == status.location_id else (place.name if place else npc.location_id)
+        where = "here" if npc.location_id == status.location_id else (place.name if place else npc.location_id)
         about = [
             n.text for n in notes
             if n.source_npc_id == npc.npc_id or (n.subject and n.subject.casefold() in npc.name.casefold())
@@ -479,8 +514,8 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
             f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(npc.template_title)} · {e(where)}'
             f" · {e(mood)}</small><br>{e(npc.description)}" + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
         )
-    return "<h2>Personen</h2>" + (
-        f'<ul class="personen">{"".join(items)}</ul>' if items else "<p>Noch niemanden getroffen.</p>"
+    return "<h2>People</h2>" + (
+        f'<ul class="personen">{"".join(items)}</ul>' if items else "<p>You have not met anyone yet.</p>"
     )
 
 
@@ -489,17 +524,17 @@ def render_notes(session: cli.Session) -> str:
     items = []
     for number, note in enumerate(notes):
         day, minute = rules.clock(note.game_minutes, session.content.start_minute_of_day)
-        kind = "Gerücht" if note.kind == "rumor" else "Fakt"
+        kind = "Rumor" if note.kind == "rumor" else "Fact"
         items.append(
-            f'<li{key_attr(f"note-{number}")}><small>Tag {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
+            f'<li{key_attr(f"note-{number}")}><small>Day {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
             f"<br>{e(note.text)}</li>"
         )
-    return "<h2>Notizen</h2>" + (f'<ul class="notizen">{"".join(items)}</ul>' if items else "<p>Noch nichts notiert.</p>")
+    return "<h2>Notes</h2>" + (f'<ul class="notizen">{"".join(items)}</ul>' if items else "<p>Nothing noted yet.</p>")
 
 
 def render_help(with_master: bool) -> str:
-    intro = f"<p>{e(cli.MODEL_HELP)}</p>" if with_master else "<p>Ohne Spielleiter gelten diese Befehle direkt.</p>"
-    return f'<h2>Hilfe</h2>{intro}<pre class="hilfe">{e(cli.HELP)}</pre>'
+    intro = f"<p>{e(cli.MODEL_HELP)}</p>" if with_master else "<p>Without a game master these commands apply directly.</p>"
+    return f'<h2>Help</h2>{intro}<pre class="hilfe">{e(cli.HELP)}</pre>'
 
 
 def render_side(session: cli.Session, status: queries.StatusResult, url: str, show: str, with_master: bool) -> str:
@@ -523,8 +558,8 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
         for key, panel in panels.items()
     )
     return (
-        f'<nav class="reiter" aria-label="Seitenleiste">{tabs}</nav>'
-        f'<button type="button" class="schliessen nur-js" data-seite-zu aria-label="Schließen">×</button>{body}'
+        f'<nav class="reiter" aria-label="Side panel">{tabs}</nav>'
+        f'<button type="button" class="schliessen nur-js" data-seite-zu aria-label="Close">×</button>{body}'
     )
 
 
@@ -533,7 +568,12 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
 
 def speech(text: str) -> str:
     """Rede statt Handlung: so steht die Eingabe für das Modell eindeutig als wörtliche Rede da."""
-    return f"Ich sage: „{text}“"
+    return f"I say: “{text}”"
+
+
+def go_prompt(place: str, with_master: bool) -> str:
+    """What a way button puts in the input field: a sentence for the game master, else the command."""
+    return f"I go to {place}." if with_master else f"go {place}"
 
 
 def key_attr(key: str | None) -> str:

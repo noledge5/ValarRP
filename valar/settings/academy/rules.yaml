@@ -1,0 +1,340 @@
+# Rules data of the setting "academy" (Sturmfels, the school of storm magic; decisions 241 and 254).
+# Loaded by valar/setting.py. Engine maths (dice, DC tiers, progression, time) stays in valar/rules.py.
+
+language: English
+meals_provided: true
+multi_hop_moves: true
+turn_minutes: 5
+attributes:
+- id: STR
+  name: Strength
+- id: DEX
+  name: Dexterity
+- id: CON
+  name: Constitution
+- id: INT
+  name: Intelligence
+- id: WIS
+  name: Wisdom
+- id: CHA
+  name: Charisma
+max_attribute: 20
+skills:
+  # The five effects (decision 17). Using one draws charge; a formula the student knows adds its mastery (decision
+  # 255, see magic and formulas at the end).
+  SKILL-101:
+    name: Force
+    attributes: [CON, STR]
+    group: Effects
+  SKILL-102:
+    name: Ember
+    attributes: [CON, CHA]
+    group: Effects
+  SKILL-103:
+    name: Shield
+    attributes: [CON, WIS]
+    group: Effects
+  SKILL-104:
+    name: Lifeflow
+    attributes: [WIS, CON]
+    group: Effects
+  SKILL-105:
+    name: Sensing
+    attributes: [WIS, INT]
+    group: Effects
+  SKILL-201:
+    name: Magic Theory
+    attributes: [INT]
+    group: Study
+  SKILL-202:
+    name: Crystal Lore
+    attributes: [INT]
+    group: Study
+  SKILL-203:
+    name: Storm Lore
+    attributes: [WIS, INT]
+    group: Study
+  SKILL-204:
+    name: Brewing
+    attributes: [INT, DEX]
+    group: Study
+  SKILL-205:
+    name: Healing
+    attributes: [WIS, INT]
+    group: Study
+  SKILL-206:
+    name: Beast Lore
+    attributes: [WIS]
+    group: Study
+  SKILL-207:
+    name: History and Politics
+    attributes: [INT]
+    group: Study
+  SKILL-301:
+    name: Persuasion
+    attributes: [CHA]
+    group: People
+  SKILL-302:
+    name: Deception
+    attributes: [CHA]
+    group: People
+  SKILL-303:
+    name: Intimidation
+    attributes: [STR, CHA]
+    group: People
+  SKILL-304:
+    name: Insight
+    attributes: [WIS]
+    group: People
+  SKILL-401:
+    name: Athletics
+    attributes: [STR, CON]
+    group: Body
+  SKILL-402:
+    name: Acrobatics
+    attributes: [DEX]
+    group: Body
+  SKILL-403:
+    name: Stealth
+    attributes: [DEX]
+    group: Mischief
+  SKILL-404:
+    name: Perception
+    attributes: [WIS]
+    group: Mischief
+  SKILL-405:
+    name: Sleight of Hand
+    attributes: [DEX]
+    group: Mischief
+  SKILL-406:
+    name: Locks and Latches
+    attributes: [DEX, INT]
+    group: Mischief
+locked_skills: {}
+perception_skill: SKILL-404
+contest_pairs:
+  SKILL-101: SKILL-103
+  SKILL-102: SKILL-103
+  SKILL-103: SKILL-101
+  SKILL-301: SKILL-304
+  SKILL-302: SKILL-304
+  SKILL-303: SKILL-304
+  SKILL-304: SKILL-302
+  SKILL-401: SKILL-401
+  SKILL-402: SKILL-402
+  SKILL-403: SKILL-404
+  SKILL-404: SKILL-403
+  SKILL-405: SKILL-404
+currency:
+- name: Gulden
+  value: 100
+- name: Groschen
+  value: 10
+- name: Pfennig
+  value: 1
+travel_meters_per_hour:
+  road: 5000
+  path: 4000
+  rough: 2500
+attempt_minutes:
+  moment: 5
+  hour: 60
+  half_day: 360
+weather:
+- up_to: 5
+  name: Clear, cold autumn sky
+  perception: 0
+  checks: 0
+  travel: 1.0
+- up_to: 10
+  name: Mist rising off the lake
+  perception: -2
+  checks: 0
+  travel: 1.0
+- up_to: 15
+  name: Steady rain lashing the towers
+  perception: 0
+  checks: 0
+  travel: 1.0
+- up_to: 18
+  name: Howling wind off the lake
+  perception: -2
+  checks: 0
+  travel: 1.0
+- up_to: 20
+  name: A storm over the lake, the air crackling with charge
+  perception: -2
+  checks: -1
+  travel: 1.5
+gather: {}
+stake_cap:
+  DIFF-01: 5
+  DIFF-02: 10
+  DIFF-03: 30
+  DIFF-04: 100
+  DIFF-05: 300
+  DIFF-06: 1000
+  DIFF-07: 3000
+ware_template: ware
+page_templates:
+  knowledge:
+    type: Wissen
+  custom:
+    type: Brauch
+    frequency: common
+  event:
+    type: Ereignis
+    frequency: uncommon
+  creature:
+    type: Tier
+    frequency: uncommon
+ration: ration
+names:
+  hunger: [Fed, Hungry, Thin, Starving, Wasting]
+  exhaustion: [Rested, Tired, Overtired, Exhausted, Spent]
+  attitude:
+    -2: hostile
+    -1: wary
+    0: neutral
+    1: fond
+    2: close
+  wealth:
+    1: destitute
+    2: poor
+    3: getting by
+    4: well-off
+    5: rich
+character:
+  start_attribute: 8
+  start_attribute_points: 18
+  max_start_attribute: 15
+  main_skills: 2
+  main_skill_value: 25
+  side_skills: 4
+  side_skill_value: 10
+
+# Magic (decision 255). Charge: charge_base + modifier of charge_attribute; one point back per regen_minutes, a night's
+# sleep fills it. Drawing more than one holds is possible: then the code throws a d20 + modifier − overdraw_penalty per
+# point overdrawn on the storm-burn table (the first row whose up_to reaches the total; above the last row nothing).
+magic:
+  effect_skills: [SKILL-101, SKILL-102, SKILL-103, SKILL-104, SKILL-105]
+  charge_attribute: CON
+  charge_base: 5
+  regen_minutes: 60
+  raw_cost: 3
+  learned_mastery: 5
+  overdraw_penalty: 3
+  collapse_location: infirmary
+  collapse_minutes: 360
+  burn:
+  - up_to: 1
+    name: Burned out
+    text: "The storm tears through you. You collapse with frost-flowers spreading over your skin and wake hours later in the infirmary, weaker for good."
+    malus: 3
+    mark: true
+    lose: {CON: 1}
+    collapse: true
+  - up_to: 5
+    name: Frost-mark
+    text: "White frost-flowers bloom across your hand and wrist and do not fade; your fingers will not stop shaking."
+    malus: 2
+    mark: true
+  - up_to: 9
+    name: Tremors
+    text: "Your hands shake and your teeth chatter; fine work is hopeless until you have slept."
+    malus: 2
+  - up_to: 13
+    name: Fever
+    text: "Heat floods you and the room swims; you feel ill until you have slept."
+    malus: 1
+  - up_to: 16
+    name: Nosebleed
+    text: "Blood runs from your nose and your head pounds, but it passes."
+
+# First-year formulas (decision 255): taught in lessons (content.yaml, timetable "teaches") or found in books.
+formulas:
+  FORM-111:
+    name: Push
+    effect: SKILL-101
+    cost: 1
+    description: "A shove of force from the open hand: a door, a chair, a person off balance."
+  FORM-112:
+    name: Featherlift
+    effect: SKILL-101
+    cost: 1
+    description: "Lift something no heavier than a full bucket and hold it in the air for a few breaths."
+  FORM-113:
+    name: Snap
+    effect: SKILL-101
+    cost: 2
+    description: "Break something small and brittle at a distance: a lock spring, a slate, a bone."
+  FORM-121:
+    name: Spark
+    effect: SKILL-102
+    cost: 1
+    description: "A spark from the fingertip: lights a wick, a pipe, dry straw."
+  FORM-122:
+    name: Glow
+    effect: SKILL-102
+    cost: 1
+    description: "A steady light in the palm, bright as a candle, for as long as one keeps the focus."
+    books: [library]
+  FORM-123:
+    name: Warmth
+    effect: SKILL-102
+    cost: 1
+    description: "Warm the hands, a cup, a stone or a frozen latch."
+  FORM-124:
+    name: Flare
+    effect: SKILL-102
+    cost: 2
+    description: "A blinding white flash that leaves everyone near seeing spots."
+    books: [sealed_stacks]
+  FORM-131:
+    name: Ward Palm
+    effect: SKILL-103
+    cost: 1
+    description: "A hand-wide shield before the palm that turns a blow, a stone or a spark."
+  FORM-132:
+    name: Still Air
+    effect: SKILL-103
+    cost: 1
+    description: "Stop a draught, muffle a sound or keep smoke off for a while."
+    books: [library]
+  FORM-133:
+    name: Seal
+    effect: SKILL-103
+    cost: 2
+    description: "Ward a door or a box shut so that only force or a counter-ward opens it."
+    books: [sealed_stacks]
+  FORM-141:
+    name: Calm
+    effect: SKILL-104
+    cost: 1
+    description: "Slow a racing heart, soothe a frightened beast or a panicking friend."
+  FORM-142:
+    name: Quicken
+    effect: SKILL-104
+    cost: 1
+    description: "Wake a seed, freshen a wilted herb, or chase sleep from a tired body for an hour."
+  FORM-143:
+    name: Mend
+    effect: SKILL-104
+    cost: 2
+    description: "Close a small wound, a split lip or a cut hand; nothing deeper."
+  FORM-151:
+    name: Feel the Weave
+    effect: SKILL-105
+    cost: 1
+    description: "Feel charge nearby: a ward, a charged crystal, someone drawing."
+  FORM-152:
+    name: Echo
+    effect: SKILL-105
+    cost: 1
+    description: "Hear what was said in a room in the last few minutes, faintly, as through a wall."
+  FORM-153:
+    name: Find
+    effect: SKILL-105
+    cost: 2
+    description: "Feel the direction of a lost thing one has held before."
+    books: [sealed_stacks]

@@ -103,7 +103,7 @@ def test_1_all_overloaded_is_an_error():
     with pytest.raises(llm.ModelError) as error:
         two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
 
-    assert error.value.code == "no_provider" and "Überlastung" in str(error.value)
+    assert error.value.code == "no_provider" and "overload" in str(error.value)
 
 
 @pytest.mark.parametrize("reply", [llm.TransportError("TimeoutError"), llm.HttpResponse(502, b"{}"), llm.HttpResponse(504, b"{}")])
@@ -116,14 +116,31 @@ def test_1_no_answer_or_a_gateway_error_hands_over_and_rests(reply):
     assert result.provider == "reserve" and set(llm.RESTING) == {"frei"}
 
 
-@pytest.mark.parametrize("reply", [llm.HttpResponse(500, b"{}"), llm.HttpResponse(401, b"{}")])
-def test_1_a_real_error_still_stops_the_chain(reply):
+@pytest.mark.parametrize("reply", [llm.HttpResponse(500, b"{}"), llm.HttpResponse(401, b"{}"), llm.HttpResponse(400, b"{}")])
+def test_1_a_real_error_hands_over_without_a_rest(reply):
+    """Decision 251 (changes 223): a real error ends only this provider's try; it does not rest, it fails fast."""
     transport = FakeTransport(reply, chat('{"ok": true}'))
 
-    with pytest.raises(llm.ModelError):
+    result = two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
+
+    assert result.provider == "reserve" and len(transport.requests) == 2 and llm.RESTING == {}
+
+
+def test_1_two_invalid_replies_hand_over_to_the_next():
+    transport = FakeTransport(chat("Unsinn"), chat("auch Unsinn"), chat('{"ok": true}'))
+
+    result = two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
+
+    assert result.provider == "reserve" and len(transport.requests) == 3
+
+
+def test_1_when_everyone_fails_the_first_real_error_is_raised():
+    transport = FakeTransport(llm.HttpResponse(500, b"{}"), llm.HttpResponse(503, b"{}"))
+
+    with pytest.raises(llm.ModelError) as error:
         two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
 
-    assert len(transport.requests) == 1 and llm.RESTING == {}
+    assert error.value.code == "provider_error" and "frei" in str(error.value)
 
 
 # --- 2: Ping: Modellliste, dann ein Mini-Aufruf ---
@@ -134,15 +151,15 @@ OK_CALL = chat("OK", prompt_tokens=7, completion_tokens=1)
 @pytest.mark.parametrize(
     ("replies", "ok", "text"),
     [
-        ((models("m", "anderes"), OK_CALL), True, "erreichbar, Schlüssel gilt, Modell m antwortet"),
-        ((models("models/m"), OK_CALL), True, "Modell m antwortet"),  # Gemini nennt Modelle mit Vorsatz
-        ((llm.HttpResponse(200, b"kein JSON"), OK_CALL), True, "Modell m antwortet"),
-        ((models("m"), llm.HttpResponse(402, b'{"error": "billing"}')), False, "kein Guthaben (Fehler 402)"),
-        ((models("m"), llm.HttpResponse(429, b"{}")), False, "Kontingent ist gerade erschöpft (Fehler 429)"),
-        ((models("m"), llm.HttpResponse(503, b"{}")), False, "Modell m ist überlastet (Fehler 503)"),
-        ((models("m"), llm.HttpResponse(403, b"{}")), False, "für Aufrufe gesperrt (Fehler 403)"),
-        ((models("m"), llm.HttpResponse(500, b"{}")), False, "der Aufruf scheitert (Fehler 500)"),
-        ((models("m"), llm.TransportError("TimeoutError")), False, "antwortet nicht in 20 s"),
+        ((models("m", "anderes"), OK_CALL), True, "reachable, key valid, model m answers"),
+        ((models("models/m"), OK_CALL), True, "model m answers"),  # Gemini nennt Modelle mit Vorsatz
+        ((llm.HttpResponse(200, b"kein JSON"), OK_CALL), True, "model m answers"),
+        ((models("m"), llm.HttpResponse(402, b'{"error": "billing"}')), False, "no credit (error 402)"),
+        ((models("m"), llm.HttpResponse(429, b"{}")), False, "quota is used up right now (error 429)"),
+        ((models("m"), llm.HttpResponse(503, b"{}")), False, "model m is overloaded (error 503)"),
+        ((models("m"), llm.HttpResponse(403, b"{}")), False, "blocked for calls (error 403)"),
+        ((models("m"), llm.HttpResponse(500, b"{}")), False, "the call fails (error 500)"),
+        ((models("m"), llm.TransportError("TimeoutError")), False, "does not answer within 20 s"),
     ],
 )
 def test_2_after_the_list_a_tiny_call_shows_whether_the_model_answers(replies, ok, text):
@@ -164,13 +181,13 @@ def test_2_after_the_list_a_tiny_call_shows_whether_the_model_answers(replies, o
 @pytest.mark.parametrize(
     ("reply", "text"),
     [
-        (models("anderes"), "kennt der Anbieter nicht"),
-        (llm.HttpResponse(401, f'{{"error": "bad key {KEY}"}}'.encode()), "Schlüssel ungültig"),
-        (llm.HttpResponse(403, b"{}"), "Schlüssel ungültig oder ohne Rechte (Fehler 403)"),
-        (llm.HttpResponse(429, b"{}"), "Kontingent ist gerade erschöpft"),
-        (llm.HttpResponse(503, b"{}"), "überlastet (Fehler 503)"),
-        (llm.HttpResponse(500, b"{}"), "Fehler 500"),
-        (llm.TransportError("TimeoutError"), "nicht erreichbar (TimeoutError)"),
+        (models("anderes"), "does not know the model"),
+        (llm.HttpResponse(401, f'{{"error": "bad key {KEY}"}}'.encode()), "key invalid"),
+        (llm.HttpResponse(403, b"{}"), "key invalid or without rights (error 403)"),
+        (llm.HttpResponse(429, b"{}"), "quota is used up right now"),
+        (llm.HttpResponse(503, b"{}"), "overloaded (error 503)"),
+        (llm.HttpResponse(500, b"{}"), "error 500"),
+        (llm.TransportError("TimeoutError"), "not reachable (TimeoutError)"),
     ],
 )
 def test_2_when_the_list_already_fails_no_call_follows(reply, text):
@@ -194,7 +211,7 @@ def test_2_without_a_key_nothing_goes_out():
 
     result = llm.ping(provider(), {}, transport=transport)
 
-    assert (result.ok, result.text, transport.requests) == (False, "kein Schlüssel", [])
+    assert (result.ok, result.text, transport.requests) == (False, "no key", [])
 
 
 def test_2_the_tiny_call_counts_into_the_budget():
@@ -218,7 +235,7 @@ def test_2_at_the_budget_stop_there_is_no_tiny_call():
     result = llm.ping(paid, {"FREI_KEY": KEY}, transport=transport, ledger=llm.Ledger(conn),
                       budget=llm.BudgetSettings(), now=lambda: NOW)
 
-    assert not result.ok and "Monatsbudget ist erreicht" in result.text and len(transport.requests) == 1
+    assert not result.ok and "the monthly budget is reached" in result.text and len(transport.requests) == 1
 
 
 # --- 3: Ping in den Einstellungen ---
@@ -232,7 +249,7 @@ def test_3_saving_a_key_pings_the_provider(game_db, data_dir, test_wiki):
 
     assert page.code == 303 and transport.requests[0]["headers"]["Authorization"] == f"Bearer {KEY}"
     shown = browser.get("/einstellungen", "ok=schluessel")
-    assert '<p class="pruefung gut" role="status">Geprüft 00:00 UTC: erreichbar, Schlüssel gilt, Modell m antwortet' in shown.text
+    assert '<p class="pruefung gut" role="status">Checked 00:00 UTC: reachable, key valid, model m answers' in shown.text
     assert [c["purpose"] for c in calls(data_dir)] == ["ping", "ping-aufruf"]
     assert game_db.execute("SELECT COUNT(*) FROM model_call").fetchone()[0] == 1  # der Probeaufruf zählt ins Budget
 
@@ -243,7 +260,7 @@ def test_3_no_credit_shows_up_on_the_page(game_db, data_dir, test_wiki):
     browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": KEY})
 
     shown = browser.get("/einstellungen")
-    assert '<p class="pruefung schlecht" role="status">' in shown.text and "kein Guthaben (Fehler 402)" in shown.text
+    assert '<p class="pruefung schlecht" role="status">' in shown.text and "no credit (error 402)" in shown.text
 
 
 def test_3_a_bad_key_is_saved_and_the_page_says_why_it_fails(game_db, data_dir, test_wiki):
@@ -252,8 +269,8 @@ def test_3_a_bad_key_is_saved_and_the_page_says_why_it_fails(game_db, data_dir, 
     browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": KEY})
 
     shown = browser.get("/einstellungen")
-    assert "gesetzt, endet auf …9876" in shown.text
-    assert '<p class="pruefung schlecht" role="status">' in shown.text and "Schlüssel ungültig" in shown.text
+    assert "set, ends in …9876" in shown.text
+    assert '<p class="pruefung schlecht" role="status">' in shown.text and "key invalid" in shown.text
 
 
 def test_3_the_check_button_pings_again(game_db, data_dir, test_wiki):
@@ -266,8 +283,8 @@ def test_3_the_check_button_pings_again(game_db, data_dir, test_wiki):
     browser.post("/einstellungen/pruefen", {"key_env": "FREI_KEY"})
 
     assert (first.code, first.headers["Location"]) == (303, "/einstellungen?ok=geprueft")
-    assert "Anbieter geprüft." in overloaded and "überlastet (Fehler 503)" in overloaded
-    assert "Modell m antwortet" in browser.get("/einstellungen").text
+    assert "Provider checked." in overloaded and "overloaded (error 503)" in overloaded
+    assert "model m answers" in browser.get("/einstellungen").text
 
 
 def test_3_no_check_button_without_a_key(game_db, data_dir, test_wiki):
@@ -294,7 +311,7 @@ def test_3_a_broken_check_does_not_lose_the_key(game_db, data_dir, test_wiki):
 
     page = browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": KEY})
 
-    assert page.code == 303 and "Prüfung gescheitert" in browser.get("/einstellungen").text
+    assert page.code == 303 and "Check failed" in browser.get("/einstellungen").text
 
 
 def test_3_playing_still_works_after_a_check(game_db, data_dir, test_wiki):
@@ -316,7 +333,7 @@ def test_4_the_settings_show_the_build(game_db, data_dir, test_wiki):
 
     page = browser.get("/einstellungen")
 
-    assert f'Build <a href="https://github.com/noledge5/ValarRP/commit/{commit}"><code>253168a</code></a> vom 25.10.2026, 09:41 UTC' in page.text
+    assert f'Build <a href="https://github.com/noledge5/ValarRP/commit/{commit}"><code>253168a</code></a> of 2026-10-25, 09:41 UTC' in page.text
 
 
 @pytest.mark.parametrize("environ", [{}, {"VALAR_VERSION": '"><script>alert(1)</script>'}, {"VALAR_VERSION": "abc"}])
@@ -325,7 +342,7 @@ def test_4_without_a_build_it_says_so(game_db, data_dir, test_wiki, environ):
 
     page = browser.get("/einstellungen")
 
-    assert "Entwicklung: ohne Build der CI gestartet." in page.text and "<script>alert" not in page.text
+    assert "Development: started without a CI build." in page.text and "<script>alert" not in page.text
 
 
 def test_4_the_build_writes_commit_and_time_into_the_image():
@@ -339,7 +356,7 @@ def test_4_the_build_writes_commit_and_time_into_the_image():
 def test_2_a_model_named_by_its_alias_counts_as_known():
     listing = llm.HttpResponse(200, json.dumps({"data": [{"id": "mistral-medium-2604", "aliases": ["mistral-medium-latest"]}]}).encode())
 
-    assert llm._list_text(provider(model="mistral-medium-latest"), listing) == (True, "erreichbar, Schlüssel gilt")
+    assert llm._list_text(provider(model="mistral-medium-latest"), listing) == (True, "reachable, key valid")
 
 
 def test_the_model_list_keeps_chat_models_with_json_and_their_prices():
