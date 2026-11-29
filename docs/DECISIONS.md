@@ -165,3 +165,38 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        Formulae lesson come out right with DeepSeek. Mistral Large 2512 was rate-limited upstream (HTTP 429) during
        the test; the chain should have a second OpenRouter model behind it.
      - Not yet (R4, R5): formulas, charge and storm-burn; Circle points, standing, grades, threads; locked rooms.
+
+## Package R4: magic
+
+255. **Formulas, charge and storm-burn** (R4; REWORK-ACADEMY.md 3.4 "Spells" and "Charge"):
+     - **Setting data:** `rules.yaml` gets `formulas` (name, effect skill, charge cost, description, books) and
+       `magic` (effect skills, charge base and attribute, regeneration, raw cost, mastery of a new formula, overdraw
+       penalty, the storm-burn table, the collapse place). A setting without them has no magic (valar1).
+     - **Charge** (schema 16: `player.charge`, `charge_at`): cap = base + modifier of the charge attribute (academy:
+       5 + CON); one point comes back per `regen_minutes` (60), counted from `charge_at` when read, and a night's
+       sleep fills it. "Faster during storms" from the plan is left out for now.
+     - **Casting:** a check on an effect skill draws charge. With a formula the character knows: its cost, and its
+       mastery adds like a skill (one per full ten); a success with ticks also trains the formula (`player_formula`,
+       mastery 0 to 100, `add_ticks` as for skills). Without one: raw drawing, one difficulty step harder, at the raw
+       cost (3). The charge is drawn at every outcome, also when routine needs no roll. The player sees the price with
+       the open roll ("Draws 1 charge (Push); you hold 0: overdrawing risks storm-burn").
+     - **Storm-burn:** drawing more than one holds is allowed. The code throws its own d20 when the check opens (like an
+       NPC's roll; stored in `open_roll.cast_json`), and at the roll adds the charge attribute's modifier and takes
+       `overdraw_penalty` (3) per point overdrawn. The table: nosebleed, fever (−1), tremors (−2), frost-mark (−2 and
+       a lasting mark), burned out (−3, a mark, CON −1 for good, collapse: wakes 6 hours later in the infirmary). The
+       malus weighs on every check until the next night's sleep (`player.burn`); marks are counted
+       (`player.storm_marks`). The player's d20 stays analog; this is code randomness like weather and NPC rolls.
+     - **Learning:** change `learn` (action `learn_formula`): only a formula that a lesson going on here teaches
+       (timetable `teaches`) or a book here holds (`books`); the character starts with none. Learning is applied
+       after the turn's waiting, so "wait for Formulae and learn" works in one reply (measured). The timetable lines
+       name what a lesson teaches, so the model uses real names (measured: it made up "Ironhand").
+     - **Academy:** 16 first-year formulas, 3 or 4 per effect; Monday to Friday lessons teach 14 of them, the library
+       holds Glow and Still Air, the sealed stacks Flare, Seal and Find. Prompt rule 15; world text; wiki page
+       "Formulas".
+     - Joins and leaves no longer count toward the four hard changes per reply (measured: the whole class "joining"
+       on the way to the feast gave four corrections); they have their own limit of 8.
+     - Measured with DeepSeek V4 Flash over OpenRouter: learning Push in Monday's Formulae, casting it (1 charge,
+       mastery ticks), a raw draw (3 charge, DC one step up) come out right. The model once told a raw draw without a
+       roll and once added a nosebleed the code had not given; rule 15 now says so.
+     - Not yet: contests with magic (a duel) and NPC casting (R8), charged items and crystals as batteries, formula
+       lists in the student creation (R7).

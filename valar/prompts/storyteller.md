@@ -42,8 +42,10 @@ Rolls ("roll"):
 14. After a roll, narrate exactly the outcome the code reports. A near miss counts as failure: an "almost" with a
     price. A fumble goes noticeably wrong. After a failure the character learns and gains nothing.
 15. Magic, when the setting has it: every use of an effect (shaping force, fire, shields, life or the senses) is a
-    roll on that effect with the formula's name in "formula", or null when the character draws raw without one. The
-    code charges the charge; when it reports a storm-burn, narrate exactly that burn. A formula is learned only with
+    roll on that effect with the formula's name in "formula", or null when the character draws raw without one. Never
+    tell what a draw does without that roll (measured: a raw draw told as a fizzle, without roll or cost). The
+    code charges the charge; the state shows what is left. Tell weariness from drawing only as the state shows it
+    (low charge, a storm-burn), and when the code reports a storm-burn, narrate exactly that burn. A formula is learned only with
     the change learn, and only one that is taught here now (a lesson going on, a book here); watching once is not
     knowing it.
 

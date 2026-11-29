@@ -128,6 +128,18 @@ def test_routine_magic_needs_no_roll_but_still_draws(conn):
     assert magic(conn).charge == magic(conn).cap - 1
 
 
+def test_the_timetable_names_what_a_lesson_teaches_and_learning_waits_for_it(conn):
+    put(conn, "formulae_room", MONDAY_FORMULAE - 60)  # 07:30, before the lesson
+    agenda = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).agenda
+    assert any(line.startswith("Next: 08:30–10:00 Formulae") and line.endswith("teaches Push, Featherlift)")
+               for line in agenda)
+    transport = FakeTransport(story("You wait on the bench until Kaltenbach sweeps in and chalks the shape.",
+                                    [{"type": "learn", "formula": "Featherlift"}, {"type": "time", "passes": "until_next"}]))
+    result = teller(conn, transport).play("t1", "I wait for the lesson and learn what he teaches.")
+    assert result.corrections == ()
+    assert [f.name for f in magic(conn).formulas] == ["Featherlift"]
+
+
 def test_the_storyteller_learns_in_class_and_casts_with_a_formula(conn):
     put(conn, "formulae_room")
     transport = FakeTransport(

@@ -6,6 +6,7 @@ after midnight.
 
 from dataclasses import dataclass
 
+from valar import rules
 from valar.content import CastMember, Content, ScheduleEntry
 
 DAY_MINUTES = 24 * 60
@@ -82,4 +83,6 @@ def describe(entry: ScheduleEntry, content: Content, names: dict[str, str]) -> s
     """"08:30–10:00 Formulae with Magister Brandt (Formulae Room)"."""
     teacher = f" with {names.get(entry.teacher, entry.teacher)}" if entry.teacher else ""
     place = content.locations[entry.location_id].name
-    return f"{entry.start}–{entry.end} {entry.what}{teacher} ({place})"
+    taught = [rules.FORMULAS[f].name for f in entry.teaches if f in rules.FORMULAS]  # decision 255
+    teaches = f", teaches {', '.join(taught)}" if taught else ""
+    return f"{entry.start}–{entry.end} {entry.what}{teacher} ({place}{teaches})"

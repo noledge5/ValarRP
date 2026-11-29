@@ -29,7 +29,7 @@ has a `request_id` (a repeated request changes nothing), a revision check and on
 | R1 | Setting as data (`valar/settings/`), schema 13 with migrations, one open roll per character, provider chain hands over on errors, English rules doc | done |
 | R2 | New turn: one call with proposed changes checked by the code, corrections, names instead of IDs, companions, routine without rolls, tap-to-roll; measured in [docs/STRESS-R2.md](docs/STRESS-R2.md) | done |
 | R3 | Academy content: campus, Circles, teachers, classmates, timetable, English game; "The first week" playable | built; the author's playtest decides |
-| R4 | Magic: formulas, charge, storm-burn | |
+| R4 | Magic: formulas, charge, storm-burn; lessons teach formulas | built (decision 255); playtest with R3 |
 | R5 | School systems: time blocks, calendar, standing, grades, threads, recap, repetition guard | |
 | R6 | Local models: prose + data block, streaming, profiles, LAN access; new stress test | |
 | R7 | UI: student creation, timetable, spellbook, relationships | |

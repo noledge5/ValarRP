@@ -6,8 +6,8 @@ refused or trimmed as corrections: shown in small print, and in the model's memo
 With a roll the text stops at the run-up; after the player's d20 a second call narrates the outcome. Routine needs no
 roll, so its outcome is narrated right away.
 
-Step IDs under the turn's request_id: `/p` new people, `/x` hard changes, `/a` the roll, `/n` notes, `/h`
-memory and attitude, `/o` the place; the outcome call uses the same letters after `b` (`/bx1`).
+Step IDs under the turn's request_id: `/p` new people, `/x` hard changes, `/t` time, `/l` learning a formula,
+`/a` the roll, `/n` notes, `/h` memory and attitude, `/o` the place; the outcome call uses the same letters after `b` (`/bx1`).
 Player-facing strings follow the game's language (German until R3); prompts to the model are English.
 """
 
@@ -96,6 +96,7 @@ from valar.wiki import Wiki, default_wiki
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "storyteller.md"
 MAX_HARD = 4  # hard changes per call; more is a correction
+MAX_COMPANY = 8  # joins and leaves per call, apart from MAX_HARD
 EVENING = 19 * 60  # from here "until tomorrow" is sleep (decision 254)
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
 ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
@@ -320,14 +321,26 @@ class Storyteller(GameMaster):
 
         here, attitudes = self._here()
         hard = []
+        counted = company = 0
+        learning = []
         for change in changes:  # joins and leaves of nobody known here are narration, not changes (measured)
             if isinstance(change, (Joins, Leaves)) and match(change.who, here) is None:
                 continue
-            if isinstance(change, HARD) and change not in hard:
+            if not isinstance(change, HARD) or change in hard or change in learning:
+                continue
+            if isinstance(change, (Joins, Leaves)):  # a group walking along counts apart (measured: five joins)
+                company += 1
+                if company <= MAX_COMPANY:
+                    hard.append(change)
+                continue
+            counted += 1
+            if counted > MAX_HARD:
+                out.corrections.append(t("too_much", what=_describe(change)))
+            elif isinstance(change, LearnSpell):  # learning comes after the waiting (measured, decision 255)
+                learning.append(change)
+            else:
                 hard.append(change)
-        for extra in hard[MAX_HARD:]:
-            out.corrections.append(t("too_much", what=_describe(extra)))
-        for number, change in enumerate(hard[:MAX_HARD], start=1):
+        for number, change in enumerate(hard, start=1):
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if action is None:
                 if problem:  # no problem: nothing was meant (a placeholder name, leaving without following)
@@ -369,6 +382,20 @@ class Storyteller(GameMaster):
                     manifest = None
                 except RequestIdConflict:
                     pass
+
+        for number, change in enumerate(learning, start=1):  # decision 255
+            action, problem = self._hard_action(change, here, failed, title)
+            if action is None:
+                out.corrections.append(t("not_happened", what=problem))
+                continue
+            try:
+                result = self._submit_step(request_id, f"{letter}l{number}", action, self._status().revision, manifest)
+            except RequestIdConflict:
+                continue
+            manifest = None
+            out.steps.append((action, result))
+            if result.status == "rejected":
+                out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
 
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
         for number, bond in enumerate([c for c in changes if isinstance(c, BondChange)][:MAX_BONDS], start=1):
