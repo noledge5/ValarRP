@@ -1,0 +1,214 @@
+# Rules data of the setting "academy" (Sturmfels, the school of storm magic; decisions 241 and 254).
+# Loaded by valar/setting.py. Engine maths (dice, DC tiers, progression, time) stays in valar/rules.py.
+
+language: English
+meals_provided: true
+multi_hop_moves: true
+turn_minutes: 5
+attributes:
+- id: STR
+  name: Strength
+- id: DEX
+  name: Dexterity
+- id: CON
+  name: Constitution
+- id: INT
+  name: Intelligence
+- id: WIS
+  name: Wisdom
+- id: CHA
+  name: Charisma
+max_attribute: 20
+skills:
+  # The five effects (decision 17). Formulas, charge and storm-burn come with R4; until then a roll on an effect is
+  # a student's attempt to shape storm energy at all.
+  SKILL-101:
+    name: Force
+    attributes: [CON, STR]
+    group: Effects
+  SKILL-102:
+    name: Ember
+    attributes: [CON, CHA]
+    group: Effects
+  SKILL-103:
+    name: Shield
+    attributes: [CON, WIS]
+    group: Effects
+  SKILL-104:
+    name: Lifeflow
+    attributes: [WIS, CON]
+    group: Effects
+  SKILL-105:
+    name: Sensing
+    attributes: [WIS, INT]
+    group: Effects
+  SKILL-201:
+    name: Magic Theory
+    attributes: [INT]
+    group: Study
+  SKILL-202:
+    name: Crystal Lore
+    attributes: [INT]
+    group: Study
+  SKILL-203:
+    name: Storm Lore
+    attributes: [WIS, INT]
+    group: Study
+  SKILL-204:
+    name: Brewing
+    attributes: [INT, DEX]
+    group: Study
+  SKILL-205:
+    name: Healing
+    attributes: [WIS, INT]
+    group: Study
+  SKILL-206:
+    name: Beast Lore
+    attributes: [WIS]
+    group: Study
+  SKILL-207:
+    name: History and Politics
+    attributes: [INT]
+    group: Study
+  SKILL-301:
+    name: Persuasion
+    attributes: [CHA]
+    group: People
+  SKILL-302:
+    name: Deception
+    attributes: [CHA]
+    group: People
+  SKILL-303:
+    name: Intimidation
+    attributes: [STR, CHA]
+    group: People
+  SKILL-304:
+    name: Insight
+    attributes: [WIS]
+    group: People
+  SKILL-401:
+    name: Athletics
+    attributes: [STR, CON]
+    group: Body
+  SKILL-402:
+    name: Acrobatics
+    attributes: [DEX]
+    group: Body
+  SKILL-403:
+    name: Stealth
+    attributes: [DEX]
+    group: Mischief
+  SKILL-404:
+    name: Perception
+    attributes: [WIS]
+    group: Mischief
+  SKILL-405:
+    name: Sleight of Hand
+    attributes: [DEX]
+    group: Mischief
+  SKILL-406:
+    name: Locks and Latches
+    attributes: [DEX, INT]
+    group: Mischief
+locked_skills: {}
+perception_skill: SKILL-404
+contest_pairs:
+  SKILL-101: SKILL-103
+  SKILL-102: SKILL-103
+  SKILL-103: SKILL-101
+  SKILL-301: SKILL-304
+  SKILL-302: SKILL-304
+  SKILL-303: SKILL-304
+  SKILL-304: SKILL-302
+  SKILL-401: SKILL-401
+  SKILL-402: SKILL-402
+  SKILL-403: SKILL-404
+  SKILL-404: SKILL-403
+  SKILL-405: SKILL-404
+currency:
+- name: Gulden
+  value: 100
+- name: Groschen
+  value: 10
+- name: Pfennig
+  value: 1
+travel_meters_per_hour:
+  road: 5000
+  path: 4000
+  rough: 2500
+attempt_minutes:
+  moment: 5
+  hour: 60
+  half_day: 360
+weather:
+- up_to: 5
+  name: Clear, cold autumn sky
+  perception: 0
+  checks: 0
+  travel: 1.0
+- up_to: 10
+  name: Mist rising off the lake
+  perception: -2
+  checks: 0
+  travel: 1.0
+- up_to: 15
+  name: Steady rain lashing the towers
+  perception: 0
+  checks: 0
+  travel: 1.0
+- up_to: 18
+  name: Howling wind off the lake
+  perception: -2
+  checks: 0
+  travel: 1.0
+- up_to: 20
+  name: A storm over the lake, the air crackling with charge
+  perception: -2
+  checks: -1
+  travel: 1.5
+gather: {}
+stake_cap:
+  DIFF-01: 5
+  DIFF-02: 10
+  DIFF-03: 30
+  DIFF-04: 100
+  DIFF-05: 300
+  DIFF-06: 1000
+  DIFF-07: 3000
+ware_template: ware
+page_templates:
+  knowledge:
+    type: Wissen
+  custom:
+    type: Brauch
+    frequency: common
+  event:
+    type: Ereignis
+    frequency: uncommon
+  creature:
+    type: Tier
+    frequency: uncommon
+ration: ration
+names:
+  hunger: [Fed, Hungry, Thin, Starving, Wasting]
+  exhaustion: [Rested, Tired, Overtired, Exhausted, Spent]
+  attitude:
+    -2: hostile
+    -1: wary
+    0: neutral
+    1: fond
+    2: close
+  wealth:
+    1: destitute
+    2: poor
+    3: getting by
+    4: well-off
+    5: rich
+character:
+  start_attribute: 8
+  start_attribute_points: 18
+  max_start_attribute: 15
+  main_skills: 2
+  main_skill_value: 25
+  side_skills: 4
+  side_skill_value: 10

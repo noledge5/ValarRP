@@ -5,7 +5,7 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import db, rules, search
+from valar import db, rules, schedule, search
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Frequency, NpcRoll
@@ -189,6 +189,8 @@ class StatusResult(BaseModel):
     quests: dict[str, str]
     open_roll: OpenRollView | None
     condition: ConditionView
+    circle: str | None = None  # name of the academy Circle (decision 254)
+    agenda: list[str] = []  # "Now: …", "Next: …", "Curfew" from the timetable (decision 254)
 
 
 def look(
@@ -434,7 +436,26 @@ def status(
         quests={row["quest_id"]: row["status"] for row in quests},
         open_roll=_open_roll_view(open_roll) if open_roll else None,
         condition=_condition(player, game_minutes, seed, content),
+        circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
+        agenda=agenda_lines(content, game_minutes),
     )
+
+
+def agenda_lines(content: Content, game_minutes: int) -> list[str]:
+    """What the timetable says now and next (decision 254); empty without a timetable."""
+    day, minute = rules.clock(game_minutes, content.start_minute_of_day)
+    found = schedule.agenda(content, day, minute)
+    if found is None:
+        return []
+    names = {member.npc_id: member.name for member in content.cast}
+    lines = [f"Today: {found.weekday}, day {day}"] if found.weekday else []
+    lines += [f"Now: {schedule.describe(entry, content, names)}" for entry in found.now]
+    if found.next is not None:
+        when = f"{schedule.weekday_name(content, found.next_day)} " if found.next_day else ""
+        lines.append(f"Next: {when}{schedule.describe(found.next, content, names)}")
+    if found.curfew:
+        lines.append(f"Curfew ({content.curfew[0]}–{content.curfew[1]}): students belong in their common rooms")
+    return lines
 
 
 def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Content) -> ConditionView:

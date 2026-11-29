@@ -94,6 +94,7 @@ class TurnContext:
             "gepaeck": "Gepäck",
             "vorkommen": "Hier kommt vor",
             "verweis": "Verweise",
+            "schule": "School roster (these people exist; never introduce them as new)",
         }
         lines = ["# Zustand", self.state]
         section = None
@@ -149,6 +150,7 @@ def build_context(
 
     # 2. Anwesende NPCs, mit dem Satz ihrer Vorlage, was sie wollen und fürchten, Haltung und Gedächtnis (197).
     present = {npc.npc_id: npc for npc in seen.npcs}
+    cast = {member.npc_id: member for member in content.cast}
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description else ""
@@ -162,8 +164,16 @@ def build_context(
             secret = " Hütet ein Geheimnis; worum es geht, weißt du nicht. Gesteht nichts und weicht aus."
         else:
             secret = ""
-        line = f"{npc.name} ({npc.template_title}): {npc.description}.{extra}{soul}{bond}{past}{secret}"
+        member = cast.get(npc.npc_id)
+        role = _cast_note(member, content) if member else npc.template_title
+        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{bond}{past}{secret}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
+
+    # The written cast who are not here, one line each, so the model uses them and invents no doubles (254).
+    away = [m for m in content.cast if m.npc_id not in present]
+    if away:
+        roster = "; ".join(f"{m.name} ({_cast_note(m, content)})" for m in away)
+        candidates.append(("schule", "schule", [("full", roster)]))
 
     # 3. Notizen: zuerst die zum Ort, zu anwesenden NPCs und zu Genanntem, dann die neuesten.
     mentioned = _mentioned(world, f"{player_input}\n{narration}")
@@ -219,6 +229,12 @@ def build_context(
     )
 
 
+def _cast_note(member, content: Content) -> str:
+    """"she; first-year, storm-born; Wellspring" for the written cast (decision 254)."""
+    circle = content.circles[member.circle].name if member.circle in content.circles else None
+    return "; ".join(part for part in (member.pronouns, member.title or member.role, circle) if part)
+
+
 def _place_page(world: Wiki, content: Content, location_id: str) -> Page | None:
     if location_id not in content.locations:
         return None
@@ -262,11 +278,15 @@ def _mentioned(world: Wiki, text: str) -> list[Page]:
 def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     """Der Zustand der Figur als kurzer, fester Block (Entscheidung 141)."""
     c = status.condition
+    hunger = "" if rules.MEALS_PROVIDED else f" · Hunger: {c.hunger_name}"
     lines = [
         " · ".join([f"Ort: {seen.name}", *seen.standing, f"Tag {status.clock.day}, {status.clock.time}", f"Wetter: {c.weather}"]),
-        f"Figur: {status.name} · Hunger: {c.hunger_name} · Erschöpfung: {c.exhaustion_name}"
+        f"Figur: {status.name}{hunger} · Erschöpfung: {c.exhaustion_name}"
         f" · Geld: {rules.format_money(status.money_pennies)}",
     ]
+    if status.agenda:  # the academy (decision 254)
+        circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
+        lines += [f"Circle: {circle}", *status.agenda]
     if status.inventory:
         lines.append("Gepäck: " + ", ".join(f"{q} {item}" for item, q in status.inventory.items()))
     active = [quest for quest, state in status.quests.items() if state == "active"]

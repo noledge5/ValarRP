@@ -108,14 +108,32 @@ class NoteChange(BaseModel):
     source: str | None = Field(default=None, max_length=80)
 
 
+class TimePasses(BaseModel):
+    """How long the turn takes when nothing else in it takes time (decision 254). "until_next": up to the next thing
+    on the timetable, e.g. waiting for class or sitting through the feast."""
+
+    model_config = _STRICT
+    type: Literal["time"] = "time"
+    passes: Literal["minutes", "quarter_hour", "hour", "until_next"] = "minutes"
+
+
+class ChooseCircle(BaseModel):
+    """The player's choice at the Trial of the Circles (decision 254); once, and only when the player chose."""
+
+    model_config = _STRICT
+    type: Literal["circle"] = "circle"
+    name: str = Field(min_length=1, max_length=60)
+
+
 class PlaceChange(BaseModel):
     model_config = _STRICT
     type: Literal["place"] = "place"
     text: str = Field(min_length=1, max_length=200)
 
 
-Change = MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | NewPerson | BondChange | NoteChange | PlaceChange
-HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep)  # become game turns with consequences
+Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | TimePasses | NewPerson
+          | BondChange | NoteChange | PlaceChange)
+HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):

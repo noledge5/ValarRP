@@ -291,6 +291,9 @@ PAGE_TEMPLATES: dict[str, PageTemplate] = {
 # --- Tageswechsel mit Folgen (Entscheidungen 12, 57 und 101) ---
 
 RATION = _DATA.ration  # Gegenstand im Gepäck; Wiki-Seite gegenstaende/ration
+MEALS_PROVIDED = _DATA.meals_provided  # the academy feeds everyone: nobody goes hungry (decision 254)
+MULTI_HOP_MOVES = _DATA.multi_hop_moves  # a move takes the shortest way over several routes (decision 254)
+TURN_MINUTES = _DATA.turn_minutes  # time a turn takes when nothing in it takes time (decision 254)
 MAX_STAGE = 4
 CONDITION_MALUS = (0, -1, -2, -4, -6)  # je Stufe von Hunger und Erschöpfung
 HUNGER_NAMES = _DATA.names.hunger

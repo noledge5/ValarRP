@@ -25,6 +25,7 @@ from typing import TextIO
 
 from valar import apply, character, context, db, gm, llm, queries, rules, turn_pipeline
 from valar.content import CONTENT, Content
+from valar.setting import SETTING
 from valar.models import (
     Action,
     AttemptAction,
@@ -686,7 +687,7 @@ class Session:
                     self.say("Notiert" + (" (Gerücht)." if effect.kind == "rumor" else "."))
                 case "day_change":
                     mine = next((p for p in effect.players if p.player_id == self.player_id), None)
-                    food = "" if mine is None else (
+                    food = "" if mine is None or rules.MEALS_PROVIDED else (
                         " Ration gegessen." if mine.ate else f" Keine Ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
                     self.say(f"Mitternacht: Tag {effect.day}, Wetter: {effect.weather}.{food}")
@@ -705,6 +706,8 @@ class Session:
                     self.say(f"Begleitet dich: {who}" if effect.follows else f"Bleibt zurück: {who}")
                 case "remove_items":
                     self.say(f"Abgegeben: {effect.quantity} {self.title(effect.item_id)}")
+                case "set_circle":  # decision 254
+                    self.say(f"Circle: {self.content.circles[effect.circle_id].name}")
         status = self.status()
         self.say(f"Jetzt: Tag {status.clock.day}, {status.clock.time}")
 
@@ -902,6 +905,9 @@ def main(
     old = db.set_aside_outdated(args.db) if args.db != ":memory:" else None  # Entscheidung 227
     if old is not None:
         say(f"Alter Spielstand liegt jetzt unter {old.name}; neu angefangen.")
+    other = db.set_aside_other_setting(args.db, SETTING.name) if args.db != ":memory:" else None  # decision 254
+    if other is not None:
+        say(f"The save of another setting is now {other.name}; a new game starts.")
     conn = db.connect(args.db)
     try:
         db.init_schema(conn)

@@ -18,12 +18,15 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, queries, rules
+from valar import apply, queries, rules, schedule
 from valar.changes import (
     DIFFICULTY_WORDS,
     FOUND,
     HARD,
     BondChange,
+    Change,
+    ChooseCircle,
+    TimePasses,
     GoToSleep,
     HandOver,
     Joins,
@@ -52,6 +55,7 @@ from valar.gm import (
     GameMaster,
     GmResult,
     Idea,
+    RollFirst,
     _check_input,
     _clean,
     _Exchange,
@@ -69,7 +73,9 @@ from valar.models import (
     GiveItem,
     GiveMoney,
     IntroduceNpc,
+    JoinCircle,
     JoinNpc,
+    PassTime,
     LeaveNpc,
     Move,
     NotePlace,
@@ -82,13 +88,15 @@ from valar.models import (
 )
 from valar.resolve import campaign_wiki
 from valar.setting import SETTING
+from valar.texts import t
 from valar.turns import RequestIdConflict, stored_action
 from valar.wiki import Wiki, default_wiki
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "storyteller.md"
 MAX_HARD = 4  # hard changes per call; more is a correction
+EVENING = 19 * 60  # from here "until tomorrow" is sleep (decision 254)
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
-ANNOUNCE = "Du setzt an:"  # the code's roll announcement (decision 233); a model copying it from the history is cut
+ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
 CHANGE_FORMS = (
     '- {"type": "move", "to": "place name"}',
     '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone comes along or stays behind',
@@ -97,6 +105,9 @@ CHANGE_FORMS = (
     ' "reason": "short"}: a person here gives something; amount is an upper bound, 0 lets the code decide',
     '- {"type": "hand_over", "item": "thing from the pack", "quantity": 1, "to": "name" or null}',
     '- {"type": "sleep"}',
+    '- {"type": "circle", "name": "Circle name"}: only when the player chooses their Circle at the Trial',
+    '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next"}: how long the turn takes when'
+    ' nothing else takes time; until_next = up to the next thing on the timetable (waiting, a whole lesson, the feast)',
     '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one sentence",'
     ' "wants": "one sentence", "fears": "one sentence"}',
     '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}',
@@ -158,6 +169,8 @@ class Storyteller(GameMaster):
                 return self._outcome(request_id, text, self._replay_turn(stored.turn_request_id), recorded=True)
             return self._replay_story(request_id, stored)
 
+        if self._status().open_roll is not None and self.content.timetable:
+            raise RollFirst(t("roll_first"))  # the school's web page shows the die; text would only be refused (254)
         memory = self._memory()
         built = self._context(text, memory.last_narration)
         can_roll = self._status().open_roll is None
@@ -183,7 +196,7 @@ class Storyteller(GameMaster):
                                          budget_warning=reply.budget_warning)
                 else:  # awaiting the roll: the code announces it (decision 233)
                     opened = next(e for e in turn.effects if e.type == "open_roll")
-                    announce = f"\n\n{ANNOUNCE} {opened.reason.rstrip(' .!?')}. Jetzt entscheidet der Wurf."
+                    announce = f"\n\n{ANNOUNCE} {opened.reason.rstrip(' .!?')}. {t('announce_end')}"
                     story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
         rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if turn and turn.status != "rejected" else []
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
@@ -292,7 +305,9 @@ class Storyteller(GameMaster):
         succeeded = check is not None and check.outcome in SUCCESS
         title = self._title_of()
 
-        for number, person in enumerate([c for c in changes if isinstance(c, NewPerson)][:MAX_NPCS], start=1):
+        cast = {member.npc_id: member.name for member in self.content.cast}
+        people = [c for c in changes if isinstance(c, NewPerson) and match(c.name, cast) is None]  # no doubles (254)
+        for number, person in enumerate(people[:MAX_NPCS], start=1):
             action = IntroduceNpc(template_id=person.template, name=_clean(person.name)[:60],
                                   description=_clean(person.description)[:300], wants=_clean(person.wants)[:200],
                                   fears=_clean(person.fears)[:200])
@@ -306,12 +321,12 @@ class Storyteller(GameMaster):
             if isinstance(change, HARD) and change not in hard:
                 hard.append(change)
         for extra in hard[MAX_HARD:]:
-            out.corrections.append(f"Zu viel auf einmal, nicht geschehen: {_describe(extra)}")
+            out.corrections.append(t("too_much", what=_describe(extra)))
         for number, change in enumerate(hard[:MAX_HARD], start=1):
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if action is None:
                 if problem:  # no problem: nothing was meant (a placeholder name, leaving without following)
-                    out.corrections.append(f"Nicht geschehen: {problem}")
+                    out.corrections.append(t("not_happened", what=problem))
                 continue
             try:
                 result = self._submit_step(request_id, f"{letter}x{number}", action, self._status().revision, manifest)
@@ -320,16 +335,35 @@ class Storyteller(GameMaster):
             manifest = None
             out.steps.append((action, result))
             if result.status == "rejected":
-                out.corrections.append(f"Nicht geschehen: {self._action_text(action, title)} ({result.message})")
+                out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
             elif isinstance(change, Receive):
                 got = sum(e.pennies for e in result.effects if e.type == "take_from_npc")
                 if change.amount and got < change.amount:
-                    out.corrections.append(
-                        f"Gekürzt: {here.get(action.npc_id, action.npc_id)} gibt nur {rules.format_money(got)}"
-                        f" statt {rules.format_money(change.amount)}"
-                    )
+                    out.corrections.append(t(
+                        "trimmed_gift", who=here.get(action.npc_id, action.npc_id), got=rules.format_money(got),
+                        asked=rules.format_money(change.amount),
+                    ))
             if result.status == "accepted" and isinstance(action, Move):
                 here, attitudes = self._here()
+
+        took_time = any(r.status == "accepted" and any(e.type == "advance_time" for e in r.effects) for _, r in out.steps)
+        slept = any(r.status == "accepted" and isinstance(a, Sleep) for a, r in out.steps)
+        span = next((c.passes for c in changes if isinstance(c, TimePasses)), None)
+        if check is None and not slept and (span or not took_time):  # decision 254: on a timetable, talk takes time too
+            # an explicit "time" comes after a move (walk to class, then wait for it); without one, a quiet turn
+            # takes TURN_MINUTES
+            passing, problem = self._pass_time(span) if span else (
+                PassTime(minutes=rules.TURN_MINUTES) if rules.TURN_MINUTES else None, "")
+            if passing is None and problem:
+                out.corrections.append(t("not_happened", what=problem))
+                passing = PassTime(minutes=rules.TURN_MINUTES) if rules.TURN_MINUTES else None
+            if passing is not None:
+                try:
+                    out.steps.append((passing, self._submit_step(request_id, f"{letter}t", passing,
+                                                                 self._status().revision, manifest)))
+                    manifest = None
+                except RequestIdConflict:
+                    pass
 
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
         for number, bond in enumerate([c for c in changes if isinstance(c, BondChange)][:MAX_BONDS], start=1):
@@ -356,7 +390,7 @@ class Storyteller(GameMaster):
             out.place += self._soft(f"{request_id}/{letter}o1", NotePlace(text=_clean(place.text)[:200]))
         unique = list(dict.fromkeys(out.corrections))
         out.corrections = unique[:MAX_CORRECTIONS] + (
-            [f"… und {len(unique) - MAX_CORRECTIONS} weitere"] if len(unique) > MAX_CORRECTIONS else [])
+            [t("more", count=len(unique) - MAX_CORRECTIONS)] if len(unique) > MAX_CORRECTIONS else [])
         return out
 
     def _hard_action(
@@ -368,14 +402,15 @@ class Storyteller(GameMaster):
                 places = {key: location.name for key, location in self.content.locations.items()}
                 destination = match(change.to, places)
                 if destination is None:
-                    return None, f"gehen nach „{change.to}“ (diesen Ort gibt es nicht)"
+                    return None, t("no_place", to=change.to)
                 return Move(destination_id=destination), ""
             case Joins() | Leaves():
                 if placeholder(change.who):
                     return None, ""
                 npc_id = match(change.who, here)
-                if npc_id is None:
-                    return None, f"„{change.who}“ ist nicht hier"
+                if npc_id is None:  # someone of the written cast comes by the timetable anyway (measured, 254)
+                    cast = {member.npc_id: member.name for member in self.content.cast}
+                    return None, "" if match(change.who, cast) else t("not_here", who=change.who)
                 follows = self.conn.execute("SELECT follows FROM npc WHERE campaign_id = ? AND npc_id = ?",
                                             (self.campaign_id, npc_id)).fetchone()["follows"] == self.player_id
                 if isinstance(change, Leaves):
@@ -388,10 +423,10 @@ class Storyteller(GameMaster):
                 if placeholder(change.giver):
                     return None, ""
                 if failed:
-                    return None, f"{change.giver} gibt nichts, der Versuch ist gescheitert"
+                    return None, t("failed_gives", who=change.giver)
                 npc_id = match(change.giver, here)
                 if npc_id is None:  # after a roll its stake decided what was won (measured: "from" a place)
-                    return None, "" if after_roll else f"„{change.giver}“ ist nicht hier und gibt nichts"
+                    return None, "" if after_roll else t("not_here_gives", who=change.giver)
                 item = _clean(change.item)[:60] if change.what == "item" and change.item and change.item.strip() else None
                 return ReceiveGift(npc_id=npc_id, kind="item" if item else "money", item=item, pennies=change.amount,
                                    reason=_clean(change.reason)[:120]), ""
@@ -399,17 +434,46 @@ class Storyteller(GameMaster):
                 pack = {item_id: title(item_id) for item_id, quantity in self._status().inventory.items() if quantity}
                 item_id = match(change.item, pack)
                 if item_id is None:
-                    return None, f"„{change.item}“ abgeben (nicht im Gepäck)"
+                    return None, t("not_in_pack", item=change.item)
                 return GiveItem(item_id=item_id, quantity=change.quantity, npc_id=match(change.to, here),
-                                reason="laut Erzählung"), ""
+                                reason=t("as_told")), ""
             case GoToSleep():
                 return Sleep(), ""
-        return None, "unbekannte Änderung"
+            case ChooseCircle():
+                circles = {key: circle.name for key, circle in self.content.circles.items()}
+                circle_id = match(change.name, circles)
+                if circle_id is None:
+                    return None, t("no_circle", name=change.name)
+                return JoinCircle(circle_id=circle_id), ""
+        return None, t("unknown_change")
+
+    def _pass_time(self, passes: str) -> tuple[Action | None, str]:
+        """Minutes for a "time" change; "until_next" runs to the next thing on the timetable (decision 254).
+
+        Measured: models wait "until next" in the middle of a scene (the Trial skipped to breakfast). So waiting is
+        refused while something on the timetable is going on where the character is, and never runs past midnight
+        (that is what sleep is for)."""
+        minutes = {"minutes": max(rules.TURN_MINUTES, 5), "quarter_hour": 15, "hour": 60}.get(passes)
+        if minutes is not None:
+            return PassTime(minutes=minutes), ""
+        status = self._status()
+        day, minute = status.clock.day, int(status.clock.time[:2]) * 60 + int(status.clock.time[3:])
+        found = schedule.agenda(self.content, day, minute)
+        if found is None or found.next is None:
+            return PassTime(minutes=60), ""
+        busy = next((e for e in found.now if e.location_id == status.location_id), None)
+        if busy is not None:
+            return None, t("wait_busy", what=busy.what)
+        if found.next_day is not None:
+            if minute >= EVENING or found.curfew:  # waiting for tomorrow in the evening means going to bed
+                return Sleep(), ""
+            return None, t("wait_overnight", what=found.next.what)
+        return PassTime(minutes=max(1, schedule.minute_of(found.next.start) - minute)), ""
 
     def _roll_action(self, proposal: RollProposal) -> tuple[Action | None, str]:
         skill_id = match(proposal.skill, {key: skill.name for key, skill in rules.SKILLS.items()})
         if skill_id is None:
-            return None, f"den Skill „{proposal.skill}“ gibt es nicht"
+            return None, t("no_skill", skill=proposal.skill)
         here, _ = self._here()
         gain = None
         if proposal.win != "nothing":
@@ -451,6 +515,11 @@ class Storyteller(GameMaster):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
+        choosing = bool(self.content.circles) and self.conn.execute(
+            "SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id)
+        ).fetchone()["circle"] is None
+        if kinds is None and not choosing:  # the Circle is chosen once (decision 254)
+            kinds = tuple(model for model in Change.__args__ if model is not ChooseCircle)
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
@@ -462,8 +531,12 @@ class Storyteller(GameMaster):
             "Forms in changes:", *forms,
             "People here: " + (", ".join(people) or "nobody"),
         ]
-        if allowed is None or "move" in allowed:
+        if (allowed is None or "move" in allowed) and rules.MULTI_HOP_MOVES:  # any place, the code finds the way (254)
+            lines.append("Places: " + ", ".join(l.name for k, l in self.content.locations.items() if k != seen.location_id))
+        elif allowed is None or "move" in allowed:
             lines.append("Places from here: " + (", ".join(e.name for e in seen.exits) or "none"))
+        if choosing and (allowed is None or "circle" in allowed):
+            lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
         if templates and (allowed is None or "new_person" in allowed):
             lines.append("Templates for new_person: " + ", ".join(f"{key} = {name}" for key, name in templates.items()))
         if roll:
@@ -481,11 +554,11 @@ class Storyteller(GameMaster):
         rolled: list[tuple[Action, TurnResult]],
     ) -> None:
         """The exchange with a chronicle line for every turn (decision 252: talk leaves a trace too)."""
-        steps = [(a, r) for a, r in applied.steps + rolled if r.status != "rejected"]
+        steps = [(a, r) for a, r in applied.steps + rolled if r.status != "rejected" and not isinstance(a, PassTime)]
         chronicle = self._chronicle_line(steps) if steps else None
         if chronicle is None and text != OPENING_INPUT:
             clock = self._status().clock
-            chronicle = f"Tag {clock.day}, {clock.time}: „{text[:100]}“"
+            chronicle = t("chronicle_talk", day=clock.day, time=clock.time, text=text[:100])
         self._write(lambda: apply.record_exchange(
             self.conn, campaign_id=self.campaign_id, request_id=request_id, player_id=self.player_id, player_input=text,
             turn_request_id=turn_request_id, narration=narration, chronicle=chronicle,

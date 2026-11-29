@@ -5,7 +5,7 @@ Valar 1: the names come from the start region Rauhenau (decision 85). Positions,
 quest are test values, not fixed world content. The ID constants below belong to the setting "valar1".
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -109,6 +109,71 @@ class StartKit(BaseModel):
     description: str = ""  # ein Satz für die Auswahl bei der Erschaffung
 
 
+ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class CircleDef(BaseModel):
+    """One of the academy's Circles (decision 241): one per effect, with a tower and a common room."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    circle_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    effect: str = Field(min_length=1)
+    common_room: str  # location_id
+    colours: str = ""
+    reputation: str = ""
+
+
+class CastMember(BaseModel):
+    """A person the author wrote (decision 254): created with the campaign, moved by the timetable."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    npc_id: str = Field(pattern=r"^[a-z0-9_]+$")
+    name: str = Field(min_length=1)
+    template: str = Field(min_length=1)  # wiki page of the NPC template
+    role: Literal["teacher", "student", "staff"]
+    title: str = ""  # "teaches Formulae, head of Ironwind"
+    description: str = Field(min_length=1, max_length=300)
+    wants: str = ""
+    fears: str = ""
+    secret: str = Field(default="", max_length=200)
+    pronouns: Literal["she", "he", "they"] = "they"
+    circle: str | None = None
+    home: str  # location_id: where they are at night and when nothing else is on
+    free: str | None = None  # location_id in free time by day; default: home
+    attributes: dict[str, int] = {}
+    skills: dict[str, int] = {}
+    money_pennies: int = Field(default=0, ge=0)
+
+
+class ScheduleEntry(BaseModel):
+    """Something on the calendar: a class, a meal, an event. `weekdays` repeats it (1 to 7), `day` is one game day.
+    `who`: students go to it; the teacher goes to their own class; "everyone" brings teachers too (meals, feasts)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    what: str = Field(min_length=1)
+    kind: Literal["class", "meal", "event"] = "class"
+    start: ClockTime
+    end: ClockTime
+    location_id: str
+    weekdays: tuple[Annotated[int, Field(ge=1, le=7)], ...] = ()
+    day: int | None = Field(default=None, ge=1)
+    except_days: tuple[int, ...] = ()  # game days a repeating entry skips (the feast replaces supper)
+    teacher: str | None = None  # npc_id
+    who: Literal["students", "everyone"] = "students"
+
+    @model_validator(mode="after")
+    def _check(self) -> "ScheduleEntry":
+        if bool(self.weekdays) == (self.day is not None):
+            raise ValueError(f"{self.what}: either weekdays or day")
+        if self.end <= self.start:
+            raise ValueError(f"{self.what}: end before start")
+        return self
+
+
 class Content(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -127,6 +192,13 @@ class Content(BaseModel):
     titles: dict[str, str] = {}
     # Wiki-Seite zu einer ID, die keine gültige Seiten-ID ist (Entscheidung 95), z. B. wegen Unterstrich.
     pages: dict[str, str] = {}
+    # The academy (decision 254): Circles, the written cast, the calendar. Empty in settings without a school.
+    circles: dict[str, CircleDef] = {}
+    cast: tuple[CastMember, ...] = ()
+    timetable: tuple[ScheduleEntry, ...] = ()
+    weekdays: tuple[str, ...] = ()  # names, Monday first; empty: no weekdays
+    first_weekday: int = Field(default=1, ge=1, le=7)  # weekday of game day 1
+    curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""
@@ -180,10 +252,34 @@ class Content(BaseModel):
 
         if self.start_location_id is not None and self.start_location_id not in self.locations:
             raise ValueError(f"Startort {self.start_location_id!r} unbekannt")
+        self._check_school()
         for key, kit in self.start_kits.items():
             if key != kit.kit_id:
                 raise ValueError(f"Schlüssel {key!r} passt nicht zu {kit.kit_id!r}")
         return self
+
+    def _check_school(self) -> None:
+        for key, circle in self.circles.items():
+            if key != circle.circle_id:
+                raise ValueError(f"circle key {key!r} does not match {circle.circle_id!r}")
+            if circle.common_room not in self.locations:
+                raise ValueError(f"circle {key!r}: unknown common room {circle.common_room!r}")
+        ids = [member.npc_id for member in self.cast]
+        if len(set(ids)) != len(ids):
+            raise ValueError("cast: duplicate npc_id")
+        for member in self.cast:
+            for where in (member.home, member.free):
+                if where is not None and where not in self.locations:
+                    raise ValueError(f"cast {member.npc_id}: unknown place {where!r}")
+            if member.circle is not None and member.circle not in self.circles:
+                raise ValueError(f"cast {member.npc_id}: unknown circle {member.circle!r}")
+        for entry in self.timetable:
+            if entry.location_id not in self.locations:
+                raise ValueError(f"timetable {entry.what}: unknown place {entry.location_id!r}")
+            if entry.teacher is not None and entry.teacher not in ids:
+                raise ValueError(f"timetable {entry.what}: unknown teacher {entry.teacher!r}")
+        if self.weekdays and len(self.weekdays) != 7:
+            raise ValueError("weekdays: seven names or none")
 
     def route_points(self, route: Route) -> list[Point]:
         """Der Weg als Linienzug: Punkt von `a`, Zwischenpunkte, Punkt von `b`."""
@@ -208,6 +304,23 @@ class Content(BaseModel):
         """Reisezeit zwischen zwei Orten, oder None, wenn sie nicht verbunden sind."""
         route = self.route_between(origin, destination)
         return None if route is None else self.route_time(route)
+
+    def path_minutes(self, origin: str, destination: str) -> int | None:
+        """Shortest travel time over any number of routes (Dijkstra), or None if unreachable (decision 254)."""
+        best = {origin: 0}
+        todo = [(0, origin)]
+        while todo:
+            todo.sort()
+            minutes, here = todo.pop(0)
+            if here == destination:
+                return minutes
+            if minutes > best.get(here, minutes):
+                continue
+            for neighbour, step in self.exits(here):
+                if minutes + step < best.get(neighbour, 1 << 60):
+                    best[neighbour] = minutes + step
+                    todo.append((minutes + step, neighbour))
+        return None
 
     def exits(self, origin: str) -> list[tuple[str, int]]:
         """Alle von `origin` aus erreichbaren Orte mit Reisezeit, in der Reihenfolge des Inhalts."""

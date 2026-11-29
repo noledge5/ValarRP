@@ -37,6 +37,7 @@ from valar.models import (
     GiveItem,
     GiveMoney,
     IntroduceNpc,
+    JoinCircle,
     JoinNpc,
     LeaveNpc,
     ReceiveGift,
@@ -77,7 +78,11 @@ _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 
 class InputTooLong(ValueError):
-    """Die Eingabe ist leer oder zu lang. Kein Aufruf, kein Spielzug."""
+    """The input is not taken (empty, too long, or a roll is open); nothing happened."""
+
+
+class RollFirst(InputTooLong):
+    """A roll is open: the player rolls before writing on (decision 254)."""
 
 
 # --- Was das Modell zurückgibt ---
@@ -928,8 +933,10 @@ class GameMaster:
                 case "set_follows":  # decision 252
                     who = self._npc_names().get(effect.npc_id, effect.npc_id)
                     lines.append(f"Begleitet die Figur jetzt: {who}" if effect.follows else f"Bleibt zurück: {who}")
-                case "move_npc":
+                case "move_npc" if any(e.type == "enter_location" for e in turn.effects):  # a companion, not the timetable
                     lines.append(f"Kommt mit: {self._npc_names().get(effect.npc_id, effect.npc_id)}")
+                case "set_circle":  # decision 254
+                    lines.append(f"Circle: {self.content.circles[effect.circle_id].name}")
                 case "add_money" if not any(line.startswith("Erhalten: ") for line in lines):
                     # ein kritischer Erfolg bringt Geld in zwei Teilen; erzählt wird die Summe (Entscheidung 231)
                     total = sum(e.pennies for e in turn.effects if e.type == "add_money")
@@ -1005,6 +1012,9 @@ class GameMaster:
             case GiveItem():
                 to = f" an {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
                 return f"{action.quantity} {title(action.item_id)} abgeben{to}"
+            case JoinCircle():  # decision 254
+                circle = self.content.circles.get(action.circle_id)
+                return f"join {circle.name if circle else action.circle_id}"
             case SubmitQuestItems():
                 return f"Auftrag abgeben: {action.quest_id}"
             case MarkScarcity():

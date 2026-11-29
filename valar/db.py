@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 14
+SCHEMA_VERSION = 15
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -16,6 +16,9 @@ MIGRATIONS: dict[int, str] = {
     # decision 252: companions and corrections
     13: "ALTER TABLE npc ADD COLUMN follows TEXT;"
         " ALTER TABLE exchange ADD COLUMN corrections TEXT NOT NULL DEFAULT ''",
+    # decision 254: the setting a campaign belongs to, and the player's Circle
+    14: "ALTER TABLE campaign ADD COLUMN setting TEXT NOT NULL DEFAULT 'valar1';"
+        " ALTER TABLE player ADD COLUMN circle TEXT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -28,7 +31,8 @@ CREATE TABLE IF NOT EXISTS campaign (
     campaign_id  TEXT NOT NULL PRIMARY KEY,
     revision     INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
     game_minutes INTEGER NOT NULL DEFAULT 0 CHECK (game_minutes >= 0),
-    seed         INTEGER NOT NULL
+    seed         INTEGER NOT NULL,
+    setting      TEXT NOT NULL DEFAULT 'valar1'  -- valar/settings/<name> (decision 254)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS player (
@@ -44,6 +48,7 @@ CREATE TABLE IF NOT EXISTS player (
     awake_since   INTEGER NOT NULL DEFAULT 0 CHECK (awake_since >= 0),
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
+    circle        TEXT,  -- the academy Circle chosen at the Trial, else NULL (decision 254)
     PRIMARY KEY (campaign_id, player_id)
 ) STRICT;
 
@@ -326,6 +331,38 @@ def set_aside_outdated(path: str | Path) -> Path | None:
     except OSError as error:  # on Windows: the file is still open, e.g. in a second server
         raise RuntimeError(
             f"The old save {path.name} (schema {version}) is still open and cannot be set aside;"
+            f" please stop the other server ({type(error).__name__})."
+        ) from None
+    return target
+
+
+def set_aside_other_setting(path: str | Path, setting: str) -> Path | None:
+    """A save whose campaign belongs to another setting is renamed, not deleted (decision 254):
+    `spiel.db` → `spiel-valar1-20261129-1530.db`. Returns the new name, else None."""
+    path = Path(path)
+    if not path.exists():
+        return None
+    with closing(sqlite3.connect(path)) as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0 or not conn.execute("SELECT 1 FROM campaign LIMIT 1").fetchone():
+            return None
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(campaign)")}
+        found = conn.execute("SELECT setting FROM campaign LIMIT 1").fetchone()[0] if "setting" in columns else "valar1"
+    if found == setting:
+        return None
+    return _rename_aside(path, found)
+
+
+def _rename_aside(path: Path, label: str) -> Path:
+    target = path.with_name(f"{path.stem}-{label}-{datetime.now():%Y%m%d-%H%M%S}{path.suffix}")
+    try:
+        for suffix in ("", "-wal", "-shm"):
+            side = Path(f"{path}{suffix}")
+            if side.exists():
+                side.rename(Path(f"{target}{suffix}"))
+    except OSError as error:  # on Windows: the file is still open, e.g. in a second server
+        raise RuntimeError(
+            f"The save {path.name} ({label}) is still open and cannot be set aside;"
             f" please stop the other server ({type(error).__name__})."
         ) from None
     return target

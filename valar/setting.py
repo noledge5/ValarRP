@@ -1,6 +1,7 @@
 """Setting data: rule tables and content as YAML files under valar/settings/<name>/ (decision 249).
 
-The setting is chosen once per process with the environment variable VALAR_SETTING (default "valar1").
+The setting is chosen once per process with the environment variable VALAR_SETTING (default "academy", decision 254;
+"valar1" is the old crystal-rush game the engine tests run on).
 Engine maths (dice, DC tiers, progression, time) stays in rules.py. This module only loads and validates the data
 and imports nothing from valar, so models.py and rules.py can build on it.
 """
@@ -14,7 +15,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 SETTINGS_DIR = Path(__file__).parent / "settings"
-DEFAULT_SETTING = "valar1"
+DEFAULT_SETTING = "academy"
 
 DifficultyKey = str  # "DIFF-01" … "DIFF-07"; checked below
 DIFFICULTY_KEYS = tuple(f"DIFF-0{n}" for n in range(1, 8))
@@ -82,6 +83,9 @@ class CharacterDef(_Data):
 
 class RulesData(_Data):
     language: str = "English"  # the language the game master narrates in (decision 252)
+    meals_provided: bool = False  # the academy feeds everyone: no rations, no hunger (decision 254)
+    multi_hop_moves: bool = False  # a move may cross several routes, the shortest way (the campus; decision 254)
+    turn_minutes: int = Field(default=0, ge=0, le=60)  # a turn in which nothing else takes time takes this (254)
     attributes: tuple[AttributeDef, ...] = Field(min_length=1)
     max_attribute: int = Field(ge=1, le=20)  # the database allows 1 to 20
     skills: dict[str, SkillDef] = Field(min_length=1)
@@ -147,6 +151,7 @@ class Setting(_Data):
     rules: RulesData
     content: dict[str, Any]  # validated by valar.content.Content
     world: str = ""  # world.md: the world in a few lines, for the game master's prompt (decision 252)
+    wiki_dir: Path | None = None  # the setting's own wiki (folder "wiki"); without one the world wiki "welt"
 
 
 def _read(path: Path) -> Any:
@@ -165,6 +170,7 @@ def load(name: str | None = None) -> Setting:
         return Setting(
             name=name, rules=_read(folder / "rules.yaml"), content=_read(folder / "content.yaml"),
             world=world.read_text(encoding="utf-8").strip() if world.exists() else "",
+            wiki_dir=folder / "wiki" if (folder / "wiki").is_dir() else None,
         )
     except (OSError, yaml.YAMLError, ValidationError) as error:
         raise RuntimeError(f"Setting {name!r} cannot be loaded: {error}") from error

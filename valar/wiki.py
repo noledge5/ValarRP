@@ -30,10 +30,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from valar import rules
 from valar.content import Content
 from valar.models import DifficultyId, Frequency
+from valar.setting import SETTING
 
 OKF_VERSION = "0.2"
 # Das Welt-Wiki neben dem Paket `valar`, unabhängig vom Arbeitsverzeichnis.
-DEFAULT_ROOT = Path(__file__).resolve().parents[1] / "welt"
+DEFAULT_ROOT = SETTING.wiki_dir or Path(__file__).resolve().parents[1] / "welt"  # decision 254
 RESERVED = ("index.md", "log.md")
 MAX_PAGE_BYTES = 100_000
 # Dateiname ohne .md ist die Seiten-ID: Kleinbuchstaben, Ziffern, Bindestriche; Umlaute als ae, oe, ue, ss.
@@ -62,6 +63,9 @@ PLACE_TYPES = ("Region", "Landschaft", "Ort")
 HEADINGS: dict[str, tuple[str, ...]] = {
     "Ort": ("Stimmung", "Leute", "Konflikte"),
     "NPC-Typ": ("Stimme", "Will", "Fürchtet"),
+} if SETTING.rules.language == "German" else {  # decision 254: an English setting has English headings
+    "Ort": ("Mood", "People", "Conflicts"),
+    "NPC-Typ": ("Voice", "Wants", "Fears"),
 }
 STATUSES = ("draft", "stable", "deprecated")
 FREQUENCIES: tuple[Frequency, ...] = ("common", "uncommon", "rare", "very_rare")

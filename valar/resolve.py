@@ -3,7 +3,7 @@
 import sqlite3
 from dataclasses import dataclass
 
-from valar import rules
+from valar import rules, schedule
 from valar.content import Content
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
@@ -31,9 +31,12 @@ from valar.models import (
     Gather,
     GiveItem,
     GiveMoney,
+    JoinCircle,
     JoinNpc,
+    PassTime,
     LeaveNpc,
     MoveNpc,
+    SetCircle,
     NotePlace,
     ReceiveGift,
     SetFollows,
@@ -109,9 +112,33 @@ def resolve(
     resolution = _resolve(conn, campaign_id, player_id, action, content, wiki)
     if isinstance(resolution, Accepted):
         days = _day_changes(conn, campaign_id, player_id, content, resolution.effects)
-        if days:
-            return Accepted([*resolution.effects, *days], resolution.check)
+        moves = _cast_moves(conn, campaign_id, content, resolution.effects)
+        if days or moves:
+            return Accepted([*resolution.effects, *days, *moves], resolution.check)
     return resolution
+
+
+def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect]) -> list[MoveNpc]:
+    """When time passes, the written cast goes where the timetable puts them (decision 254). Companions stay along."""
+    minutes = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+    if not minutes or not content.cast:
+        return []
+    now = conn.execute("SELECT game_minutes FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()[0]
+    day, minute = rules.clock(now + minutes, content.start_minute_of_day)
+    rows = {
+        row["npc_id"]: row
+        for row in conn.execute("SELECT npc_id, location_id, follows FROM npc WHERE campaign_id = ?", (campaign_id,))
+    }
+    moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
+    moves = []
+    for member in content.cast:
+        row = rows.get(member.npc_id)
+        if row is None or row["follows"] is not None or member.npc_id in moved_along:
+            continue
+        target = schedule.where(content, member, day, minute)
+        if target != row["location_id"]:
+            moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
+    return moves
 
 
 def _resolve(
@@ -170,6 +197,12 @@ def _resolve(
             return _resolve_note_place(conn, campaign_id, player_id, action)
         case JoinNpc() | LeaveNpc():
             return _resolve_follow(conn, campaign_id, player_id, action)
+        case JoinCircle():
+            return _resolve_join_circle(conn, campaign_id, player_id, action, content)
+        case PassTime():
+            if _check_player(conn, campaign_id, player_id) is None:
+                return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+            return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
         case GiveItem():
@@ -245,6 +278,8 @@ def _resolve_move(
     if action.destination_id == player["location_id"]:
         return Rejected("already_there", "Die Figur ist schon dort.")
     minutes = content.route_minutes(player["location_id"], action.destination_id)
+    if minutes is None and rules.MULTI_HOP_MOVES:
+        minutes = content.path_minutes(player["location_id"], action.destination_id)
     if minutes is None:
         return Rejected("not_connected", "Von hier führt kein Weg direkt dorthin.")
     # Das Wetter des Aufbruchstags verlängert die Reise (Entscheidung 101).
@@ -780,13 +815,32 @@ def _day_changes(
     for day in range(first + 1, last + 1):
         players = []
         for who in hunger:
-            ate = rations[who] > 0
+            ate = rules.MEALS_PROVIDED or rations[who] > 0
+            if rules.MEALS_PROVIDED:
+                rations[who] += 1  # nothing is eaten from the pack
             rations[who] -= int(ate)
             hunger[who] = rules.hunger_after_midnight(hunger[who], ate)
             players.append(PlayerDay(player_id=who, ate=ate, hunger=hunger[who]))
         roll = rules.weather_roll(campaign["seed"], day)
         days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players)))
     return days
+
+
+def _resolve_join_circle(
+    conn: sqlite3.Connection, campaign_id: str, player_id: str, action: JoinCircle, content: Content
+) -> Resolution:
+    """Once per character, a Circle the content knows (decision 254). No time, no roll: the player chooses."""
+    row = conn.execute(
+        "SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
+    ).fetchone()
+    if row is None:
+        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+    if action.circle_id not in content.circles:
+        return Rejected("unknown_circle", f"There is no Circle {action.circle_id!r}.")
+    if row["circle"] is not None:
+        name = content.circles[row["circle"]].name if row["circle"] in content.circles else row["circle"]
+        return Rejected("already_in_circle", f"The character already belongs to {name}.")
+    return Accepted([SetCircle(circle_id=action.circle_id)])
 
 
 def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> Resolution:

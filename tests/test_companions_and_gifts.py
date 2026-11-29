@@ -108,11 +108,13 @@ def test_a_schema_13_save_gets_companions_and_corrections(tmp_path):
     db.init_schema(conn)
     add_campaign(conn, CAMPAIGN)
     conn.executescript("ALTER TABLE npc DROP COLUMN follows; ALTER TABLE exchange DROP COLUMN corrections;"
+                       " ALTER TABLE campaign DROP COLUMN setting; ALTER TABLE player DROP COLUMN circle;"
                        " PRAGMA user_version = 13;")
 
     db.init_schema(conn)
 
-    assert conn.execute("PRAGMA user_version").fetchone()[0] == 14
+    assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+    assert conn.execute("SELECT setting FROM campaign").fetchone()[0] == "valar1"  # decision 254
     assert "follows" in {row[1] for row in conn.execute("PRAGMA table_info(npc)")}
     assert "corrections" in {row[1] for row in conn.execute("PRAGMA table_info(exchange)")}
     assert conn.execute("SELECT campaign_id FROM campaign").fetchone()[0] == CAMPAIGN

@@ -1,11 +1,20 @@
+import os
 import sqlite3
 from pathlib import Path
 
-import pytest
+# The suite tests the engine with the old setting valar1; tests/academy tests the academy and runs in its own process
+# with VALAR_SETTING=academy (test_academy_suite.py). The setting is read once, at import, so this comes first.
+if os.environ.get("VALAR_SETTING") != "academy":
+    os.environ["VALAR_SETTING"] = "valar1"
+    collect_ignore = ["academy"]
+else:
+    collect_ignore_glob = ["test_*.py", "unit/*"]
 
-from tests.helpers import CAMPAIGN, PLAYER, SKILL, add_campaign, add_player
-from valar import db, llm
-from valar.content import GUILD_HALL
+import pytest  # noqa: E402
+
+from tests.helpers import CAMPAIGN, PLAYER, SKILL, add_campaign, add_player  # noqa: E402
+from valar import db, llm  # noqa: E402
+from valar.content import GUILD_HALL  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

@@ -8,8 +8,9 @@ import secrets
 import sqlite3
 from collections.abc import Mapping
 
-from valar import character
-from valar.content import Content
+from valar import character, schedule
+from valar.content import CONTENT, Content
+from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
@@ -40,22 +41,46 @@ from valar.models import (
     SetBond,
     RemoveItems,
     Rest,
+    SetCircle,
     SetFollows,
     SetQuestStatus,
     TurnResult,
 )
-from valar.rules import MAX_ATTRIBUTE, RATION, SKILLS
+from valar.rules import MAX_ATTRIBUTE, MEALS_PROVIDED, RATION, SKILLS
 
 
 class ApplyError(RuntimeError):
     """Ein Effekt passt nicht zum Zustand. Die Transaktion wird zurückgerollt."""
 
 
-def create_campaign(conn: sqlite3.Connection, campaign_id: str, *, seed: int | None = None) -> None:
-    """Legt eine Kampagne an. Ohne `seed` wird er zufällig gezogen; Tests setzen ihn fest."""
+def create_campaign(
+    conn: sqlite3.Connection, campaign_id: str, *, seed: int | None = None, content: Content = CONTENT
+) -> None:
+    """Legt eine Kampagne an. Ohne `seed` wird er zufällig gezogen; Tests setzen ihn fest.
+
+    The written cast of the setting is created with it, each where the timetable puts them at the start (254)."""
     if seed is None:
         seed = secrets.randbits(62)
-    conn.execute("INSERT INTO campaign (campaign_id, seed) VALUES (?, ?)", (campaign_id, seed))
+    own = not conn.in_transaction
+    if own:
+        conn.execute("BEGIN IMMEDIATE")
+    try:
+        conn.execute("INSERT INTO campaign (campaign_id, seed, setting) VALUES (?, ?, ?)", (campaign_id, seed, SETTING.name))
+        day, minute = 1, content.start_minute_of_day
+        for member in content.cast:
+            _create_npc(conn, campaign_id, CreateNpc(
+                npc_id=member.npc_id, template_id=member.template, name=member.name, description=member.description,
+                location_id=schedule.where(content, member, day, minute), attributes=member.attributes,
+                skills=member.skills, money_pennies=member.money_pennies, wants=member.wants, fears=member.fears,
+            ))
+            if member.secret:
+                _set_secret(conn, campaign_id, SetSecret(npc_id=member.npc_id, text=member.secret))
+        if own:
+            conn.execute("COMMIT")
+    except BaseException:
+        if own:
+            conn.execute("ROLLBACK")
+        raise
 
 
 def create_player(
@@ -225,6 +250,9 @@ def apply_effects(
                 _npc_update(conn, campaign_id, effect.npc_id, "follows", player_id if effect.follows else None)
             case MoveNpc():
                 _npc_update(conn, campaign_id, effect.npc_id, "location_id", effect.location_id)
+            case SetCircle():
+                conn.execute("UPDATE player SET circle = ? WHERE campaign_id = ? AND player_id = ?",
+                             (effect.circle_id, campaign_id, player_id))
             case _:
                 raise TypeError(f"Kein Anwender für Effekt {type(effect).__name__}")
 
@@ -546,7 +574,7 @@ def _create_campaign_page(conn: sqlite3.Connection, campaign_id: str, effect: Cr
 
 def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -> None:
     for day in effect.players:
-        if day.ate:
+        if day.ate and not MEALS_PROVIDED:  # the academy feeds everyone (decision 254)
             _remove_items(conn, campaign_id, day.player_id, RemoveItems(item_id=RATION, quantity=1))
         cursor = conn.execute(
             "UPDATE player SET hunger = ? WHERE campaign_id = ? AND player_id = ?",

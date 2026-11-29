@@ -241,6 +241,24 @@ class MarkScarcity(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class PassTime(BaseModel):
+    """Time passes without anything else happening: talk, waiting, a lesson listened to (decision 254)."""
+
+    model_config = _STRICT
+
+    type: Literal["pass_time"] = "pass_time"
+    minutes: int = Field(gt=0, le=16 * 60)
+
+
+class JoinCircle(BaseModel):
+    """The character joins a Circle of the academy, once (decision 254). The player chooses at the Trial."""
+
+    model_config = _STRICT
+
+    type: Literal["join_circle"] = "join_circle"
+    circle_id: str = Field(min_length=1)
+
+
 class JoinNpc(BaseModel):
     """An NPC here comes along with the character until it leaves (decision 252). No roll, no time."""
 
@@ -317,7 +335,9 @@ Action = Annotated[
     | JoinNpc
     | LeaveNpc
     | ReceiveGift
-    | GiveItem,
+    | GiveItem
+    | JoinCircle
+    | PassTime,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -627,8 +647,17 @@ class SetFollows(BaseModel):
     follows: bool
 
 
+class SetCircle(BaseModel):
+    """The character's Circle (decision 254)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_circle"] = "set_circle"
+    circle_id: str = Field(min_length=1)
+
+
 class MoveNpc(BaseModel):
-    """A companion arrives with the character (decision 252)."""
+    """A companion arrives with the character (decision 252), or the timetable moves a member of the cast (254)."""
 
     model_config = _STRICT
 
@@ -673,7 +702,8 @@ Effect = Annotated[
     | AddScarcity
     | AdjustAttribute
     | SetFollows
-    | MoveNpc,
+    | MoveNpc
+    | SetCircle,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -711,6 +741,8 @@ RejectCode = Literal[
     "already_following",
     "not_following",
     "nothing_to_give",
+    "already_in_circle",
+    "unknown_circle",
 ]
 
 
