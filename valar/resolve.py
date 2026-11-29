@@ -13,9 +13,16 @@ from valar.models import (
     AddItems,
     AddMoney,
     AddScarcity,
+    AddFormula,
     AdjustAttribute,
+    AdjustFormula,
     AdjustSkill,
     AdvanceTime,
+    Cast,
+    LearnFormula,
+    LowerAttribute,
+    SetBurn,
+    SetCharge,
     AttemptAction,
     CheckResult,
     ClearOpenRoll,
@@ -150,12 +157,12 @@ def _resolve(
     wiki: Wiki | None,
 ) -> Resolution:
     open_roll = conn.execute(
-        "SELECT player_id, skill_id, dc, bonus, ticks_on_success, minutes, scene, on_success_json"
+        "SELECT player_id, skill_id, dc, bonus, ticks_on_success, minutes, scene, on_success_json, cast_json"
         " FROM open_roll WHERE campaign_id = ? AND player_id = ?",
         (campaign_id, player_id),
     ).fetchone()
     if isinstance(action, SubmitRoll):
-        return _resolve_submit_roll(conn, campaign_id, player_id, action, open_roll)
+        return _resolve_submit_roll(conn, campaign_id, player_id, action, open_roll, content)
     if open_roll is not None:
         return Rejected("roll_pending", "A check is open. Roll first.")
     match action:
@@ -199,6 +206,8 @@ def _resolve(
             return _resolve_follow(conn, campaign_id, player_id, action)
         case JoinCircle():
             return _resolve_join_circle(conn, campaign_id, player_id, action, content)
+        case LearnFormula():
+            return _resolve_learn_formula(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")
@@ -314,24 +323,115 @@ def _resolve_attempt(
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
         return Rejected("unknown_player", "There is no such character.")
-    stake = _stake(conn, campaign_id, player, action, action.difficulty, None, wiki)
+    difficulty, extra, cast = _magic(conn, campaign_id, player, action)
+    stake = _stake(conn, campaign_id, player, action, difficulty, None, wiki)
     roll = _open_roll(
         conn,
         campaign_id,
         player,
         content,
         skill_id=action.skill_id,
-        difficulty=action.difficulty,
+        difficulty=difficulty,
         reason=action.reason,
         minutes=rules.ATTEMPT_MINUTES[action.duration],
         on_success=stake,
+        extra_bonus=extra,
+        cast=cast,
     )
     if roll.dc - roll.bonus <= rules.ROUTINE_NEEDED:
         # Routine is not rolled (decision 252): it succeeds, without ticks, and takes its time.
         won = [effect for part in stake if "success" in part.outcomes for effect in part.effects]
+        drawn = _cast_effects(conn, campaign_id, player, cast, content, gained=0) if cast else []
         check = CheckResult(die=None, bonus=roll.bonus, total=None, dc=roll.dc, outcome="success", ticks=0, skill_points=0)
-        return Accepted([*won, AdvanceTime(minutes=roll.minutes)], check)
+        return Accepted([*won, *drawn, AdvanceTime(minutes=roll.minutes)], check)
     return AwaitingRoll([roll])
+
+
+# --- Magic (decision 255) ---
+
+
+def known_formulas(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> dict[str, sqlite3.Row]:
+    rows = conn.execute(
+        "SELECT formula_id, mastery, ticks FROM player_formula WHERE campaign_id = ? AND player_id = ? ORDER BY formula_id",
+        (campaign_id, player_id),
+    ).fetchall()
+    return {row["formula_id"]: row for row in rows}
+
+
+def teachable_formulas(content: Content, location_id: str, game_minutes: int) -> tuple[str, ...]:
+    """Formulas a lesson going on here now teaches, then those a book here teaches."""
+    day, minute = rules.clock(game_minutes, content.start_minute_of_day)
+    found = [f for entry in schedule.active(content, day, minute) if entry.location_id == location_id for f in entry.teaches]
+    found += [key for key, formula in rules.FORMULAS.items() if location_id in formula.books]
+    return tuple(dict.fromkeys(f for f in found if f in rules.FORMULAS))
+
+
+def _magic(
+    conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row, action: AttemptAction
+) -> tuple[DifficultyId, int, Cast | None]:
+    """Difficulty, extra bonus and cast of a check (decision 255). An effect skill draws charge: a known formula of
+    that effect adds its mastery and costs its charge; without one the character draws raw, one step harder and at
+    the raw cost."""
+    if not rules.effect_skill(action.skill_id):
+        return action.difficulty, 0, None
+    campaign = conn.execute("SELECT seed, revision FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()
+    die = rules.turn_rng(campaign["seed"], campaign["revision"] + 255).randint(1, 20)
+    formula = rules.FORMULAS.get(action.formula_id or "")
+    known = known_formulas(conn, campaign_id, player["player_id"])
+    if formula is not None and formula.effect == action.skill_id and action.formula_id in known:
+        mastery = known[action.formula_id]["mastery"]
+        return action.difficulty, rules.formula_bonus(mastery), Cast(formula_id=action.formula_id, cost=formula.cost, burn_die=die)
+    return rules.harder(action.difficulty), 0, Cast(cost=rules.MAGIC.raw_cost, burn_die=die)
+
+
+def _cast_effects(
+    conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row, cast: Cast, content: Content, *, gained: int
+) -> list[Effect]:
+    """What a cast does to the caster, whatever the outcome: charge drawn, a storm-burn when overdrawn; a success
+    with ticks also trains the formula."""
+    now = _game_minutes(conn, campaign_id)
+    attributes = player_attributes(conn, campaign_id, player["player_id"])
+    cap = rules.charge_cap(attributes)
+    current = rules.charge_now(player["charge"], player["charge_at"], now, cap)
+    effects: list[Effect] = [SetCharge(charge=max(0, current - cast.cost), at=now)]
+    over = cast.cost - current
+    if over > 0:
+        magic = rules.MAGIC
+        total = cast.burn_die + rules.attribute_modifier(attributes[magic.charge_attribute]) - magic.overdraw_penalty * over
+        row = rules.burn_row(total)
+        if row is None:
+            effects.append(SetBurn(malus=player["burn"], label="held it: overdrawn, but no burn"))
+        else:
+            effects.append(SetBurn(malus=max(player["burn"], row.malus), marks=int(row.mark), label=f"{row.name}: {row.text}"))
+            effects += [LowerAttribute(attribute=a, points=n) for a, n in row.lose.items()]
+            if row.collapse and magic.collapse_location in content.locations:
+                arrive = now + magic.collapse_minutes
+                if player["location_id"] != magic.collapse_location:
+                    effects.append(EnterLocation(location_id=magic.collapse_location, arrived_at=arrive))
+                if magic.collapse_minutes:
+                    effects.append(AdvanceTime(minutes=magic.collapse_minutes))
+    if cast.formula_id and gained:
+        row = known_formulas(conn, campaign_id, player["player_id"]).get(cast.formula_id)
+        if row is not None:
+            _, new_ticks, points = rules.add_ticks(row["mastery"], row["ticks"], gained)
+            if points or new_ticks != row["ticks"]:
+                effects.append(AdjustFormula(formula_id=cast.formula_id, points=points, ticks=new_ticks - row["ticks"]))
+    return effects
+
+
+def _resolve_learn_formula(
+    conn: sqlite3.Connection, campaign_id: str, player_id: str, action: LearnFormula, content: Content
+) -> Resolution:
+    if action.formula_id not in rules.FORMULAS:
+        return Rejected("unknown_formula", "There is no such formula.")
+    player = _check_player(conn, campaign_id, player_id)
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    if action.formula_id in known_formulas(conn, campaign_id, player_id):
+        return Rejected("formula_known", "The character already knows this formula.")
+    if action.formula_id not in teachable_formulas(content, player["location_id"], _game_minutes(conn, campaign_id)):
+        return Rejected("not_taught_here", "No lesson and no book here teaches it now.")
+    return Accepted([AddFormula(formula_id=action.formula_id, mastery=rules.MAGIC.learned_mastery)])
 
 
 def _stake(
@@ -416,7 +516,7 @@ def _ware(
 def _check_player(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> sqlite3.Row | None:
     """Was eine Probe über die Spielfigur braucht: Ort, Ankunft, Hunger, Schlaf. Attribute: player_bonus."""
     return conn.execute(
-        "SELECT player_id, location_id, arrived_at, hunger, fatigue_debt, awake_since FROM player"
+        "SELECT player_id, location_id, arrived_at, hunger, fatigue_debt, awake_since, charge, charge_at, burn FROM player"
         " WHERE campaign_id = ? AND player_id = ?",
         (campaign_id, player_id),
     ).fetchone()
@@ -445,6 +545,7 @@ def _open_roll(
     on_success: tuple[RollConsequence, ...] = (),
     npc_roll: NpcRoll | None = None,
     extra_bonus: int = 0,
+    cast: Cast | None = None,
 ) -> OpenRoll:
     """Die offene Probe mit allem, was der Spieler vorher sieht (Entscheidung 44).
 
@@ -454,6 +555,7 @@ def _open_roll(
     # Hunger, Erschöpfung und Wetter sind im Bonus beim Öffnen schon eingerechnet (Entscheidung 101).
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
     malus = rules.check_malus(skill_id, player["hunger"], stage, _weather_today(conn, campaign_id, content))
+    malus -= player["burn"]  # storm-burn weighs on every check until the next sleep (decision 255)
     bonus = player_bonus(conn, campaign_id, player, skill_id) + malus + extra_bonus
     # Es zählt die Szene beim Öffnen (Entscheidung 58).
     scene = rules.scene_start(player["arrived_at"], now, content.start_minute_of_day)
@@ -479,6 +581,7 @@ def _open_roll(
         scene=scene,
         on_success=on_success,
         npc_roll=npc_roll,
+        cast=cast,
     )
 
 
@@ -850,12 +953,16 @@ def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
     now = _game_minutes(conn, campaign_id)
     minutes = rules.sleep_minutes(now, content.start_minute_of_day)
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
-    return Accepted(
-        [
-            AdvanceTime(minutes=minutes),
-            Rest(debt=rules.debt_after_sleep(stage, minutes), awake_since=now + minutes),
-        ]
-    )
+    effects: list[Effect] = [
+        AdvanceTime(minutes=minutes),
+        Rest(debt=rules.debt_after_sleep(stage, minutes), awake_since=now + minutes),
+    ]
+    if rules.MAGIC is not None:  # a night's sleep fills the charge and ends a storm-burn (decision 255)
+        cap = rules.charge_cap(player_attributes(conn, campaign_id, player_id))
+        effects.append(SetCharge(charge=cap, at=now + minutes))
+        if player["burn"]:
+            effects.append(SetBurn(malus=0, label="the burn has passed"))
+    return Accepted(effects)
 
 
 def _scarcity(conn: sqlite3.Connection, campaign_id: str, location_page: str | None, page_id: str) -> str | None:
@@ -1155,6 +1262,7 @@ def _resolve_submit_roll(
     player_id: str,
     action: SubmitRoll,
     open_roll: sqlite3.Row | None,
+    content: Content,
 ) -> Resolution:
     if open_roll is None or open_roll["player_id"] != player_id:
         return Rejected("no_open_roll", "No check is open.")
@@ -1197,6 +1305,10 @@ def _resolve_submit_roll(
                 effects.append(GrantAttributePoints(points=levels))  # 1 Attributspunkt je Level
         # Nur vergebene Ticks verbrauchen die Szene, ein Fehlschlag nicht (Entscheidung 58).
         effects.append(MarkSkillScene(skill_id=skill_id, scene=open_roll["scene"]))
+    if open_roll["cast_json"]:  # magic: drawn at every outcome, storm-burn when overdrawn (decision 255)
+        player = _check_player(conn, campaign_id, player_id)
+        effects += _cast_effects(conn, campaign_id, player, Cast.model_validate_json(open_roll["cast_json"]),
+                                 content, gained=gained)
     # Die Zeit vergeht bei jedem Ausgang (Entscheidungen 59, 60).
     effects.append(AdvanceTime(minutes=open_roll["minutes"]))
 

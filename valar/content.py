@@ -164,6 +164,7 @@ class ScheduleEntry(BaseModel):
     except_days: tuple[int, ...] = ()  # game days a repeating entry skips (the feast replaces supper)
     teacher: str | None = None  # npc_id
     who: Literal["students", "everyone"] = "students"
+    teaches: tuple[str, ...] = ()  # formula ids this lesson teaches (decision 255)
 
     @model_validator(mode="after")
     def _check(self) -> "ScheduleEntry":
@@ -278,6 +279,15 @@ class Content(BaseModel):
                 raise ValueError(f"timetable {entry.what}: unknown place {entry.location_id!r}")
             if entry.teacher is not None and entry.teacher not in ids:
                 raise ValueError(f"timetable {entry.what}: unknown teacher {entry.teacher!r}")
+            for formula_id in entry.teaches:
+                if formula_id not in rules.FORMULAS:
+                    raise ValueError(f"timetable {entry.what}: unknown formula {formula_id!r}")
+        for formula_id, formula in rules.FORMULAS.items():
+            for where in formula.books:
+                if where not in self.locations:
+                    raise ValueError(f"formula {formula_id}: unknown book place {where!r}")
+        if rules.MAGIC is not None and rules.MAGIC.collapse_location not in (None, *self.locations):
+            raise ValueError(f"magic: unknown collapse location {rules.MAGIC.collapse_location!r}")
         if self.weekdays and len(self.weekdays) != 7:
             raise ValueError("weekdays: seven names or none")
 

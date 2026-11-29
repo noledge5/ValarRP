@@ -381,6 +381,42 @@ SCARCITY_LEVELS = ("scarce", "gone")  # knapp: eine Stufe schwerer; weg: Sammeln
 SCARCITY_MINUTES = {"day": MINUTES_PER_DAY, "week": 7 * MINUTES_PER_DAY, "month": 30 * MINUTES_PER_DAY}
 
 
+# --- Magic (decision 255): formulas, charge, storm-burn ---
+
+FORMULAS = dict(_DATA.formulas)
+MAGIC = _DATA.magic  # None: a setting without magic
+
+
+def effect_skill(skill_id: str) -> bool:
+    """True for the skills whose use draws charge."""
+    return MAGIC is not None and skill_id in MAGIC.effect_skills
+
+
+def charge_cap(attributes: Mapping[str, int]) -> int:
+    """The most charge a body holds: the base plus the modifier of the charge attribute, at least 1."""
+    assert MAGIC is not None
+    return max(1, MAGIC.charge_base + attribute_modifier(attributes[MAGIC.charge_attribute]))
+
+
+def charge_now(stored: int, stored_at: int, now: int, cap: int) -> int:
+    """Charge comes back by itself, one point per regen_minutes, up to the cap."""
+    assert MAGIC is not None
+    if stored >= cap:
+        return cap
+    return min(cap, stored + max(0, now - stored_at) // MAGIC.regen_minutes)
+
+
+def formula_bonus(mastery: int) -> int:
+    """A formula's mastery adds like a skill: one per full ten."""
+    return mastery // 10
+
+
+def burn_row(total: int):
+    """The storm-burn row for a burn total; None above the last row: the drawer held it."""
+    assert MAGIC is not None
+    return next((row for row in MAGIC.burn if total <= row.up_to), None)
+
+
 def harder(difficulty: DifficultyId) -> DifficultyId:
     """Die nächstschwerere Stufe; DIFF-07 bleibt."""
     order = list(DIFFICULTIES)

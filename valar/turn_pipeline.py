@@ -20,6 +20,7 @@ from pydantic import BaseModel
 
 from valar import apply, queries, rules, schedule
 from valar.changes import (
+    LearnSpell,
     DIFFICULTY_WORDS,
     FOUND,
     HARD,
@@ -64,6 +65,7 @@ from valar.gm import (
 )
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    LearnFormula,
     FUND,
     Action,
     AttemptAction,
@@ -106,6 +108,7 @@ CHANGE_FORMS = (
     '- {"type": "hand_over", "item": "thing from the pack", "quantity": 1, "to": "name" or null}',
     '- {"type": "sleep"}',
     '- {"type": "circle", "name": "Circle name"}: only when the player chooses their Circle at the Trial',
+    '- {"type": "learn", "formula": "formula name"}: the character learns a formula that is taught here now',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next"}: how long the turn takes when'
     ' nothing else takes time; until_next = up to the next thing on the timetable (waiting, a whole lesson, the feast)',
     '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one sentence",'
@@ -121,6 +124,7 @@ ROLL_FORM = (
     ' "duration": "moment" or "hour" or "half_day", "win": "nothing" or "money" or "item", "item": "thing" or null,'
     ' "source": "name" or "found" or null, "loss": false}'
 )
+FORMULA_FIELD = ' (with magic also "formula": "formula name" or null)'
 
 
 def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClient, **kwargs) -> GameMaster:
@@ -447,6 +451,11 @@ class Storyteller(GameMaster):
                 if self.content.timetable and not (minute >= EVENING or schedule.curfew(self.content, minute)):
                     return None, t("no_day_sleep")  # measured: a night's sleep at 08:35 skipped the school day
                 return Sleep(), ""
+            case LearnSpell():  # decision 255
+                formula_id = match(change.formula, {key: f.name for key, f in rules.FORMULAS.items()})
+                if formula_id is None:
+                    return None, t("no_formula", name=change.formula)
+                return LearnFormula(formula_id=formula_id), ""
             case ChooseCircle():
                 circles = {key: circle.name for key, circle in self.content.circles.items()}
                 circle_id = match(change.name, circles)
@@ -480,6 +489,11 @@ class Storyteller(GameMaster):
 
     def _roll_action(self, proposal: RollProposal) -> tuple[Action | None, str]:
         skill_id = match(proposal.skill, {key: skill.name for key, skill in rules.SKILLS.items()})
+        formula_id = None
+        if proposal.formula and rules.FORMULAS:  # a formula is cast with its effect (decision 255)
+            formula_id = match(proposal.formula, {key: f.name for key, f in rules.FORMULAS.items()})
+            if formula_id is not None:
+                skill_id = rules.FORMULAS[formula_id].effect
         if skill_id is None:
             return None, t("no_skill", skill=proposal.skill)
         here, _ = self._here()
@@ -491,11 +505,11 @@ class Storyteller(GameMaster):
                 gain = Gain(kind="geld" if proposal.win == "money" or not item else "ware", source=source, item=item)
         reason = _clean(proposal.reason)[:200]
         against = match(proposal.against, here)
-        if against is not None and skill_id in rules.CONTEST_PAIRS:
+        if against is not None and skill_id in rules.CONTEST_PAIRS and not rules.effect_skill(skill_id):
             return Contest(skill_id=skill_id, npc_id=against, duration=proposal.duration, reason=reason, gain=gain,
                            loss=proposal.loss), ""
         return AttemptAction(skill_id=skill_id, difficulty=DIFFICULTY_WORDS[proposal.difficulty], duration=proposal.duration,
-                             reason=reason, gain=gain, loss=proposal.loss), ""
+                             reason=reason, gain=gain, loss=proposal.loss, formula_id=formula_id), ""
 
     def _soft(self, request_id: str, action: Action) -> list[TurnResult]:
         try:
@@ -526,8 +540,9 @@ class Storyteller(GameMaster):
         choosing = bool(self.content.circles) and self.conn.execute(
             "SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id)
         ).fetchone()["circle"] is None
-        if kinds is None and not choosing:  # the Circle is chosen once (decision 254)
-            kinds = tuple(model for model in Change.__args__ if model is not ChooseCircle)
+        if kinds is None and (not choosing or not rules.FORMULAS):  # the Circle is chosen once (254); no magic: no learn
+            kinds = tuple(model for model in Change.__args__
+                          if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS))
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
@@ -547,9 +562,16 @@ class Storyteller(GameMaster):
             lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
         if templates and (allowed is None or "new_person" in allowed):
             lines.append("Templates for new_person: " + ", ".join(f"{key} = {name}" for key, name in templates.items()))
+        status = self._status()
+        if status.magic is not None and (allowed is None or "learn" in allowed or roll):  # decision 255
+            magic = status.magic
+            lines.append("Formulas the character knows: " + (", ".join(
+                f"{f.name} ({f.effect}, {f.cost} charge)" for f in magic.formulas) or "none: magic now is raw drawing"))
+            if magic.taught_here and (allowed is None or "learn" in allowed):
+                lines.append("Taught here now (learn): " + ", ".join(magic.taught_here))
         if roll:
             lines += [
-                ROLL_FORM,
+                ROLL_FORM + (FORMULA_FIELD if rules.FORMULAS else ""),
                 "Skills: " + ", ".join(skills),
                 "difficulty: " + ", ".join(
                     f"{word} (DC {rules.DIFFICULTIES[key].dc})" for word, key in DIFFICULTY_WORDS.items()

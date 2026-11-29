@@ -87,7 +87,11 @@ def render_situation(status: queries.StatusResult, url: str) -> str:
     ]
     if status.circle:  # the academy (decision 254)
         chips.append(("circle", f"Circle: {e(status.circle)}"))
+    if status.magic is not None:  # decision 255
+        chips.append(("charge", f"Charge {status.magic.charge}/{status.magic.cap}"))
     warn = []
+    if status.magic is not None and status.magic.burn:
+        warn.append(("burn", f"Storm-burn −{status.magic.burn}"))
     if c.hunger and not rules.MEALS_PROVIDED:  # the academy feeds everyone
         warn.append(("hunger", e(c.hunger_name)))
     if c.exhaustion:
@@ -346,6 +350,13 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
     fields = [("geld", "Money", rules.format_money(status.money_pennies))]
     if status.circle:  # the academy (decision 254)
         fields.append(("circle", "Circle", status.circle))
+    if status.magic is not None:  # decision 255
+        m = status.magic
+        fields.append(("charge", "Charge", f"{m.charge} of {m.cap} (one back every {m.regen_minutes} min)"))
+        if m.burn:
+            fields.append(("burn", "Storm-burn", f"−{m.burn} on all checks until you sleep"))
+        if m.marks:
+            fields.append(("marks", "Frost-marks", str(m.marks)))
     if not rules.MEALS_PROVIDED:  # the academy feeds everyone: no hunger to show
         fields.append(("hunger", "Hunger", c.hunger_name))
     fields += [
@@ -362,6 +373,12 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f"<span>{s.value} <small>({s.ticks} ticks)</small></span></li>"
         for s in status.skills
     )
+    formulas = "".join(
+        f"<li{key_attr('formula-' + f.formula_id)}><span>{e(f.name)} <small>· {e(f.effect)}, {f.cost} charge</small></span>"
+        f"<span>{f.mastery}</span></li>"
+        for f in (status.magic.formulas if status.magic else ())
+    )
+    taught = ", ".join(status.magic.taught_here) if status.magic else ""
     pack = "".join(
         f"<li{key_attr('item-' + item)}><span>{e(session.title(item))}</span><span>{q}</span></li>"
         for item, q in status.inventory.items()
@@ -375,6 +392,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + (f'<h3>Timetable</h3><ul class="punkte agenda">{agenda}</ul>' if agenda else "")
+        + (f'<h3>Formulas</h3><ul class="liste">{formulas}</ul>' if formulas else "")
+        + (f'<p class="klein">Taught here now: {e(taught)}</p>' if taught else "")
         + (f'<h3>Skills</h3><ul class="liste">{skills}</ul>' if skills else "")
         + (f'<h3>Pack</h3><ul class="liste">{pack}</ul>' if pack else "")
         + (f'<h3>Quests</h3><ul class="liste">{quests}</ul>' if quests else "")

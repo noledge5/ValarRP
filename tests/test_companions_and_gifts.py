@@ -109,6 +109,9 @@ def test_a_schema_13_save_gets_companions_and_corrections(tmp_path):
     add_campaign(conn, CAMPAIGN)
     conn.executescript("ALTER TABLE npc DROP COLUMN follows; ALTER TABLE exchange DROP COLUMN corrections;"
                        " ALTER TABLE campaign DROP COLUMN setting; ALTER TABLE player DROP COLUMN circle;"
+                       " ALTER TABLE player DROP COLUMN charge; ALTER TABLE player DROP COLUMN charge_at;"
+                       " ALTER TABLE player DROP COLUMN burn; ALTER TABLE player DROP COLUMN storm_marks;"
+                       " ALTER TABLE open_roll DROP COLUMN cast_json; DROP TABLE player_formula;"
                        " PRAGMA user_version = 13;")
 
     db.init_schema(conn)
@@ -117,5 +120,7 @@ def test_a_schema_13_save_gets_companions_and_corrections(tmp_path):
     assert conn.execute("SELECT setting FROM campaign").fetchone()[0] == "valar1"  # decision 254
     assert "follows" in {row[1] for row in conn.execute("PRAGMA table_info(npc)")}
     assert "corrections" in {row[1] for row in conn.execute("PRAGMA table_info(exchange)")}
+    assert {"charge", "burn", "storm_marks"} <= {row[1] for row in conn.execute("PRAGMA table_info(player)")}  # 255
+    assert conn.execute("SELECT COUNT(*) FROM player_formula").fetchone()[0] == 0
     assert conn.execute("SELECT campaign_id FROM campaign").fetchone()[0] == CAMPAIGN
     conn.close()

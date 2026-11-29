@@ -633,6 +633,14 @@ class Session:
             self.say(f"Circle: {status.circle}")
         for line in status.agenda:
             self.say(line)
+        if status.magic is not None:  # decision 255
+            m = status.magic
+            self.say(f"Charge: {m.charge} of {m.cap}" + (f" · Storm-burn: −{m.burn} until you sleep" if m.burn else "")
+                     + (f" · Frost-marks: {m.marks}" if m.marks else ""))
+            for f in m.formulas:
+                self.say(f"  {f.name} ({f.effect}, {f.cost} charge): mastery {f.mastery}")
+            if m.taught_here:
+                self.say("Taught here now: " + ", ".join(m.taught_here))
         if status.attribute_points:
             self.say(f"Attribute points in the pool: {status.attribute_points}")
         for skill in status.skills:
@@ -735,6 +743,12 @@ class Session:
                     self.say(f"Handed over: {effect.quantity} {self.title(effect.item_id)}")
                 case "set_circle":  # decision 254
                     self.say(f"Circle: {self.content.circles[effect.circle_id].name}")
+                case "add_formula":  # decision 255
+                    self.say(f"Learned: {rules.FORMULAS[effect.formula_id].name}")
+                case "set_burn" if effect.label and effect.label != "the burn has passed":
+                    self.say(f"Storm-burn: {effect.label}")
+                case "lower_attribute":
+                    self.say(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} −{effect.points}, for good")
         status = self.status()
         self.say(f"Now: Day {status.clock.day}, {status.clock.time}")
 

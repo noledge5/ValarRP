@@ -4,6 +4,7 @@
 
 * [Emberhold](emberhold.md) - The Circle of Ember, proud and ambitious, head Magistra Funck.
 * [Farsight](farsight.md) - The Circle of Sensing, watchful and secretive, head Magister Weil.
+* [Formulas](formulas.md) - The learned shapes that turn storm charge into one of the five effects.
 * [Ironwind](ironwind.md) - The Circle of Force, bold and loud, head Magister Kaltenbach.
 * [Storm-burn](storm-burn.md) - What happens to a drawer who holds more storm energy than the body can bear.
 * [The Five Circles](the-five-circles.md) - The five houses of Sturmfels, one for each effect of storm magic.

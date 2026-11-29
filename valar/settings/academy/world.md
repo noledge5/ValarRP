@@ -23,3 +23,10 @@ How to run the school:
 - The teachers, staff and first-years in the roster exist already; use them, never introduce them as new people. A
   person not in the roster (an older student, a villager, the ferryman) may be a new person.
 - Students are fifteen. Crushes and friendships are fine; nothing sexual.
+
+Magic at Sturmfels: every drawer holds a little storm charge in the body (a first-year five or six points); it comes
+back by itself, an hour a point, and a night's sleep fills it. A formula is a learned shape for one of the five
+effects; first-years learn a few each week in class, a few more from books, and nobody may teach one in a corridor.
+Drawing without a formula is raw drawing: clumsy, costly, frowned on. Holding more than one has burns: a nosebleed,
+fever, shaking hands, white frost-flowers on the skin that never fade, and at worst a collapse that takes something
+for good. Teachers watch for it; a student with frost-marks is talked about.

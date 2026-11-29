@@ -287,6 +287,14 @@ def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
         lines += [f"Circle: {circle}", *status.agenda]
+    if status.magic is not None:  # decision 255
+        m = status.magic
+        line = f"Charge: {m.charge} of {m.cap} (one back every {m.regen_minutes} min; a night's sleep fills it)"
+        if m.burn:
+            line += f" · Storm-burn: −{m.burn} on all checks until sleep"
+        if m.marks:
+            line += f" · Frost-marks: {m.marks}"
+        lines.append(line)
     if status.inventory:
         lines.append("Pack: " + ", ".join(f"{q} {item}" for item, q in status.inventory.items()))
     active = [quest for quest, state in status.quests.items() if state == "active"]

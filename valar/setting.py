@@ -81,6 +81,42 @@ class CharacterDef(_Data):
     side_skill_value: int = Field(ge=0, le=100)
 
 
+class FormulaDef(_Data):
+    """A formula (decision 255): a learned shape for one of the five effects. Casting it is a roll on the effect's skill
+    plus the formula's mastery, and costs charge."""
+
+    name: str = Field(min_length=1)
+    effect: str  # the effect skill it shapes
+    cost: int = Field(ge=1, le=10)  # charge drawn per cast
+    description: str = Field(min_length=1)
+    books: tuple[str, ...] = ()  # location ids where a book teaches it
+
+
+class BurnDef(_Data):
+    """A row of the storm-burn table: the burn roll (the code's d20 + modifier − overdraw) up to this total."""
+
+    up_to: int
+    name: str = Field(min_length=1)
+    text: str = Field(min_length=1)  # what happens, for the story
+    malus: int = Field(default=0, ge=0, le=6)  # on all checks until the next night's sleep
+    mark: bool = False  # a lasting frost-mark
+    lose: dict[str, int] = {}  # attribute → points lost for good
+    collapse: bool = False  # the drawer collapses and wakes later in collapse_location
+
+
+class MagicDef(_Data):
+    effect_skills: tuple[str, ...] = Field(min_length=1)  # skills that draw charge
+    charge_attribute: str  # its modifier adds to charge_base
+    charge_base: int = Field(ge=1)
+    regen_minutes: int = Field(gt=0)  # one charge back per this many minutes
+    raw_cost: int = Field(ge=1)  # drawing without a formula the character knows (one step harder)
+    learned_mastery: int = Field(ge=0, le=100)  # mastery of a newly learned formula
+    overdraw_penalty: int = Field(ge=0)  # per point overdrawn, off the burn roll
+    burn: tuple[BurnDef, ...] = Field(min_length=1)  # ascending up_to; above the last row the drawer holds it
+    collapse_location: str | None = None
+    collapse_minutes: int = Field(default=360, ge=0)
+
+
 class RulesData(_Data):
     language: str = "English"  # the language the game master narrates in (decision 252)
     meals_provided: bool = False  # the academy feeds everyone: no rations, no hunger (decision 254)
@@ -103,6 +139,8 @@ class RulesData(_Data):
     ration: str
     names: Names
     character: CharacterDef
+    formulas: dict[str, FormulaDef] = {}  # decision 255
+    magic: MagicDef | None = None
 
     @model_validator(mode="after")
     def _check(self) -> "RulesData":
@@ -116,6 +154,23 @@ class RulesData(_Data):
         for name, skill_id in [("perception_skill", self.perception_skill), *self.contest_pairs.items()]:
             if skill_id not in self.skills:
                 raise ValueError(f"{name} names unknown skill {skill_id!r}")
+        if self.formulas and self.magic is None:
+            raise ValueError("formulas need a magic section")
+        if self.magic is not None:
+            for skill_id in self.magic.effect_skills:
+                if skill_id not in self.skills:
+                    raise ValueError(f"magic names unknown effect skill {skill_id!r}")
+            if self.magic.charge_attribute not in ids:
+                raise ValueError(f"magic names unknown attribute {self.magic.charge_attribute!r}")
+            tops = [row.up_to for row in self.magic.burn]
+            if tops != sorted(set(tops)):
+                raise ValueError("storm-burn rows must rise by up_to")
+            for row in self.magic.burn:
+                if set(row.lose) - set(ids):
+                    raise ValueError(f"storm-burn row {row.name!r} names unknown attributes")
+        for formula_id, formula in self.formulas.items():
+            if self.magic is not None and formula.effect not in self.magic.effect_skills:
+                raise ValueError(f"formula {formula_id} shapes {formula.effect!r}, which is no effect skill")
         for skill_id in self.contest_pairs:
             if skill_id not in self.skills:
                 raise ValueError(f"contest pair for unknown skill {skill_id!r}")

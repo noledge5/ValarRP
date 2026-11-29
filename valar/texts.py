@@ -28,6 +28,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "wait_busy": "skipping ahead ({what} is going on here)",
         "wait_overnight": "waiting until tomorrow's {what} (that is sleep)",
         "no_day_sleep": "a night's sleep in the middle of the day",
+        "no_formula": "learn “{name}” (there is no such formula)",
     },
     "German": {
         "not_happened": "Nicht geschehen: {what}",
@@ -50,6 +51,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "wait_busy": "vorspulen ({what} läuft hier gerade)",
         "wait_overnight": "warten bis morgen, {what} (das ist Schlaf)",
         "no_day_sleep": "Nachtschlaf mitten am Tag",
+        "no_formula": "„{name}“ lernen (diese Formel gibt es nicht)",
     },
 }
 

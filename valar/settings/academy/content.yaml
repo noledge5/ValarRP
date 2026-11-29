@@ -572,6 +572,7 @@ timetable:
   location_id: formulae_room
   weekdays: [1]
   teacher: kaltenbach
+  teaches: [FORM-111, FORM-112]
 - what: History of the Realms
   start: "10:30"
   end: "12:00"
@@ -584,18 +585,21 @@ timetable:
   location_id: brewing_cellar
   weekdays: [1]
   teacher: holm
+  teaches: [FORM-142]
 - what: Wardcraft
   start: "08:30"
   end: "10:00"
   location_id: practice_hall
   weekdays: [2]
   teacher: hartig
+  teaches: [FORM-131]
 - what: Storm Lore
   start: "10:30"
   end: "12:00"
   location_id: storm_tower
   weekdays: [2]
   teacher: weil
+  teaches: [FORM-151]
 - what: Beast Lore
   start: "14:00"
   end: "15:30"
@@ -608,6 +612,7 @@ timetable:
   location_id: infirmary
   weekdays: [3]
   teacher: holm
+  teaches: [FORM-141, FORM-143]
 - what: Crystal Lore
   start: "10:30"
   end: "12:00"
@@ -620,18 +625,21 @@ timetable:
   location_id: practice_hall
   weekdays: [3]
   teacher: funck
+  teaches: [FORM-121, FORM-123]
 - what: Formulae
   start: "08:30"
   end: "10:00"
   location_id: formulae_room
   weekdays: [4]
   teacher: kaltenbach
+  teaches: [FORM-113, FORM-152]
 - what: Wardcraft
   start: "10:30"
   end: "12:00"
   location_id: practice_hall
   weekdays: [4]
   teacher: hartig
+  teaches: [FORM-132]
 - what: Brewing
   start: "14:00"
   end: "15:30"
@@ -644,6 +652,7 @@ timetable:
   location_id: practice_hall
   weekdays: [5]
   teacher: funck
+  teaches: [FORM-122]
 - what: History of the Realms
   start: "10:30"
   end: "12:00"
@@ -656,6 +665,7 @@ timetable:
   location_id: storm_tower
   weekdays: [5]
   teacher: weil
+  teaches: [FORM-151]
 - what: Breakfast
   kind: meal
   start: "07:00"

@@ -65,6 +65,7 @@ class AttemptAction(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
     gain: Gain | None = None  # Einsatz (Entscheidung 231)
     loss: bool = False  # ein Fehlschlag kostet Geld; wie viel, bestimmt der Code
+    formula_id: str | None = None  # a formula cast with an effect skill (decision 255)
 
 
 class Move(BaseModel):
@@ -259,6 +260,15 @@ class JoinCircle(BaseModel):
     circle_id: str = Field(min_length=1)
 
 
+class LearnFormula(BaseModel):
+    """The character learns a formula that a lesson here or a book here teaches (decision 255)."""
+
+    model_config = _STRICT
+
+    type: Literal["learn_formula"] = "learn_formula"
+    formula_id: str = Field(min_length=1)
+
+
 class JoinNpc(BaseModel):
     """An NPC here comes along with the character until it leaves (decision 252). No roll, no time."""
 
@@ -337,6 +347,7 @@ Action = Annotated[
     | ReceiveGift
     | GiveItem
     | JoinCircle
+    | LearnFormula
     | PassTime,
     Field(discriminator="type"),
 ]
@@ -580,6 +591,17 @@ class NpcRoll(BaseModel):
     total: int
 
 
+class Cast(BaseModel):
+    """Magic in a check (decision 255): what it draws and the code's d20 for a storm-burn, thrown when the check opens
+    like an NPC's roll. Without `formula_id` the character draws raw."""
+
+    model_config = _STRICT
+
+    formula_id: str | None = None
+    cost: int = Field(ge=1)
+    burn_die: int = Field(ge=1, le=20)
+
+
 class OpenRoll(BaseModel):
     """Eröffnet die offene Probe. Die Werte gelten für den Wurf, genau wie dem Spieler gezeigt.
 
@@ -600,6 +622,7 @@ class OpenRoll(BaseModel):
     scene: int = Field(ge=0)
     on_success: tuple[RollConsequence, ...] = ()
     npc_roll: NpcRoll | None = None  # nur bei der Vergleichsprobe
+    cast: Cast | None = None  # magic: charge and storm-burn are settled at the roll (decision 255)
 
 
 class ClearOpenRoll(BaseModel):
@@ -666,6 +689,57 @@ class MoveNpc(BaseModel):
     location_id: str = Field(min_length=1)
 
 
+class SetCharge(BaseModel):
+    """The character's charge as of game minute `at` (decision 255); it comes back by itself from there."""
+
+    model_config = _STRICT
+
+    type: Literal["set_charge"] = "set_charge"
+    charge: int = Field(ge=0)
+    at: int = Field(ge=0)
+
+
+class SetBurn(BaseModel):
+    """Storm-burn (decision 255): `malus` on all checks until the next night's sleep, `marks` new frost-marks.
+    `label` is the table row, for the story."""
+
+    model_config = _STRICT
+
+    type: Literal["set_burn"] = "set_burn"
+    malus: int = Field(ge=0, le=6)
+    marks: int = Field(default=0, ge=0)
+    label: str = ""
+
+
+class LowerAttribute(BaseModel):
+    """An attribute lost for good (storm-burn); never below 1."""
+
+    model_config = _STRICT
+
+    type: Literal["lower_attribute"] = "lower_attribute"
+    attribute: AttributeId
+    points: int = Field(gt=0)
+
+
+class AddFormula(BaseModel):
+    model_config = _STRICT
+
+    type: Literal["add_formula"] = "add_formula"
+    formula_id: str = Field(min_length=1)
+    mastery: int = Field(ge=0, le=100)
+
+
+class AdjustFormula(BaseModel):
+    """Mastery of a formula rises like a skill: `points` up, `ticks` added (negative when spent)."""
+
+    model_config = _STRICT
+
+    type: Literal["adjust_formula"] = "adjust_formula"
+    formula_id: str = Field(min_length=1)
+    points: int = Field(ge=0)
+    ticks: int
+
+
 class AdjustAttribute(BaseModel):
     """Hebt ein Attribut um `points` und nimmt ebenso viele Punkte aus dem Vorrat."""
 
@@ -703,7 +777,12 @@ Effect = Annotated[
     | AdjustAttribute
     | SetFollows
     | MoveNpc
-    | SetCircle,
+    | SetCircle
+    | SetCharge
+    | SetBurn
+    | LowerAttribute
+    | AddFormula
+    | AdjustFormula,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -743,6 +822,9 @@ RejectCode = Literal[
     "nothing_to_give",
     "already_in_circle",
     "unknown_circle",
+    "unknown_formula",
+    "formula_known",
+    "not_taught_here",
 ]
 
 

@@ -41,6 +41,11 @@ Rolls ("roll"):
     the roll (do not write it yourself), the player rolls a real d20, then you narrate the outcome.
 14. After a roll, narrate exactly the outcome the code reports. A near miss counts as failure: an "almost" with a
     price. A fumble goes noticeably wrong. After a failure the character learns and gains nothing.
+15. Magic, when the setting has it: every use of an effect (shaping force, fire, shields, life or the senses) is a
+    roll on that effect with the formula's name in "formula", or null when the character draws raw without one. The
+    code charges the charge; when it reports a storm-burn, narrate exactly that burn. A formula is learned only with
+    the change learn, and only one that is taught here now (a lesson going on, a book here); watching once is not
+    knowing it.
 
 Ideas: up to 3 short next steps as buttons, at most 8 words each: action as "I …", speech as the character's words.
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -19,6 +19,17 @@ MIGRATIONS: dict[int, str] = {
     # decision 254: the setting a campaign belongs to, and the player's Circle
     14: "ALTER TABLE campaign ADD COLUMN setting TEXT NOT NULL DEFAULT 'valar1';"
         " ALTER TABLE player ADD COLUMN circle TEXT",
+    # decision 255: magic
+    15: "ALTER TABLE player ADD COLUMN charge INTEGER NOT NULL DEFAULT 0 CHECK (charge >= 0);"
+        " ALTER TABLE player ADD COLUMN charge_at INTEGER NOT NULL DEFAULT 0 CHECK (charge_at >= 0);"
+        " ALTER TABLE player ADD COLUMN burn INTEGER NOT NULL DEFAULT 0 CHECK (burn BETWEEN 0 AND 6);"
+        " ALTER TABLE player ADD COLUMN storm_marks INTEGER NOT NULL DEFAULT 0 CHECK (storm_marks >= 0);"
+        " ALTER TABLE open_roll ADD COLUMN cast_json TEXT;"
+        " CREATE TABLE IF NOT EXISTS player_formula (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL,"
+        " formula_id TEXT NOT NULL, mastery INTEGER NOT NULL CHECK (mastery BETWEEN 0 AND 100),"
+        " ticks INTEGER NOT NULL DEFAULT 0 CHECK (ticks >= 0), learned_at INTEGER NOT NULL DEFAULT 0,"
+        " PRIMARY KEY (campaign_id, player_id, formula_id),"
+        " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -49,7 +60,25 @@ CREATE TABLE IF NOT EXISTS player (
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
     circle        TEXT,  -- the academy Circle chosen at the Trial, else NULL (decision 254)
+    -- magic (decision 255): charge as of game minute charge_at (it comes back by itself), storm-burn malus until the
+    -- next sleep, lasting frost-marks
+    charge        INTEGER NOT NULL DEFAULT 0 CHECK (charge >= 0),
+    charge_at     INTEGER NOT NULL DEFAULT 0 CHECK (charge_at >= 0),
+    burn          INTEGER NOT NULL DEFAULT 0 CHECK (burn BETWEEN 0 AND 6),
+    storm_marks   INTEGER NOT NULL DEFAULT 0 CHECK (storm_marks >= 0),
     PRIMARY KEY (campaign_id, player_id)
+) STRICT;
+
+-- Formulas the character has learned (decision 255), mastery 0 to 100 with ticks like a skill.
+CREATE TABLE IF NOT EXISTS player_formula (
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    formula_id  TEXT NOT NULL,
+    mastery     INTEGER NOT NULL CHECK (mastery BETWEEN 0 AND 100),
+    ticks       INTEGER NOT NULL DEFAULT 0 CHECK (ticks >= 0),
+    learned_at  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (campaign_id, player_id, formula_id),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
 -- Attributes as rows (decision 250): which attributes exist is setting data, not schema. A missing row means 10.
@@ -145,6 +174,7 @@ CREATE TABLE IF NOT EXISTS open_roll (
     scene            INTEGER NOT NULL CHECK (scene >= 0),
     on_success_json  TEXT NOT NULL DEFAULT '[]',
     npc_roll_json    TEXT,
+    cast_json        TEXT,  -- magic in the check (decision 255)
     PRIMARY KEY (campaign_id, player_id),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;

@@ -25,6 +25,7 @@ from valar import apply, context, queries, rules
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    LearnFormula,
     ACTIONS,
     FUND,
     Action,
@@ -975,6 +976,16 @@ class GameMaster:
                     lines.append(f"Level up: +{effect.points} attribute point")
                 case "adjust_attribute":
                     lines.append(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} rises by {effect.points}.")
+                case "set_charge" if turn.check is not None or any(e.type == "set_burn" for e in turn.effects):
+                    lines.append(f"Charge left: {effect.charge}")  # decision 255; a night's refill needs no line
+                case "set_burn" if effect.label and effect.label != "the burn has passed":
+                    lines.append(f"Storm-burn: {effect.label}")
+                case "lower_attribute":
+                    lines.append(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} falls by {effect.points}, for good.")
+                case "add_formula":
+                    lines.append(f"Learned the formula {rules.FORMULAS[effect.formula_id].name}.")
+                case "adjust_formula" if effect.points:
+                    lines.append(f"{rules.FORMULAS[effect.formula_id].name} mastery rises by {effect.points}.")
         return lines
 
     def _npc_id(self, given: str, names: dict[str, str]) -> str:
@@ -1013,6 +1024,9 @@ class GameMaster:
             case GiveItem():
                 to = f" to {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
                 return f"hand over {action.quantity} {title(action.item_id)}{to}"
+            case LearnFormula():  # decision 255
+                formula = rules.FORMULAS.get(action.formula_id)
+                return f"learn the formula {formula.name if formula else action.formula_id}"
             case JoinCircle():  # decision 254
                 circle = self.content.circles.get(action.circle_id)
                 return f"join {circle.name if circle else action.circle_id}"

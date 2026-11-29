@@ -130,15 +130,23 @@ class ChooseCircle(BaseModel):
     name: str = Field(min_length=1, max_length=60)
 
 
+class LearnSpell(BaseModel):
+    """The character learns a formula a lesson or a book here teaches now (decision 255)."""
+
+    model_config = _STRICT
+    type: Literal["learn"] = "learn"
+    formula: str = Field(min_length=1, max_length=60)
+
+
 class PlaceChange(BaseModel):
     model_config = _STRICT
     type: Literal["place"] = "place"
     text: str = Field(min_length=1, max_length=200)
 
 
-Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | TimePasses | NewPerson
-          | BondChange | NoteChange | PlaceChange)
-HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle)  # become game turns with consequences
+Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | TimePasses
+          | NewPerson | BondChange | NoteChange | PlaceChange)
+HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):
@@ -152,6 +160,7 @@ class RollProposal(BaseModel):
     item: str | None = Field(default=None, max_length=60)
     source: str | None = Field(default=None, max_length=80)  # a person here or "found"
     loss: bool = False
+    formula: str | None = Field(default=None, max_length=60)  # a formula cast with an effect skill (decision 255)
 
 
 class Suggestion(BaseModel):

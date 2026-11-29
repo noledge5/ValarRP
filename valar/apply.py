@@ -8,12 +8,17 @@ import secrets
 import sqlite3
 from collections.abc import Mapping
 
-from valar import character, schedule
+from valar import character, rules, schedule
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
+    AddFormula,
+    AdjustFormula,
+    LowerAttribute,
+    SetBurn,
+    SetCharge,
     CONSEQUENCES,
     EFFECTS,
     AddFact,
@@ -122,6 +127,11 @@ def create_player(
         conn.execute(
             "INSERT INTO player_skill (campaign_id, player_id, skill_id, value) VALUES (?, ?, ?, ?)",
             (campaign_id, player_id, skill_id, value),
+        )
+    if rules.MAGIC is not None:  # a new student arrives with a full charge (decision 255)
+        conn.execute(
+            "UPDATE player SET charge = ?, charge_at = arrived_at WHERE campaign_id = ? AND player_id = ?",
+            (rules.charge_cap(values), campaign_id, player_id),
         )
 
 
@@ -250,6 +260,31 @@ def apply_effects(
                 _npc_update(conn, campaign_id, effect.npc_id, "follows", player_id if effect.follows else None)
             case MoveNpc():
                 _npc_update(conn, campaign_id, effect.npc_id, "location_id", effect.location_id)
+            case SetCharge():
+                _player_update(conn, campaign_id, player_id, "charge = ?, charge_at = ?", (effect.charge, effect.at))
+            case SetBurn():
+                _player_update(conn, campaign_id, player_id, "burn = ?, storm_marks = storm_marks + ?",
+                               (effect.malus, effect.marks))
+            case LowerAttribute():
+                conn.execute(
+                    "UPDATE player_attribute SET value = MAX(1, value - ?)"
+                    " WHERE campaign_id = ? AND player_id = ? AND attribute_id = ?",
+                    (effect.points, campaign_id, player_id, effect.attribute),
+                )
+            case AddFormula():
+                conn.execute(
+                    "INSERT INTO player_formula (campaign_id, player_id, formula_id, mastery, learned_at)"
+                    " VALUES (?, ?, ?, ?, (SELECT game_minutes FROM campaign WHERE campaign_id = ?))",
+                    (campaign_id, player_id, effect.formula_id, effect.mastery, campaign_id),
+                )
+            case AdjustFormula():
+                cursor = conn.execute(
+                    "UPDATE player_formula SET mastery = MIN(100, mastery + ?), ticks = ticks + ?"
+                    " WHERE campaign_id = ? AND player_id = ? AND formula_id = ?",
+                    (effect.points, effect.ticks, campaign_id, player_id, effect.formula_id),
+                )
+                if cursor.rowcount != 1:
+                    raise ApplyError(f"Formel {effect.formula_id!r} ist nicht gelernt")
             case SetCircle():
                 conn.execute("UPDATE player SET circle = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.circle_id, campaign_id, player_id))
@@ -427,8 +462,8 @@ def _open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str, effec
     # Ist schon eine Probe offen, verletzt das den Primärschlüssel: IntegrityError, Rollback.
     conn.execute(
         "INSERT INTO open_roll (campaign_id, player_id, skill_id, difficulty, dc, bonus,"
-        " ticks_on_success, reason, minutes, scene, on_success_json, npc_roll_json)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " ticks_on_success, reason, minutes, scene, on_success_json, npc_roll_json, cast_json)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             campaign_id,
             player_id,
@@ -442,6 +477,7 @@ def _open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str, effec
             effect.scene,
             CONSEQUENCES.dump_json(effect.on_success).decode(),
             effect.npc_roll.model_dump_json() if effect.npc_roll else None,
+            effect.cast.model_dump_json() if effect.cast else None,
         ),
     )
 
@@ -582,6 +618,14 @@ def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -
         )
         if cursor.rowcount != 1:
             raise ApplyError(f"Spielfigur {day.player_id!r} existiert nicht")
+
+
+def _player_update(conn: sqlite3.Connection, campaign_id: str, player_id: str, assignments: str, values: tuple) -> None:
+    cursor = conn.execute(
+        f"UPDATE player SET {assignments} WHERE campaign_id = ? AND player_id = ?", (*values, campaign_id, player_id)
+    )
+    if cursor.rowcount != 1:
+        raise ApplyError(f"Spielfigur {player_id!r} existiert nicht")
 
 
 def _rest(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: Rest) -> None:
