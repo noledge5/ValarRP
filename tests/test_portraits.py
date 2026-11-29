@@ -33,7 +33,8 @@ def test_the_speaker_is_the_person_named_nearest_the_quote():
 def test_a_spoken_line_gets_the_picture_when_there_is_one(pictures):
     html = webview.render_paragraph("Lene grins. 'Eight sharp.'", CAST)
     assert 'class="spricht"' in html and 'src="/bild/achterberg"' in html and 'alt="Lene Achterberg"' in html
-    assert "<img" not in webview.render_paragraph("Casimir sneers. 'Peasant.'", CAST)  # no picture yet
+    empty = webview.render_paragraph("Casimir sneers. 'Peasant.'", CAST)  # not painted yet: an empty frame
+    assert "<img" not in empty and 'class="bild leer"' in empty
     assert "<img" not in webview.render_paragraph("Lene walks off.", CAST)
 
 

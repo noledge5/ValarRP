@@ -432,5 +432,5 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The author makes the pictures locally (ComfyUI), 256 × 256 WebP, one per cast member, named `<npc_id>.webp`
        in `valar/static/bilder/`. The game never generates pictures.
      - A paragraph with a spoken line shows the picture of the person named nearest to its first quote (before it
-       first). It is a guess from the text, only for the eye; it decides nothing. No file, no picture.
+       first). It is a guess from the text, only for the eye; it decides nothing. No file yet: an empty frame.
      - The server sends `/bild/<npc_id>` for ids only; no path from the request reaches the disk otherwise.

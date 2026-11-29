@@ -308,9 +308,12 @@ def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
 
 def render_paragraph(text: str, cast: Iterable = ()) -> str:
     who = speaker(text, cast) if cast else None
-    if who is None or portrait(who[0]) is None:
+    if who is None:
         return f"<p>{emphasis(e(text))}</p>"
-    picture = f'<img class="bild" src="/bild/{e(who[0])}" alt="{e(who[1])}" title="{e(who[1])}" width="56" height="56">'
+    if portrait(who[0]) is None:  # not painted yet: an empty frame keeps the place
+        picture = f'<span class="bild leer" title="{e(who[1])}" aria-hidden="true"></span>'
+    else:
+        picture = f'<img class="bild" src="/bild/{e(who[0])}" alt="{e(who[1])}" title="{e(who[1])}" width="56" height="56">'
     return f'<p class="spricht">{picture}{emphasis(e(text))}</p>'
 
 

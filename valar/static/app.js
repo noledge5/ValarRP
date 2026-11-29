@@ -256,7 +256,7 @@ function initPlay() {
     }
     if (!story || calm.matches) return;
     // the portrait beside a spoken line stays while the text types (decision 271); the end restores the markup
-    const paragraphs = $("p", story).map((p) => [p, p.textContent, p.innerHTML, $("img.bild", p)]);
+    const paragraphs = $("p", story).map((p) => [p, p.textContent, p.innerHTML, $(".bild", p)]);
     for (const [p, , , picture] of paragraphs) p.replaceChildren(...(picture ? [picture] : []));
     let index = 0;
     let shown = 0;
