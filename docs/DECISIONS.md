@@ -434,3 +434,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A paragraph with a spoken line shows the picture of the person named nearest to its first quote (before it
        first). It is a guess from the text, only for the eye; it decides nothing. No file yet: an empty frame.
      - The server sends `/bild/<npc_id>` for ids only; no path from the request reaches the disk otherwise.
+
+272. **Grok thinks less; settings reachable on the phone:**
+     - On OpenRouter, models in `llm.THINK_LESS` (now `x-ai/`) get `reasoning: {effort: "low"}`. Measured on the
+       opening and two turns: Grok 4.7 took 28 to 71 s a call (one past the 60 s limit, so the chain moved on) and wrote
+       speech without quote marks; with low effort 9 to 36 s, with proper quotes. Grok 4.3 took about 7 s, terser.
+     - The side drawer ends with links to Characters and Settings: on a phone the top bar is above the whole story.

@@ -143,6 +143,18 @@ def test_1_openrouter_only_routes_to_providers_with_the_format(conn, game, base_
     assert transport.requests[0]["body"].get("provider") == expected
 
 
+@pytest.mark.parametrize("base_url, model, expected", [
+    ("https://openrouter.ai/api/v1", "x-ai/grok-4.7", {"effort": "low"}),
+    ("https://openrouter.ai/api/v1", "deepseek/deepseek-v4-flash", None),
+    ("https://frei.example/v1", "x-ai/grok-4.7", None),
+])
+def test_1_grok_on_openrouter_thinks_less(conn, game, base_url, model, expected):  # decision 272
+    settings = llm.ModelSettings(provider=(provider(base_url=base_url, model=model),))
+    transport = FakeTransport(chat(SLEEP))
+    ask(conn, transport, settings=settings)
+    assert transport.requests[0]["body"].get("reasoning") == expected
+
+
 @pytest.mark.parametrize(
     "bad",
     [
