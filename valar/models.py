@@ -258,7 +258,9 @@ class PassTime(BaseModel):
     model_config = _STRICT
 
     type: Literal["pass_time"] = "pass_time"
-    minutes: int = Field(gt=0, le=16 * 60)
+    # under a day: the code computes the minutes, never the model (measured by the long-run harness: "until 21:00"
+    # at 03:50 crashed the turn at the old cap of 16 hours, decision 263)
+    minutes: int = Field(gt=0, lt=24 * 60)
 
 
 class JoinCircle(BaseModel):

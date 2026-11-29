@@ -341,3 +341,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured with the real model: an ordinary Monday had no ominous hook; at lunch on day 6 Wendel told of the dead
        crystal hunter and of Jorin at the storm watch; digging at the dark stall found listed traces, noted with the
        subject "stall", and Moorbeck kept his secret.
+
+263. **Backups, invariants, and two bugs from a long run** (after an outside review; plan in
+     [PLAN-FEATURES.md](PLAN-FEATURES.md)):
+     - The game stays private for one player; publishing is out of scope. The next work is feature-complete play.
+     - `valar/backup.py`: the server copies the save once per calendar day (on start and before the first turn of a
+       day) into `daten/backups/`, keeping 14. `python -m valar.backup daten --restore <file>` puts one back and
+       keeps the replaced save as `replaced-…`.
+     - `valar/invariants.py`: checks a campaign for what must always hold (known places, one of each cast member,
+       companions beside the character, at most one open roll, known formulas and Circles, nothing in the future).
+     - `valar/longrun.py`: a bot player and a bot model play a campaign for many turns and check the invariants after
+       each. Parked for now; two 1,000-turn runs were clean after these fixes:
+       - Waiting "until 21:00" in the small hours crashed the turn (more than the 16-hour cap of a pass of time). The
+         cap is now under one day.
+       - Companions stayed behind when the character was sent elsewhere by the patrol or a collapse. Entering a place
+         now brings them along, and at school a night's sleep parts them (everyone sleeps in their own bed).

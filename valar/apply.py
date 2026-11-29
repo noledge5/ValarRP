@@ -463,6 +463,10 @@ def _enter_location(
     )
     if cursor.rowcount != 1:
         raise ApplyError(f"Spielfigur {player_id!r} existiert nicht")
+    # Companions go wherever the character goes: also when the patrol sends them to bed or a collapse ends in the
+    # infirmary (measured by the long-run harness, decision 263).
+    conn.execute("UPDATE npc SET location_id = ? WHERE campaign_id = ? AND follows = ?",
+                 (effect.location_id, campaign_id, player_id))
 
 
 def _open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: OpenRoll) -> None:

@@ -44,7 +44,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, character, cli, db, gm, journal, keys, llm, queries, rules, turn_pipeline, webview
+from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rules, turn_pipeline, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -174,6 +174,7 @@ class App:
             db.init_schema(conn)
             if not conn.execute("SELECT 1 FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone():
                 apply.create_campaign(conn, campaign_id)
+        backup.daily(self.db_path, self.now())  # decision 263
 
     # --- WSGI ---
 
@@ -477,6 +478,8 @@ class App:
                 return self.play_response(conn, player_id, as_json, notice="Empty input.")
         out = io.StringIO()
         self.journal.touch()  # gespielt wird jetzt: zählt für die Sitzung (Entscheidung 207)
+        with self.lock:
+            backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
         with self.lock, closing(self._connect()) as conn:
             self._player(conn, player_id)
             session, problem = self._session(conn, player_id, out, request_id)

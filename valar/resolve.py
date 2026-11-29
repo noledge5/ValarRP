@@ -1051,6 +1051,9 @@ def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
         AdvanceTime(minutes=minutes),
         Rest(debt=rules.debt_after_sleep(stage, minutes), awake_since=now + minutes),
     ]
+    if content.circles:  # at school everyone sleeps in their own bed: companions part for the night (decision 263)
+        effects += [SetFollows(npc_id=row["npc_id"], follows=False) for row in conn.execute(
+            "SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? ORDER BY npc_id", (campaign_id, player_id))]
     if rules.MAGIC is not None:  # a night's sleep fills the charge and ends a storm-burn (decision 255)
         cap = rules.charge_cap(player_attributes(conn, campaign_id, player_id))
         effects.append(SetCharge(charge=cap, at=now + minutes))
