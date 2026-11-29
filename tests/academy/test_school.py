@@ -133,3 +133,15 @@ def test_lunch_named_during_a_lesson_is_waited_for_in_the_hall(conn):
                                     [{"type": "move", "to": "Storm Hall"}]))
     teller(conn, transport).play("t1", "At lunch I sit with Jorin and ask about his family.")
     assert (status(conn).location_id, clock(conn).time) == ("storm_hall", "12:00")
+
+
+def test_the_cup_shows_on_the_web_page(conn):
+    from types import SimpleNamespace
+
+    from valar import webview
+
+    setup(conn, "farsight_room", 14 * 60 + 40)
+    conn.execute("INSERT INTO circle_points (campaign_id, circle_id, points) VALUES (?, 'farsight', 15)", (CAMPAIGN,))
+    s = status(conn)
+    assert "<h3>Circle Cup</h3>" in webview.render_status(SimpleNamespace(title=str), s)
+    assert "Farsight 15 pts" in webview.render_situation(s, "/")
