@@ -557,10 +557,10 @@ class Stake(BaseModel):
 
     def line(self) -> str:
         if "failure" in self.outcomes:
-            return f"Bei Fehlschlag: {self.label}"
+            return f"On failure: {self.label}"
         if self.outcomes == ("critical_success",):
-            return f"Bei kritischem Erfolg dazu: {self.label}"
-        return f"Bei Erfolg: {self.label}"
+            return f"On a critical success, also: {self.label}"
+        return f"On success: {self.label}"
 
 
 # Was ein Ausgang bewirkt; beim Öffnen festgehalten, beim Wurf angewandt (Entscheidung 61). Ohne `Stake` nur Erfolg.

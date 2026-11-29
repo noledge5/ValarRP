@@ -330,7 +330,7 @@ def test_4_a_report_stores_kind_sentence_and_a_copy_of_the_turn(game_db, data_di
     assert (row["player_input"], row["narration"]) == ("Ich gehe hinaus.", "Du trittst hinaus.")
     assert row["session_no"] == 1
     shown = browser.get(f"/spiel/{PLAYER}", "ok=gemeldet")
-    assert "Danke, gemeldet." in shown.text and '<summary class="gemeldet">Gemeldet: Unlogisch</summary>' in shown.text
+    assert "Thanks, reported." in shown.text and '<summary class="gemeldet">Reported: Illogical</summary>' in shown.text
     assert dump_state(game_db) == before  # Melden ändert keinen Spielstand
 
 
@@ -342,8 +342,8 @@ def test_4_with_the_script_without_reloading(game_db, data_dir, test_wiki):
     page = report(browser, turn, "toll", "", headers={"HTTP_ACCEPT": "application/json"})
 
     answer = json.loads(page.text)
-    assert page.code == 200 and answer["hinweis"] == "Danke, gemeldet."
-    assert "Gemeldet: Toll" in answer["melden"] and f'value="{turn}"' in answer["melden"]
+    assert page.code == 200 and answer["hinweis"] == "Thanks, reported."
+    assert "Reported: Great" in answer["melden"] and f'value="{turn}"' in answer["melden"]
     assert rows(data_dir, "report")[0]["note"] == ""  # der Satz ist freiwillig
 
 
@@ -478,7 +478,7 @@ def test_6_the_export_brings_everything_since_the_last_one(game_db, data_dir, te
     report(browser, turn, "zu_leicht", "Zu einfach.")
     client_error(browser)
     settings = browser.get("/einstellungen")
-    assert "2 Modellaufrufe, 1 Meldung, 1 Fehler im Browser, aus 1 Sitzung" in settings.text and "Noch kein Export." in settings.text
+    assert "2 model calls, 1 report, 1 browser error, from 1 session" in settings.text and "No export yet." in settings.text
 
     page = export(browser)
 
@@ -498,8 +498,8 @@ def test_6_the_export_brings_everything_since_the_last_one(game_db, data_dir, te
     later = json.loads(export(browser).text)
 
     assert later["export"] == 2 and len(later["calls"]) == 1 and later["reports"] == later["client_errors"] == []
-    assert "0 Modellaufrufe, 0 Meldungen" in browser.get("/einstellungen").text  # nach dem Export steht wieder 0 da
-    assert "Letzter Export: Nr. 2" in browser.get("/einstellungen").text
+    assert "0 model calls, 0 reports" in browser.get("/einstellungen").text  # nach dem Export steht wieder 0 da
+    assert "Last export: no. 2" in browser.get("/einstellungen").text
 
 
 def test_6_the_same_form_brings_the_same_file_and_an_old_export_comes_again(game_db, data_dir, test_wiki):
@@ -593,7 +593,7 @@ def test_8_a_broken_journal_does_not_stop_the_game(game_db, data_dir, test_wiki)
     played = browser.say("Ich gehe.")
 
     assert played.code == 200 and "Du gehst." in played.text
-    assert "protokoll.db ist nicht nutzbar" in browser.get("/einstellungen").text
+    assert "protokoll.db is not usable" in browser.get("/einstellungen").text
     assert report(browser, exchange_ids(game_db)[0]).code == 503
     assert client_error(browser).code == 503
     assert export(browser).code == 503

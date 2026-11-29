@@ -52,48 +52,61 @@ from valar.wiki import Wiki, default_wiki, plain_text
 
 CAMPAIGN = "kampagne-1"
 
-HELP = """Befehle:
-  schau                         umsehen (kein Spielzug)
-  status                        Figur, Zeit und offene Probe (kein Spielzug)
-  gehe ZIEL                     zu einem verbundenen Ort, z. B. gehe Sturmhagen
-  betrachte DING                was die Figur über etwas am Ort weiß (kein Spielzug)
-  untersuche DING               Probe, um mehr zu erfahren, z. B. untersuche Glasgrund
-  sammle DING                   Probe, um etwas zu sammeln, z. B. sammle Sturmkappe
-  triff VORLAGE NAME BESCHREIBUNG
-                                neuen NPC ansprechen, z. B. triff Bauer "Grete Müller" Alte Bäuerin mit Kiepe
-  rede NPC                      mit einem NPC am Ort reden, z. B. rede Grete
-  notiere [gerücht] TEXT        weichen Fakt notieren, z. B. notiere gerücht Im Moor spukt es
-  notizen                       notierte Fakten und Gerüchte (kein Spielzug)
-  seite VORLAGE TITEL TEXT      neue Kampagnen-Seite, VORLAGE: wissen, brauch, ereignis, tier, pflanze,
-                                heilkraut, seltenes-kraut; z. B. seite heilkraut "Graue Minze" Text …
-  versuche SKILL STUFE DAUER GRUND
-                                Probe öffnen, z. B. versuche Klingenwaffen 3 stunde Er bricht die Tür auf
-                                SKILL: Name oder SKILL-101; Namen mit Leerzeichen in Anführungszeichen
-                                STUFE: 1 bis 7, DIFF-03 oder leicht, durchschnitt, schwer, extrem …
-                                DAUER: augenblick, stunde, halbtag
-  vergleiche SKILL NPC DAUER GRUND
-                                Vergleichsprobe gegen einen NPC am Ort, z. B. vergleiche Schleichen Jost augenblick
-                                An ihm vorbei; der NPC würfelt, sein Gesamt ist der SG
-  wurf ZAHL                     eigenen W20-Wurf eintragen, 1 bis 20
-  schlafe                       schlafen bis 6 Uhr, höchstens 12 Stunden
-  steigere ATTRIBUT [PUNKTE]    Attributspunkte aus dem Vorrat verteilen, z. B. steigere Stärke oder steigere GES 2
-  knapp DING STUFE DAUER GRUND  erzählte Knappheit am Ort: STUFE knapp oder weg, DAUER tag, woche, monat;
-                                z. B. knapp Blutwurz weg woche Die Kräuterfrau hat alles geerntet
-  abgeben [AUFTRAG]             Auftrag abgeben; ohne Angabe der einzige aktive
-  suche FRAGE                   im Wiki nachschlagen, wenige Abschnitte (kein Spielzug)
-  kontext [EINGABE]             zeigen, was das Modell in diesem Zug bekäme (kein Spielzug)
-  hilfe                         diese Übersicht
-  ende                          beenden; der Spielstand bleibt in der Datei"""
+HELP = """Commands:
+  look                          look around (not a turn)
+  status                        character, time and open check (not a turn)
+  go PLACE                      to a connected place, e.g. go Sturmhagen
+  inspect THING                 what the character knows about something here (not a turn)
+  examine THING                 a check to learn more, e.g. examine Glasgrund
+  gather THING                  a check to gather something, e.g. gather Sturmkappe
+  meet TEMPLATE NAME DESCRIPTION
+                                speak to a new NPC, e.g. meet Bauer "Grete Müller" Old farmer with a basket
+  talk NPC                      talk to an NPC here, e.g. talk Grete
+  note [rumor] TEXT             note a soft fact, e.g. note rumor The moor is haunted
+  notes                         noted facts and rumors (not a turn)
+  page TEMPLATE TITLE TEXT      new campaign page, TEMPLATE: wissen, brauch, ereignis, tier, pflanze,
+                                heilkraut, seltenes-kraut; e.g. page heilkraut "Graue Minze" Text …
+  try SKILL LEVEL DURATION REASON
+                                open a check, e.g. try Klingenwaffen 3 hour He breaks the door open
+                                SKILL: name or SKILL-101; names with spaces in quotes
+                                LEVEL: 1 to 7, DIFF-03 or easy, average, hard, extreme …
+                                DURATION: moment, hour, halfday
+  contest SKILL NPC DURATION REASON
+                                opposed check against an NPC here, e.g. contest Schleichen Jost moment
+                                Past him; the NPC rolls, their total is the DC
+  roll NUMBER                   enter your own d20 roll, 1 to 20
+  sleep                         sleep until 6 o'clock, at most 12 hours
+  raise ATTRIBUTE [POINTS]      spend attribute points from the pool, e.g. raise STR or raise STR 2
+  scarce THING LEVEL DURATION REASON
+                                narrated scarcity here: LEVEL scarce or gone, DURATION day, week, month;
+                                e.g. scarce Blutwurz gone week The herb woman has picked it all
+  deliver [QUEST]               turn in a quest; without a name the only active one
+  search QUESTION               look it up in the wiki, a few sections (not a turn)
+  context [INPUT]               show what the model would get this turn (not a turn)
+  help                          this overview
+  quit                          quit; the game stays in the file
+The old German command words (schau, gehe, wurf, hilfe, ende …) still work."""
 
-MODEL_HELP = """Mit Spielleiter: Schreib frei, was deine Figur tut oder sagt. Das Modell wählt die Aktion, der Code
-bestimmt die Folgen, das Modell erzählt. Proben würfelst du selbst: wurf ZAHL.
-Ohne ! bleiben Befehle: schau, status, notizen, hilfe, ende, wurf ZAHL. Jeder andere Befehl mit !, z. B. !gehe Sturmhagen
-(ohne Erzählung)."""
+MODEL_HELP = """With a game master: write freely what your character does or says. The model picks the action, the code
+decides the consequences, the model narrates. You roll checks yourself: roll NUMBER.
+Without ! these stay commands: look, status, notes, help, quit, roll NUMBER. Any other command needs !, e.g. !go Sturmhagen
+(without narration)."""
 
 # Befehle, die auch mit Spielleiter ohne ! gelten: nur Abfragen und Beenden, damit freier Text frei bleibt.
 MODEL_MODE_COMMANDS = {"schau", "umsehen", "status", "zustand", "notizen", "hilfe", "?", "ende", "beenden"}
+# The English words count only alone: "look at the painting" is free text for the game master.
+MODEL_MODE_SOLO = {"look", "notes", "help", "quit", "exit"}
+ROLL_WORDS = ("roll", "wurf")
 
 DIFFICULTY_WORDS: dict[str, DifficultyId] = {
+    "very-easy": "DIFF-01",
+    "easy": "DIFF-02",
+    "average": "DIFF-03",
+    "medium": "DIFF-03",
+    "hard": "DIFF-04",
+    "very-hard": "DIFF-05",
+    "extreme": "DIFF-06",
+    "legendary": "DIFF-07",
     "sehr-leicht": "DIFF-01",
     "leicht": "DIFF-02",
     "durchschnitt": "DIFF-03",
@@ -104,30 +117,35 @@ DIFFICULTY_WORDS: dict[str, DifficultyId] = {
     "legendär": "DIFF-07",
 }
 DIFFICULTY_NAMES = {
-    "DIFF-01": "sehr leicht",
-    "DIFF-02": "leicht",
-    "DIFF-03": "durchschnitt",
-    "DIFF-04": "schwer",
-    "DIFF-05": "sehr schwer",
-    "DIFF-06": "extrem",
-    "DIFF-07": "legendär",
+    "DIFF-01": "very easy",
+    "DIFF-02": "easy",
+    "DIFF-03": "average",
+    "DIFF-04": "hard",
+    "DIFF-05": "very hard",
+    "DIFF-06": "extreme",
+    "DIFF-07": "legendary",
 }
 DURATION_WORDS: dict[str, AttemptDuration] = {
-    "augenblick": "moment",
     "moment": "moment",
+    "hour": "hour",
+    "halfday": "half_day",
+    "half-day": "half_day",
+    "augenblick": "moment",
     "stunde": "hour",
     "halbtag": "half_day",
     "halber-tag": "half_day",
 }
-DURATION_NAMES = {"moment": "Augenblick", "hour": "Stunde", "half_day": "halber Tag"}
-FREQUENCY_NAMES = {"common": "häufig", "uncommon": "gelegentlich", "rare": "selten", "very_rare": "sehr selten"}
+DURATION_NAMES = {"moment": "moment", "hour": "hour", "half_day": "half a day"}
+FREQUENCY_NAMES = {"common": "common", "uncommon": "uncommon", "rare": "rare", "very_rare": "very rare"}
 OUTCOME_TEXT = {
-    "critical_success": "kritischer Erfolg",
-    "success": "Erfolg",
-    "near_miss": "knapp daneben",
-    "failure": "Fehlschlag",
-    "fumble": "Patzer",
+    "critical_success": "critical success",
+    "success": "success",
+    "near_miss": "near miss",
+    "failure": "failure",
+    "fumble": "fumble",
 }
+SCARCITY_WORDS = {"scarce": "scarce", "gone": "gone", "knapp": "scarce", "weg": "gone"}
+SCARCITY_DURATIONS = {"day": "day", "week": "week", "month": "month", "tag": "day", "woche": "week", "monat": "month"}
 
 
 class InputError(ValueError):
@@ -162,7 +180,7 @@ format_money = rules.format_money
 
 
 def format_distance(meters: int) -> str:
-    return f"{meters / 1000:.1f} km".replace(".", ",") if meters >= 1000 else f"{meters} m"
+    return f"{meters / 1000:.1f} km" if meters >= 1000 else f"{meters} m"
 
 
 plain = plain_text
@@ -178,7 +196,7 @@ def _find(word: str, names: dict[str, str], what: str) -> str:
     for item_id, name in names.items():
         if wanted in (_key(item_id), _key(name)):
             return item_id
-    raise InputError(f"{what} {word!r} kenne ich nicht.")
+    raise InputError(f"Unknown {what}: {word!r}.")
 
 
 @dataclass(frozen=True)
@@ -196,132 +214,132 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
     try:
         words = shlex.split(line, comments=True)
     except ValueError as error:  # z. B. offenes Anführungszeichen
-        raise InputError(f"Eingabe nicht lesbar: {error}") from None
+        raise InputError(f"Cannot read the input: {error}") from None
     if not words:
         return None
     command, args = words[0].casefold(), words[1:]
 
     match command:
-        case "hilfe" | "?":
+        case "help" | "hilfe" | "?":
             return Help()
-        case "ende" | "beenden":
+        case "quit" | "exit" | "ende" | "beenden":
             return Quit()
-        case "schau" | "umsehen":
+        case "look" | "schau" | "umsehen":
             return Query("look")
         case "status" | "zustand":
             return Query("status")
-        case "gehe" | "geh":
+        case "go" | "gehe" | "geh":
             if not args:
-                raise InputError("Wohin? Zum Beispiel: gehe Sturmhagen")
+                raise InputError("Where to? For example: go Sturmhagen")
             target = " ".join(args)
             names = {key: location.name for key, location in content.locations.items()}
             try:
-                destination = _find(target, names, "Ort")
+                destination = _find(target, names, "place")
             except InputError:
                 destination = target  # der Kern lehnt den unbekannten Ort ab (Spielzug)
             return Turn(Move(destination_id=destination))
-        case "betrachte" | "untersuche" | "sammle":
+        case "inspect" | "examine" | "gather" | "betrachte" | "untersuche" | "sammle":
             if not args:
-                raise InputError(f"Was? Zum Beispiel: {command} Glasgrund")
+                raise InputError(f"What? For example: {command} Glasgrund")
             wanted = " ".join(args)
             try:
-                page_id = _find(wanted, names.pages, "Ding")
+                page_id = _find(wanted, names.pages, "thing")
             except InputError:
                 page_id = wanted  # der Kern entscheidet, ob es das hier gibt
-            if command == "betrachte":
+            if command in ("inspect", "betrachte"):
                 return Query("examine", page_id)
-            return Turn(_build(Examine if command == "untersuche" else Gather, page_id=page_id))
-        case "triff":
+            return Turn(_build(Examine if command in ("examine", "untersuche") else Gather, page_id=page_id))
+        case "meet" | "triff":
             if len(args) < 3:
-                raise InputError('Treffen braucht VORLAGE NAME BESCHREIBUNG, z. B. triff Bauer "Grete Müller" Alte Bäuerin')
+                raise InputError('meet needs TEMPLATE NAME DESCRIPTION, e.g. meet Bauer "Grete Müller" Old farmer')
             try:
-                template_id = _find(args[0], names.templates, "Vorlage")
+                template_id = _find(args[0], names.templates, "template")
             except InputError:
                 template_id = args[0]  # der Kern lehnt die unbekannte Vorlage ab
             return Turn(_build(MeetNpc, template_id=template_id, name=args[1], description=" ".join(args[2:])))
-        case "rede":
+        case "talk" | "rede":
             if not args:
-                raise InputError("Mit wem? Zum Beispiel: rede Grete")
+                raise InputError("Who with? For example: talk Grete")
             wanted = " ".join(args)
             found = [i for i, n in names.npcs.items() if _key(wanted) in (_key(i), _key(n), _key(n.split()[0]))]
             return Turn(Talk(npc_id=found[0] if len(found) == 1 else wanted))
-        case "notiere":
-            rumor = bool(args) and args[0].casefold() in ("gerücht", "geruecht")
+        case "note" | "notiere":
+            rumor = bool(args) and args[0].casefold() in ("rumor", "rumour", "gerücht", "geruecht")
             text = " ".join(args[1:] if rumor else args)
             if not text:
-                raise InputError("Was? Zum Beispiel: notiere gerücht Im Moor spukt es")
+                raise InputError("What? For example: note rumor The moor is haunted")
             return Turn(_build(RecordFact, kind="rumor" if rumor else "fact", text=text))
-        case "notizen":
+        case "notes" | "notizen":
             return Query("facts")
-        case "suche":
+        case "search" | "suche":
             if not args:
-                raise InputError("Wonach? Zum Beispiel: suche Was kostet eine Übernachtung")
+                raise InputError("What for? For example: search What does a bed for the night cost")
             return Query("lookup", " ".join(args))
-        case "kontext":
+        case "context" | "kontext":
             return Query("context", " ".join(args))
-        case "seite":
+        case "page" | "seite":
             if len(args) < 3:
-                raise InputError('Seite braucht VORLAGE TITEL TEXT, z. B. seite heilkraut "Graue Minze" Wächst am Bach')
+                raise InputError('page needs TEMPLATE TITLE TEXT, e.g. page heilkraut "Graue Minze" Grows by the stream')
             return Turn(_build(CreatePage, template=args[0].casefold(), title=args[1], text=" ".join(args[2:])))
-        case "versuche":
+        case "try" | "versuche":
             if len(args) < 4:
-                raise InputError("Versuch braucht SKILL STUFE DAUER GRUND.")
+                raise InputError("try needs SKILL LEVEL DURATION REASON.")
             names = {key: skill.name for key, skill in rules.SKILLS.items()}
             if args[0].upper().startswith("SKILL-"):
                 skill_id = args[0].upper()  # der Kern lehnt unbekannte Skills ab (Spielzug)
             else:
-                skill_id = _find(args[0], names, "Skill")
+                skill_id = _find(args[0], names, "skill")
             difficulty = _difficulty(args[1])
             duration = DURATION_WORDS.get(args[2].casefold())
             if duration is None:
-                raise InputError(f"Dauer {args[2]!r} kenne ich nicht: augenblick, stunde oder halbtag.")
+                raise InputError(f"Unknown duration {args[2]!r}: moment, hour or halfday.")
             reason = " ".join(args[3:])
             return Turn(_build(AttemptAction, skill_id=skill_id, difficulty=difficulty, duration=duration, reason=reason))
-        case "vergleiche":
+        case "contest" | "vergleiche":
             if len(args) < 4:
-                raise InputError("Vergleichsprobe braucht SKILL NPC DAUER GRUND.")
+                raise InputError("contest needs SKILL NPC DURATION REASON.")
             skill_names = {key: skill.name for key, skill in rules.SKILLS.items()}
-            skill_id = args[0].upper() if args[0].upper().startswith("SKILL-") else _find(args[0], skill_names, "Skill")
+            skill_id = args[0].upper() if args[0].upper().startswith("SKILL-") else _find(args[0], skill_names, "skill")
             found = [i for i, n in names.npcs.items() if _key(args[1]) in (_key(i), _key(n), _key(n.split()[0]))]
             duration = DURATION_WORDS.get(args[2].casefold())
             if duration is None:
-                raise InputError(f"Dauer {args[2]!r} kenne ich nicht: augenblick, stunde oder halbtag.")
+                raise InputError(f"Unknown duration {args[2]!r}: moment, hour or halfday.")
             npc_id = found[0] if len(found) == 1 else args[1]
             return Turn(
                 _build(Contest, skill_id=skill_id, npc_id=npc_id, duration=duration, reason=" ".join(args[3:]))
             )
-        case "schlafe" | "schlafen":
+        case "sleep" | "schlafe" | "schlafen":
             return Turn(Sleep())
-        case "steigere":
+        case "raise" | "steigere":
             if not 1 <= len(args) <= 2 or (len(args) == 2 and not args[1].isdigit()):
-                raise InputError("Steigern braucht ATTRIBUT und wahlweise PUNKTE, z. B. steigere Stärke 2")
-            attribute = _find(args[0], rules.ATTRIBUTE_NAMES, "Attribut")
+                raise InputError("raise needs ATTRIBUTE and optionally POINTS, e.g. raise STR 2")
+            attribute = _find(args[0], rules.ATTRIBUTE_NAMES, "attribute")
             return Turn(_build(RaiseAttribute, attribute=attribute, points=int(args[1]) if len(args) == 2 else 1))
-        case "knapp":
+        case "scarce" | "knapp":
             if len(args) < 4:
-                raise InputError("Knappheit braucht DING STUFE DAUER GRUND.")
+                raise InputError("scarce needs THING LEVEL DURATION REASON.")
             try:
-                page_id = _find(args[0], names.pages, "Ding")
+                page_id = _find(args[0], names.pages, "thing")
             except InputError:
                 page_id = args[0]
-            level = {"knapp": "scarce", "weg": "gone"}.get(args[1].casefold())
-            duration = {"tag": "day", "woche": "week", "monat": "month"}.get(args[2].casefold())
+            level = SCARCITY_WORDS.get(args[1].casefold())
+            duration = SCARCITY_DURATIONS.get(args[2].casefold())
             if level is None or duration is None:
-                raise InputError("STUFE: knapp oder weg; DAUER: tag, woche oder monat.")
+                raise InputError("LEVEL: scarce or gone; DURATION: day, week or month.")
             return Turn(_build(MarkScarcity, page_id=page_id, level=level, duration=duration, reason=" ".join(args[3:])))
-        case "wurf":
+        case "roll" | "wurf":
             if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= 20:
-                raise InputError("Wurf: eine ganze Zahl von 1 bis 20, z. B. wurf 14")
+                raise InputError("Roll: a whole number from 1 to 20, e.g. roll 14")
             return Turn(SubmitRoll(value=int(args[0])))
-        case "abgeben":
+        case "deliver" | "abgeben":
             if args:
                 return Turn(_build(SubmitQuestItems, quest_id=args[0]))
             active = [quest for quest, state in status.quests.items() if state == "active"]
             if len(active) != 1:
-                raise InputError("Welcher Auftrag? Zum Beispiel: abgeben guild_shard_order")
+                raise InputError("Which quest? For example: deliver guild_shard_order")
             return Turn(SubmitQuestItems(quest_id=active[0]))
         case _:
-            raise InputError(f"Befehl {words[0]!r} kenne ich nicht.")
+            raise InputError(f"Unknown command {words[0]!r}.")
 
 
 def _difficulty(word: str) -> DifficultyId:
@@ -332,7 +350,7 @@ def _difficulty(word: str) -> DifficultyId:
         return f"DIFF-{int(word):02d}"
     found = DIFFICULTY_WORDS.get(word.casefold())
     if found is None:
-        raise InputError(f"Stufe {word!r} kenne ich nicht: 1 bis 7, DIFF-03 oder leicht, schwer …")
+        raise InputError(f"Unknown level {word!r}: 1 to 7, DIFF-03 or easy, hard …")
     return found
 
 
@@ -403,21 +421,25 @@ class Session:
 
     def prompt(self) -> str:
         status = self.status()
-        roll = " · Probe offen" if status.open_roll else ""
-        return f"[Tag {status.clock.day}, {status.clock.time} · {status.location_name}{roll}] > "
+        roll = " · check open" if status.open_roll else ""
+        return f"[Day {status.clock.day}, {status.clock.time} · {status.location_name}{roll}] > "
 
     def handle(self, line: str) -> bool:
         """Verarbeitet eine Eingabezeile. False heißt beenden."""
         if self.game_master is not None:
             stripped = line.strip()
             words = stripped.split()
-            roll = re.fullmatch(r"wurf\s+(\d{1,2})", stripped, flags=re.IGNORECASE)
+            roll = re.fullmatch(r"(?:roll|wurf)\s+(\d{1,2})", stripped, flags=re.IGNORECASE)
+            command_word = words[0].casefold() if words else ""
             if stripped.startswith("!"):
                 line = stripped[1:]
             elif roll and 1 <= int(roll.group(1)) <= 20:
                 self.show_game_master(lambda request_id: self.game_master.roll(request_id, int(roll.group(1))))
                 return True
-            elif words and words[0].casefold() not in MODEL_MODE_COMMANDS and words[0].casefold() != "wurf":
+            elif (
+                words and command_word not in MODEL_MODE_COMMANDS and command_word not in ROLL_WORDS
+                and not (command_word in MODEL_MODE_SOLO and len(words) == 1)
+            ):
                 self.show_game_master(lambda request_id: self.game_master.play(request_id, stripped))
                 return True
         try:
@@ -451,7 +473,7 @@ class Session:
                 if isinstance(action, Talk) and result.status == "accepted":
                     everyone = queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)
                     npc = next(n for n in everyone if n.npc_id == action.npc_id)
-                    self.say(f"Du sprichst mit {npc.name} ({npc.template_title}). {npc.description}")
+                    self.say(f"You speak with {npc.name} ({npc.template_title}). {npc.description}")
         return True
 
     def play(self, action: Action) -> TurnResult:
@@ -459,7 +481,7 @@ class Session:
         result = self._submit(action)
         if result.reject_code == "stale_revision":
             self.revision = self.status().revision
-            self.say("(Spielstand war veraltet, neu gelesen.)")
+            self.say("(The game state was out of date; read it again.)")
             result = self._submit(action)
         if result.status != "rejected":
             self.revision = result.revision
@@ -487,14 +509,14 @@ class Session:
             self.say(str(error))
             return
         except llm.ModelError as error:
-            self.say(f"Spielleiter nicht erreichbar, nichts ist passiert: {error}")
+            self.say(f"Game master unreachable, nothing happened: {error}")
             return
         self.last_result = result
         if result.narration:
             self.say(result.narration)
             self.say()
         elif result.error is not None:
-            self.say(f"(Erzählung fehlt: {result.error})")
+            self.say(f"(Narration missing: {result.error})")
         if result.turn is not None:
             self.show_result(result.turn)
         for later in result.more:
@@ -502,17 +524,17 @@ class Session:
         for npc in result.npcs:
             for effect in npc.effects:
                 if effect.type == "create_npc":
-                    self.say(f"Neu: {effect.name} ({self.title(effect.template_id)})")
+                    self.say(f"New: {effect.name} ({self.title(effect.template_id)})")
         for line in bond_and_place_lines(self, [*result.bonds, *result.place]):
             self.say(line)
         for note in result.notes:
             for effect in note.effects:
                 if effect.type == "add_fact":
-                    self.say(f"Notiert{' (Gerücht)' if effect.kind == 'rumor' else ''}: {effect.text}")
+                    self.say(f"Noted{' (rumor)' if effect.kind == 'rumor' else ''}: {effect.text}")
         for line in result.corrections:  # decision 252
-            self.say(f"Korrektur: {line}")
+            self.say(f"Correction: {line}")
         if result.budget_warning:
-            self.say("Warnung: Die Warnschwelle des Monatsbudgets ist erreicht.")
+            self.say("Warning: the monthly budget has reached its warning level.")
         self.revision = self.status().revision
 
     # --- Anzeige ---
@@ -520,27 +542,27 @@ class Session:
     def show_look(self) -> None:
         seen = self.look()
         parent = self.content.locations.get(seen.parent_id) if seen.parent_id else None
-        self.say(f"{seen.name}" + (f" (in {parent.name})" if parent else "") + f" · Tag {seen.clock.day}, {seen.clock.time}")
+        self.say(f"{seen.name}" + (f" (in {parent.name})" if parent else "") + f" · Day {seen.clock.day}, {seen.clock.time}")
         self.say(seen.description)
         if seen.others_here:
-            self.say("Hier: " + ", ".join(seen.others_here))
+            self.say("Here: " + ", ".join(seen.others_here))
         for npc in seen.npcs:
-            self.say(f"Leute: {npc.name} ({npc.template_title}): {npc.description}")
-        self.say("Wege:")
+            self.say(f"People: {npc.name} ({npc.template_title}): {npc.description}")
+        self.say("Ways:")
         for exit_ in seen.exits:
             direction = f"{exit_.direction}, " if exit_.direction else ""
-            self.say(f"  {exit_.name} ({direction}{format_distance(exit_.distance_m)}, {exit_.minutes} Min)")
+            self.say(f"  {exit_.name} ({direction}{format_distance(exit_.distance_m)}, {exit_.minutes} min)")
         if not seen.exits:
-            self.say("  keine")
+            self.say("  none")
         if seen.regions:
-            landscapes = [f"Landschaft: {', '.join(seen.landscapes)}"] if seen.landscapes else []
+            landscapes = [f"Landscape: {', '.join(seen.landscapes)}"] if seen.landscapes else []
             self.say(" · ".join([f"Region: {seen.regions[0]}", *landscapes, *seen.standing]))
         for text in seen.known_here:
-            self.say(f"  Du weißt: {text}")
+            self.say(f"  You know: {text}")
         if seen.things:
-            self.say("Hier kommt vor:")
+            self.say("Found here:")
         for thing in seen.things:
-            mark = ", sammelbar" if thing.gatherable else ""
+            mark = ", gatherable" if thing.gatherable else ""
             self.say(f"  {thing.title} ({thing.type}, {FREQUENCY_NAMES[thing.frequency]}{mark})")
 
     def show_lookup(self, text: str) -> None:
@@ -549,7 +571,7 @@ class Session:
             self.say(f"{hit.rank}. {hit.title}" + (f" · {hit.heading}" if hit.heading else ""))
             self.say(f"   {hit.text}")
         if not hits:
-            self.say("Nichts gefunden.")
+            self.say("Nothing found.")
 
     def show_context(self, text: str) -> None:
         built = context.build_context(
@@ -561,17 +583,17 @@ class Session:
             player_input=text,
         )
         self.say(built.render())
-        dropped = f", weggelassen: {', '.join(k for k, _ in built.dropped)}" if built.dropped else ""
-        self.say(f"({built.tokens} von {built.budget} Tokens Weltwissen{dropped})")
+        dropped = f", left out: {', '.join(k for k, _ in built.dropped)}" if built.dropped else ""
+        self.say(f"({built.tokens} of {built.budget} tokens of world knowledge{dropped})")
 
     def show_facts(self) -> None:
         notes = queries.facts(self.conn, campaign_id=self.campaign_id, player_id=self.player_id)
         for note in notes:
             day, minute = rules.clock(note.game_minutes, self.content.start_minute_of_day)
-            kind = "Gerücht" if note.kind == "rumor" else "Fakt"
-            self.say(f"  Tag {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}: {note.text}")
+            kind = "Rumor" if note.kind == "rumor" else "Fact"
+            self.say(f"  Day {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}: {note.text}")
         if not notes:
-            self.say("Noch nichts notiert.")
+            self.say("Nothing noted yet.")
 
     def show_examine(self, page_id: str) -> None:
         try:
@@ -584,37 +606,42 @@ class Session:
                 wiki=self.wiki,
             )
         except queries.UnknownPage:
-            self.say("Das gibt es hier nicht.")
+            self.say("That is not here.")
             return
         self.say(f"{seen.title} ({seen.type})")
         self.say(plain(seen.text))
         for text in seen.known:
-            self.say(f"  Du weißt: {text}")
+            self.say(f"  You know: {text}")
 
     def show_status(self) -> None:
         status = self.status()
         self.say(f"{status.name} · Level {status.level} · {status.location_name}")
-        self.say(f"Tag {status.clock.day}, {status.clock.time} · Revision {status.revision}")
-        self.say(f"Geld: {format_money(status.money_pennies)}")
-        self.say("Attribute: " + ", ".join(f"{k} {v}" for k, v in status.attributes.items()))
+        self.say(f"Day {status.clock.day}, {status.clock.time} · Revision {status.revision}")
+        self.say(f"Money: {format_money(status.money_pennies)}")
+        self.say("Attributes: " + ", ".join(f"{k} {v}" for k, v in status.attributes.items()))
         if status.keepsake:
-            self.say(f"Persönlicher Gegenstand: {status.keepsake}")
+            self.say(f"Keepsake: {status.keepsake}")
         if status.background:
-            self.say(f"Hintergrund: {status.background}")
+            self.say(f"Background: {status.background}")
         c = status.condition
+        hunger = "" if rules.MEALS_PROVIDED else f"Hunger: {c.hunger_name} · "  # the academy feeds everyone (254)
         self.say(
-            f"Hunger: {c.hunger_name} · Erschöpfung: {c.exhaustion_name} ({c.awake_hours} Std. wach)"
-            f" · Wetter: {c.weather}" + (f" · Malus {c.malus:+d} auf Proben" if c.malus else "")
+            f"{hunger}Exhaustion: {c.exhaustion_name} ({c.awake_hours} h awake)"
+            f" · Weather: {c.weather}" + (f" · Malus {c.malus:+d} on checks" if c.malus else "")
         )
+        if status.circle:
+            self.say(f"Circle: {status.circle}")
+        for line in status.agenda:
+            self.say(line)
         if status.attribute_points:
-            self.say(f"Attributspunkte im Vorrat: {status.attribute_points}")
+            self.say(f"Attribute points in the pool: {status.attribute_points}")
         for skill in status.skills:
-            used = " · Ticks in dieser Szene vergeben" if skill.ticked_this_scene else ""
-            self.say(f"  {skill.name} {skill.value} ({skill.ticks} Ticks){used}")
+            used = " · ticks given this scene" if skill.ticked_this_scene else ""
+            self.say(f"  {skill.name} {skill.value} ({skill.ticks} ticks){used}")
         if status.inventory:
-            self.say("Gepäck: " + ", ".join(f"{q} {self.title(item)}" for item, q in status.inventory.items()))
+            self.say("Pack: " + ", ".join(f"{q} {self.title(item)}" for item, q in status.inventory.items()))
         for quest, state in status.quests.items():
-            self.say(f"Auftrag {quest}: {'aktiv' if state == 'active' else 'erledigt'}")
+            self.say(f"Quest {quest}: {'active' if state == 'active' else 'done'}")
         if status.open_roll:
             self.show_open_roll(status.open_roll)
 
@@ -624,29 +651,29 @@ class Session:
             npc = roll.npc_roll
             who = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}
             self.say(
-                f"Gegenprobe: {who.get(npc.npc_id, npc.npc_id)} würfelt {npc.die} {npc.bonus:+d} = {npc.total}"
-                f" ({rules.SKILLS[npc.skill_id].name}). Das ist der SG; Gleichstand gewinnst du."
+                f"Opposed roll: {who.get(npc.npc_id, npc.npc_id)} rolls {npc.die} {npc.bonus:+d} = {npc.total}"
+                f" ({rules.SKILLS[npc.skill_id].name}). That is the DC; you win a tie."
             )
             self.say(
-                f"Probe offen: {name}, SG {roll.dc}, Bonus {roll.bonus:+d},"
-                f" nötig {max(roll.dc - roll.bonus, 1)}+, Ticks bei Erfolg {roll.ticks_on_success}, Dauer {roll.minutes} Min"
+                f"Open check: {name}, DC {roll.dc}, bonus {roll.bonus:+d},"
+                f" need {max(roll.dc - roll.bonus, 1)}+, ticks on success {roll.ticks_on_success}, takes {roll.minutes} min"
             )
         else:
             self.say(
-                f"Probe offen: {name}, SG {roll.dc} ({DIFFICULTY_NAMES[roll.difficulty]}), Bonus {roll.bonus:+d},"
-                f" nötig {max(roll.dc - roll.bonus, 1)}+, Ticks bei Erfolg {roll.ticks_on_success}, Dauer {roll.minutes} Min"
+                f"Open check: {name}, DC {roll.dc} ({DIFFICULTY_NAMES[roll.difficulty]}), bonus {roll.bonus:+d},"
+                f" need {max(roll.dc - roll.bonus, 1)}+, ticks on success {roll.ticks_on_success}, takes {roll.minutes} min"
             )
         if roll.ticks_on_success == 0 and rules.DIFFICULTIES[roll.difficulty].ticks and roll.dc >= 8:
             routine = roll.dc - roll.bonus <= rules.ROUTINE_NEEDED
-            self.say("Keine Ticks: " + ("Routine." if routine else "Skill hat in dieser Szene schon Ticks gebracht."))
-        self.say(f"Grund: {roll.reason}")
+            self.say("No ticks: " + ("routine." if routine else "the skill already earned ticks this scene."))
+        self.say(f"Reason: {roll.reason}")
         for line in roll.stakes:
-            self.say(f"Einsatz: {line}")
-        self.say("Jetzt würfeln: wurf ZAHL")
+            self.say(f"Stake: {line}")
+        self.say("Roll now: roll NUMBER")
 
     def show_result(self, result: TurnResult) -> None:
         if result.status == "rejected":
-            self.say(f"Abgelehnt: {result.message} ({result.reject_code})")
+            self.say(f"Rejected: {result.message} ({result.reject_code})")
             return
         if result.status == "awaiting_roll":
             status = self.status()
@@ -655,61 +682,61 @@ class Session:
             return
         if result.check:
             check = result.check
-            ups = f", +{check.skill_points} Skillpunkt" if check.skill_points else ""
+            ups = f", +{check.skill_points} skill point" if check.skill_points else ""
             if check.die is None:  # routine, no roll (decision 252)
-                self.say(f"Routine (Bonus {check.bonus:+d} gegen SG {check.dc}): gelingt ohne Wurf")
+                self.say(f"Routine (bonus {check.bonus:+d} against DC {check.dc}): succeeds without a roll")
             else:
                 self.say(
-                    f"W20 {check.die} {check.bonus:+d} = {check.total} gegen SG {check.dc}:"
-                    f" {OUTCOME_TEXT[check.outcome]}, {check.ticks} Ticks{ups}"
+                    f"d20 {check.die} {check.bonus:+d} = {check.total} against DC {check.dc}:"
+                    f" {OUTCOME_TEXT[check.outcome]}, {check.ticks} ticks{ups}"
                 )
         for effect in result.effects:
             match effect.type:
                 case "enter_location":
-                    self.say(f"Angekommen: {self.content.locations[effect.location_id].name}. Neue Szene.")
+                    self.say(f"Arrived: {self.content.locations[effect.location_id].name}. New scene.")
                 case "add_money":
-                    self.say(f"Erhalten: {format_money(effect.pennies)}")
+                    self.say(f"Received: {format_money(effect.pennies)}")
                 case "set_quest_status" if effect.status == "completed":
-                    self.say(f"Auftrag erledigt: {effect.quest_id}")
+                    self.say(f"Quest done: {effect.quest_id}")
                 case "grant_attribute_points":
-                    self.say(f"Levelaufstieg: +{effect.points} Attributspunkt")
+                    self.say(f"Level up: +{effect.points} attribute point")
                 case "add_items":
                     ware = any(e.type == "create_campaign_page" or e.type == "take_from_npc" for e in result.effects)
-                    self.say(f"{'Erhalten' if ware else 'Gesammelt'}: {effect.quantity} {self.title(effect.item_id)}")
+                    self.say(f"{'Received' if ware else 'Gathered'}: {effect.quantity} {self.title(effect.item_id)}")
                 case "learn_knowledge":
-                    self.say(f"Neu erfahren: {self._stage_text(effect)}")
+                    self.say(f"Learned: {self._stage_text(effect)}")
                 case "create_npc":
-                    self.say(f"Neu: {effect.name} ({self.title(effect.template_id)}), ID {effect.npc_id}")
+                    self.say(f"New: {effect.name} ({self.title(effect.template_id)}), ID {effect.npc_id}")
                 case "pay_money":
                     to = self.names().npcs.get(effect.npc_id or "")
-                    self.say(f"Bezahlt: {rules.format_money(effect.pennies)}" + (f" an {to}" if to else ""))
+                    self.say(f"Paid: {rules.format_money(effect.pennies)}" + (f" to {to}" if to else ""))
                 case "add_fact":
-                    self.say("Notiert" + (" (Gerücht)." if effect.kind == "rumor" else "."))
+                    self.say("Noted" + (" (rumor)." if effect.kind == "rumor" else "."))
                 case "day_change":
                     mine = next((p for p in effect.players if p.player_id == self.player_id), None)
                     food = "" if mine is None or rules.MEALS_PROVIDED else (
-                        " Ration gegessen." if mine.ate else f" Keine Ration: {rules.HUNGER_NAMES[mine.hunger]}."
+                        " Ate a ration." if mine.ate else f" No ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
-                    self.say(f"Mitternacht: Tag {effect.day}, Wetter: {effect.weather}.{food}")
+                    self.say(f"Midnight: Day {effect.day}, weather: {effect.weather}.{food}")
                 case "rest":
-                    left = f" Noch {rules.EXHAUSTION_NAMES[effect.debt]}." if effect.debt else " Ausgeruht."
-                    self.say("Geschlafen." + left)
+                    left = f" Still {rules.EXHAUSTION_NAMES[effect.debt]}." if effect.debt else " Rested."
+                    self.say("Slept." + left)
                 case "add_scarcity":
-                    self.say(f"Vermerkt: {self.title(effect.page_id)} ist hier {'knapp' if effect.level == 'scarce' else 'weg'}.")
+                    self.say(f"Marked: {self.title(effect.page_id)} is {'scarce' if effect.level == 'scarce' else 'gone'} here.")
                 case "create_campaign_page" if effect.template != rules.WARE_TEMPLATE:
-                    self.say(f"Neue Kampagnen-Seite: {effect.title} ({effect.page_type}), ID {effect.page_id}")
+                    self.say(f"New campaign page: {effect.title} ({effect.page_type}), ID {effect.page_id}")
                 case "adjust_attribute":
                     value = self.status().attributes[effect.attribute]
-                    self.say(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} steigt um {effect.points} auf {value}.")
+                    self.say(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} rises by {effect.points} to {value}.")
                 case "set_follows":  # decision 252
                     who = self.names().npcs.get(effect.npc_id, effect.npc_id)
-                    self.say(f"Begleitet dich: {who}" if effect.follows else f"Bleibt zurück: {who}")
+                    self.say(f"Comes with you: {who}" if effect.follows else f"Stays behind: {who}")
                 case "remove_items":
-                    self.say(f"Abgegeben: {effect.quantity} {self.title(effect.item_id)}")
+                    self.say(f"Handed over: {effect.quantity} {self.title(effect.item_id)}")
                 case "set_circle":  # decision 254
                     self.say(f"Circle: {self.content.circles[effect.circle_id].name}")
         status = self.status()
-        self.say(f"Jetzt: Tag {status.clock.day}, {status.clock.time}")
+        self.say(f"Now: Day {status.clock.day}, {status.clock.time}")
 
 
     def _stage_text(self, effect) -> str:
@@ -732,12 +759,12 @@ def parse_attributes(text: str) -> dict[str, int]:
     pairs = re.findall(r"([^\W\d_]+)\s*[:=]?\s*(\d+)", text)
     rest = re.sub(r"([^\W\d_]+)\s*[:=]?\s*(\d+)|[\s,;]", "", text)
     if not pairs or rest:
-        raise InputError("Attribute als Kürzel oder Name mit Zahl, z. B. STR 12 GES 14 WEI 12")
+        raise InputError(f"Attributes as short or full name with a number, e.g. {attribute_example(3)}")
     values: dict[str, int] = {}
     for word, number in pairs:
-        attribute = _find(word, rules.ATTRIBUTE_NAMES, "Attribut")
+        attribute = _find(word, rules.ATTRIBUTE_NAMES, "attribute")
         if attribute in values:
-            raise InputError(f"{rules.ATTRIBUTE_NAMES[attribute]} steht doppelt da.")
+            raise InputError(f"{rules.ATTRIBUTE_NAMES[attribute]} appears twice.")
         values[attribute] = int(number)
     return values
 
@@ -745,7 +772,12 @@ def parse_attributes(text: str) -> dict[str, int]:
 def parse_skills(text: str) -> tuple[str, ...]:
     """Skills durch Komma getrennt, als Name oder ID. Auch gesperrte Begabungen (der Kern lehnt sie ab)."""
     names = {key: skill.name for key, skill in rules.SKILLS.items()} | rules.LOCKED_SKILLS
-    return tuple(_find(word.strip(), names, "Skill") for word in text.split(",") if word.strip())
+    return tuple(_find(word.strip(), names, "skill") for word in text.split(",") if word.strip())
+
+
+def attribute_example(count: int) -> str:
+    """"STR 12 DEX 14 CON 10" from the setting's own attributes."""
+    return " ".join(f"{a} {v}" for a, v in zip(rules.ATTRIBUTES, (12, 14, 10, 12, 10)[:count]))
 
 
 def bond_and_place_lines(session: "Session", results) -> list[str]:
@@ -757,9 +789,9 @@ def bond_and_place_lines(session: "Session", results) -> list[str]:
             if effect.type == "set_bond":
                 who = names.get(effect.npc_id, effect.npc_id)
                 memory = f": {effect.text}" if effect.text else ""
-                lines.append(f"Merkt sich {who}{memory} (Haltung: {rules.ATTITUDE_NAMES[effect.attitude]})")
+                lines.append(f"Remembered by {who}{memory} (attitude: {rules.ATTITUDE_NAMES[effect.attitude]})")
             elif effect.type == "add_place_memory":
-                lines.append(f"Ort verändert: {effect.text}")
+                lines.append(f"Place changed: {effect.text}")
     return lines
 
 
@@ -795,7 +827,7 @@ def create_character(
             "SELECT 1 FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
         ).fetchone()
         if taken:
-            raise character.CharacterError("player_exists", f"Eine Figur mit dem Namen {line!r} gibt es schon.")
+            raise character.CharacterError("player_exists", f"There is already a character named {line!r}.")
         return line
 
     def attributes(line: str) -> dict[str, int]:
@@ -807,7 +839,7 @@ def create_character(
 
     def main_skills(line: str) -> tuple[str, ...]:
         chosen = parse_skills(line)
-        character.check_skill_choice(chosen, rules.MAIN_SKILLS, "Hauptskills")
+        character.check_skill_choice(chosen, rules.MAIN_SKILLS, "main skills")
         return chosen
 
     def side_skills(line: str) -> tuple[str, ...]:
@@ -817,44 +849,44 @@ def create_character(
 
     def kit(line: str) -> str:
         names = {key: k.name for key, k in content.start_kits.items()}
-        return character.check_kit(_find(line, names, "Ausrüstung"), content).kit_id
+        return character.check_kit(_find(line, names, "starting kit"), content).kit_id
 
     def text(limit: int, required: bool) -> Callable[[str], str]:
         return lambda line: character.check_text(line, limit, required=required)
 
-    say("Neue Figur erschaffen.")
+    say("Create a new character.")
     chosen_name = answer("Name: ", name)
     if chosen_name is None:
         return None
     say(
-        f"Alle Attribute starten bei {rules.START_ATTRIBUTE}. Verteile genau {rules.START_ATTRIBUTE_POINTS} Punkte,"
-        f" keines über {rules.MAX_START_ATTRIBUTE}. Nicht genannte bleiben auf {rules.START_ATTRIBUTE}."
+        f"All attributes start at {rules.START_ATTRIBUTE}. Spend exactly {rules.START_ATTRIBUTE_POINTS} points,"
+        f" none above {rules.MAX_START_ATTRIBUTE}. Those you do not name stay at {rules.START_ATTRIBUTE}."
     )
     say("  " + ", ".join(f"{a} {n}" for a, n in rules.ATTRIBUTE_NAMES.items()))
-    chosen_attributes = answer("Attribute (z. B. STR 12 GES 14 KON 10 WEI 12 INT 10): ", attributes)
+    chosen_attributes = answer(f"Attributes (e.g. {attribute_example(5)}): ", attributes)
     if chosen_attributes is None:
         return None
-    say(f"{rules.MAIN_SKILLS} Hauptskills auf {rules.MAIN_SKILL_VALUE}, dann {rules.SIDE_SKILLS} Nebenskills auf"
-        f" {rules.SIDE_SKILL_VALUE}; mit Komma getrennt. Ziehen ist noch gesperrt.")
+    say(f"{rules.MAIN_SKILLS} main skills at {rules.MAIN_SKILL_VALUE}, then {rules.SIDE_SKILLS} side skills at"
+        f" {rules.SIDE_SKILL_VALUE}; separated by commas." + locked_skills_note())
     say("  " + ", ".join(skill.name for skill in rules.SKILLS.values()))
-    main = answer("Hauptskills: ", main_skills)
+    main = answer("Main skills: ", main_skills)
     if main is None:
         return None
-    side = answer("Nebenskills: ", side_skills)
+    side = answer("Side skills: ", side_skills)
     if side is None:
         return None
-    say("Ausrüstung zur Wahl:")
+    say("Starting kits:")
     pages = (wiki or default_wiki()).pages
     for k in content.start_kits.values():
         items = ", ".join(f"{q} {pages[i].title if i in pages else i}" for i, q in k.items.items())
         say(f"  {k.name}: {format_money(k.money_pennies)}" + (f", {items}" if items else ""))
-    chosen_kit = answer("Ausrüstung: ", kit)
+    chosen_kit = answer("Starting kit: ", kit)
     if chosen_kit is None:
         return None
-    keepsake = answer("Persönlicher Gegenstand ohne großen Wert: ", text(character.MAX_KEEPSAKE, True))
+    keepsake = answer("Keepsake of little value: ", text(character.MAX_KEEPSAKE, True))
     if keepsake is None:
         return None
-    background = answer("Hintergrund (Herkunft, Kontakte, Feinde; darf leer bleiben): ", text(character.MAX_BACKGROUND, False))
+    background = answer("Background (origin, contacts, enemies; may stay empty): ", text(character.MAX_BACKGROUND, False))
     if background is None:
         return None
 
@@ -870,10 +902,15 @@ def create_character(
     try:
         player_id = apply.create_character(conn, campaign_id, sheet, content)
     except character.CharacterError as error:  # z. B. derselbe Name, gerade von jemand anderem angelegt
-        say(f"Nicht angelegt: {error}")
+        say(f"Not created: {error}")
         return None
-    say(f"{sheet.name} ist erschaffen.")
+    say(f"{sheet.name} is created.")
     return player_id
+
+
+def locked_skills_note() -> str:
+    """" Still locked: Drawing." when the setting has gifts that cannot be chosen yet; else nothing."""
+    return f" Still locked: {', '.join(rules.LOCKED_SKILLS.values())}." if rules.LOCKED_SKILLS else ""
 
 
 def run(lines: Iterable[str], session: Session, *, echo: bool) -> None:
@@ -891,12 +928,12 @@ def main(
     stdout: TextIO = sys.stdout,
     transport: llm.Transport | None = None,  # Tests: Attrappe statt Netz
 ) -> int:
-    parser = argparse.ArgumentParser(prog="python -m valar.cli", description="ValarRP spielen, ohne Modell oder mit Spielleiter (--modell).")
-    parser.add_argument("--db", default="valar.db", help="Spielstand (SQLite-Datei), Standard: valar.db")
-    parser.add_argument("--figur", help="mit dieser Figur spielen (Name oder ID), wenn es mehrere gibt")
-    parser.add_argument("--neu", action="store_true", help="eine weitere Figur erschaffen")
-    parser.add_argument("--testfigur", action="store_true", help="neue Kampagne mit der Testfigur, ohne Erschaffung")
-    parser.add_argument("--modell", metavar="TOML", help="mit Spielleiter spielen; Einstellungen wie modelle.example.toml")
+    parser = argparse.ArgumentParser(prog="python -m valar.cli", description="Play ValarRP, without a model or with a game master (--modell).")
+    parser.add_argument("--db", default="valar.db", help="the save (SQLite file), default: valar.db")
+    parser.add_argument("--figur", help="play this character (name or ID) when there are several")
+    parser.add_argument("--neu", action="store_true", help="create another character")
+    parser.add_argument("--testfigur", action="store_true", help="new campaign with the test character, no creation")
+    parser.add_argument("--modell", metavar="TOML", help="play with a game master; settings like modelle.example.toml")
     args = parser.parse_args(argv)
 
     def say(text: str) -> None:
@@ -904,7 +941,7 @@ def main(
 
     old = db.set_aside_outdated(args.db) if args.db != ":memory:" else None  # Entscheidung 227
     if old is not None:
-        say(f"Alter Spielstand liegt jetzt unter {old.name}; neu angefangen.")
+        say(f"The old save is now {old.name}; a new game starts.")
     other = db.set_aside_other_setting(args.db, SETTING.name) if args.db != ":memory:" else None  # decision 254
     if other is not None:
         say(f"The save of another setting is now {other.name}; a new game starts.")
@@ -928,29 +965,29 @@ def main(
         if not conn.execute("SELECT 1 FROM campaign WHERE campaign_id = ?", (CAMPAIGN,)).fetchone():
             if args.testfigur:
                 apply.create_campaign_from_content(conn, CAMPAIGN, CONTENT)
-                say("Neue Kampagne mit der Testfigur angelegt.")
+                say("New campaign with the test character created.")
             else:
                 apply.create_campaign(conn, CAMPAIGN)
-                say("Neue Kampagne angelegt.")
+                say("New campaign created.")
         players = {
             row["player_id"]: row["name"]
             for row in conn.execute("SELECT player_id, name FROM player WHERE campaign_id = ? ORDER BY player_id", (CAMPAIGN,))
         }
         if args.figur:
             try:
-                player_id = _find(args.figur, players, "Figur")
+                player_id = _find(args.figur, players, "character")
             except InputError as error:
-                say(f"{error} Es gibt: {', '.join(players.values()) or 'noch keine'}.")
+                say(f"{error} There are: {', '.join(players.values()) or 'none yet'}.")
                 return 2
         elif args.neu or not players:
             player_id = create_character(conn, stdout, ask)
             if player_id is None:
-                say("Erschaffung abgebrochen.")
+                say("Creation cancelled.")
                 return 1
         elif len(players) == 1:
             (player_id,) = players
         else:
-            say(f"Es gibt mehrere Figuren: {', '.join(players.values())}. Wähle eine mit --figur NAME.")
+            say(f"There are several characters: {', '.join(players.values())}. Pick one with --figur NAME.")
             return 2
 
         game_master = None
@@ -958,15 +995,15 @@ def main(
             try:
                 settings = llm.load_settings(args.modell)
             except (OSError, ValueError) as error:  # fehlende Datei, falsches TOML oder Feld
-                say(f"Einstellungen nicht lesbar: {args.modell} ({type(error).__name__})")
+                say(f"Settings not readable: {args.modell} ({type(error).__name__})")
                 return 2
             client = llm.ModelClient(settings, llm.Ledger(conn), transport=transport)
             game_master = turn_pipeline.make_game_master(settings.pipeline, conn, client, campaign_id=CAMPAIGN,
                                                          player_id=player_id)
         session = Session(conn, stdout, player_id=player_id, game_master=game_master)
         if interactive:
-            session.say("ValarRP mit Spielleiter. 'hilfe' zeigt die Befehle." if game_master else
-                        "ValarRP ohne Modell. 'hilfe' zeigt die Befehle.")
+            session.say("ValarRP with a game master. 'help' shows the commands." if game_master else
+                        "ValarRP without a model. 'help' shows the commands.")
             session.show_look()
             while True:
                 try:

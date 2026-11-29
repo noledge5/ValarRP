@@ -85,18 +85,18 @@ class TurnContext:
 
     def render(self, *, actions: bool = True) -> str:
         titles = {
-            "ort": "Ort",
-            "figur": "Die Figur",
-            "leute": "Leute hier",
-            "geschehen": "Was hier geschah (gilt)",
-            "notizen": "Notizen der Figur",
-            "genannt": "Genannt",
-            "gepaeck": "Gepäck",
-            "vorkommen": "Hier kommt vor",
-            "verweis": "Verweise",
+            "ort": "Place",
+            "figur": "The character",
+            "leute": "People here",
+            "geschehen": "What happened here (true)",
+            "notizen": "The character's notes",
+            "genannt": "Mentioned",
+            "gepaeck": "Pack",
+            "vorkommen": "Found here",
+            "verweis": "References",
             "schule": "School roster (these people exist; never introduce them as new)",
         }
-        lines = ["# Zustand", self.state]
+        lines = ["# State", self.state]
         section = None
         for item in self.items:
             if item.section != section:
@@ -104,7 +104,7 @@ class TurnContext:
                 lines += ["", f"# {titles[section]}"]
             lines.append(item.text if item.level == "full" else f"- {item.text}")
         if actions:
-            lines += ["", "# Mögliche Aktionen", ", ".join(self.actions)]
+            lines += ["", "# Possible actions", ", ".join(self.actions)]
         return "\n".join(lines)
 
 
@@ -140,8 +140,8 @@ def build_context(
 
     # Hintergrund und persönlicher Gegenstand der Figur (weicher Zustand aus der Erschaffung, Entscheidung 151).
     if status.background or status.keepsake:
-        parts = [f"Hintergrund: {status.background}"] if status.background else []
-        parts += [f"Persönlicher Gegenstand: {status.keepsake}"] if status.keepsake else []
+        parts = [f"Background: {status.background}"] if status.background else []
+        parts += [f"Keepsake: {status.keepsake}"] if status.keepsake else []
         candidates.append(("figur", "figur", [("full", " ".join(parts))]))
 
     # Orts-Gedächtnis: was Ergebnisse hier verändert haben, als Wahrheit (Entscheidung 198).
@@ -154,14 +154,14 @@ def build_context(
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description else ""
-        soul = "".join(f" {label}: {text}" for label, text in (("Will", npc.wants), ("Fürchtet", npc.fears)) if text)
-        bond = f" Haltung zur Figur: {rules.ATTITUDE_NAMES[npc.attitude]}."
-        past = f" Bisher zwischen ihnen: {' '.join(npc.memories)}" if npc.memories else ""
+        soul = "".join(f" {label}: {text}" for label, text in (("Wants", npc.wants), ("Fears", npc.fears)) if text)
+        bond = f" Attitude toward the character: {rules.ATTITUDE_NAMES[npc.attitude]}."
+        past = f" So far between them: {' '.join(npc.memories)}" if npc.memories else ""
         # Gemessen: Stand der Inhalt hier, gestand der NPC schon auf bloßes Drängen (Entscheidung 239).
         if any(note.text == npc.secret for note in notes):
-            secret = f" Geheimnis, das die Figur kennt: {npc.secret}"
+            secret = f" Secret the character knows: {npc.secret}"
         elif npc.secret:
-            secret = " Hütet ein Geheimnis; worum es geht, weißt du nicht. Gesteht nichts und weicht aus."
+            secret = " Keeps a secret; you do not know what it is. Confesses nothing and evades."
         else:
             secret = ""
         member = cast.get(npc.npc_id)
@@ -183,8 +183,8 @@ def build_context(
         key=lambda pair: (pair[1].subject not in relevant_keys and pair[1].source_npc_id not in present, -pair[0]),
     )
     for index, note in ordered[:MAX_FACTS]:
-        kind = "Gerücht" if note.kind == "rumor" else "Fakt"
-        source = f" (von {present[note.source_npc_id].name})" if note.source_npc_id in present else ""
+        kind = "Rumor" if note.kind == "rumor" else "Fact"
+        source = f" (from {present[note.source_npc_id].name})" if note.source_npc_id in present else ""
         candidates.append(("notizen", f"fakt:{index + 1}", [("summary", f"{kind}: {note.text}{source}")]))
 
     # 4. Genannte Seiten: ganz, wenn Platz ist.
@@ -250,7 +250,7 @@ def _summary(page: Page) -> str:
 
 def _levels(page: Page, known: list[str], *, full: bool = False) -> list[tuple[Level, str]]:
     """Die möglichen Stufen eines Eintrags, die ausführlichste zuerst. Gewusstes hängt immer an."""
-    knowledge = "".join(f" Die Figur weiß: {text}" for text in known)
+    knowledge = "".join(f" The character knows: {text}" for text in known)
     levels: list[tuple[Level, str]] = []
     if full:
         levels.append(("full", f"{page.title}: {flat_text(page.body)}{knowledge}"))
@@ -280,25 +280,25 @@ def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     c = status.condition
     hunger = "" if rules.MEALS_PROVIDED else f" · Hunger: {c.hunger_name}"
     lines = [
-        " · ".join([f"Ort: {seen.name}", *seen.standing, f"Tag {status.clock.day}, {status.clock.time}", f"Wetter: {c.weather}"]),
-        f"Figur: {status.name}{hunger} · Erschöpfung: {c.exhaustion_name}"
-        f" · Geld: {rules.format_money(status.money_pennies)}",
+        " · ".join([f"Place: {seen.name}", *seen.standing, f"Day {status.clock.day}, {status.clock.time}", f"Weather: {c.weather}"]),
+        f"Character: {status.name}{hunger} · Exhaustion: {c.exhaustion_name}"
+        f" · Money: {rules.format_money(status.money_pennies)}",
     ]
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
         lines += [f"Circle: {circle}", *status.agenda]
     if status.inventory:
-        lines.append("Gepäck: " + ", ".join(f"{q} {item}" for item, q in status.inventory.items()))
+        lines.append("Pack: " + ", ".join(f"{q} {item}" for item, q in status.inventory.items()))
     active = [quest for quest, state in status.quests.items() if state == "active"]
     if active:
-        lines.append("Aufträge: " + ", ".join(active))
+        lines.append("Quests: " + ", ".join(active))
     if seen.exits:
-        lines.append("Wege: " + ", ".join(f"{e.name} ({e.minutes} Min)" for e in seen.exits))
+        lines.append("Ways: " + ", ".join(f"{e.name} ({e.minutes} min)" for e in seen.exits))
     if status.open_roll:
         roll = status.open_roll
         lines.append(
-            f"Offene Probe: {rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id},"
-            f" SG {roll.dc}, Bonus {roll.bonus:+d}, Grund: {roll.reason}. Der Spieler würfelt."
+            f"Open check: {rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id},"
+            f" DC {roll.dc}, bonus {roll.bonus:+d}, reason: {roll.reason}. The player rolls."
         )
     return "\n".join(lines)
 

@@ -167,7 +167,7 @@ def test_3_examine_probes_the_next_unknown_stage(conn, make_player, play):
     assert opened.status == "awaiting_roll"
     row = open_roll_row(conn)
     assert (row["skill_id"], row["difficulty"], row["dc"], row["minutes"]) == ("SKILL-408", "DIFF-04", 14, EXAMINE_MINUTES)
-    assert row["reason"] == "Sumpfkraut untersuchen"
+    assert row["reason"] == "examine Sumpfkraut"
 
 
 @pytest.mark.parametrize(

@@ -191,7 +191,7 @@ function initPlay() {
     }
     const thinking = document.createElement("p");
     thinking.className = "denkt";
-    thinking.textContent = retry ? "Die Erzählung wird nachgeholt" : "Der Spielleiter überlegt";
+    thinking.textContent = retry ? "Fetching the narration" : "The game master is thinking";
     article.append(thinking);
     $(".leer", parts.verlauf)?.remove();
     parts.verlauf.append(article);
@@ -261,7 +261,7 @@ function initPlay() {
   // Ältere Züge oben anfügen; die Stelle, die man liest, bleibt stehen.
   async function loadOlder(link) {
     const holder = link.closest(".aelter");
-    link.textContent = "Lade …";
+    link.textContent = "Loading …";
     try {
       const response = await fetch(`${link.pathname}/verlauf?vor=${link.dataset.aelter}`, { credentials: "same-origin" });
       const answer = await response.json();
@@ -269,8 +269,8 @@ function initPlay() {
       holder.insertAdjacentHTML("afterend", answer.verlauf);
       holder.remove();
     } catch (error) {
-      if (error instanceof TypeError) reportProblem("verbindung", "Keine Verbindung beim Nachladen", { source: link.pathname + "/verlauf" });
-      link.textContent = "Ältere Züge (noch einmal versuchen)";
+      if (error instanceof TypeError) reportProblem("verbindung", "No connection while loading older turns", { source: link.pathname + "/verlauf" });
+      link.textContent = "Older turns (try again)";
     }
   }
 
@@ -279,7 +279,7 @@ function initPlay() {
     const data = new URLSearchParams(new FormData(form));
     if (submitter && submitter.name) data.set(submitter.name, submitter.value);  // the tapped die number
     const roll = (data.get("wurf") || "").trim();
-    const said = roll ? "wurf " + roll : (data.get("eingabe") || "").trim();
+    const said = roll ? "Rolled: " + roll : (data.get("eingabe") || "").trim();
     if (!said) return;
     setBusy(true);
     const pendingTurn = pending(said, form.classList.contains("nachholen"));
@@ -294,10 +294,10 @@ function initPlay() {
       try {
         answer = await response.json();
       } catch {
-        reportProblem("verbindung", `Antwort nicht lesbar (${response.status})`, { source: form.getAttribute("action") + "/zug" });
-        throw new Error(`Antwort nicht lesbar (${response.status}).`);
+        reportProblem("verbindung", `Answer not readable (${response.status})`, { source: form.getAttribute("action") + "/zug" });
+        throw new Error(`Answer not readable (${response.status}).`);
       }
-      if (!response.ok) throw new Error(answer.fehler || `Fehler ${response.status}.`);
+      if (!response.ok) throw new Error(answer.fehler || `Error ${response.status}.`);
       setBusy(false);
       apply(answer);
       flushProblems();
@@ -305,8 +305,8 @@ function initPlay() {
       pendingTurn.remove();
       setBusy(false);
       const offline = error instanceof TypeError;
-      if (offline) reportProblem("verbindung", "Keine Verbindung zum Server", { source: form.getAttribute("action") + "/zug" });
-      notice((offline ? "Keine Verbindung zum Server." : error.message) + " Noch einmal senden wirkt nur einmal.");
+      if (offline) reportProblem("verbindung", "No connection to the server", { source: form.getAttribute("action") + "/zug" });
+      notice((offline ? "No connection to the server." : error.message) + " Sending again takes effect only once.");
     }
   }
 
@@ -323,7 +323,7 @@ function initPlay() {
         credentials: "same-origin",
       });
       const answer = await response.json();
-      if (!response.ok) throw new Error(answer.fehler || `Fehler ${response.status}.`);
+      if (!response.ok) throw new Error(answer.fehler || `Error ${response.status}.`);
       const box = form.closest("details");
       box.insertAdjacentHTML("afterend", answer.melden); // vom Server gebaut und maskiert
       box.remove();
@@ -331,11 +331,11 @@ function initPlay() {
     } catch (error) {
       button.disabled = false;
       const offline = error instanceof TypeError;
-      if (offline) reportProblem("verbindung", "Keine Verbindung beim Melden", { source: form.getAttribute("action") });
+      if (offline) reportProblem("verbindung", "No connection while reporting", { source: form.getAttribute("action") });
       const p = document.createElement("p");
       p.className = "melde-fehler";
       p.setAttribute("role", "alert");
-      p.textContent = offline ? "Keine Verbindung zum Server. Noch einmal senden wirkt nur einmal." : error.message;
+      p.textContent = offline ? "No connection to the server. Sending again takes effect only once." : error.message;
       form.append(p);
     }
   }
@@ -488,22 +488,22 @@ function initCreate() {
       row.classList.toggle("gewaehlt", Boolean(kind));
       const best = Math.max(...row.dataset.attrs.split(" ").map((a) => mod(current[a] ?? start)));
       $(".bonus", row).textContent = kind ? signed(Math.floor(values[kind] / 10) + best) : "";
-      $(".bonus", row).title = kind ? "Bonus auf Proben mit diesem Skill" : "";
+      $(".bonus", row).title = kind ? "Bonus on checks with this skill" : "";
     }
 
     const kit = $(".kit input:checked", form);
     counter("ausruestung").textContent = kit ? $(".kit-kopf b", kit.closest(".kit")).textContent : "–";
-    $(".zusammen-name").textContent = form.elements.name.value.trim() || "Neue Figur";
+    $(".zusammen-name").textContent = form.elements.name.value.trim() || "New character";
 
     const missing = [];
-    if (left > 0) missing.push(`${left} ${left === 1 ? "Punkt" : "Punkte"} verteilen`);
-    if (left < 0) missing.push(`${-left} ${left === -1 ? "Punkt" : "Punkte"} zu viel`);
-    for (const [kind, title] of [["haupt", "Hauptskill"], ["neben", "Nebenskill"]]) {
+    if (left > 0) missing.push(`spend ${left} ${left === 1 ? "point" : "points"}`);
+    if (left < 0) missing.push(`${-left} ${left === -1 ? "point" : "points"} too many`);
+    for (const [kind, title] of [["haupt", "main skill"], ["neben", "side skill"]]) {
       const open = limits[kind] - chosen[kind].length;
-      if (open > 0) missing.push(`${open} ${title}${open === 1 ? "" : "s"} wählen`);
+      if (open > 0) missing.push(`choose ${open} ${title}${open === 1 ? "" : "s"}`);
     }
-    if (!kit) missing.push("Ausrüstung wählen");
-    counter("offen").textContent = missing.length ? "Noch: " + missing.join(", ") + "." : "Alles beisammen.";
+    if (!kit) missing.push("choose a starting kit");
+    counter("offen").textContent = missing.length ? "Still to do: " + missing.join(", ") + "." : "All set.";
   }
 
   form.addEventListener("click", (event) => {

@@ -52,7 +52,7 @@ def test_scene_counts_actions_checks_and_cost(tmp_path):
     assert [r.action for r in results] == ["narrate", "submit_quest_items", "narrate", "sleep"]
     assert [r.action_ok for r in results] == [True, True, True, False]
     assert [r.check_ok for r in results] == [True, True, None, True]  # Schlafen ändert das Geld nicht
-    assert results[1].code_result[-1].startswith("Dauer: 10 Min.")
+    assert results[1].code_result[-1].startswith("Took 10 min.")
     summary = stress.summarize("probe", results)
     assert (summary.steps, summary.calls, summary.action_ok, summary.check_ok) == (4, 6, 3, 3)
     assert summary.cost_usd == 0.004  # nur Aufrufe, die Kosten melden
