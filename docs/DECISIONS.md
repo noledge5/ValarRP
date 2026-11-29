@@ -291,7 +291,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        from waiting "until tomorrow" walks to the Circle's common room first, like any sleep.
      - Soft changes (notes, secrets, memories) in another script are not kept (measured: a secret in Chinese).
 
-259. **Updates on the Synology by its own task scheduler:** a scheduled task as root runs `docker compose pull` and
-     `up -d` in the project folder (README "Automatic updates"); the container is recreated only when the image
-     changed. No Watchtower: the original is archived (December 2025) and a fork with access to the Docker socket is
-     not worth the risk for this.
+259. **Updates on the Synology by Watchtower:** the compose file runs `containrrr/watchtower` beside ValarRP, polling every
+     5 minutes, limited by label and scope `valarrp` to this project, cleaning up old images. The original project is
+     archived (December 2025) and the container gets the Docker socket; the author accepted that risk for automatic
+     updates. A plain stop and start still fetches nothing; Watchtower or a project rebuild does.

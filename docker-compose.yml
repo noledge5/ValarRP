@@ -1,9 +1,7 @@
-# ValarRP auf der Synology (Schritt 3, Entscheidungen 175 und 188). Werte in einer Datei .env daneben, siehe README.
-# Das Abbild baut die CI nach jedem Merge (ghcr.io/noledge5/valarrp). Beim Neu-Erstellen des Projekts holt die Synology
-# die neueste Version; ein einfacher Neustart des Containers holt nichts Neues. Automatisch: eine Aufgabe im
-# Aufgabenplaner der Synology, siehe README "Automatic updates" (Entscheidung 259).
-# Der Port hängt an allen Adressen der Synology (Entscheidung 183): Heimnetz und Tailscale. Das Tailscale-Paket der
-# Synology hat keine eigene Netzwerkschnittstelle; eine Bindung nur an die Adresse 100.… geht dort nicht.
+# ValarRP auf der Synology (Entscheidungen 175, 188 und 259). Werte in einer Datei .env daneben, siehe README.
+# Das Abbild baut die CI nach jedem Merge (ghcr.io/noledge5/valarrp). Watchtower holt neue Versionen von selbst
+# (alle 5 Minuten) und startet ValarRP damit neu; die Daten in ./daten bleiben.
+# Der Port hängt an allen Adressen der Synology (Entscheidung 183): Heimnetz und Tailscale.
 # Nicht ins Internet freigeben: Es gibt keine Anmeldung.
 services:
   valarrp:
@@ -17,3 +15,19 @@ services:
       VALAR_HOSTS: "${VALAR_HOSTS:?erlaubte Hostnamen in .env setzen}"
     volumes:
       - ./daten:/daten
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+      com.centurylinklabs.watchtower.scope: "valarrp"
+
+  watchtower:
+    image: containrrr/watchtower:latest
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_POLL_INTERVAL: "300"
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_SCOPE: "valarrp"
+      WATCHTOWER_CLEANUP: "true"
+    labels:
+      com.centurylinklabs.watchtower.scope: "valarrp"
