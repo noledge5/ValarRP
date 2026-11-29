@@ -271,3 +271,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        patrol's caretaker was "not here").
      - The reply form lists the pack: nothing else can be handed over (measured: a honey drop from an empty pack).
      - In an English game German low quotes in the story become English ones.
+     - A lesson named in the words that is not on any more today: the reply form says when it comes next ("Storm
+       Lore is not on now; next on Friday, 14:00–15:30"), so the story does not make one up (measured: "I go to Storm
+       Lore" at 12:20 went to Weil's lunch table).
+     - The appointment line names the formulas the lesson teaches, "these names exactly"; a learn change with a
+       made-up name in a lesson learns what is taught there instead (measured: Wardcraft taught a "Ward of Still Air"
+       and nothing was learned).
+     - "After the lesson" stops five minutes before its end, at the bell, while the teacher is still in the room
+       (measured: Brother Hartig answered after he had left).
+     - After a failed lock roll, a move to that locked place in the outcome is dropped: no second roll at once
+       (measured: the outcome walked through the grille anyway and opened the same roll again). The locked line asks
+       the story to narrate only up to the lock.
+     - A thing "received" from a place, not from a person, is refused with its reason: found things come into the
+       pack only as the win of a roll (measured: "sealed stacks is not here and gives nothing").
+     - Staff eat with everyone at meals, as teachers do (measured: the prefect who handed over a note at lunch was
+       "not here").

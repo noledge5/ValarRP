@@ -236,4 +236,45 @@ def test_after_the_lesson_waits_for_its_end_and_english_keeps_its_quotes(conn):
     transport = FakeTransport(story("When the bell goes you stay behind. „Yes?“ he asks.", [{"type": "time", "passes": "hour"}]))
     result = teller(conn, transport).play("t1", "After the lesson I ask Kaltenbach about the homework.")
     assert "wait for the end of Formulae (10:00)" in prompt(transport)
-    assert clock(conn).time == "10:00" and "“Yes?“" in result.narration
+    assert clock(conn).time == "09:55" and "“Yes?“" in result.narration
+
+
+def test_a_made_up_formula_name_in_a_lesson_learns_what_is_taught(conn):
+    """Measured (decision 258): Wardcraft "taught" a Ward of Still Air; nothing was learned."""
+    setup(conn, "farsight_room", 24 * 60 + 12 * 60)  # Tuesday, day 3, 06:00
+    transport = FakeTransport(story("Brother Hartig draws a chalk circle: the Ward of Still Air.",
+                                    [{"type": "learn", "formula": "Ward of Still Air"}]))
+    result = teller(conn, transport).play("t1", "In the morning I go to Wardcraft and learn what Brother Hartig teaches.")
+    assert "It teaches Ward Palm (these names exactly)" in prompt(transport)
+    assert status(conn).location_id == "practice_hall" and result.corrections == ()
+    assert [f.name for f in status(conn).magic.formulas] == ["Ward Palm"]
+
+
+def test_a_failed_lock_is_not_tried_again_by_the_outcome_and_a_found_thing_says_why(conn):
+    """Measured (decision 258): the outcome of a failed lock roll walked through the grille anyway and opened the
+    same roll again; a notebook "received" from the sealed stacks was "not here and gives nothing"."""
+    setup(conn, "library", 14 * 60 + 40)
+    transport = FakeTransport(
+        story("You kneel at the grille.", [{"type": "move", "to": "Sealed Stacks"}]),
+        story("The bolt gives after all and you slip through.", [{"type": "move", "to": "Sealed Stacks"}]),
+        story("You pick up a notebook from the reading desk.",
+              [{"type": "receive", "giver": "Library", "what": "item", "item": "notebook", "amount": 0,
+                "reason": "found it"}]),
+    )
+    master = teller(conn, transport)
+    master.play("t1", "I try to get through the grille into the sealed stacks.")
+    master.roll("t2", 1)
+    assert status(conn).open_roll is None and status(conn).location_id == "library"
+    result = master.play("t3", "I take the notebook from the desk.")
+    assert result.corrections == ("Did not happen: “notebook” into the pack (found things come into the pack only as"
+                                  " the win of a roll)",)
+
+
+def test_a_lesson_that_is_over_is_named_with_its_next_time_and_staff_eat_in_the_hall(conn):
+    """Measured (decision 258): "I go to Storm Lore" at 12:20, after it ended, sent the character to Weil's table at
+    lunch; the prefect who handed over a note at lunch was "not here"."""
+    setup(conn, "storm_hall", 24 * 60 + 18 * 60 + 20)  # Tuesday, day 3, 12:20; Storm Lore ran 10:30-12:00
+    transport = FakeTransport(story())
+    teller(conn, transport).play("t1", "I go to Storm Lore and learn what Magister Weil teaches.")
+    assert "Timetable: Storm Lore is not on now; next on Friday, 14:00–15:30 (Storm Tower)" in prompt(transport)
+    assert "Henrike Vossberg" in [n.name for n in queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER).npcs]

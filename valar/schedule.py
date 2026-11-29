@@ -72,7 +72,8 @@ def where(content: Content, member: CastMember, day: int, minute: int) -> str:
     for entry in active(content, day, minute):
         if entry.teacher == member.npc_id:
             return entry.location_id
-        if member.role == "student" or (entry.who == "everyone" and member.role == "teacher"):
+        # staff eat with everyone too (measured: the prefect "not here" at lunch, decision 258)
+        if member.role == "student" or (entry.who == "everyone" and member.role in ("teacher", "staff")):
             return entry.location_id
     if curfew(content, minute) or member.free is None:
         return member.home

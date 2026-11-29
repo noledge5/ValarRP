@@ -107,6 +107,7 @@ SLEEP_WORDS = re.compile(r"\b(?:sleep|asleep|bed|turn in|lie down|nap)\b", re.IG
 MORNING_WORDS = re.compile(r"\b(?:tomorrow|in the morning|next morning|the next day|next day|after breakfast)\b",
                            re.IGNORECASE)
 APPOINTMENT_MINUTES = 12 * 60  # decision 258: a lesson or meal the player names is waited for up to this far ahead
+ENDING_BELL = 5  # "after the lesson" stops this long before its end, while the teacher is still in the room
 APPOINTMENT_LEAD = 15  # set off this long before it begins, so the walk ends at the start
 # words of a lesson's name too common to stand for it alone ("the storm", "my crystal")
 APPOINTMENT_COMMON = {"storm", "crystal", "beast", "ember", "village", "opening", "arrival"}
@@ -211,6 +212,9 @@ class Storyteller(GameMaster):
         if appointment is not None:  # decision 258: the code walks there and waits; the model tells it
             lines.append(self._appointment_line(*appointment))
         ending = self._ending(text) if can_roll and appointment is None else None
+        note = self._not_now(text) if appointment is None and ending is None else None
+        if note:  # "I go to Storm Lore" after it ended (measured, 258)
+            lines.append(note)
         if ending is not None:  # "After the lesson I ask Funck …" (measured, 258)
             lines.append(f"Timetable: the player's words wait for the end of {ending.what} ({ending.end}). The clock runs on"
                          f" to {ending.end}: tell the rest of it in a sentence and play what comes after; propose no time.")
@@ -393,7 +397,8 @@ class Storyteller(GameMaster):
             changes = tuple(c for c in changes if not isinstance(c, dropped))
         if ending is not None:  # the code waits for the end; a move comes after it (decision 258)
             changes = tuple(c for c in changes if not isinstance(c, TimePasses))
-            rest = schedule.minute_of(ending.end) - schedule.minute_of(self._status().clock.time)
+            # to the bell, not past it: the teacher is still there to be asked (measured, 258)
+            rest = schedule.minute_of(ending.end) - ENDING_BELL - schedule.minute_of(self._status().clock.time)
             if rest > 0:
                 try:
                     out.steps.append((PassTime(minutes=rest), self._submit_step(
@@ -490,6 +495,12 @@ class Storyteller(GameMaster):
             learning = [LearnSpell(formula=name) for name in (named or taught)[:2]]
         for number, change in enumerate(learning, start=1):  # decision 255
             action, problem = self._hard_action(change, here, failed, title)
+            if action is None and rules.FORMULAS and not failed:  # a made-up name for what is taught here (measured, 258)
+                status = self._status()
+                known = {f.name for f in status.magic.formulas}
+                taught = [name for name in status.magic.taught_here if name not in known]
+                if taught:
+                    action, problem = self._hard_action(LearnSpell(formula=taught[0]), here, failed, title)
             if action is None:
                 out.corrections.append(t("not_happened", what=problem))
                 continue
@@ -547,6 +558,8 @@ class Storyteller(GameMaster):
                     destination = self.content.circles[circle].common_room if circle in self.content.circles else None
                 if destination is None:
                     return None, t("no_place", to=change.to)
+                if failed and destination in self._locked():  # the lock held: no second roll at once (measured, 258)
+                    return None, ""
                 if getattr(self, "_unseen", False):  # decision 256
                     return SneakMove(destination_id=destination), ""
                 return Move(destination_id=destination), ""
@@ -572,6 +585,9 @@ class Storyteller(GameMaster):
                     return None, t("failed_gives", who=change.giver)
                 npc_id = match(change.giver, here)
                 if npc_id is None:  # after a roll its stake decided what was won (measured: "from" a place)
+                    places = {key: location.name for key, location in self.content.locations.items()}
+                    if not after_roll and match(change.giver, places) is not None:  # found, not given (measured, 258)
+                        return None, t("found_not_won", item=change.item or change.giver)
                     return None, "" if after_roll else t("not_here_gives", who=change.giver)
                 item = _clean(change.item)[:60] if change.what == "item" and change.item and change.item.strip() else None
                 return ReceiveGift(npc_id=npc_id, kind="item" if item else "money", item=item, pennies=change.amount,
@@ -644,6 +660,30 @@ class Storyteller(GameMaster):
                     return entry, schedule.DAY_MINUTES - minute + start
         return None
 
+    def _not_now(self, said: str) -> str | None:
+        """A lesson the player's words name that is not on today any more: when it comes next, so the story does not
+        make one up (decision 258)."""
+        if not said or not self.content.timetable:
+            return None
+        plain = SPEECH.sub(" ", said)
+        status = self._status()
+        names = {e.what for e in self.content.timetable if e.kind == "class"}
+        named = next((name for name in sorted(names, key=len, reverse=True)
+                      if re.search(rf"\b{re.escape(name)}\b", plain, re.IGNORECASE)), None)
+        if named is None:
+            return None
+        minute = schedule.minute_of(status.clock.time)
+        for ahead in range(8):
+            day = status.clock.day + ahead
+            for entry in schedule.on_day(self.content, day):
+                if entry.what == named and (ahead or schedule.minute_of(entry.start) > minute):
+                    when = "later today" if not ahead else ("tomorrow" if ahead == 1 else
+                                                            f"on {schedule.weekday_name(self.content, day)}")
+                    place = self.content.locations[entry.location_id].name
+                    return (f"Timetable: {named} is not on now; next {when}, {entry.start}–{entry.end} ({place}). The"
+                            " character knows this; there is no such lesson now.")
+        return None
+
     def _ending(self, said: str) -> ScheduleEntry | None:
         """The lesson or meal on now where the character is, when the player's words wait for its end ("after the
         lesson", "after lunch"; decision 258)."""
@@ -664,6 +704,11 @@ class Storyteller(GameMaster):
         return None
 
     def _appointment_line(self, entry: ScheduleEntry, wait: int) -> str:
+        return self._appointment_text(entry, wait) + "".join(
+            f" It teaches {', '.join(rules.FORMULAS[f].name for f in entry.teaches if f in rules.FORMULAS)} (these"
+            " names exactly)." for _ in [0] if any(f in rules.FORMULAS for f in entry.teaches))
+
+    def _appointment_text(self, entry: ScheduleEntry, wait: int) -> str:
         place = self.content.locations[entry.location_id].name
         here = self._status().location_id == entry.location_id
         if self._sleeps_first(wait):
@@ -878,7 +923,8 @@ class Storyteller(GameMaster):
         if locked:  # decision 256: the code rolls for a lock, never the model
             lines.append("Locked: " + ", ".join(f"{name} ({self.content.locations[key].lock.text})"
                                                  for key, name in locked.items())
-                         + ": to get in, propose only the move there; the code rolls for the lock.")
+                         + ": to get in, propose only the move there and narrate only up to the lock; the code rolls"
+                         " for it and the die decides whether they get in.")
         if choosing and (allowed is None or "circle" in allowed):
             lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
         if templates and (allowed is None or "new_person" in allowed):
