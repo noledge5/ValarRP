@@ -208,6 +208,61 @@ class AppointmentView(BaseModel):
     now: bool = False  # it is on right now
 
 
+class GradeView(BaseModel):
+    """A subject's grade this term (decision 266)."""
+
+    model_config = _FROZEN
+
+    subject: str
+    grade: str  # "Excellent" … "Failing", or "—" without a mark yet
+    marks: int
+    exam: str | None = None  # the exam's grade, once sat
+    absent: int = 0
+
+
+GRADES = ((3.4, "Excellent"), (2.7, "Good"), (2.0, "Satisfactory"), (1.0, "Poor"), (0.0, "Failing"))
+
+
+def grade_word(score: float) -> str:
+    return next(word for floor, word in GRADES if score >= floor)
+
+
+def grades_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: int, content: Content) -> list[GradeView]:
+    """Grades of the current term (or the last one, in the holidays): class rolls count once, the exam three times;
+    an absence counts as a 1 (decision 266)."""
+    if content.year is None:
+        first, last = 1, day
+    else:
+        year, inside = schedule.year_of(content, day)
+        start = day - inside
+        term = schedule.term_of(content, day) or next(
+            (t for t in reversed(content.year.terms) if t.last < inside), None)
+        if term is None:
+            return []
+        first, last = start + term.first, start + term.last
+    rows = conn.execute("SELECT subject, kind, score FROM mark WHERE campaign_id = ? AND player_id = ?"
+                        " AND day BETWEEN ? AND ? ORDER BY mark_id", (campaign_id, player_id, first, last)).fetchall()
+    subjects: dict[str, list] = {}
+    for row in rows:
+        subjects.setdefault(row["subject"], []).append(row)
+    out = []
+    for name, marks in subjects.items():
+        total = weight = 0
+        exam = None
+        for row in marks:
+            if row["kind"] == "class":
+                total, weight = total + row["score"], weight + 1
+            elif row["kind"] == "absent":
+                total, weight = total + 1, weight + 1
+            elif row["kind"] == "exam":
+                total, weight = total + 3 * row["score"], weight + 3
+                exam = grade_word(row["score"])
+        absent = sum(row["kind"] == "absent" for row in marks)
+        out.append(GradeView(subject=name, grade=grade_word(total / weight) if weight else "—",
+                             marks=sum(row["kind"] in ("class", "exam") for row in marks), exam=exam, absent=absent))
+    return sorted(out, key=lambda g: g.subject)
+
+
 class StatusResult(BaseModel):
     model_config = _FROZEN
 
@@ -235,6 +290,9 @@ class StatusResult(BaseModel):
     cup: list[tuple[str, int]] = []  # the Circle Cup, highest first (decision 256)
     appointments: list[AppointmentView] = []  # open ones, soonest first (decision 265)
     demerits: int = 0
+    grades: list[GradeView] = []  # this term (decision 266)
+    calendar: list[str] = []  # school year, term, exams, holidays (decision 266)
+    cup_winners: list[tuple[int, str]] = []  # (year, Circle name)
 
 
 def look(
@@ -487,6 +545,11 @@ def status(
         agenda=agenda_lines(content, game_minutes) + [_appointment_line(a, content) for a in appointments],
         appointments=appointments,
         demerits=player["demerits"],
+        grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
+        calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),
+        cup_winners=[(row[0], content.circles[row[1]].name) for row in conn.execute(
+            "SELECT year, circle_id FROM cup_winner WHERE campaign_id = ? ORDER BY year", (campaign_id,))
+            if row[1] in content.circles],
         magic=_magic(player, attributes, formulas, game_minutes, content),
         cup=standings,
     )

@@ -250,6 +250,16 @@ patrol:
   difficulty: DIFF-03
   points: 10
   by: "Ottilie Grimm, the caretaker"
+# decision 266: three terms of twelve weeks, holidays between, exams in each term's last five days
+year:
+  days: 336
+  terms:
+    - {name: "Autumn term", first: 1, last: 84}
+    - {name: "Winter term", first: 99, last: 182}
+    - {name: "Summer term", first: 197, last: 280}
+  exam_days: 5
+  end_feast: "End-of-year feast: the Circle Cup is awarded"
+  end_feast_location: storm_hall
 # decision 265: three losses of 10 points or more bring an evening of scrubbing cauldrons
 detention:
   npc_id: grimm

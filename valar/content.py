@@ -52,6 +52,29 @@ class LockDef(BaseModel):
     text: str = Field(min_length=1)  # "the brass padlock on the iron grille"
 
 
+class TermDef(BaseModel):
+    """A term of the school year (decision 266): days counted within the year."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(min_length=1)
+    first: int = Field(ge=1)
+    last: int = Field(ge=1)
+
+
+class YearDef(BaseModel):
+    """The school year (decision 266): terms with holidays between; the last `exam_days` of a term turn its classes
+    into exams; on the last day of the last term the end-of-year feast awards the Circle Cup. The year repeats."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    days: int = Field(ge=28)
+    terms: tuple[TermDef, ...] = Field(min_length=1)
+    exam_days: int = Field(default=5, ge=0)
+    end_feast: str = "End-of-year feast: the Circle Cup is awarded"
+    end_feast_location: str | None = None
+
+
 class DetentionDef(BaseModel):
     """Detention (decision 265): a loss of at least `points` Circle points is a demerit; `demerits` of them bring a
     detention the next day at `start`, with `npc_id` at `location_id`."""
@@ -193,7 +216,7 @@ class ScheduleEntry(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     what: str = Field(min_length=1)
-    kind: Literal["class", "meal", "event"] = "class"
+    kind: Literal["class", "meal", "event", "exam"] = "class"  # exam: made by the code in exam week (decision 266)
     start: ClockTime
     end: ClockTime
     location_id: str
@@ -266,6 +289,7 @@ class Content(BaseModel):
     curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
     patrol: PatrolDef | None = None  # decision 256
     detention: DetentionDef | None = None  # decision 265
+    year: YearDef | None = None  # decision 266
     threads: dict[str, ThreadDef] = {}  # decision 262
 
     def page_id(self, item_id: str) -> str:
@@ -372,6 +396,14 @@ class Content(BaseModel):
         if self.detention is not None and (self.detention.location_id not in self.locations
                                            or self.detention.npc_id not in {m.npc_id for m in self.cast}):
             raise ValueError("detention: unknown place or person")
+        if self.year is not None:
+            last = 0
+            for term in self.year.terms:
+                if not last < term.first <= term.last <= self.year.days:
+                    raise ValueError(f"year: term {term.name} out of order")
+                last = term.last
+            if self.year.end_feast_location is not None and self.year.end_feast_location not in self.locations:
+                raise ValueError("year: unknown place of the end-of-year feast")
         if self.weekdays and len(self.weekdays) != 7:
             raise ValueError("weekdays: seven names or none")
 

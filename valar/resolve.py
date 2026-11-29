@@ -15,6 +15,7 @@ from valar.models import (
     AddScarcity,
     AddFormula,
     AddAppointment,
+    AddMark,
     Appoint,
     AwardPoints,
     GivePoints,
@@ -129,6 +130,7 @@ def resolve(
         days = _day_changes(conn, campaign_id, player_id, content, resolution.effects)
         moves = _cast_moves(conn, campaign_id, content, resolution.effects)
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
+        calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
         if days or moves or calendar:
             return Accepted([*resolution.effects, *days, *moves, *calendar], resolution.check)
     return resolution
@@ -190,6 +192,51 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
                 attitude = bond["attitude"] if bond else 0
                 out.append(SetBond(npc_id=row["npc_id"], attitude=max(-2, attitude - 1),
                                    text=f"Waited in vain for the character: {row['what']}"[:200]))
+    return out
+
+
+SCORES = {"critical_success": 4, "success": 3, "near_miss": 2, "failure": 1, "fumble": 0}  # decision 266
+
+
+def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, effects: list[Effect],
+           check: CheckResult | None) -> list[Effect]:
+    """Marks (decision 266): a roll during a class or exam where it is held counts for its subject; being there marks
+    the class attended, and a class that ends without the character marks them absent (an exam missed scores 0)."""
+    if not content.timetable:
+        return []
+    player = conn.execute("SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?",
+                          (campaign_id, player_id)).fetchone()
+    if player is None:
+        return []
+    now = _game_minutes(conn, campaign_id)
+    then = now + sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+    before = player["location_id"]
+    after = next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), before)
+    first, _ = rules.clock(now, content.start_minute_of_day)
+    last, _ = rules.clock(then, content.start_minute_of_day)
+    present = {(row[0], row[1]) for row in conn.execute(
+        "SELECT day, subject FROM mark WHERE campaign_id = ? AND player_id = ? AND kind IN ('present', 'absent', 'exam', 'class')"
+        " AND day BETWEEN ? AND ?", (campaign_id, player_id, first, last))}
+    out: list[Effect] = []
+    for day in range(first, last + 1):
+        for entry in schedule.on_day(content, day):
+            if entry.kind not in ("class", "exam"):
+                continue
+            begins = (day - 1) * rules.MINUTES_PER_DAY + schedule.minute_of(entry.start) - content.start_minute_of_day
+            ends = (day - 1) * rules.MINUTES_PER_DAY + schedule.minute_of(entry.end) - content.start_minute_of_day
+            name, place = schedule.subject(entry), entry.location_id
+            on = lambda minute: begins <= minute < ends  # noqa: E731
+            if check is not None and check.die is not None and before == place and on(now):
+                out.append(AddMark(subject=name, day=day, kind=entry.kind, score=SCORES[check.outcome]))
+                present.add((day, name))
+            there = (before == place and on(now)) or (after == place and on(then)) or (
+                before == place == after and now < begins and then >= ends)
+            if there and (day, name) not in present:
+                out.append(AddMark(subject=name, day=day, kind="present"))
+                present.add((day, name))
+            elif not there and (day, name) not in present and now < ends <= then:
+                out.append(AddMark(subject=name, day=day, kind="exam" if entry.kind == "exam" else "absent"))
+                present.add((day, name))
     return out
 
 
@@ -1110,8 +1157,17 @@ def _day_changes(
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
         points = {key: drift.randint(0, 12) for key in content.circles}
+        if schedule.term_of(content, day) is None:  # no points in the holidays (decision 266)
+            points = {}
+        year, inside = schedule.year_of(content, day)
+        cup_year = cup_winner = None
+        if content.year is not None and inside == 1 and year > 1 and content.circles:  # a new school year
+            standings = cup(conn, campaign_id, content)
+            cup_year = year - 1
+            cup_winner = next((key for key, c in content.circles.items() if c.name == standings[0][0]), None) \
+                if standings and standings[0][1] > 0 else None
         days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players),
-                              points={k: v for k, v in points.items() if v}))
+                              points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner))
     return days
 
 

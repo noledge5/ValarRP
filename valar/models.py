@@ -572,6 +572,8 @@ class DayChange(BaseModel):
     weather: str = Field(min_length=1)
     players: tuple[PlayerDay, ...] = ()
     points: dict[str, int] = {}  # Circle points the other students won that day (decision 256)
+    cup_year: int | None = None  # a new school year begins: the Cup of this year is awarded and reset (decision 266)
+    cup_winner: str | None = None
 
 
 class Rest(BaseModel):
@@ -629,6 +631,18 @@ class SetAppointment(BaseModel):
     appointment_id: int
     status: Literal["kept", "missed"]
     what: str = ""
+
+
+class AddMark(BaseModel):
+    """A mark (decision 266): a roll in class or exam, or attendance."""
+
+    model_config = _STRICT
+
+    type: Literal["add_mark"] = "add_mark"
+    subject: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    kind: Literal["class", "exam", "present", "absent"]
+    score: int = Field(default=0, ge=0, le=4)
 
 
 class SetDemerits(BaseModel):
@@ -882,7 +896,8 @@ Effect = Annotated[
     | Unlock
     | AddAppointment
     | SetAppointment
-    | SetDemerits,
+    | SetDemerits
+    | AddMark,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])

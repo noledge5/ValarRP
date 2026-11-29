@@ -380,3 +380,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        costs 20 points.
      - The state shows open appointments in the agenda ("Appointment NOW …" while on); the day plan lists them, and
        the status panel shows demerits.
+
+266. **Grades, exams, terms and the school year** (F4 and F8 of [PLAN-FEATURES.md](PLAN-FEATURES.md)):
+     - `year` in content.yaml: 336 days, three terms of twelve weeks (days 1–84, 99–182, 197–280) with holidays
+       between and a long summer break. The year repeats; the state says "School year N: the character is a …-year",
+       the term and week, and when exams come.
+     - In the holidays the timetable has no classes and the other students win no Cup points. In a term's last five
+       days each class is its exam (`kind: exam`). On the year's last day the end-of-year feast is on in the Storm
+       Hall; when the next year begins, the Cup's winner is kept in `cup_winner` and all points start at zero.
+     - Marks (`mark`, schema 20): a real roll during a class or exam where it is held counts for the subject (0 to 4
+       by outcome); being there marks the class attended; a class that ends without the character is an absence
+       (counts as a 1), a missed exam scores 0. The grade is the average, the exam weighing three times:
+       Excellent, Good, Satisfactory, Poor, Failing.
+     - The state shows this term's grades and absences, so teachers treat the character accordingly; the status panel
+       lists them. world.md: one roll on the subject's skill decides an exam.

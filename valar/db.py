@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -49,6 +49,14 @@ MIGRATIONS: dict[int, str] = {
         " kind TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention')),"
         " status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),"
         " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
+    # decision 266: marks and the Cup's past winners
+    19: "CREATE TABLE IF NOT EXISTS mark (mark_id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT NOT NULL,"
+        " player_id TEXT NOT NULL, subject TEXT NOT NULL, day INTEGER NOT NULL CHECK (day >= 1),"
+        " kind TEXT NOT NULL CHECK (kind IN ('class', 'exam', 'present', 'absent')),"
+        " score INTEGER NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 4),"
+        " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT;"
+        " CREATE TABLE IF NOT EXISTS cup_winner (campaign_id TEXT NOT NULL, year INTEGER NOT NULL,"
+        " circle_id TEXT NOT NULL, points INTEGER NOT NULL, PRIMARY KEY (campaign_id, year)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -190,6 +198,27 @@ CREATE TABLE IF NOT EXISTS appointment (
     kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention')),
     status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
+-- Marks (decision 266): a roll in class or exam (score 0 to 4), and attendance (present, absent) per class.
+CREATE TABLE IF NOT EXISTS mark (
+    mark_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    subject     TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    kind        TEXT NOT NULL CHECK (kind IN ('class', 'exam', 'present', 'absent')),
+    score       INTEGER NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 4),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
+-- Who won the Circle Cup of a school year (decision 266).
+CREATE TABLE IF NOT EXISTS cup_winner (
+    campaign_id TEXT NOT NULL,
+    year        INTEGER NOT NULL,
+    circle_id   TEXT NOT NULL,
+    points      INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, year)
 ) STRICT;
 
 -- A summary of the exchanges up to `upto` (an exchange_id), written by the model at the end of a day (decision 264).

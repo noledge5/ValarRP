@@ -348,8 +348,16 @@ def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
         lines += [f"Circle: {circle}", *status.agenda]
+    lines += status.calendar  # decision 266
     if status.cup:  # decision 256
         lines.append("Circle Cup: " + " · ".join(f"{name} {points}" for name, points in status.cup))
+    if status.cup_winners:
+        lines.append("Cup won before: " + ", ".join(f"year {year} {name}" for year, name in status.cup_winners))
+    if status.grades:  # decision 266: teachers know how the character is doing
+        lines.append("Grades this term: " + ", ".join(
+            f"{g.subject} {g.grade}" + (f" (absent {g.absent}x)" if g.absent else "") for g in status.grades))
+    if status.demerits:  # decision 265
+        lines.append(f"Demerits: {status.demerits} (three bring a detention)")
     if status.magic is not None:  # decision 255
         m = status.magic
         line = f"Charge: {m.charge} of {m.cap} (one back every {m.regen_minutes} min; a night's sleep fills it)"

@@ -15,6 +15,7 @@ from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
     AddAppointment,
+    AddMark,
     AwardPoints,
     SetAppointment,
     SetDemerits,
@@ -280,6 +281,9 @@ def apply_effects(
                     " AND status = 'open'", (effect.status, campaign_id, player_id, effect.appointment_id))
                 if cursor.rowcount != 1:
                     raise ApplyError(f"appointment {effect.appointment_id} is not open")
+            case AddMark():  # decision 266
+                conn.execute("INSERT INTO mark (campaign_id, player_id, subject, day, kind, score) VALUES (?, ?, ?, ?, ?, ?)",
+                             (campaign_id, player_id, effect.subject, effect.day, effect.kind, effect.score))
             case SetDemerits():
                 conn.execute("UPDATE player SET demerits = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.demerits, campaign_id, player_id))
@@ -647,6 +651,13 @@ def _award_points(conn: sqlite3.Connection, campaign_id: str, circle_id: str, po
 
 
 def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -> None:
+    if effect.cup_year is not None:  # decision 266: the year's Cup is awarded, the new year starts at nothing
+        if effect.cup_winner is not None:
+            points = conn.execute("SELECT points FROM circle_points WHERE campaign_id = ? AND circle_id = ?",
+                                  (campaign_id, effect.cup_winner)).fetchone()
+            conn.execute("INSERT OR REPLACE INTO cup_winner (campaign_id, year, circle_id, points) VALUES (?, ?, ?, ?)",
+                         (campaign_id, effect.cup_year, effect.cup_winner, points[0] if points else 0))
+        conn.execute("UPDATE circle_points SET points = 0 WHERE campaign_id = ?", (campaign_id,))
     for circle_id, points in effect.points.items():  # decision 256
         _award_points(conn, campaign_id, circle_id, points)
     for day in effect.players:

@@ -392,6 +392,12 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
     taught = ", ".join(status.magic.taught_here) if status.magic else ""
     cup = "".join(f"<li{key_attr('cup-' + str(n))}><span>{e(name)}</span><span>{points}</span></li>"
                   for n, (name, points) in enumerate(status.cup))
+    grades = "".join(  # decision 266
+        f"<li{key_attr('grade-' + str(n))}><span>{e(g.subject)}"
+        + (f" <small>· exam {e(g.exam)}</small>" if g.exam else "")
+        + (f" <small>· absent {g.absent}</small>" if g.absent else "")
+        + f"</span><span>{e(g.grade)}</span></li>"
+        for n, g in enumerate(status.grades))
     pack = "".join(
         f"<li{key_attr('item-' + item)}><span>{e(session.title(item))}</span><span>{q}</span></li>"
         for item, q in status.inventory.items()
@@ -405,6 +411,7 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + agenda
+        + (f'<h3>Grades</h3><ul class="liste">{grades}</ul>' if grades else "")
         + (f'<h3>Circle Cup</h3><ul class="liste">{cup}</ul>' if cup else "")
         + (f'<h3>Formulas</h3><ul class="liste">{formulas}</ul>' if formulas else "")
         + (f'<p class="klein">Taught here now: {e(taught)}</p>' if taught else "")
@@ -439,7 +446,8 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
     rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
     title = f"{schedule.weekday_name(content, status.clock.day)}, day {status.clock.day}"
-    return f'<h3>Timetable</h3><p class="klein">{e(title)}</p><ul class="punkte agenda tag">{"".join(rows)}</ul>'
+    term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
+    return f'<h3>Timetable</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
 
 
 def render_look(session: cli.Session, with_master: bool) -> str:
