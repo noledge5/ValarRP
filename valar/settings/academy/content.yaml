@@ -456,6 +456,58 @@ cast:
   free: sturmfels
   attributes: {STR: 11, DEX: 11, CON: 12, INT: 13, WIS: 13, CHA: 12}
   skills: {SKILL-103: 40, SKILL-301: 30, SKILL-304: 40, SKILL-404: 40}
+- npc_id: asmus
+  name: "Konrad Asmus"
+  pronouns: he
+  template: older-student
+  role: staff
+  title: "Ironwind prefect, seventeen, captain of the duelling team"
+  description: "A broad, close-cropped boy of seventeen with a crooked nose from an old duel and a voice made for parade grounds"
+  wants: "the duelling cup for Ironwind before he leaves"
+  fears: "Magister Kaltenbach's disappointment"
+  home: ironwind_room
+  free: practice_hall
+  attributes: {STR: 14, DEX: 12, CON: 13, INT: 10, WIS: 10, CHA: 12}
+  skills: {SKILL-101: 45, SKILL-303: 35, SKILL-304: 30, SKILL-401: 40}
+- npc_id: sommerfeld
+  name: "Grete Sommerfeld"
+  pronouns: she
+  template: older-student
+  role: staff
+  title: "Emberhold prefect, sixteen"
+  description: "A neat, sharp-eyed girl of sixteen in gloves like her head of Circle, who keeps accounts of favours owed"
+  wants: "a place in a great League house"
+  fears: "being outshone by a first-year"
+  home: emberhold_room
+  free: sturmfels
+  attributes: {STR: 9, DEX: 12, CON: 11, INT: 13, WIS: 11, CHA: 15}
+  skills: {SKILL-102: 40, SKILL-301: 40, SKILL-302: 30, SKILL-304: 35}
+- npc_id: kehr
+  name: "Tilo Kehr"
+  pronouns: he
+  template: older-student
+  role: staff
+  title: "Wellspring prefect, seventeen"
+  description: "A lanky, soft-spoken boy of seventeen with herb-stained cuffs who spends his free hours in the infirmary"
+  wants: "to become a healer in Kesselhaven"
+  fears: "the sight of a burned-out mage"
+  home: wellspring_room
+  free: infirmary
+  attributes: {STR: 10, DEX: 12, CON: 12, INT: 13, WIS: 15, CHA: 11}
+  skills: {SKILL-104: 45, SKILL-204: 35, SKILL-205: 40, SKILL-304: 30}
+- npc_id: marquardt
+  name: "Ilse Marquardt"
+  pronouns: she
+  template: older-student
+  role: staff
+  title: "Farsight prefect, seventeen"
+  description: "A pale, composed girl of seventeen who wears crystal spectacles since the storm-glass flared in her face"
+  wants: "to read the century storm with Magister Weil"
+  fears: "losing what is left of her sight"
+  home: farsight_room
+  free: storm_tower
+  attributes: {STR: 8, DEX: 11, CON: 10, INT: 15, WIS: 14, CHA: 10}
+  skills: {SKILL-105: 45, SKILL-202: 35, SKILL-203: 40, SKILL-304: 30}
 - npc_id: achterberg
   name: "Lene Achterberg"
   pronouns: she

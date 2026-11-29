@@ -244,3 +244,77 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Labels and buttons in sentence case without tracking; status entries are divided by hairlines, not middle dots;
        side stripes became hairline boxes; disabled controls change fill, ink and cursor, not only opacity.
      - Every colour goes through a token at `:root` (tints with `color-mix`); `overflow-x: clip` on html and body.
+
+258. **The timetable in the player's words** (measured in playtests R6; widens the waiting of decision 256):
+     - **Appointments:** a lesson or meal of today that the player's words name, anywhere in the castle and up to
+       twelve hours ahead, is kept by the code: the clock runs to fifteen minutes before it, the character walks there,
+       the clock runs to its start (measured: "I go to Crystal Lore" at 07:18 put the character in the empty lecture
+       hall; "At lunch I ask Lene" at 07:35 was told as lunch at breakfast). A lesson already on is walked into late.
+       The reply form tells the model where and when ("propose no move and no time"); the model's own moves and time
+       in that reply are dropped. Waiting first and walking after keeps the early-morning walk out of the curfew
+       (measured: "In the morning I go to Formulae" at 06:00 walked into the patrol).
+     - Not an appointment: a name inside quotes (speech), after "before", "after", "skip", "miss", "instead of" and
+       the like (measured: "back before supper" waited for supper). Words too common to stand for a lesson alone
+       (storm, crystal, beast, ember, village) count only as the whole name. "Dinner" is supper.
+     - **Tomorrow:** with "tomorrow", "in the morning", "the next day" or "after breakfast", a morning lesson of the
+       next day that the words name is kept too: the evening passes to 19:00 if it is earlier, the character walks to
+       their Circle's common room and sleeps, then keeps the appointment (measured: told at 14:11, the model narrated
+       a night that never came). The same holds for a lesson named after midnight before waking.
+     - **After the lesson:** "after the lesson", "after class", "after lunch" or "when Formulae is over", while that
+       lesson or meal goes on where the character is, runs the clock to its end before anything else in the turn
+       (measured: "After the lesson I ask Magistra Funck" asked in the middle of Ember Arts).
+     - **Bed:** sleep is taken in the Circle's common room; a character elsewhere walks there first (measured: asleep in
+       the library past curfew). "The dormitory", "bed", "my room" as a place is the Circle's common room. The
+       player's own words "bed", "sleep", "turn in" allow sleep from 17:00; before that, and without such words before
+       19:00, day sleep stays refused (decision 254).
+     - Points named by someone not here after a roll are dropped silently: the roll's stake gave them (measured: the
+       patrol's caretaker was "not here").
+     - The reply form lists the pack: nothing else can be handed over (measured: a honey drop from an empty pack).
+     - In an English game German low quotes in the story become English ones.
+     - A lesson named in the words that is not on any more today: the reply form says when it comes next ("Storm
+       Lore is not on now; next on Friday, 14:00–15:30"), so the story does not make one up (measured: "I go to Storm
+       Lore" at 12:20 went to Weil's lunch table).
+     - The appointment line names the formulas the lesson teaches, "these names exactly"; a learn change with a
+       made-up name in a lesson learns what is taught there instead (measured: Wardcraft taught a "Ward of Still Air"
+       and nothing was learned).
+     - "After the lesson" stops five minutes before its end, at the bell, while the teacher is still in the room
+       (measured: Brother Hartig answered after he had left).
+     - After a failed lock roll, a move to that locked place in the outcome is dropped: no second roll at once
+       (measured: the outcome walked through the grille anyway and opened the same roll again). The locked line asks
+       the story to narrate only up to the lock.
+     - A thing "received" from a place, not from a person, is refused with its reason: found things come into the
+       pack only as the win of a roll (measured: "sealed stacks is not here and gives nothing").
+     - Staff eat with everyone at meals, as teachers do (measured: the prefect who handed over a note at lunch was
+       "not here").
+     - While the reply proposes a roll, the turn's own waiting is dropped: the roll takes its time (measured: at 22:41
+       "until next" became a night's sleep in the library, and the lock was rolled in the morning). Sleep that comes
+       from waiting "until tomorrow" walks to the Circle's common room first, like any sleep.
+     - Soft changes (notes, secrets, memories) in another script are not kept (measured: a secret in Chinese).
+     - Waiting "until next" in the evening becomes sleep only when the player's words say sleep, bed or morning;
+       otherwise it is a quiet turn (measured: "After the feast I go to the common room" slept the night through).
+       Sleep is refused from 06:00 until the evening, not only outside the curfew (measured: "then sleep" at 06:00
+       slept a whole day).
+
+259. **Updates on the Synology by Watchtower:** the compose file runs `containrrr/watchtower` beside ValarRP, polling every
+     5 minutes, limited by label and scope `valarrp` to this project, cleaning up old images. The original project is
+     archived (December 2025) and the container gets the Docker socket; the author accepted that risk for automatic
+     updates. A plain stop and start still fetches nothing; Watchtower or a project rebuild does.
+
+260. **A prefect for every Circle** (content): Konrad Asmus (Ironwind), Grete Sommerfeld (Emberhold), Henrike Vossberg
+     (Wardstone), Tilo Kehr (Wellspring) and Ilse Marquardt (Farsight) join the roster as older students. World text:
+     they lead the first-years to the towers after the feast, hand out the post and keep order; no other prefect is made
+     up, and classmates end up in the Circle the roster gives them (measured: each opening invented prefects, once
+     Rosamund Eck as a "sixth-year Farsight prefect", and the Trial sorted Jorin into Ironwind).
+
+261. **The drawer on a phone, part 2** (the R7 tabs, kept small):
+     - Status shows the whole day's timetable under the weekday: what is over is pale, what is on now is marked; after
+       the day's last entry the next one and the curfew follow.
+     - People shows who someone is at school (the roster's title, e.g. "first-year, guild child from Sturmhagen") and
+       their Circle instead of the bare template ("Student").
+     - Compass directions follow the setting's language (measured: "SO" for south-east in the English academy).
+     - Naming the next lesson during a lesson waits for the bell: the prompt says the lesson here runs to its end
+       first, told in a sentence, then the bell and the walk (measured: "I go to Crystal Lore" at 08:35 was told as
+       leaving Lifeflow early; with the line one of two real-model runs stayed to the bell, the other still left; the
+       clock and place are right either way, so no further rule).
+     - A lesson told in a sentence of summary teaches no formula (measured: an afternoon skipped over had the
+       character "manage a Shield" they never learned).

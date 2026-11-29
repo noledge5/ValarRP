@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from valar import cli, gm, journal, queries, rules
+from valar import cli, gm, journal, queries, rules, schedule
 from valar.models import TurnResult
 from valar.turns import stored_result
 
@@ -370,7 +370,7 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append(("malus", "Malus on checks", signed(c.malus)))
     if status.attribute_points:
         fields.append(("punkte", "Attribute points in the pool", str(status.attribute_points)))
-    agenda = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
+    agenda = render_day(session, status)
     skills = "".join(
         f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· ticks this scene</small>' if s.ticked_this_scene else ''}</span>"
         f"<span>{s.value} <small>({s.ticks} ticks)</small></span></li>"
@@ -396,7 +396,7 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<h2>{e(status.name)}</h2><p class="klein">Level {status.level}, {e(status.location_name)}</p>'
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
-        + (f'<h3>Timetable</h3><ul class="punkte agenda">{agenda}</ul>' if agenda else "")
+        + agenda
         + (f'<h3>Circle Cup</h3><ul class="liste">{cup}</ul>' if cup else "")
         + (f'<h3>Formulas</h3><ul class="liste">{formulas}</ul>' if formulas else "")
         + (f'<p class="klein">Taught here now: {e(taught)}</p>' if taught else "")
@@ -406,6 +406,27 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         + (f"<h3>Keepsake</h3><p>{e(status.keepsake)}</p>" if status.keepsake else "")
         + (f"<h3>Background</h3><p>{e(status.background)}</p>" if status.background else "")
     )
+
+
+def render_day(session: cli.Session, status: queries.StatusResult) -> str:
+    """The whole day's timetable (decision 261): what is over is pale, what is on now is marked; after the day's last
+    entry comes what is next and the curfew. Without a timetable the agenda lines as before."""
+    content = session.content
+    if not content.timetable:
+        lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
+        return f'<h3>Timetable</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
+    minute = schedule.minute_of(status.clock.time)
+    names = {member.npc_id: member.name for member in content.cast}
+    rows = []
+    for n, entry in enumerate(schedule.on_day(content, status.clock.day)):
+        start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
+        state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
+        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
+    later = [line for line in status.agenda if line.startswith("Curfew") or (
+        line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
+    rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
+    title = f"{schedule.weekday_name(content, status.clock.day)}, day {status.clock.day}"
+    return f'<h3>Timetable</h3><p class="klein">{e(title)}</p><ul class="punkte agenda tag">{"".join(rows)}</ul>'
 
 
 def render_look(session: cli.Session, with_master: bool) -> str:
@@ -506,6 +527,8 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     """Alle bekannten NPCs: Wer, wo, wie beschrieben und was über sie notiert ist."""
     people = queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki, player_id=session.player_id)
     notes = queries.facts(session.conn, campaign_id=session.campaign_id, player_id=session.player_id)
+    cast = {member.npc_id: member for member in session.content.cast}
+    circles = session.content.circles
     items = []
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
@@ -516,9 +539,13 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
         ]
         known = "".join(f"<li>{e(text)}</li>" for text in [*npc.memories, *about])
         mood = rules.ATTITUDE_NAMES[npc.attitude]
+        member = cast.get(npc.npc_id)  # decision 261: who they are at school, and their Circle
+        role = member.title if member and member.title else npc.template_title
+        circle = circles[member.circle].name if member and member.circle in circles else ""
+        tags = " · ".join(part for part in (role, circle, where, mood) if part)
         items.append(
-            f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(npc.template_title)} · {e(where)}'
-            f" · {e(mood)}</small><br>{e(npc.description)}" + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
+            f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(tags)}</small><br>{e(npc.description)}'
+            + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
         )
     return "<h2>People</h2>" + (
         f'<ul class="personen">{"".join(items)}</ul>' if items else "<p>You have not met anyone yet.</p>"
