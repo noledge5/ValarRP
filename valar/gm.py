@@ -25,6 +25,8 @@ from valar import apply, context, queries, rules
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    SneakMove,
+    GivePoints,
     LearnFormula,
     ACTIONS,
     FUND,
@@ -984,6 +986,11 @@ class GameMaster:
                     lines.append(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} falls by {effect.points}, for good.")
                 case "add_formula":
                     lines.append(f"Learned the formula {rules.FORMULAS[effect.formula_id].name}.")
+                case "award_points":  # decision 256
+                    circle = self.content.circles[effect.circle_id].name
+                    lines.append(f"Circle points: {effect.points:+d} for {circle}" + (f", {effect.reason}" if effect.reason else ""))
+                case "unlock":
+                    lines.append(f"Open now: {self.content.locations[effect.location_id].name}")
                 case "adjust_formula" if effect.points:
                     lines.append(f"{rules.FORMULAS[effect.formula_id].name} mastery rises by {effect.points}.")
         return lines
@@ -999,7 +1006,7 @@ class GameMaster:
     def _action_text(self, action: Action, title: Callable[[str], str]) -> str:
         npcs = self._npc_names()
         match action:
-            case Move():
+            case Move() | SneakMove():
                 location = self.content.locations.get(action.destination_id)
                 return f"go to {location.name if location else action.destination_id}"
             case Examine() | Gather():
@@ -1024,6 +1031,8 @@ class GameMaster:
             case GiveItem():
                 to = f" to {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
                 return f"hand over {action.quantity} {title(action.item_id)}{to}"
+            case GivePoints():  # decision 256
+                return f"{action.points:+d} Circle points from {npcs.get(action.npc_id, action.npc_id)}"
             case LearnFormula():  # decision 255
                 formula = rules.FORMULAS.get(action.formula_id)
                 return f"learn the formula {formula.name if formula else action.formula_id}"

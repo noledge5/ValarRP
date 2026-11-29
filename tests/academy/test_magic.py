@@ -161,3 +161,43 @@ def test_the_storyteller_learns_in_class_and_casts_with_a_formula(conn):
     assert "Charge left:" in json.dumps(transport.requests[2])
     assert magic(conn).charge == magic(conn).cap - 1
 
+
+def test_a_turn_with_magic_must_propose_its_roll_and_a_named_formula_is_found(conn):
+    """Measured (decision 256): models told a draw without its roll, and left the formula out of a roll on Push."""
+    put(conn, "formulae_room")
+    turn(conn, "l1", LearnFormula(formula_id=PUSH))
+    transport = FakeTransport(
+        story("The chair skids away before you even think."),  # no roll: invalid for magic, asked again
+        story("You raise your palm toward the chair.", roll={"skill": "Force", "formula": None, "difficulty": "average",
+                                                              "reason": "First real Push at the chair", "against": None}),
+    )
+    teller(conn, transport).play("t1", "I use Push on the chair.")
+    assert len(transport.requests) == 2
+    roll = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll
+    assert roll.dc == 12 and roll.stakes[-1] == "Draws 1 charge (Push)"
+
+
+def test_plain_words_are_no_magic_but_names_and_magic_words_are():
+    from valar.turn_pipeline import uses_magic
+
+    assert not uses_magic("I push the door open and find a seat.")
+    assert uses_magic("I use Push on the door.") and uses_magic("I cast something at him")
+    assert uses_magic("I try featherlift on my inkpot") and uses_magic("I draw raw at the table")
+
+
+def test_practising_what_the_lesson_teaches_learns_it_and_asking_to_learn_is_enough(conn):
+    """Measured (decision 256): practising Featherlift in the lesson that teaches it was charged as a raw draw, and
+    "I learn what Kaltenbach teaches" came without a learn change."""
+    put(conn, "formulae_room")
+    transport = FakeTransport(
+        story("You fix your eyes on the inkpot and breathe the shape in.",
+              roll={"skill": "Force", "formula": None, "difficulty": "easy", "reason": "Featherlift the inkpot",
+                    "against": None}),
+        story("Kaltenbach chalks both shapes on the slate and you copy them line by line."),
+    )
+    master = teller(conn, transport)
+    master.play("t1", "I practise Featherlift on my inkpot.")
+    assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.stakes[-1] == "Draws 1 charge (Featherlift)"
+    conn.execute("DELETE FROM open_roll")
+    master.play("t2", "I learn what Kaltenbach teaches.")
+    assert {f.name for f in magic(conn).formulas} == {"Push", "Featherlift"}

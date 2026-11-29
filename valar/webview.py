@@ -89,6 +89,9 @@ def render_situation(status: queries.StatusResult, url: str) -> str:
         chips.append(("circle", f"Circle: {e(status.circle)}"))
     if status.magic is not None:  # decision 255
         chips.append(("charge", f"Charge {status.magic.charge}/{status.magic.cap}"))
+    own = next((p for name, p in status.cup if name == status.circle), None)
+    if own is not None:  # decision 256
+        chips.append(("cup", f"{e(status.circle)} {own} pts"))
     warn = []
     if status.magic is not None and status.magic.burn:
         warn.append(("burn", f"Storm-burn −{status.magic.burn}"))
@@ -379,6 +382,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         for f in (status.magic.formulas if status.magic else ())
     )
     taught = ", ".join(status.magic.taught_here) if status.magic else ""
+    cup = "".join(f"<li{key_attr('cup-' + str(n))}><span>{e(name)}</span><span>{points}</span></li>"
+                  for n, (name, points) in enumerate(status.cup))
     pack = "".join(
         f"<li{key_attr('item-' + item)}><span>{e(session.title(item))}</span><span>{q}</span></li>"
         for item, q in status.inventory.items()
@@ -392,6 +397,7 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + (f'<h3>Timetable</h3><ul class="punkte agenda">{agenda}</ul>' if agenda else "")
+        + (f'<h3>Circle Cup</h3><ul class="liste">{cup}</ul>' if cup else "")
         + (f'<h3>Formulas</h3><ul class="liste">{formulas}</ul>' if formulas else "")
         + (f'<p class="klein">Taught here now: {e(taught)}</p>' if taught else "")
         + (f'<h3>Skills</h3><ul class="liste">{skills}</ul>' if skills else "")

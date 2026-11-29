@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -30,6 +30,11 @@ MIGRATIONS: dict[int, str] = {
         " ticks INTEGER NOT NULL DEFAULT 0 CHECK (ticks >= 0), learned_at INTEGER NOT NULL DEFAULT 0,"
         " PRIMARY KEY (campaign_id, player_id, formula_id),"
         " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
+    # decision 256: the Circle Cup and opened locks
+    16: "CREATE TABLE IF NOT EXISTS circle_points (campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id),"
+        " circle_id TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (campaign_id, circle_id)) STRICT;"
+        " CREATE TABLE IF NOT EXISTS unlocked (campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id),"
+        " location_id TEXT NOT NULL, PRIMARY KEY (campaign_id, location_id)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -67,6 +72,21 @@ CREATE TABLE IF NOT EXISTS player (
     burn          INTEGER NOT NULL DEFAULT 0 CHECK (burn BETWEEN 0 AND 6),
     storm_marks   INTEGER NOT NULL DEFAULT 0 CHECK (storm_marks >= 0),
     PRIMARY KEY (campaign_id, player_id)
+) STRICT;
+
+-- The Circle Cup (decision 256): points per Circle; a missing row means 0.
+CREATE TABLE IF NOT EXISTS circle_points (
+    campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id),
+    circle_id   TEXT NOT NULL,
+    points      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (campaign_id, circle_id)
+) STRICT;
+
+-- Locked places opened for good (decision 256).
+CREATE TABLE IF NOT EXISTS unlocked (
+    campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id),
+    location_id TEXT NOT NULL,
+    PRIMARY KEY (campaign_id, location_id)
 ) STRICT;
 
 -- Formulas the character has learned (decision 255), mastery 0 to 100 with ticks like a skill.

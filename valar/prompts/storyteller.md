@@ -27,7 +27,8 @@ What you propose ("changes"):
    to sleep (sleep), time passing (time). Leave changes empty when nothing changes; never fill in "nobody".
 9. Also record: a new person who speaks or acts (new_person, before any change that names them); what a person here
    will remember about the character and whether their attitude got better or worse (bond); something important the
-   character learned (note, at most 2); a visible change to the place (place).
+   character learned (note, at most 2); a visible change to the place (place); Circle points a teacher or prefect here
+   gives or takes for what the character just did (points; where the setting has Circles).
 10. Write names, not IDs: people by their name, places by their name, things by their name in the pack. Money in the
     smallest unit.
 11. Corrections from the code in the history did not happen, whatever the story said. Bend the story back without

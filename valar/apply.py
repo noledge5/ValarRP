@@ -14,6 +14,8 @@ from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
+    AwardPoints,
+    Unlock,
     AddFormula,
     AdjustFormula,
     LowerAttribute,
@@ -260,6 +262,11 @@ def apply_effects(
                 _npc_update(conn, campaign_id, effect.npc_id, "follows", player_id if effect.follows else None)
             case MoveNpc():
                 _npc_update(conn, campaign_id, effect.npc_id, "location_id", effect.location_id)
+            case AwardPoints():
+                _award_points(conn, campaign_id, effect.circle_id, effect.points)
+            case Unlock():
+                conn.execute("INSERT OR IGNORE INTO unlocked (campaign_id, location_id) VALUES (?, ?)",
+                             (campaign_id, effect.location_id))
             case SetCharge():
                 _player_update(conn, campaign_id, player_id, "charge = ?, charge_at = ?", (effect.charge, effect.at))
             case SetBurn():
@@ -608,7 +615,17 @@ def _create_campaign_page(conn: sqlite3.Connection, campaign_id: str, effect: Cr
     )
 
 
+def _award_points(conn: sqlite3.Connection, campaign_id: str, circle_id: str, points: int) -> None:
+    conn.execute(
+        "INSERT INTO circle_points (campaign_id, circle_id, points) VALUES (?, ?, ?)"
+        " ON CONFLICT (campaign_id, circle_id) DO UPDATE SET points = points + excluded.points",
+        (campaign_id, circle_id, points),
+    )
+
+
 def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -> None:
+    for circle_id, points in effect.points.items():  # decision 256
+        _award_points(conn, campaign_id, circle_id, points)
     for day in effect.players:
         if day.ate and not MEALS_PROVIDED:  # the academy feeds everyone (decision 254)
             _remove_items(conn, campaign_id, day.player_id, RemoveItems(item_id=RATION, quantity=1))

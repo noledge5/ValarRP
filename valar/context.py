@@ -287,6 +287,8 @@ def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
         lines += [f"Circle: {circle}", *status.agenda]
+    if status.cup:  # decision 256
+        lines.append("Circle Cup: " + " · ".join(f"{name} {points}" for name, points in status.cup))
     if status.magic is not None:  # decision 255
         m = status.magic
         line = f"Charge: {m.charge} of {m.cap} (one back every {m.regen_minutes} min; a night's sleep fills it)"
