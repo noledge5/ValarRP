@@ -233,3 +233,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A named meal or lesson is found in the whole day's timetable at the place, not only the next entry (measured:
        "At lunch" during Formulae told lunch in an empty hall at 10:30). The points form asks the text to name the
        same number (measured: "a point" told, 5 given).
+
+257. **The web page on a phone, and quieter chrome** (Hallmark restyle with an unslop pass; the Pergament direction of
+     decision 185 stays):
+     - Every control on a phone is at least 44px to hit: buttons, the suggestions, the action and speech switch, the
+       drawer tabs and its close button, the report link. The status line in the head scrolls sideways in one row
+       instead of wrapping.
+     - The drawer fills the phone's width (a sliver of story beside it could not be tapped). While a roll is open the
+       suggestions are hidden, so the story above the roll card stays in view.
+     - Labels and buttons in sentence case without tracking; status entries are divided by hairlines, not middle dots;
+       side stripes became hairline boxes; disabled controls change fill, ink and cursor, not only opacity.
+     - Every colour goes through a token at `:root` (tints with `color-mix`); `overflow-x: clip` on html and body.

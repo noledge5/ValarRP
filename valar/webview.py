@@ -303,9 +303,9 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
     stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # Entscheidung 231
     return (
         f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
-        f"<p class=\"probe-titel\">Open check: <strong>{e(name)}</strong>, DC {roll.dc} · bonus {roll.bonus:+d} ·"
+        f"<p class=\"probe-titel\">Open check: <strong>{e(name)}</strong>, DC {roll.dc}, bonus {roll.bonus:+d},"
         f" need {max(roll.dc - roll.bonus, 1)}+</p>"
-        f'<p class="grund">Reason: {e(roll.reason)}</p>{stakes}{against}<p class="klein">{ticks} · takes {roll.minutes} min</p></div>'
+        f'<p class="grund">Reason: {e(roll.reason)}</p>{stakes}{against}<p class="klein">{ticks}, takes {roll.minutes} min</p></div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
         # decision 252: one tap per number instead of typing (244: the die stays analog)
         '<fieldset class="wuerfel"><legend>Your d20</legend>'
@@ -393,7 +393,7 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         for quest, state in status.quests.items()
     )
     return (
-        f'<h2>{e(status.name)}</h2><p class="klein">Level {status.level} · {e(status.location_name)}</p>'
+        f'<h2>{e(status.name)}</h2><p class="klein">Level {status.level}, {e(status.location_name)}</p>'
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + (f'<h3>Timetable</h3><ul class="punkte agenda">{agenda}</ul>' if agenda else "")
