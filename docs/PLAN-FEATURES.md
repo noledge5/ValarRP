@@ -12,6 +12,8 @@ found two bugs. The long-run harness is parked for now.
 
 Each is kept small: the model proposes, the code decides, as before.
 
+All ten are built (decisions 264 to 270, 2026-11-29); the author's playtest comes next.
+
 | # | Feature | What the player gets |
 |---|---|---|
 | F1 | Day summaries and "previously" | At night the day is summed up in a few sentences; the model remembers weeks back, and a returning player reads what happened last |
