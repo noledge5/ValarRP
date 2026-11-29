@@ -28,7 +28,7 @@ has a `request_id` (a repeated request changes nothing), a revision check and on
 | R0 | Brief: decisions 241 to 248, archive, English docs, branch `rework/akademie` | done |
 | R1 | Setting as data (`valar/settings/`), schema 13 with migrations, one open roll per character, provider chain hands over on errors, English rules doc | done |
 | R2 | New turn: one call with proposed changes checked by the code, corrections, names instead of IDs, companions, routine without rolls, tap-to-roll; measured in [docs/STRESS-R2.md](docs/STRESS-R2.md) | done |
-| R3 | Academy content: campus, Circles, teachers, classmates, timetable, English game; "The first week" playable | in progress: content and engine done, English UI next, then playtest |
+| R3 | Academy content: campus, Circles, teachers, classmates, timetable, English game; "The first week" playable | built; the author's playtest decides |
 | R4 | Magic: formulas, charge, storm-burn | |
 | R5 | School systems: time blocks, calendar, standing, grades, threads, recap, repetition guard | |
 | R6 | Local models: prose + data block, streaming, profiles, LAN access; new stress test | |
@@ -115,7 +115,7 @@ python -m valar.cli --db spiel.db < script.txt  # a whole run from a script
 python -m valar.cli --db spiel.db --modell modelle.toml   # with the game master
 ```
 
-The command words are still German until the rework replaces them (`schau`, `status`, `gehe`, `wurf 14`, `hilfe`, …).
+Command words: `look`, `status`, `go`, `roll 14`, `help`, … (the old German words still work).
 
 ## World wiki and map
 
