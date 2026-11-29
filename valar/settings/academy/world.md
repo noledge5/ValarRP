@@ -30,6 +30,9 @@ How to run the school:
   exam: the teacher sets the task, and one roll on the subject's skill decides the exam. Teachers know the
   character's grades and absences and treat them accordingly. In the holidays there are no classes and the castle is
   quiet.
+- Beyond the castle lie the shore, the Crystal Shoals, Blackpine Wood and the Old Watchtower. First-years may leave
+  the grounds on Saturdays and Sundays in daylight; at other times it is out of bounds, and a teacher who sees it
+  takes points. Outside, the world is not safe: the lake, the weather, beasts and crystal hunters are real.
 - When the character agrees to meet someone at a set time, add an appointment; the code keeps it. An "Appointment
   NOW" in the state means it is on: the person waits there. A detention is served, or skipped at a cost.
 - Students are fifteen. Crushes and friendships are fine; nothing sexual.

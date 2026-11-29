@@ -413,3 +413,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        for the move up to the moment it lands and a roll against the opponent. Charge is spent as with any casting.
      - Every real roll during the duel is an exchange: success or better wins it. Two exchanges won or lost end the
        duel; the castle talks about who beat whom, and the opponent remembers it.
+
+269. **Outings** (F9 of [PLAN-FEATURES.md](PLAN-FEATURES.md)): four places around the lake (Shingle Shore, Crystal
+     Shoals, Blackpine Wood, Old Watchtower) with a wiki page `orte/lakeshore.md`, and a free Sunday afternoon on the
+     shore (students go there 14:00–17:00, not on the arrival day). world.md: first-years may leave the grounds on
+     Saturdays and Sundays in daylight; otherwise it is out of bounds, and the world outside is not safe.
