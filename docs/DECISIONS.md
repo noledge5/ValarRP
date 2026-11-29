@@ -312,3 +312,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - People shows who someone is at school (the roster's title, e.g. "first-year, guild child from Sturmhagen") and
        their Circle instead of the bare template ("Student").
      - Compass directions follow the setting's language (measured: "SO" for south-east in the English academy).
+     - Naming the next lesson during a lesson waits for the bell: the prompt says the lesson here runs to its end
+       first (measured: "I go to Crystal Lore" at 08:35 was told as leaving Lifeflow early).
+     - A lesson told in a sentence of summary teaches no formula (measured: an afternoon skipped over had the
+       character "manage a Shield" they never learned).

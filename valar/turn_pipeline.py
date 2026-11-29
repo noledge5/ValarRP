@@ -728,8 +728,12 @@ class Storyteller(GameMaster):
                     " code lets the evening pass, sends the character to bed in their Circle's tower, and takes them to"
                     f" {place} for {entry.start}. Tell the evening and the night in a sentence or two and play from the"
                     " start of it; propose no move, no time and no sleep.")
+        status = self._status()
+        on = next((e for e in schedule.active(self.content, status.clock.day, schedule.minute_of(status.clock.time))
+                   if e.location_id == status.location_id and e is not entry), None)
+        stay = f"{on.what} here runs to its end first (the character stays to the bell); " if on and wait else ""
         when = (f"it has begun ({entry.start}–{entry.end}): the character comes in late" if wait == 0
-                else f"the clock runs on to {entry.start}, when it begins")
+                else f"{stay}the clock runs on to {entry.start}, when it begins")
         way = "" if here else f"the code takes the character to {place} and "
         return (f"Timetable: the player's words name {entry.what} ({place}, {entry.start}–{entry.end}). Then {way}{when}."
                 " Tell the way or the wait in one sentence and play the scene there; propose no move and no time.")

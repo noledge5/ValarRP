@@ -169,6 +169,15 @@ def test_a_named_lesson_elsewhere_is_walked_to_and_waited_for(conn):
     assert (status(conn).location_id, clock(conn).time) == ("crystal_vault", "10:30")
 
 
+def test_the_next_lesson_named_during_a_lesson_waits_for_the_bell(conn):
+    """Measured (decision 261): "I go to Crystal Lore" at 08:35 in Lifeflow was told as leaving Mother Holm early."""
+    setup(conn, "infirmary", WEDNESDAY_0700 + 95, circle="wardstone")
+    transport = FakeTransport(story("You go down to the vault after the bell.", [{"type": "move", "to": "Crystal Vault"}]))
+    teller(conn, transport).play("t1", "I go to Crystal Lore.")
+    assert "Lifeflow and Healing here runs to its end first (the character stays to the bell)" in prompt(transport)
+    assert (status(conn).location_id, clock(conn).time) == ("crystal_vault", "10:30")
+
+
 def test_lunch_named_at_breakfast_is_waited_for_and_speech_and_skipping_are_not(conn):
     """Measured (decision 258): "At lunch I ask Lene" at 07:35 was told as lunch at breakfast; "I skip Lifeflow" and
     a question in quotes must not wait."""
