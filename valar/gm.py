@@ -28,6 +28,7 @@ from valar.models import (
     SneakMove,
     Appoint,
     ChangeThread,
+    Duel,
     GivePoints,
     LearnFormula,
     ACTIONS,
@@ -1024,6 +1025,9 @@ class GameMaster:
                                  f" {effect.start // 60:02d}:{effect.start % 60:02d}, {place}")
                 case "set_appointment":
                     lines.append(f"{'Kept' if effect.status == 'kept' else 'Missed'}: {effect.what}")
+                case "set_duel":  # decision 268
+                    who = self._npc_names().get(effect.npc_id, effect.npc_id)
+                    lines.append(f"Duel with {who} over" if effect.over else f"Duel with {who}: {effect.wins} to {effect.losses}")
                 case "set_demerits" if effect.demerits and self.content.detention is not None:
                     lines.append(f"Demerits: {effect.demerits} of {self.content.detention.demerits}")
                 case "adjust_formula" if effect.points:
@@ -1068,6 +1072,8 @@ class GameMaster:
                 return f"hand over {action.quantity} {title(action.item_id)}{to}"
             case GivePoints():  # decision 256
                 return f"{action.points:+d} Circle points from {npcs.get(action.npc_id, action.npc_id)}"
+            case Duel():  # decision 268
+                return f"duel with {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else "yield the duel"
             case ChangeThread():  # decision 267
                 return f"change how it goes: {action.text}"
             case Appoint():  # decision 265

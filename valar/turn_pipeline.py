@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from valar import apply, queries, rules, schedule
 from valar.changes import (
     CirclePoints,
+    DuelChange,
     MakeAppointment,
     ThreadChange,
     LearnSpell,
@@ -72,6 +73,7 @@ from valar.models import (
     SneakMove,
     Appoint,
     ChangeThread,
+    Duel,
     GivePoints,
     LearnFormula,
     FUND,
@@ -137,6 +139,8 @@ CHANGE_FORMS = (
     '- {"type": "appointment", "who": "name" or null, "place": "place name", "day": "today" or "tomorrow" or a weekday,'
     ' "at": "HH:MM", "what": "short"}: only when the character agrees to meet someone at a set time; the code keeps it',
     '- {"type": "thread", "key": "…", "outcome": "one sentence"}: only where a hidden thread in the state says so',
+    '- {"type": "duel", "with": "name" or null}: a formal duel with someone here begins (both agree, wands out);'
+    ' null: the character yields a duel that is on',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
     ' null}: how long the turn takes when nothing else takes time; until_next = to the end of the lesson or meal going on'
     ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
@@ -214,7 +218,7 @@ class Storyteller(GameMaster):
         memory = self._memory()
         built = self._context(text, memory.last_narration)
         can_roll = self._status().open_roll is None
-        magic = can_roll and uses_magic(text)
+        magic = can_roll and (uses_magic(text) or self._status().duel is not None)  # a duel's turn is a roll (268)
         adapter, lines = self._reply_form(roll=can_roll, must_roll=magic)
         appointment = self._appointment(text) if can_roll else None
         if appointment is not None:  # decision 258: the code walks there and waits; the model tells it
@@ -642,6 +646,13 @@ class Storyteller(GameMaster):
                     "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
                 return Appoint(npc_id=match(change.who, people), location_id=location_id, day=day,
                                start=schedule.minute_of(change.at), what=_clean(change.what)[:120]), ""
+            case DuelChange():  # decision 268
+                if change.with_ is None:
+                    return Duel(), ""
+                npc_id = match(change.with_, here)
+                if npc_id is None:
+                    return None, t("not_here", who=change.with_)
+                return Duel(npc_id=npc_id), ""
             case ThreadChange():  # decision 267
                 key = match(change.key, {k: thread.title for k, thread in self.content.threads.items()})
                 if key is None:
@@ -967,7 +978,8 @@ class Storyteller(GameMaster):
                           if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
                           and not (model is CirclePoints and not self.content.circles)
                           and not (model is MakeAppointment and not self.content.timetable)
-                          and not (model is ThreadChange and not self.content.threads))
+                          and not (model is ThreadChange and not self.content.threads)
+                          and not (model is DuelChange and not rules.FORMULAS))
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]

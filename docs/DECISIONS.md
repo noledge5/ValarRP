@@ -405,3 +405,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Talk of the castle (`talk`) also gets the character's deeds others see: a gain or loss of 20 Circle points
        at once, a detention earned or skipped, an exam done brilliantly or failed. Shown for a week with the public
        thread events, at most six.
+
+268. **Duels** (F7 of [PLAN-FEATURES.md](PLAN-FEATURES.md); REWORK-ACADEMY.md 3.4 "Combat"):
+     - The change `{"type": "duel", "with": name}` begins a formal duel with someone here (action `duel`, table
+       `duel`, schema 22); `"with": null` yields one that is on (a loss).
+     - While a duel is on, every turn must propose a roll (like casting): the state says "DUEL on with …" and asks
+       for the move up to the moment it lands and a roll against the opponent. Charge is spent as with any casting.
+     - Every real roll during the duel is an exchange: success or better wins it. Two exchanges won or lost end the
+       duel; the castle talks about who beat whom, and the opponent remembers it.

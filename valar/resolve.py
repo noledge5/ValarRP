@@ -19,6 +19,8 @@ from valar.models import (
     AddTalk,
     Appoint,
     ChangeThread,
+    Duel,
+    SetDuel,
     SetThreadOutcome,
     AwardPoints,
     GivePoints,
@@ -134,6 +136,7 @@ def resolve(
         moves = _cast_moves(conn, campaign_id, content, resolution.effects)
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
+        calendar += _duel_exchange(conn, campaign_id, player_id, content, resolution.check)
         calendar += _talk(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])
         if days or moves or calendar:
             return Accepted([*resolution.effects, *days, *moves, *calendar], resolution.check)
@@ -290,6 +293,57 @@ def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: C
     return out
 
 
+def _duel_end(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, npc_id: str,
+              won: bool, how: str) -> list[Effect]:
+    names = dict(conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (campaign_id,)).fetchall())
+    player = conn.execute("SELECT name FROM player WHERE campaign_id = ? AND player_id = ?",
+                          (campaign_id, player_id)).fetchone()[0]
+    bond = conn.execute("SELECT attitude FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
+                        (campaign_id, npc_id, player_id)).fetchone()
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    other = names.get(npc_id, npc_id)
+    text = f"{player} beat {other} in a duel" if won else f"{other} beat {player} in a duel"
+    return [SetDuel(npc_id=npc_id, over=True),
+            AddTalk(day=day, text=f"{text} ({how})."[:300]),
+            SetBond(npc_id=npc_id, attitude=bond["attitude"] if bond else 0,
+                    text=("Lost a duel to the character" if won else "Beat the character in a duel")[:200])]
+
+
+def _resolve_duel(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Duel,
+                  content: Content) -> Resolution:
+    """A duel begins with someone here; without anyone, the character yields (decision 268)."""
+    on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
+                      (campaign_id, player_id)).fetchone()
+    if action.npc_id is None:
+        if on is None:
+            return Rejected("no_duel", "There is no duel to yield.")
+        return Accepted(_duel_end(conn, campaign_id, player_id, content, on["npc_id"], False, "the character yielded"))
+    if on is not None:
+        return Rejected("duel_on", "A duel is already on.")
+    player = _check_player(conn, campaign_id, player_id)
+    npc = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                       (campaign_id, action.npc_id)).fetchone()
+    if player is None or npc is None or npc["location_id"] != player["location_id"]:
+        return Rejected("not_here", "Only someone here can be challenged.")
+    return Accepted([SetDuel(npc_id=action.npc_id)])
+
+
+def _duel_exchange(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+                   check: CheckResult | None) -> list[Effect]:
+    """Every real roll during a duel is an exchange: success or better wins it; two exchanges win the duel."""
+    if check is None or check.die is None:
+        return []
+    on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
+                      (campaign_id, player_id)).fetchone()
+    if on is None:
+        return []
+    won = check.outcome in ("success", "critical_success")
+    wins, losses = on["wins"] + won, on["losses"] + (not won)
+    if wins >= 2 or losses >= 2:
+        return _duel_end(conn, campaign_id, player_id, content, on["npc_id"], wins >= 2, f"{wins} to {losses}")
+    return [SetDuel(npc_id=on["npc_id"], wins=wins, losses=losses)]
+
+
 def _resolve_appoint(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Appoint,
                      content: Content) -> Resolution:
     if action.location_id not in content.locations:
@@ -406,6 +460,8 @@ def _resolve(
             return _resolve_give_points(conn, campaign_id, player_id, action, content)
         case Appoint():  # decision 265
             return _resolve_appoint(conn, campaign_id, player_id, action, content)
+        case Duel():  # decision 268
+            return _resolve_duel(conn, campaign_id, player_id, action, content)
         case ChangeThread():  # decision 267
             return _resolve_change_thread(conn, campaign_id, player_id, action, content)
         case PassTime():

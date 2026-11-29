@@ -306,6 +306,15 @@ class ChangeThread(BaseModel):
     text: str = Field(min_length=1, max_length=300)
 
 
+class Duel(BaseModel):
+    """A duel begins with someone here, or (no npc_id) the character yields (decision 268)."""
+
+    model_config = _STRICT
+
+    type: Literal["duel"] = "duel"
+    npc_id: str | None = None
+
+
 class LearnFormula(BaseModel):
     """The character learns a formula that a lesson here or a book here teaches (decision 255)."""
 
@@ -397,6 +406,7 @@ Action = Annotated[
     | GivePoints
     | Appoint
     | ChangeThread
+    | Duel
     | SneakMove
     | PassTime,
     Field(discriminator="type"),
@@ -677,6 +687,18 @@ class AddTalk(BaseModel):
     text: str = Field(min_length=1, max_length=300)
 
 
+class SetDuel(BaseModel):
+    """The duel's score, or its end (decision 268)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_duel"] = "set_duel"
+    npc_id: str = Field(min_length=1)
+    wins: int = Field(default=0, ge=0, le=2)
+    losses: int = Field(default=0, ge=0, le=2)
+    over: bool = False
+
+
 class SetDemerits(BaseModel):
     """Demerits toward the next detention (decision 265), absolute."""
 
@@ -931,7 +953,8 @@ Effect = Annotated[
     | SetDemerits
     | AddMark
     | SetThreadOutcome
-    | AddTalk,
+    | AddTalk
+    | SetDuel,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -978,6 +1001,8 @@ RejectCode = Literal[
     "bad_appointment",
     "unknown_thread",
     "truth_unknown",
+    "duel_on",
+    "no_duel",
 ]
 
 

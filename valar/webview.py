@@ -375,6 +375,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append(("malus", "Malus on checks", signed(c.malus)))
     if status.attribute_points:
         fields.append(("punkte", "Attribute points in the pool", str(status.attribute_points)))
+    if status.duel:  # decision 268
+        fields.append(("duel", "Duel", status.duel))
     if status.demerits and session.content.detention is not None:  # decision 265
         fields.append(("demerits", "Demerits", f"{status.demerits} of {session.content.detention.demerits}"
                                                 " (then detention)"))

@@ -372,6 +372,10 @@ def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     if status.grades:  # decision 266: teachers know how the character is doing
         lines.append("Grades this term: " + ", ".join(
             f"{g.subject} {g.grade}" + (f" (absent {g.absent}x)" if g.absent else "") for g in status.grades))
+    if status.duel:  # decision 268
+        lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn is one exchange: tell the"
+                     " character's move up to the moment it lands and propose the roll against the opponent, on a"
+                     " magic effect with the formula used (or Athletics to dodge); the code counts the score.")
     if status.demerits:  # decision 265
         lines.append(f"Demerits: {status.demerits} (three bring a detention)")
     if status.magic is not None:  # decision 255

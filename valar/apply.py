@@ -17,6 +17,7 @@ from valar.models import (
     AddAppointment,
     AddMark,
     AddTalk,
+    SetDuel,
     SetThreadOutcome,
     AwardPoints,
     SetAppointment,
@@ -292,6 +293,13 @@ def apply_effects(
             case AddTalk():
                 conn.execute("INSERT INTO talk (campaign_id, day, text) VALUES (?, ?, ?)",
                              (campaign_id, effect.day, effect.text))
+            case SetDuel():  # decision 268
+                if effect.over:
+                    conn.execute("DELETE FROM duel WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id))
+                else:
+                    conn.execute("INSERT OR REPLACE INTO duel (campaign_id, player_id, npc_id, wins, losses)"
+                                 " VALUES (?, ?, ?, ?, ?)", (campaign_id, player_id, effect.npc_id, effect.wins,
+                                                             effect.losses))
             case SetDemerits():
                 conn.execute("UPDATE player SET demerits = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.demerits, campaign_id, player_id))

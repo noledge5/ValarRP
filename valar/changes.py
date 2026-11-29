@@ -170,6 +170,14 @@ class ThreadChange(BaseModel):
     outcome: str = Field(min_length=1, max_length=300)
 
 
+class DuelChange(BaseModel):
+    """A formal duel with someone here begins (decision 268); "with": null when the character yields."""
+
+    model_config = _STRICT
+    type: Literal["duel"] = "duel"
+    with_: str | None = Field(default=None, alias="with", max_length=80)
+
+
 class PlaceChange(BaseModel):
     model_config = _STRICT
     type: Literal["place"] = "place"
@@ -177,9 +185,9 @@ class PlaceChange(BaseModel):
 
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | MakeAppointment | ThreadChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+          | MakeAppointment | ThreadChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment, ThreadChange)  # become game turns with consequences
+        MakeAppointment, ThreadChange, DuelChange)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):

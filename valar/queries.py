@@ -293,6 +293,7 @@ class StatusResult(BaseModel):
     grades: list[GradeView] = []  # this term (decision 266)
     calendar: list[str] = []  # school year, term, exams, holidays (decision 266)
     cup_winners: list[tuple[int, str]] = []  # (year, Circle name)
+    duel: str | None = None  # "Wendel Pfaff, 1 to 0" while a duel is on (decision 268)
 
 
 def look(
@@ -547,6 +548,9 @@ def status(
         demerits=player["demerits"],
         grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
         calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),
+        duel=next((f"{row[0]}, {row[1]} to {row[2]}" for row in conn.execute(
+            "SELECT n.name, d.wins, d.losses FROM duel d JOIN npc n ON n.campaign_id = d.campaign_id"
+            " AND n.npc_id = d.npc_id WHERE d.campaign_id = ? AND d.player_id = ?", (campaign_id, player_id))), None),
         cup_winners=[(row[0], content.circles[row[1]].name) for row in conn.execute(
             "SELECT year, circle_id FROM cup_winner WHERE campaign_id = ? ORDER BY year", (campaign_id,))
             if row[1] in content.circles],

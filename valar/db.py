@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -63,6 +63,10 @@ MIGRATIONS: dict[int, str] = {
         " PRIMARY KEY (campaign_id, thread)) STRICT;"
         " CREATE TABLE IF NOT EXISTS talk (talk_id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT NOT NULL,"
         " day INTEGER NOT NULL CHECK (day >= 1), text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300)) STRICT",
+    # decision 268: duels
+    21: "CREATE TABLE IF NOT EXISTS duel (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, npc_id TEXT NOT NULL,"
+        " wins INTEGER NOT NULL DEFAULT 0 CHECK (wins BETWEEN 0 AND 2),"
+        " losses INTEGER NOT NULL DEFAULT 0 CHECK (losses BETWEEN 0 AND 2), PRIMARY KEY (campaign_id, player_id)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -242,6 +246,16 @@ CREATE TABLE IF NOT EXISTS talk (
     campaign_id TEXT NOT NULL,
     day         INTEGER NOT NULL CHECK (day >= 1),
     text        TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300)
+) STRICT;
+
+-- A duel going on (decision 268): best of three exchanges against one NPC.
+CREATE TABLE IF NOT EXISTS duel (
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    npc_id      TEXT NOT NULL,
+    wins        INTEGER NOT NULL DEFAULT 0 CHECK (wins BETWEEN 0 AND 2),
+    losses      INTEGER NOT NULL DEFAULT 0 CHECK (losses BETWEEN 0 AND 2),
+    PRIMARY KEY (campaign_id, player_id)
 ) STRICT;
 
 -- A summary of the exchanges up to `upto` (an exchange_id), written by the model at the end of a day (decision 264).
