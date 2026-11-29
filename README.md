@@ -107,6 +107,16 @@ network. **Updates:** after a merge CI rebuilds the image (about 5 minutes); the
 Manager (`pull_policy: always` fetches the new version). A plain stop and start fetches nothing. The running version is
 shown under Settings → Version.
 
+**Automatic updates** (decision 259): DSM → Control Panel → Task Scheduler → Create → Scheduled Task → User-defined
+script. User `root`, schedule daily or hourly, script:
+
+```sh
+cd /volume1/docker/valarrp && /usr/local/bin/docker compose pull -q && /usr/local/bin/docker compose up -d && /usr/local/bin/docker image prune -f
+```
+
+It fetches the newest image and recreates the container only when the image changed; game data in `daten/` stays.
+Use your project folder if it is not `docker/valarrp`. Select the task and press Run once to try it.
+
 ## Play without a model
 
 ```bash

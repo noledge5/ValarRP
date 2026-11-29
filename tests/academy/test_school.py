@@ -278,3 +278,16 @@ def test_a_lesson_that_is_over_is_named_with_its_next_time_and_staff_eat_in_the_
     teller(conn, transport).play("t1", "I go to Storm Lore and learn what Magister Weil teaches.")
     assert "Timetable: Storm Lore is not on now; next on Friday, 14:00–15:30 (Storm Tower)" in prompt(transport)
     assert "Henrike Vossberg" in [n.name for n in queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER).npcs]
+
+
+def test_waiting_with_a_roll_waits_for_the_roll(conn):
+    """Measured (decision 258): at 22:41 in the library a reply waited "until next" (a night's sleep, there) and then
+    rolled the lock in the morning."""
+    setup(conn, "library", NIGHT - 19, circle="ironwind")  # day 1, 22:41
+    transport = FakeTransport(story(
+        "You kneel at the grille.",
+        [{"type": "time", "passes": "until_next"}],
+        roll={"skill": "Sleight of Hand", "difficulty": "average", "reason": "Pick the padlock of the sealed stacks",
+              "against": None}))
+    teller(conn, transport).play("t1", "I try to get through the grille into the sealed stacks.")
+    assert clock(conn).day == 1 and status(conn).open_roll.reason == "Get past the brass padlock on the iron grille"

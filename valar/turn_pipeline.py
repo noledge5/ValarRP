@@ -114,6 +114,7 @@ APPOINTMENT_COMMON = {"storm", "crystal", "beast", "ember", "village", "opening"
 APPOINTMENT_ALIASES = {"supper": ("dinner",)}
 NOT_ATTENDING = r"(?:before|after|skip|skips|skipped|skipping|miss|missed|missing|cut|cutting|instead\s+of|without|than)"
 SPEECH = re.compile(r"[\"“”„«»][^\"“”„«»]*[\"“”„«»]")
+FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # measured: a secret in Chinese (258)
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|my room|sleeping quarters|common room)\b", re.IGNORECASE)
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
 ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
@@ -235,7 +236,7 @@ class Storyteller(GameMaster):
         story = _story(reply.value.text)
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle)}
         applied = self._apply(request_id, reply.value.changes, check=None, manifest=manifest, said=text,
-                              appointment=appointment, ending=ending)
+                              appointment=appointment, ending=ending, rolling=can_roll and reply.value.roll is not None)
         ideas = _suggestions(reply.value.ideas)
 
         turn = None
@@ -373,7 +374,7 @@ class Storyteller(GameMaster):
     def _apply(
         self, request_id: str, changes: tuple, *, check: CheckResult | None, manifest: dict | None = None, letter: str = "",
         said: str = "", rolled_skill: str | None = None, appointment: tuple[ScheduleEntry, int] | None = None,
-        ending: ScheduleEntry | None = None,
+        ending: ScheduleEntry | None = None, rolling: bool = False,
     ) -> _Applied:
         """Submits the proposed changes as actions: new people first, then hard changes in their order, then notes,
         memory and the place. Every refusal or trim of a hard change becomes a correction line."""
@@ -472,6 +473,8 @@ class Storyteller(GameMaster):
             learning = []
         if appointment is not None and check is None and out.opened is None:
             manifest = self._keep(request_id, letter, out, appointment, manifest)
+        elif rolling:  # the roll takes its own time; waiting first put a night's sleep before a lock (measured, 258)
+            pass
         elif check is None and out.opened is None and not slept and (span or not took_time):  # decision 254: on a timetable, talk takes time too
             # an explicit "time" comes after a move (walk to class, then wait for it); without one, a quiet turn
             # takes TURN_MINUTES
@@ -481,6 +484,14 @@ class Storyteller(GameMaster):
             if passing is None and problem:
                 out.corrections.append(t("not_happened", what=problem))
                 passing = PassTime(minutes=rules.TURN_MINUTES) if rules.TURN_MINUTES else None
+            bed = self._bed() if isinstance(passing, Sleep) else None
+            if bed is not None:  # "until tomorrow" is sleep, and sleep is in the Circle's tower (decision 258)
+                try:
+                    out.steps.append((Move(destination_id=bed), self._submit_step(
+                        request_id, f"{letter}tb", Move(destination_id=bed), self._status().revision, manifest)))
+                    manifest = None
+                except RequestIdConflict:
+                    pass
             if passing is not None:
                 try:
                     out.steps.append((passing, self._submit_step(request_id, f"{letter}t", passing,
@@ -866,6 +877,8 @@ class Storyteller(GameMaster):
                              reason=reason, gain=gain, loss=proposal.loss, formula_id=formula_id), ""
 
     def _soft(self, request_id: str, action: Action) -> list[TurnResult]:
+        if FOREIGN_SCRIPT.search(action.model_dump_json()):  # a note in another script: not kept (decision 258)
+            return []
         try:
             result = self._submit(request_id, action, self._status().revision, None)
         except RequestIdConflict:

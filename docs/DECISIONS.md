@@ -286,3 +286,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        pack only as the win of a roll (measured: "sealed stacks is not here and gives nothing").
      - Staff eat with everyone at meals, as teachers do (measured: the prefect who handed over a note at lunch was
        "not here").
+     - While the reply proposes a roll, the turn's own waiting is dropped: the roll takes its time (measured: at 22:41
+       "until next" became a night's sleep in the library, and the lock was rolled in the morning). Sleep that comes
+       from waiting "until tomorrow" walks to the Circle's common room first, like any sleep.
+     - Soft changes (notes, secrets, memories) in another script are not kept (measured: a secret in Chinese).
+
+259. **Updates on the Synology by its own task scheduler:** a scheduled task as root runs `docker compose pull` and
+     `up -d` in the project folder (README "Automatic updates"); the container is recreated only when the image
+     changed. No Watchtower: the original is archived (December 2025) and a fork with access to the Docker socket is
+     not worth the risk for this.
