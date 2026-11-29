@@ -120,3 +120,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The prompt (`valar/prompts/storyteller.md`) is English; it narrates in the setting's `language` and
        describes the world from the setting's `world.md`. Player-facing strings of the code stay in the game's
        language (German until R3).
+253. **The one-call turn is the default** (R2, measured in [STRESS-R2.md](STRESS-R2.md); replaces 215 in part):
+     - `pipeline = "one_call"` is the default in `modelle.toml`; `"two_calls"` stays selectable until R3 has
+       been played, then it goes.
+     - The measured slips are absorbed by the code: a narration under 20 characters is an invalid reply; names that
+       mean nobody are ignored; "leaves" for someone who is not following, "joins" for someone already following or
+       not known here, and gifts "from" a place after a roll change nothing and are not shown; repeated changes count
+       once; a model's own copy of the roll announcement is cut; at most 3 corrections are shown per call.
+     - **Mistral Medium 3.1 is gone from OpenRouter** (HTTP 404). Mistral Large 2512 takes its place at the head of
+       the chain: as faithful in the stress test, about 6 s per call, cheaper than Mistral Medium 3.5.
+     - Not carried into the one-call turn: handing in the Valar 1 guild quest, gathering and examining as their own
+       actions. The academy brings its own (R3 to R5).

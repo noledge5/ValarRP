@@ -104,8 +104,8 @@ def test_what_the_code_refuses_becomes_a_correction_and_reaches_the_next_turn(co
     result = master.play("r1", "Ich zahle.")
 
     assert money(conn) == START_MONEY
-    assert len(result.corrections) == 2 and result.corrections[0].startswith("Nicht geschehen: ")
-    assert "„Graf Unbekannt“ ist nicht hier" in result.corrections[1]
+    # paying more than one has is corrected; a stranger "joining" is only narration (measured, decision 253)
+    assert len(result.corrections) == 1 and result.corrections[0].startswith("Nicht geschehen: ")
     assert exchange(conn, "r1")["corrections"].splitlines() == list(result.corrections)
 
     master.play("r2", "Und jetzt?")
@@ -164,7 +164,7 @@ ATTEMPT = {"skill": "Klingenwaffen", "difficulty": "hard", "against": None, "rea
 def test_a_roll_stops_at_the_run_up_and_the_outcome_comes_after_the_d20(conn, scene, test_wiki):
     transport = FakeTransport(
         story("Du stemmst die Schulter gegen die Tür.", roll=ATTEMPT),
-        story("Das Holz splittert.", changes=[{"type": "note", "kind": "fact", "text": "Die Tür ist alt.", "subject": None,
+        story("Das Holz splittert unter dir.", changes=[{"type": "note", "kind": "fact", "text": "Die Tür ist alt.", "subject": None,
                                                  "source": None}]),
     )
     master = teller(conn, test_wiki, transport)
@@ -176,7 +176,7 @@ def test_a_roll_stops_at_the_run_up_and_the_outcome_comes_after_the_d20(conn, sc
 
     rolled = master.roll("r2", 15)
 
-    assert rolled.turn.check.outcome == "success" and rolled.narration == "Das Holz splittert."
+    assert rolled.turn.check.outcome == "success" and rolled.narration == "Das Holz splittert unter dir."
     assert "Wurf: W20 15 +5 = 20 gegen SG 14" in task(transport, 1) and '"roll": null' in task(transport, 1)
     assert [n.request_id for n in rolled.notes] == ["r2/bn1"]
 
@@ -184,7 +184,7 @@ def test_a_roll_stops_at_the_run_up_and_the_outcome_comes_after_the_d20(conn, sc
 def test_after_a_failed_roll_nothing_is_learned_or_given(conn, scene, test_wiki):
     gift = {"type": "receive", "giver": "Hanne", "what": "money", "item": None, "amount": 10, "reason": "Mitleid"}
     note = {"type": "note", "kind": "fact", "text": "Geheim.", "subject": None, "source": None}
-    transport = FakeTransport(story("Du setzt an.", roll=ATTEMPT), story("Die Tür hält.", changes=[gift, note]))
+    transport = FakeTransport(story("Du nimmst Anlauf zur Tür.", roll=ATTEMPT), story("Die Tür hält stand, du nicht.", changes=[gift, note]))
     master = teller(conn, test_wiki, transport)
     master.play("r1", "Ich breche die Tür auf.")
 
@@ -196,18 +196,18 @@ def test_after_a_failed_roll_nothing_is_learned_or_given(conn, scene, test_wiki)
 
 def test_routine_is_not_rolled_and_its_outcome_is_told_at_once(conn, scene, test_wiki):
     easy = ATTEMPT | {"difficulty": "very_easy", "reason": "Kiste anheben"}
-    transport = FakeTransport(story("Du packst die Kiste.", roll=easy), story("Sie wiegt nichts."))
+    transport = FakeTransport(story("Du packst die Kiste an.", roll=easy), story("Sie wiegt fast nichts."))
 
     result = teller(conn, test_wiki, transport).play("r1", "Ich hebe die Kiste.")
 
     assert result.turn.status == "accepted" and result.turn.check.die is None and len(transport.requests) == 2
-    assert result.narration == "Du packst die Kiste.\n\nSie wiegt nichts."
-    assert "Already told (the run-up, do not repeat it): Du packst die Kiste." in task(transport, 1)
+    assert result.narration == "Du packst die Kiste an.\n\nSie wiegt fast nichts."
+    assert "Already told (the run-up, do not repeat it): Du packst die Kiste an." in task(transport, 1)
 
 
 def test_a_contest_against_a_named_person(conn, scene, test_wiki):
     contest = ATTEMPT | {"skill": "Überzeugen", "against": "Hanne", "reason": "Hanne überzeugen"}
-    transport = FakeTransport(story("Du lehnst dich vor.", roll=contest))
+    transport = FakeTransport(story("Du lehnst dich zu Hanne vor.", roll=contest))
 
     result = teller(conn, test_wiki, transport).play("r1", "Ich überrede Hanne.")
 
@@ -219,7 +219,7 @@ def test_a_contest_against_a_named_person(conn, scene, test_wiki):
 
 
 def test_the_same_request_replays_without_a_model(conn, scene, test_wiki):
-    transport = FakeTransport(story("Hanne nickt.", [{"type": "joins", "who": "Hanne"}, {"type": "pay", "amount": 999,
+    transport = FakeTransport(story("Hanne nickt dir knapp zu.", [{"type": "joins", "who": "Hanne"}, {"type": "pay", "amount": 999,
                                                                                          "to": None, "reason": "x"}]))
     master = teller(conn, test_wiki, transport)
     first = master.play("r1", "Komm mit.")
@@ -232,7 +232,8 @@ def test_the_same_request_replays_without_a_model(conn, scene, test_wiki):
 
 
 def test_a_failed_outcome_call_is_fetched_by_the_same_request(conn, scene, test_wiki):
-    transport = FakeTransport(story("Du setzt an.", roll=ATTEMPT), llm.HttpResponse(500, b""), story("Es klappt."))
+    transport = FakeTransport(story("Du nimmst Anlauf zur Tür.", roll=ATTEMPT), llm.HttpResponse(500, b""),
+                              story("Es klappt beim ersten Stoß."))
     master = teller(conn, test_wiki, transport)
     master.play("r1", "Ich breche die Tür auf.")
 
@@ -240,7 +241,7 @@ def test_a_failed_outcome_call_is_fetched_by_the_same_request(conn, scene, test_
     fetched = master.roll("r2", 15)
 
     assert failed.narration is None and failed.error is not None
-    assert fetched.narration == "Es klappt." and fetched.turn.check.outcome == "success"
+    assert fetched.narration == "Es klappt beim ersten Stoß." and fetched.turn.check.outcome == "success"
 
 
 def test_the_opening_is_one_call_with_people_and_without_a_roll(conn, scene, test_wiki):
@@ -266,7 +267,7 @@ def test_the_prompt_names_the_language_and_the_world(conn, scene, test_wiki):
 
 
 def test_the_settings_choose_the_game_master(conn, scene, test_wiki):
-    assert llm.ModelSettings(provider=SETTINGS.provider).pipeline == "two_calls"  # until the measurement decides
+    assert llm.ModelSettings(provider=SETTINGS.provider).pipeline == "one_call"  # decision 253
     client = teller(conn, test_wiki, FakeTransport()).client
     kwargs = {"campaign_id": CAMPAIGN, "player_id": PLAYER, "content": CONTENT, "wiki": test_wiki}
     assert type(turn_pipeline.make_game_master("one_call", conn, client, **kwargs)) is turn_pipeline.Storyteller
@@ -285,3 +286,35 @@ def test_the_command_line_shows_corrections_and_companions(conn, scene, test_wik
 
     text = out.getvalue()
     assert "Begleitet dich: Hanne Ruß" in text and "Korrektur: Nicht geschehen: " in text
+
+
+def test_measured_slips_are_absorbed(conn, scene, test_wiki):
+    """Measured in the stress test (decision 252): "x" as narration, "niemand" as a name, "leaves" for someone who just
+    walks off, and the model writing the code's announcement itself."""
+    nobody = [{"type": "joins", "who": "niemand"}, {"type": "leaves", "who": "Hanne"},
+              {"type": "receive", "giver": "niemand", "what": "money", "item": None, "amount": 5, "reason": "x"}]
+    run_up = "Du stemmst dich gegen die Tür.\n\nDu setzt an: Tür aufbrechen. Jetzt entscheidet der Wurf."
+    transport = FakeTransport(story("x"), story("Hanne dreht sich weg und geht.", nobody), story(run_up, roll=ATTEMPT))
+    master = teller(conn, test_wiki, transport)
+
+    first = master.play("r1", "Ich warte.")
+    assert first.corrections == () and len(transport.requests) == 2  # "x" was invalid, the retry counted
+    assert first.narration == "Hanne dreht sich weg und geht." and npc(conn, "follows") is None
+
+    opened = master.play("r2", "Ich breche die Tür auf.")
+    assert opened.narration.count("Du setzt an:") == 1
+
+
+def test_bystanders_and_repeats_do_not_flood_the_corrections(conn, scene, test_wiki):
+    """Measured (decision 253): a model listed eight bystanders as leaving and joined the same person twice."""
+    crowd = [{"type": "leaves", "who": who} for who in ("Wache", "Priester", "Bauer", "Söldner", "Händler")]
+    pay = [{"type": "pay", "amount": 9999 + n, "to": None, "reason": "x"} for n in range(5)]
+    transport = FakeTransport(story("Die Schenke leert sich langsam.", crowd + [{"type": "joins", "who": "Hanne"}] * 2 + pay[:1]),
+                              story("Du zahlst und zahlst und zahlst.", pay))
+    master = teller(conn, test_wiki, transport)
+
+    first = master.play("r1", "Ich schaue zu.")
+    second = master.play("r2", "Ich zahle alles.")
+
+    assert npc(conn, "follows") == PLAYER and len(first.corrections) == 1
+    assert len(second.corrections) == 4 and second.corrections[-1] == "… und 2 weitere"

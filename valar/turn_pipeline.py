@@ -36,6 +36,7 @@ from valar.changes import (
     Receive,
     RollProposal,
     match,
+    placeholder,
     reply_adapter,
 )
 from valar.content import CONTENT, Content
@@ -86,6 +87,8 @@ from valar.wiki import Wiki, default_wiki
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "storyteller.md"
 MAX_HARD = 4  # hard changes per call; more is a correction
+MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
+ANNOUNCE = "Du setzt an:"  # the code's roll announcement (decision 233); a model copying it from the history is cut
 CHANGE_FORMS = (
     '- {"type": "move", "to": "place name"}',
     '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone comes along or stays behind',
@@ -180,8 +183,8 @@ class Storyteller(GameMaster):
                                          budget_warning=reply.budget_warning)
                 else:  # awaiting the roll: the code announces it (decision 233)
                     opened = next(e for e in turn.effects if e.type == "open_roll")
-                    announce = f"\n\nDu setzt an: {opened.reason}. Jetzt entscheidet der Wurf."
-                    story = story[:NARRATION_CHARS - len(announce)] + announce
+                    announce = f"\n\n{ANNOUNCE} {opened.reason.rstrip(' .!?')}. Jetzt entscheidet der Wurf."
+                    story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
         rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if turn and turn.status != "rejected" else []
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
         return self._result(request_id, story, turn, applied, ideas, reply.budget_warning)
@@ -296,13 +299,19 @@ class Storyteller(GameMaster):
             out.npcs += self._soft(f"{request_id}/{letter}p{number}", action)
 
         here, attitudes = self._here()
-        hard = [c for c in changes if isinstance(c, HARD)]
+        hard = []
+        for change in changes:  # joins and leaves of nobody known here are narration, not changes (measured)
+            if isinstance(change, (Joins, Leaves)) and match(change.who, here) is None:
+                continue
+            if isinstance(change, HARD) and change not in hard:
+                hard.append(change)
         for extra in hard[MAX_HARD:]:
             out.corrections.append(f"Zu viel auf einmal, nicht geschehen: {_describe(extra)}")
         for number, change in enumerate(hard[:MAX_HARD], start=1):
-            action, problem = self._hard_action(change, here, failed, title)
+            action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if action is None:
-                out.corrections.append(f"Nicht geschehen: {problem}")
+                if problem:  # no problem: nothing was meant (a placeholder name, leaving without following)
+                    out.corrections.append(f"Nicht geschehen: {problem}")
                 continue
             try:
                 result = self._submit_step(request_id, f"{letter}x{number}", action, self._status().revision, manifest)
@@ -345,10 +354,13 @@ class Storyteller(GameMaster):
         place = next((c for c in changes if isinstance(c, PlaceChange)), None)
         if place is not None:
             out.place += self._soft(f"{request_id}/{letter}o1", NotePlace(text=_clean(place.text)[:200]))
+        unique = list(dict.fromkeys(out.corrections))
+        out.corrections = unique[:MAX_CORRECTIONS] + (
+            [f"… und {len(unique) - MAX_CORRECTIONS} weitere"] if len(unique) > MAX_CORRECTIONS else [])
         return out
 
     def _hard_action(
-        self, change: BaseModel, here: dict[str, str], failed: bool, title
+        self, change: BaseModel, here: dict[str, str], failed: bool, title, after_roll: bool = False
     ) -> tuple[Action | None, str]:
         """The action for a hard change, with names matched; or None and why not."""
         match change:
@@ -359,18 +371,27 @@ class Storyteller(GameMaster):
                     return None, f"gehen nach „{change.to}“ (diesen Ort gibt es nicht)"
                 return Move(destination_id=destination), ""
             case Joins() | Leaves():
+                if placeholder(change.who):
+                    return None, ""
                 npc_id = match(change.who, here)
                 if npc_id is None:
                     return None, f"„{change.who}“ ist nicht hier"
-                return (JoinNpc if isinstance(change, Joins) else LeaveNpc)(npc_id=npc_id), ""
+                follows = self.conn.execute("SELECT follows FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                                            (self.campaign_id, npc_id)).fetchone()["follows"] == self.player_id
+                if isinstance(change, Leaves):
+                    # measured: models also say "leaves" when someone just walks off; that changes nothing here
+                    return (LeaveNpc(npc_id=npc_id), "") if follows else (None, "")
+                return (None, "") if follows else (JoinNpc(npc_id=npc_id), "")
             case Pay():
                 return GiveMoney(pennies=change.amount, npc_id=match(change.to, here), reason=_clean(change.reason)[:120]), ""
             case Receive():
+                if placeholder(change.giver):
+                    return None, ""
                 if failed:
                     return None, f"{change.giver} gibt nichts, der Versuch ist gescheitert"
                 npc_id = match(change.giver, here)
-                if npc_id is None:
-                    return None, f"„{change.giver}“ ist nicht hier und gibt nichts"
+                if npc_id is None:  # after a roll its stake decided what was won (measured: "from" a place)
+                    return None, "" if after_roll else f"„{change.giver}“ ist nicht hier und gibt nichts"
                 item = _clean(change.item)[:60] if change.what == "item" and change.item and change.item.strip() else None
                 return ReceiveGift(npc_id=npc_id, kind="item" if item else "money", item=item, pennies=change.amount,
                                    reason=_clean(change.reason)[:120]), ""
@@ -504,6 +525,13 @@ class Storyteller(GameMaster):
             more=tuple(groups.get("x", [])), bonds=soft("h"), place=soft("o"),
             corrections=tuple(row["corrections"].splitlines()) if row and row["corrections"] else (),
         )
+
+
+def _without_announcement(text: str) -> str:
+    """The run-up without paragraphs in which the model wrote the code's announcement itself (measured: Gemini copied
+    it from the history, so it stood there twice)."""
+    kept = [part for part in text.split("\n\n") if not part.strip().startswith(ANNOUNCE)]
+    return "\n\n".join(kept).strip() or text
 
 
 def _suggestions(ideas) -> tuple[Idea, ...]:

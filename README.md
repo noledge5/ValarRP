@@ -27,8 +27,8 @@ has a `request_id` (a repeated request changes nothing), a revision check and on
 | Valar 1 | Engine, rules, wiki, GM loop, web UI, model rotation, call log, replay, stress test (steps 1 to 4n) | done |
 | R0 | Brief: decisions 241 to 248, archive, English docs, branch `rework/akademie` | done |
 | R1 | Setting as data (`valar/settings/`), schema 13 with migrations, one open roll per character, provider chain hands over on errors, English rules doc | done |
-| R2 | New turn: one call, changes checked by the world laws, corrections, names instead of IDs, companions | next |
-| R3 | Academy content: campus, Circles, teachers, classmates, timetable, new prompt; "The first week" playable | |
+| R2 | New turn: one call with proposed changes checked by the code, corrections, names instead of IDs, companions, routine without rolls, tap-to-roll; measured in [docs/STRESS-R2.md](docs/STRESS-R2.md) | done |
+| R3 | Academy content: campus, Circles, teachers, classmates, timetable, new prompt; "The first week" playable | next |
 | R4 | Magic: formulas, charge, storm-burn | |
 | R5 | School systems: time blocks, calendar, standing, grades, threads, recap, repetition guard | |
 | R6 | Local models: prose + data block, streaming, profiles, LAN access; new stress test | |
@@ -66,6 +66,7 @@ export GEMINI_API_KEY=…       # Google project WITHOUT billing: free tier
 export MISTRAL_API_KEY=…      # console.mistral.ai
 ```
 
+`pipeline = "one_call"` (default) lets one call narrate and propose changes; `"two_calls"` is the old path.
 Providers are tried in order. A provider that times out or answers 402, 429, 502, 503 or 504 rests for 5 minutes at the
 end of the chain. Settings → "Check" pings a provider and shows whether key and model work. Local models: uncomment
 the Ollama block at the end of `modelle.example.toml`.
@@ -157,7 +158,10 @@ valar/
   geo.py         map as GeoJSON
   character.py   character creation
   llm.py         model client: provider chain, schema check, retries, cost and budget
-  gm.py          game master loop: call A (action), code, call B (narration), history, chronicle
+  gm.py          the old game master (two calls), plus history, chronicle and result text both pipelines use
+  changes.py     the one-call reply: narration, proposed changes, roll; names matched to IDs
+  turn_pipeline.py  the one-call game master (default): changes submitted as actions, corrections
+  prompts/       storyteller.md, the English prompt of the one-call game master
   spielleiter.md system prompt
   cli.py, web.py, webview.py, static/   command line and web UI
   keys.py, journal.py, replay.py, stress.py   keys, call log, replay, stress test

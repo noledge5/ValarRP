@@ -13,6 +13,10 @@ _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 MAX_CHANGES = 8
 MAX_TEXT = 2000
+MIN_TEXT = 20
+# what models write when they mean nobody (measured: "niemand", "x"); such a name is no person
+PLACEHOLDERS = {"", "x", "niemand", "keiner", "keine", "nobody", "none", "null", "no-one", "noone", "unknown",
+                "unbekannt", "n-a"}
 FOUND = "found"  # the source of an ownerless find
 DIFFICULTY_WORDS = {
     "very_easy": "DIFF-01",
@@ -135,7 +139,8 @@ class Suggestion(BaseModel):
 
 class StoryReply(BaseModel):
     model_config = _STRICT
-    text: str = Field(min_length=1, max_length=MAX_TEXT)
+    # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
+    text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
     changes: tuple[Change, ...] = Field(default=(), max_length=MAX_CHANGES)
     roll: RollProposal | None = None
     ideas: tuple[Suggestion, ...] = Field(default=(), max_length=3)
@@ -165,10 +170,15 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
 # --- Names instead of IDs ---
 
 
+def placeholder(given: str | None) -> bool:
+    """True for an empty name or one that means nobody."""
+    return given is None or slug(given) in PLACEHOLDERS
+
+
 def match(given: str | None, names: dict[str, str]) -> str | None:
     """The ID whose name fits `given` (decision 252): the ID itself, the same name, a unique first or last name, or a
     close spelling. `names` maps ID → name. None if nothing fits or two fit equally."""
-    if not given or not given.strip():
+    if placeholder(given):
         return None
     if given in names:
         return given

@@ -780,7 +780,7 @@ def test_ideas_come_cleaned_with_the_narration_and_are_not_stored(conn, scene, t
 def test_cli_free_text_goes_to_the_game_master_commands_need_a_bang(tmp_path, monkeypatch):
     monkeypatch.setenv("FREI_KEY", "k")
     settings = tmp_path / "modelle.toml"
-    settings.write_text('[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
+    settings.write_text('pipeline = "two_calls"\n[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
     transport = FakeTransport(decide(TO_TOWN), tell("Du stapfst durch den Schlamm nach Sturmhagen."))
     script = "Ich gehe raus, nach Sturmhagen.\n!gehe Zunfthaus\nstatus\nende\n"
     out = io.StringIO()
@@ -796,7 +796,7 @@ def test_cli_free_text_goes_to_the_game_master_commands_need_a_bang(tmp_path, mo
 def test_cli_a_model_error_is_reported_and_nothing_happens(tmp_path, monkeypatch):
     monkeypatch.delenv("FREI_KEY", raising=False)
     settings = tmp_path / "modelle.toml"
-    settings.write_text('[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
+    settings.write_text('pipeline = "two_calls"\n[[provider]]\nname = "frei"\nbase_url = "https://frei.example/v1"\nmodel = "m"\nkey_env = "FREI_KEY"\n')
     out = io.StringIO()
 
     cli.main(["--db", str(tmp_path / "s.db"), "--testfigur", "--modell", str(settings)], io.StringIO("Hallo\n"), out, FakeTransport())

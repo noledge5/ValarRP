@@ -99,7 +99,7 @@ class ModelSettings(BaseModel):
 
     budget: BudgetSettings = BudgetSettings()
     # which game master runs the turn (decision 252): the old two calls, or one call with proposed changes
-    pipeline: Literal["two_calls", "one_call"] = "two_calls"
+    pipeline: Literal["two_calls", "one_call"] = "one_call"  # default since the measurement of decision 253
     provider: tuple[ProviderSettings, ...] = Field(min_length=1)  # in dieser Reihenfolge versucht
 
     @model_validator(mode="after")

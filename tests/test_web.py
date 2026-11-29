@@ -38,6 +38,8 @@ from valar.content import BOOMTOWN, GUILD_HALL
 CONTENT = content_pointing_to(boomtown="testdorf", crystal_field="anderswo")
 NOW = datetime(2026, 10, 22, tzinfo=UTC)
 SETTINGS = """
+pipeline = "two_calls"  # these tests drive the old game master's replies; the one-call turn: test_turn_pipeline.py
+
 [budget]
 warn_eur = 10
 stop_eur = 20

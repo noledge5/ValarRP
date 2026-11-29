@@ -34,8 +34,12 @@ from valar.models import (
     Examine,
     Gather,
     Gain,
+    GiveItem,
     GiveMoney,
     IntroduceNpc,
+    JoinNpc,
+    LeaveNpc,
+    ReceiveGift,
     KeepSecret,
     MarkScarcity,
     NotePlace,
@@ -991,6 +995,16 @@ class GameMaster:
                 return f"Probe {skill}{target}: {action.reason}"
             case SubmitRoll():
                 return f"Wurf eingetragen: {action.value}"
+            case JoinNpc():  # decision 252
+                return f"{npcs.get(action.npc_id, action.npc_id)} kommt mit"
+            case LeaveNpc():
+                return f"{npcs.get(action.npc_id, action.npc_id)} bleibt zurück"
+            case ReceiveGift():
+                what = action.item if action.kind == "item" and action.item else "Geld"
+                return f"{what} von {npcs.get(action.npc_id, action.npc_id)}: {action.reason}"
+            case GiveItem():
+                to = f" an {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
+                return f"{action.quantity} {title(action.item_id)} abgeben{to}"
             case SubmitQuestItems():
                 return f"Auftrag abgeben: {action.quest_id}"
             case MarkScarcity():
