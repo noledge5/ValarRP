@@ -345,3 +345,6 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 /* the day's timetable (decision 261): over is pale, now is marked */
 .agenda.tag li.vorbei{color:var(--blass)}
 .agenda.tag li.jetzt{color:var(--rot-dunkel);font-weight:600}
+.bisher{border-left:2px solid var(--linie);padding:.2rem 0 .2rem .9rem;margin:0 0 1.4rem;color:var(--blass)}
+.bisher p{margin:.3rem 0 0}
+.tagebuch{margin:0 0 .9rem}

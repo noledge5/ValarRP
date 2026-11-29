@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -35,6 +35,11 @@ MIGRATIONS: dict[int, str] = {
         " circle_id TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (campaign_id, circle_id)) STRICT;"
         " CREATE TABLE IF NOT EXISTS unlocked (campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id),"
         " location_id TEXT NOT NULL, PRIMARY KEY (campaign_id, location_id)) STRICT",
+    # decision 264: day summaries
+    17: "CREATE TABLE IF NOT EXISTS day_summary (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), upto INTEGER NOT NULL, text TEXT NOT NULL CHECK (length(text) BETWEEN 1"
+        " AND 1500), lasting TEXT NOT NULL DEFAULT '', PRIMARY KEY (campaign_id, player_id, upto),"
+        " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -162,6 +167,19 @@ CREATE TABLE IF NOT EXISTS model_call (
 -- Wechsel mit dem Spielleiter (Schritt 2b, Entscheidungen 158 bis 166): Eingabe, Erzählung und Chronikzeile.
 -- Gedächtnis des Modells, kein harter Zustand. `turn_request_id`: der Spielzug der Aktion, wenn es einen gab.
 -- `narration` fehlt, wenn die Erzählung scheiterte; dieselbe request_id holt sie nach.
+-- A summary of the exchanges up to `upto` (an exchange_id), written by the model at the end of a day (decision 264).
+-- `lasting`: what will still matter weeks later, one line each. Memory of the model, not hard state.
+CREATE TABLE IF NOT EXISTS day_summary (
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    upto        INTEGER NOT NULL,
+    text        TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 1500),
+    lasting     TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (campaign_id, player_id, upto),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS exchange (
     exchange_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id     TEXT NOT NULL REFERENCES campaign (campaign_id),

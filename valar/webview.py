@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from valar import cli, gm, journal, queries, rules, schedule
+from valar import cli, days, gm, journal, queries, rules, schedule
 from valar.models import TurnResult
 from valar.turns import stored_result
 
@@ -154,6 +154,11 @@ def render_story(
         story.append(render_chapter(session, last))
     if output and not shown:  # ohne Spielleiter, Befehle, Fehler: die Ausgabe der Sitzung als eigener Eintrag
         story.append(render_output(said, output))
+    if more and before is None:  # decision 264: a returning player reads the last day's summary first
+        diary = days.journal(session.conn, session.campaign_id, session.player_id)
+        if diary:
+            story.insert(0, f'<aside class="bisher"><small>Previously, day {diary[0][0]}</small>'
+                            f'<p>{e(diary[0][1])}</p></aside>')
     if more:
         oldest = rows[-1]["exchange_id"]
         story.insert(
@@ -562,7 +567,11 @@ def render_notes(session: cli.Session) -> str:
             f'<li{key_attr(f"note-{number}")}><small>Day {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
             f"<br>{e(note.text)}</li>"
         )
-    return "<h2>Notes</h2>" + (f'<ul class="notizen">{"".join(items)}</ul>' if items else "<p>Nothing noted yet.</p>")
+    notes_html = f'<ul class="notizen">{"".join(items)}</ul>' if items else "<p>Nothing noted yet.</p>"
+    diary = days.journal(session.conn, session.campaign_id, session.player_id)  # decision 264
+    diary_html = "<h2>Diary</h2>" + "".join(
+        f'<p class="tagebuch"><small>Day {day}</small><br>{e(text)}</p>' for day, text in diary) if diary else ""
+    return "<h2>Notes</h2>" + notes_html + diary_html
 
 
 def render_help(with_master: bool) -> str:

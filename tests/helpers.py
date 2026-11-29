@@ -288,9 +288,18 @@ class FakeTransport:
     def __init__(self, *replies) -> None:
         self.replies = list(replies)
         self.requests: list[dict] = []
+        self.diary: list = []  # replies to day-summary calls (decision 264); a default one without
+        self.diaries: list[dict] = []  # the day-summary requests, apart from `requests`
 
     def post(self, url, headers, body, timeout):
         self.requests.append({"url": url, "headers": dict(headers), "body": json.loads(body), "timeout": timeout})
+        if "You keep the diary" in body.decode():  # day summaries have their own replies (decision 264)
+            self.diaries.append(self.requests.pop())
+            reply = self.diary.pop(0) if self.diary else chat(json.dumps(
+                {"text": "The character went through the day at school.", "lasting": []}))
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
         reply = self.replies.pop(0)
         if callable(reply):
             reply = reply()

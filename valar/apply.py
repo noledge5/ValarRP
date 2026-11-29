@@ -725,6 +725,18 @@ def record_exchange(
     )
 
 
+def record_day_summary(
+    conn: sqlite3.Connection, *, campaign_id: str, player_id: str, day: int, upto: int, text: str,
+    lasting: tuple[str, ...] = (),
+) -> None:
+    """A summary of the exchanges up to `upto` (decision 264). Memory of the model, not hard state."""
+    conn.execute(
+        "INSERT OR REPLACE INTO day_summary (campaign_id, player_id, day, upto, text, lasting) VALUES (?, ?, ?, ?, ?, ?)",
+        (campaign_id, player_id, day, upto, text.strip(),
+         "\n".join(line.replace("\n", " ").strip() for line in lasting if line.strip())),
+    )
+
+
 def add_corrections(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, lines: tuple[str, ...]) -> None:
     """Adds correction lines to a stored exchange (decision 252). Memory of the model, not hard state."""
     if not lines:

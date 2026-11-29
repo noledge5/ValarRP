@@ -356,3 +356,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
          cap is now under one day.
        - Companions stayed behind when the character was sent elsewhere by the patrol or a collapse. Entering a place
          now brings them along, and at school a night's sleep parts them (everyone sleeps in their own bed).
+
+264. **Day summaries** (F1 of [PLAN-FEATURES.md](PLAN-FEATURES.md); REWORK-ACADEMY.md 4.3):
+     - When a turn begins a new day (sleep, or waiting past midnight), the model sums up everything no summary covers
+       yet in a separate call: 3 to 6 sentences, and at most 3 "lasting" facts (a promise, an enemy, a secret learned).
+       Stored in `day_summary` (schema 18), written by `apply.record_day_summary`; memory, not hard state.
+     - The prompt gets "What stays with the character" (lasting facts, 400 tokens, newest kept) and "Earlier days"
+       (summaries, 700 tokens, newest kept) before the chronicle; the chronicle now covers only what came after the
+       last summary.
+     - A failed summary call costs the turn nothing; the next day's summary covers both days.
+     - The web page shows the last summary as "Previously" above the story when older turns are hidden, and all
+       summaries as a diary under the notes.
