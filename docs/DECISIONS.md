@@ -313,6 +313,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        their Circle instead of the bare template ("Student").
      - Compass directions follow the setting's language (measured: "SO" for south-east in the English academy).
      - Naming the next lesson during a lesson waits for the bell: the prompt says the lesson here runs to its end
-       first (measured: "I go to Crystal Lore" at 08:35 was told as leaving Lifeflow early).
+       first, told in a sentence, then the bell and the walk (measured: "I go to Crystal Lore" at 08:35 was told as
+       leaving Lifeflow early; with the line one of two real-model runs stayed to the bell, the other still left; the
+       clock and place are right either way, so no further rule).
      - A lesson told in a sentence of summary teaches no formula (measured: an afternoon skipped over had the
        character "manage a Shield" they never learned).

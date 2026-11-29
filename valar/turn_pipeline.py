@@ -731,7 +731,8 @@ class Storyteller(GameMaster):
         status = self._status()
         on = next((e for e in schedule.active(self.content, status.clock.day, schedule.minute_of(status.clock.time))
                    if e.location_id == status.location_id and e is not entry), None)
-        stay = f"{on.what} here runs to its end first (the character stays to the bell); " if on and wait else ""
+        stay = (f"{on.what} here runs to its end first: tell the rest of it in a sentence, the bell, then the walk; the "
+                f"character does not leave early; " if on and wait else "")
         when = (f"it has begun ({entry.start}–{entry.end}): the character comes in late" if wait == 0
                 else f"{stay}the clock runs on to {entry.start}, when it begins")
         way = "" if here else f"the code takes the character to {place} and "

@@ -174,7 +174,7 @@ def test_the_next_lesson_named_during_a_lesson_waits_for_the_bell(conn):
     setup(conn, "infirmary", WEDNESDAY_0700 + 95, circle="wardstone")
     transport = FakeTransport(story("You go down to the vault after the bell.", [{"type": "move", "to": "Crystal Vault"}]))
     teller(conn, transport).play("t1", "I go to Crystal Lore.")
-    assert "Lifeflow and Healing here runs to its end first (the character stays to the bell)" in prompt(transport)
+    assert "Lifeflow and Healing here runs to its end first: tell the rest of it in a sentence, the bell, then the walk" in prompt(transport)
     assert (status(conn).location_id, clock(conn).time) == ("crystal_vault", "10:30")
 
 
