@@ -199,6 +199,32 @@ class ScheduleEntry(BaseModel):
         return self
 
 
+class ThreadEvent(BaseModel):
+    """Something a thread does on a game day whether or not the player is there (decision 262). `public`: the castle
+    talks about it; otherwise only who looks at the thread's places and people can come across it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    day: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=300)
+    public: bool = True
+
+
+class ThreadDef(BaseModel):
+    """A hidden thread of the school year (decision 262): no quest, no marker. Its traces lie at its places and with its
+    people; the truth is given to the storyteller only once the character has noted two traces; its events happen on
+    their day regardless."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    title: str = Field(min_length=1)
+    truth: str = Field(min_length=1, max_length=700)
+    places: tuple[str, ...] = ()
+    people: tuple[str, ...] = ()
+    traces: tuple[str, ...] = Field(min_length=1)
+    events: tuple[ThreadEvent, ...] = ()
+
+
 class Content(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -225,6 +251,7 @@ class Content(BaseModel):
     first_weekday: int = Field(default=1, ge=1, le=7)  # weekday of game day 1
     curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
     patrol: PatrolDef | None = None  # decision 256
+    threads: dict[str, ThreadDef] = {}  # decision 262
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""
@@ -299,6 +326,13 @@ class Content(BaseModel):
                     raise ValueError(f"cast {member.npc_id}: unknown place {where!r}")
             if member.circle is not None and member.circle not in self.circles:
                 raise ValueError(f"cast {member.npc_id}: unknown circle {member.circle!r}")
+        for key, thread in self.threads.items():
+            for where in thread.places:
+                if where not in self.locations:
+                    raise ValueError(f"thread {key}: unknown place {where!r}")
+            for who in thread.people:
+                if who not in ids:
+                    raise ValueError(f"thread {key}: unknown person {who!r}")
         for entry in self.timetable:
             if entry.location_id not in self.locations:
                 raise ValueError(f"timetable {entry.what}: unknown place {entry.location_id!r}")

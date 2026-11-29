@@ -318,3 +318,26 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        clock and place are right either way, so no further rule).
      - A lesson told in a sentence of summary teaches no formula (measured: an afternoon skipped over had the
        character "manage a Shield" they never learned).
+
+262. **Hidden threads of the year, no quest** (asked by the author: nothing may be mandatory, no linear story, not
+     hinted at every corner, dark and with death from the start, the strongest turns not too early):
+     - `threads` in the content: seven independent threads (the dark stall, the missing crystals, Jorin and the voice,
+       who reports to whom, Fenna's fees, the girl at the ferry, the Old Wing), each with a hidden truth, its places
+       and people, traces and events by game day. No quest, no marker, no list for the player.
+     - The storyteller gets a thread only when one of its places is the scene or one of its people is here (in a crowd
+       of more than five, only when named), with its traces ("use these, invent no others") and the line "do not bring
+       it up unless the character does". One scene in five (fixed by the state, never two threads at once) may show
+       one trace in passing.
+     - A found trace becomes a note with the thread as subject; after two such notes the truth is given, to come out
+       when the character pushes (a won roll, a confession, a find). So every thread can be solved whenever it is
+       followed; what lies deep sits behind locks, trust and rolls.
+     - Public events are talk of the castle for a week; hidden events only reach a scene of their thread. When the
+       character was on a thread, the talk leaves room for what they did. The great turns (the beast breaking out, the
+       Old Wing's ward failing) come late in the year.
+     - world.md: most scenes are ordinary school life; no ominous hooks of the model's own. Removed "a sealed letter
+       from the Rector means trouble" (measured: the narrator opened with sealed letters and barred doors).
+     - Moorbeck's beast now comes from the lake shore, not the Old Wing, so that not everything leads there; Asmus
+       has a secret.
+     - Measured with the real model: an ordinary Monday had no ominous hook; at lunch on day 6 Wendel told of the dead
+       crystal hunter and of Jorin at the storm watch; digging at the dark stall found listed traces, noted with the
+       subject "stall", and Moorbeck kept his secret.

@@ -11,7 +11,9 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Literal
 
-from valar import queries, rules
+import zlib
+
+from valar import queries, rules, schedule
 from valar.content import CONTENT, Content
 from valar.resolve import campaign_wiki
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
@@ -20,6 +22,12 @@ WORLD_BUDGET = 2000  # Tokens für Weltwissen je Zug (Entscheidung 138, Vorschla
 MAX_OCCURRING = 6  # Dinge am Ort, häufige zuerst
 MAX_FACTS = 8  # Notizen sind das Gedächtnis der Geschichte (Entscheidung 158)
 SUMMARY_CHARS = 240  # Ersatz, wenn eine Seite keine `description` hat
+# Hidden threads (decision 262): one scene in HINT_EVERY may show a trace unasked; the truth after TRUTH_AFTER traces;
+# public events are talked about for RECENT_DAYS days.
+HINT_EVERY = 5
+TRUTH_AFTER = 2
+RECENT_DAYS = 7
+CROWD = 5  # more people here than this: a thread's person counts only when named
 
 Level = Literal["full", "summary"]
 
@@ -95,6 +103,8 @@ class TurnContext:
             "vorkommen": "Found here",
             "verweis": "References",
             "schule": "School roster (these people exist; never introduce them as new)",
+            "faeden": "Hidden threads (the character knows only their own notes; follow each thread's last line)",
+            "gerede": "Talk of the castle (this happened; mention it only where someone would talk about it)",
         }
         lines = ["# State", self.state]
         section = None
@@ -151,6 +161,11 @@ def build_context(
     # 2. Anwesende NPCs, mit dem Satz ihrer Vorlage, was sie wollen und fürchten, Haltung und Gedächtnis (197).
     present = {npc.npc_id: npc for npc in seen.npcs}
     cast = {member.npc_id: member for member in content.cast}
+    # In a crowd (a meal, a lesson) only those the player or the last narration names bring their thread (262).
+    said = f"{player_input}\n{narration}".casefold()
+    close = set(present) if len(present) <= CROWD else {
+        npc.npc_id for npc in seen.npcs if any(part.casefold() in said for part in npc.name.split() if len(part) > 3)}
+    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes)
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description else ""
@@ -227,6 +242,52 @@ def build_context(
         actions=_actions(status, seen),
         budget=budget,
     )
+
+
+def _threads(campaign_id: str, content: Content, status: queries.StatusResult, location_id: str, present: set[str],
+             notes: list) -> list[tuple[str, str, list[tuple[Level, str]]]]:
+    """The year's hidden threads in this scene (decision 262): only threads whose places or people are here, a trace
+    in passing only when the code's hint falls, the truth only after the character has noted enough traces; public
+    events of the last days as talk of the castle."""
+    if not content.threads:
+        return []
+    day, minute = status.clock.day, schedule.minute_of(status.clock.time)
+    out: list[tuple[str, str, list[tuple[Level, str]]]] = []
+    talk = []
+    for key, thread in content.threads.items():
+        on_it = any(note.subject == key for note in notes)
+        for event in thread.events:
+            if event.public and day - RECENT_DAYS < event.day <= day:
+                talk.append(f"Day {event.day}: {event.text}" + (
+                    " (The character was on this before: if their notes show they acted, it went as their actions make"
+                    " likely.)" if on_it else ""))
+    if talk:
+        out.append(("gerede", "gerede", [("full", " ".join(talk))]))
+    hinted = False
+    for key, thread in content.threads.items():
+        if location_id not in thread.places and not present & set(thread.people):
+            continue
+        found = sum(1 for note in notes if note.subject == key)
+        hint = not hinted and hint_falls(campaign_id, key, day, minute)
+        hinted = hinted or hint
+        parts = [f'{thread.title} (note subject "{key}"). Traces here, for when the character looks, asks, follows or'
+                 f" waits (use these, invent no others): {' '.join(thread.traces)}"]
+        hidden = [event.text for event in thread.events if not event.public and event.day <= day]
+        if hidden:
+            parts.append("Has happened, unknown around the school: " + " ".join(hidden))
+        if found >= TRUTH_AFTER:
+            parts.append("The truth, which can come out now if the character pushes (a won roll, a confession, a find):"
+                         f" {thread.truth}")
+        parts.append(f'A trace the character finds becomes a note with subject "{key}".')
+        parts.append("This scene may show one trace in passing, in the background, with nobody pointing at it."
+                     if hint else "Do not bring it up unless the character does.")
+        out.append(("faeden", f"faden:{key}", [("full", " ".join(parts))]))
+    return out
+
+
+def hint_falls(campaign_id: str, key: str, day: int, minute: int) -> bool:
+    """Whether a thread may show a trace unasked in this half hour: fixed by the state, one in HINT_EVERY."""
+    return zlib.crc32(f"{campaign_id}:{key}:{day}:{minute // 30}".encode()) % HINT_EVERY == 0
 
 
 def _cast_note(member, content: Content) -> str:
