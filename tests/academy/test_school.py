@@ -112,3 +112,24 @@ def test_a_sneak_that_succeeded_is_not_rolled_again_by_the_patrol(conn):
     master.play("t1", "I sneak out to the library.")
     master.roll("t2", 18)
     assert status(conn).location_id == "library" and status(conn).open_roll is None
+
+
+def test_a_roll_the_model_makes_up_for_a_lock_becomes_the_code_s_lock_roll(conn):
+    """Measured (decision 256): "pick the padlock on the grille of the sealed stacks" came as the model's own roll."""
+    setup(conn, "library", 14 * 60 + 40)
+    transport = FakeTransport(story("You kneel at the grille and work a hairpin into the brass padlock.",
+                                    roll={"skill": "Sleight of Hand", "difficulty": "hard",
+                                          "reason": "Pick the padlock of the sealed stacks", "against": None}))
+    master = teller(conn, transport)
+    master.play("t1", "I try to get past the grille into the sealed stacks.")
+    assert "Locked: Sealed Stacks (the brass padlock on the iron grille), Old Wing" in str(transport.requests[0])
+    assert status(conn).open_roll.reason == "Get past the brass padlock on the iron grille"
+
+
+def test_lunch_named_during_a_lesson_is_waited_for_in_the_hall(conn):
+    """Measured (decision 256): "At lunch I sit with Jorin" at 08:45 told lunch in an empty hall at 10:30."""
+    setup(conn, "formulae_room", 14 * 60 + 45)
+    transport = FakeTransport(story("You slip out of Formulae and down to the Storm Hall.",
+                                    [{"type": "move", "to": "Storm Hall"}]))
+    teller(conn, transport).play("t1", "At lunch I sit with Jorin and ask about his family.")
+    assert (status(conn).location_id, clock(conn).time) == ("storm_hall", "12:00")

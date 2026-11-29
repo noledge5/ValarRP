@@ -115,7 +115,7 @@ CHANGE_FORMS = (
     '- {"type": "circle", "name": "Circle name"}: only when the player chooses their Circle at the Trial',
     '- {"type": "learn", "formula": "formula name"}: the character learns a formula that is taught here now',
     '- {"type": "points", "by": "teacher or prefect here", "amount": 5 or -10, "reason": "short"}: Circle points for'
-    ' what the character did, given or taken by someone here who may (at most 20)',
+    ' what the character did, given or taken by someone here who may (at most 20; the text names the same number)',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
     ' null}: how long the turn takes when nothing else takes time; until_next = to the end of the lesson or meal going on'
     ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
@@ -209,6 +209,8 @@ class Storyteller(GameMaster):
         ideas = _suggestions(reply.value.ideas)
 
         turn = None
+        if applied.opened is None and can_roll and reply.value.roll is not None:
+            applied.opened = self._lock_instead(request_id, text, reply.value.roll.reason)
         if applied.opened is not None:  # a lock or the patrol: the code's roll comes first (decision 256)
             turn = applied.opened
             announce = _announcement(turn)
@@ -554,21 +556,38 @@ class Storyteller(GameMaster):
         return None, t("unknown_change")
 
     def _awaited(self, said: str) -> PassTime | None:
-        """The next thing on the timetable at the character's place, when the player's words name it ("At lunch I sit
-        with Jorin", "I go to Formulae"): the turn waits for it to begin, up to four hours."""
+        """A lesson or meal at the character's place that the player's words name ("At lunch I sit with Jorin", "I go
+        to Formulae"): the turn waits for it to begin, up to four hours (measured, decision 256)."""
         if not said or not self.content.timetable:
             return None
         status = self._status()
         minute = int(status.clock.time[:2]) * 60 + int(status.clock.time[3:])
-        found = schedule.agenda(self.content, status.clock.day, minute)
-        upcoming = found.next if found is not None and found.next_day is None else None
-        if upcoming is None or upcoming.location_id != status.location_id:
-            return None
-        words = {upcoming.what.lower(), upcoming.what.split()[0].lower()}
-        if not any(re.search(rf"\b{re.escape(word)}\b", said, re.IGNORECASE) for word in words):
-            return None
-        wait = schedule.minute_of(upcoming.start) - minute
-        return PassTime(minutes=wait) if 0 < wait <= 240 else None
+        for entry in schedule.on_day(self.content, status.clock.day):
+            wait = schedule.minute_of(entry.start) - minute
+            if entry.location_id != status.location_id or not 0 < wait <= 240:
+                continue
+            words = {entry.what.lower()} | ({entry.what.split()[0].lower()} if len(entry.what.split()[0]) > 3 else set())
+            if any(re.search(rf"\b{re.escape(word)}\b", said, re.IGNORECASE) for word in words):
+                return PassTime(minutes=wait)
+        return None
+
+    def _lock_instead(self, request_id: str, said: str, reason: str) -> TurnResult | None:
+        """A roll the model made up for getting past a lock that the player's words or the roll name (measured: "pick
+        the padlock on the grille of the sealed stacks", DC 16): the code moves there and rolls the lock itself."""
+        exits = {e.location_id for e in queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id,
+                                                      content=self.content, wiki=self.wiki).exits}
+        for key, name in self._locked().items():
+            if key in exits and re.search(rf"\b{re.escape(name)}\b", f"{said} {reason}", re.IGNORECASE):
+                result = self._submit_step(request_id, "x9", Move(destination_id=key), self._status().revision, None)
+                return result if result.status == "awaiting_roll" else None
+        return None
+
+    def _locked(self) -> dict[str, str]:
+        """Places with a lock that the character has not opened yet: id to name (decision 256)."""
+        opened = {row[0] for row in self.conn.execute("SELECT location_id FROM unlocked WHERE campaign_id = ?",
+                                                      (self.campaign_id,))}
+        return {key: place.name for key, place in self.content.locations.items()
+                if place.lock is not None and key not in opened}
 
     def _pass_time(self, passes: str, at: str | None = None, *, arrived: bool = False) -> tuple[Action | None, str]:
         """Minutes for a "time" change; "until_next" runs to the next thing on the timetable (decision 254).
@@ -683,6 +702,11 @@ class Storyteller(GameMaster):
             lines.append("Places: " + ", ".join(l.name for k, l in self.content.locations.items() if k != seen.location_id))
         elif allowed is None or "move" in allowed:
             lines.append("Places from here: " + (", ".join(e.name for e in seen.exits) or "none"))
+        locked = self._locked() if allowed is None or "move" in allowed else {}
+        if locked:  # decision 256: the code rolls for a lock, never the model
+            lines.append("Locked: " + ", ".join(f"{name} ({self.content.locations[key].lock.text})"
+                                                 for key, name in locked.items())
+                         + ": to get in, propose only the move there; the code rolls for the lock.")
         if choosing and (allowed is None or "circle" in allowed):
             lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
         if templates and (allowed is None or "new_person" in allowed):

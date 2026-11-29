@@ -227,3 +227,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - When a hard change opens a roll (a lock, the patrol), the reply's own roll and the rest of its changes, time and
        learning are dropped; the code announces its roll at the end of the narration.
      - `CheckResult.skill_id` names the skill rolled.
+     - The reply form lists the locks not yet opened ("propose only the move; the code rolls for the lock"). A roll
+       the model makes up for a lock anyway, with the locked place's name in the player's words or the roll's reason,
+       becomes the code's move and lock roll (measured: "pick the padlock", DC 16 instead of 12).
+     - A named meal or lesson is found in the whole day's timetable at the place, not only the next entry (measured:
+       "At lunch" during Formulae told lunch in an empty hall at 10:30). The points form asks the text to name the
+       same number (measured: "a point" told, 5 given).
