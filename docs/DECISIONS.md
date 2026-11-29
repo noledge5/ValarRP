@@ -305,3 +305,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      they lead the first-years to the towers after the feast, hand out the post and keep order; no other prefect is made
      up, and classmates end up in the Circle the roster gives them (measured: each opening invented prefects, once
      Rosamund Eck as a "sixth-year Farsight prefect", and the Trial sorted Jorin into Ironwind).
+
+261. **The drawer on a phone, part 2** (the R7 tabs, kept small):
+     - Status shows the whole day's timetable under the weekday: what is over is pale, what is on now is marked; after
+       the day's last entry the next one and the curfew follow.
+     - People shows who someone is at school (the roster's title, e.g. "first-year, guild child from Sturmhagen") and
+       their Circle instead of the bare template ("Student").
+     - Compass directions follow the setting's language (measured: "SO" for south-east in the English academy).

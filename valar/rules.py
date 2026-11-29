@@ -195,7 +195,9 @@ Point = tuple[int, int]
 # Reisetempo zu Fuß je Wegart, in Metern pro Stunde. Vorschlag, Testwerte.
 TRAVEL_METERS_PER_HOUR: dict[RouteKind, int] = dict(_DATA.travel_meters_per_hour)  # type: ignore[arg-type]
 
-COMPASS = ("N", "NO", "O", "SO", "S", "SW", "W", "NW")
+# in the setting's language (measured: "SO" for south-east in the English academy, decision 261)
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW") if _DATA.language == "English" else (
+    "N", "NO", "O", "SO", "S", "SW", "W", "NW")
 
 
 def path_length(points: Sequence[Point]) -> int:
