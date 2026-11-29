@@ -119,7 +119,8 @@ class TimePasses(BaseModel):
 
     model_config = _STRICT
     type: Literal["time"] = "time"
-    passes: Literal["minutes", "quarter_hour", "hour", "until_next"] = "minutes"
+    passes: Literal["minutes", "quarter_hour", "hour", "until_next", "until"] = "minutes"
+    at: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # with "until": a clock time today
 
 
 class ChooseCircle(BaseModel):
@@ -138,15 +139,25 @@ class LearnSpell(BaseModel):
     formula: str = Field(min_length=1, max_length=60)
 
 
+class CirclePoints(BaseModel):
+    """A teacher or prefect here gives or takes Circle points for what the character did (decision 256)."""
+
+    model_config = _STRICT
+    type: Literal["points"] = "points"
+    by: str = Field(min_length=1, max_length=80)
+    amount: int = Field(ge=-100, le=100)
+    reason: str = Field(min_length=1, max_length=120)
+
+
 class PlaceChange(BaseModel):
     model_config = _STRICT
     type: Literal["place"] = "place"
     text: str = Field(min_length=1, max_length=200)
 
 
-Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | TimePasses
-          | NewPerson | BondChange | NoteChange | PlaceChange)
-HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell)  # become game turns with consequences
+Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
+          | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):
@@ -184,8 +195,19 @@ class StoryReply(BaseModel):
         return self
 
 
+class MagicReply(StoryReply):
+    """A reply to a turn in which the character uses magic (decision 256): it must propose the roll."""
+
+    @model_validator(mode="after")
+    def _rolled(self) -> "MagicReply":
+        if self.roll is None:
+            raise ValueError("the character uses magic: propose the roll on its effect with the formula (null when"
+                             " drawing raw), and narrate only the run-up")
+        return self
+
+
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
-                  kinds: tuple[type[BaseModel], ...] | None = None) -> TypeAdapter:
+                  kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False) -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
     places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field."""
     members = []
@@ -202,7 +224,8 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
         fields["roll"] = (proposal | None, None)
     else:
         fields["roll"] = (None, None)
-    return TypeAdapter(create_model("StoryReply", __base__=StoryReply, **fields))
+    base = MagicReply if roll and must_roll else StoryReply
+    return TypeAdapter(create_model("StoryReply", __base__=base, **fields))
 
 
 # --- Names instead of IDs ---

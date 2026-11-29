@@ -633,6 +633,8 @@ class Session:
             self.say(f"Circle: {status.circle}")
         for line in status.agenda:
             self.say(line)
+        if status.cup:  # decision 256
+            self.say("Circle Cup: " + " · ".join(f"{name} {points}" for name, points in status.cup))
         if status.magic is not None:  # decision 255
             m = status.magic
             self.say(f"Charge: {m.charge} of {m.cap}" + (f" · Storm-burn: −{m.burn} until you sleep" if m.burn else "")
@@ -743,6 +745,8 @@ class Session:
                     self.say(f"Handed over: {effect.quantity} {self.title(effect.item_id)}")
                 case "set_circle":  # decision 254
                     self.say(f"Circle: {self.content.circles[effect.circle_id].name}")
+                case "award_points":  # decision 256
+                    self.say(f"Circle points: {effect.points:+d} for {self.content.circles[effect.circle_id].name}")
                 case "add_formula":  # decision 255
                     self.say(f"Learned: {rules.FORMULAS[effect.formula_id].name}")
                 case "set_burn" if effect.label and effect.label != "the burn has passed":

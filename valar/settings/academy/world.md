@@ -30,3 +30,10 @@ effects; first-years learn a few each week in class, a few more from books, and 
 Drawing without a formula is raw drawing: clumsy, costly, frowned on. Holding more than one has burns: a nosebleed,
 fever, shaking hands, white frost-flowers on the skin that never fade, and at worst a collapse that takes something
 for good. Teachers watch for it; a student with frost-marks is talked about.
+
+The Circle Cup: every teacher and the prefects may give or take Circle points for what a student does, five for a
+good answer, ten or twenty for something brave or foolish; at the end of the year the Circle with the most points
+hangs its banner over the high table. The points stand on a slate in the Storm Hall that everyone reads at breakfast.
+After curfew the caretaker Ottilie Grimm walks the corridors with a hooded lantern; whom she catches costs their
+Circle ten points and is marched back to bed. The Old Wing's door is warded; the sealed stacks are behind a padlocked
+grille.

@@ -260,6 +260,17 @@ class JoinCircle(BaseModel):
     circle_id: str = Field(min_length=1)
 
 
+class GivePoints(BaseModel):
+    """A teacher or prefect here awards or takes Circle points for the character's Circle (decision 256)."""
+
+    model_config = _STRICT
+
+    type: Literal["give_points"] = "give_points"
+    npc_id: str = Field(min_length=1)
+    points: int = Field(ge=-100, le=100)
+    reason: str = Field(min_length=1, max_length=120)
+
+
 class LearnFormula(BaseModel):
     """The character learns a formula that a lesson here or a book here teaches (decision 255)."""
 
@@ -348,6 +359,7 @@ Action = Annotated[
     | GiveItem
     | JoinCircle
     | LearnFormula
+    | GivePoints
     | PassTime,
     Field(discriminator="type"),
 ]
@@ -532,6 +544,7 @@ class DayChange(BaseModel):
     weather_roll: int = Field(ge=1, le=20)
     weather: str = Field(min_length=1)
     players: tuple[PlayerDay, ...] = ()
+    points: dict[str, int] = {}  # Circle points the other students won that day (decision 256)
 
 
 class Rest(BaseModel):
@@ -555,6 +568,26 @@ class AddScarcity(BaseModel):
     reason: str = Field(min_length=1)
 
 
+class AwardPoints(BaseModel):
+    """Circle points (decision 256): won or lost for a Circle, with the reason for the story."""
+
+    model_config = _STRICT
+
+    type: Literal["award_points"] = "award_points"
+    circle_id: str = Field(min_length=1)
+    points: int
+    reason: str = ""
+
+
+class Unlock(BaseModel):
+    """A locked place is open for good in this campaign (decision 256)."""
+
+    model_config = _STRICT
+
+    type: Literal["unlock"] = "unlock"
+    location_id: str = Field(min_length=1)
+
+
 class Stake(BaseModel):
     """Ein Teil des Einsatzes (Entscheidung 231): gilt nur bei diesen Ausgängen. `label` sieht der Spieler vor dem
     Wurf; die Werte sind beim Öffnen schon gekürzt."""
@@ -563,7 +596,8 @@ class Stake(BaseModel):
 
     type: Literal["stake"] = "stake"
     outcomes: tuple[Outcome, ...]
-    effects: tuple[Annotated[AddMoney | PayMoney | AddItems | CreateCampaignPage | TakeFromNpc, Field(discriminator="type")], ...]
+    effects: tuple[Annotated[AddMoney | PayMoney | AddItems | CreateCampaignPage | TakeFromNpc | EnterLocation | AwardPoints
+                             | Unlock, Field(discriminator="type")], ...]
     label: str = Field(min_length=1)
 
     def line(self) -> str:
@@ -782,7 +816,9 @@ Effect = Annotated[
     | SetBurn
     | LowerAttribute
     | AddFormula
-    | AdjustFormula,
+    | AdjustFormula
+    | AwardPoints
+    | Unlock,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -825,6 +861,7 @@ RejectCode = Literal[
     "unknown_formula",
     "formula_known",
     "not_taught_here",
+    "no_teacher_here",
 ]
 
 

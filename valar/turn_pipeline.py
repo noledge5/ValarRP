@@ -12,6 +12,7 @@ Player-facing strings follow the game's language (German until R3); prompts to t
 """
 
 import random
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,6 +21,7 @@ from pydantic import BaseModel
 
 from valar import apply, queries, rules, schedule
 from valar.changes import (
+    CirclePoints,
     LearnSpell,
     DIFFICULTY_WORDS,
     FOUND,
@@ -65,6 +67,7 @@ from valar.gm import (
 )
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    GivePoints,
     LearnFormula,
     FUND,
     Action,
@@ -110,8 +113,11 @@ CHANGE_FORMS = (
     '- {"type": "sleep"}',
     '- {"type": "circle", "name": "Circle name"}: only when the player chooses their Circle at the Trial',
     '- {"type": "learn", "formula": "formula name"}: the character learns a formula that is taught here now',
-    '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next"}: how long the turn takes when'
-    ' nothing else takes time; until_next = up to the next thing on the timetable (waiting, a whole lesson, the feast)',
+    '- {"type": "points", "by": "teacher or prefect here", "amount": 5 or -10, "reason": "short"}: Circle points for'
+    ' what the character did, given or taken by someone here who may (at most 20)',
+    '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
+    ' null}: how long the turn takes when nothing else takes time; until_next = to the end of the lesson or meal going on'
+    ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
     '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one sentence",'
     ' "wants": "one sentence", "fears": "one sentence"}',
     '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}',
@@ -146,6 +152,12 @@ class _Applied:
     bonds: list[TurnResult] = field(default_factory=list)
     place: list[TurnResult] = field(default_factory=list)
     corrections: list[str] = field(default_factory=list)
+    opened: TurnResult | None = None  # a hard change that opened a roll: a lock, the curfew patrol (decision 256)
+
+
+def _announcement(turn: TurnResult) -> str:
+    opened = next(e for e in turn.effects if e.type == "open_roll")
+    return f"\n\n{ANNOUNCE} {opened.reason.rstrip(' .!?')}. {t('announce_end')}"
 
 
 class Storyteller(GameMaster):
@@ -180,16 +192,28 @@ class Storyteller(GameMaster):
         memory = self._memory()
         built = self._context(text, memory.last_narration)
         can_roll = self._status().open_roll is None
-        adapter, lines = self._reply_form(roll=can_roll)
-        reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
+        magic = can_roll and uses_magic(text)
+        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic)
+        try:
+            reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
+        except ModelError as error:
+            if not magic or error.code != "invalid_reply":
+                raise
+            # decision 256: a model that will not roll for magic still gets its turn, without the rule
+            adapter, lines = self._reply_form(roll=can_roll)
+            reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         story = _clean(reply.value.text)
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle)}
         applied = self._apply(request_id, reply.value.changes, check=None, manifest=manifest)
         ideas = _suggestions(reply.value.ideas)
 
         turn = None
-        if can_roll and reply.value.roll is not None:
-            action, problem = self._roll_action(reply.value.roll)
+        if applied.opened is not None:  # a lock or the patrol: the code's roll comes first (decision 256)
+            turn = applied.opened
+            announce = _announcement(turn)
+            story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
+        elif can_roll and reply.value.roll is not None:
+            action, problem = self._roll_action(reply.value.roll, said=text)
             if action is None:
                 applied.corrections.append(f"Keine Probe: {problem}")
             else:
@@ -201,10 +225,10 @@ class Storyteller(GameMaster):
                     return self._outcome(request_id, text, turn, recorded=True, prefix=story, earlier=applied,
                                          budget_warning=reply.budget_warning)
                 else:  # awaiting the roll: the code announces it (decision 233)
-                    opened = next(e for e in turn.effects if e.type == "open_roll")
-                    announce = f"\n\n{ANNOUNCE} {opened.reason.rstrip(' .!?')}. {t('announce_end')}"
+                    announce = _announcement(turn)
                     story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
-        rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if turn and turn.status != "rejected" else []
+        rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if (
+            turn and turn.status != "rejected" and turn is not applied.opened) else []
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
         return self._result(request_id, story, turn, applied, ideas, reply.budget_warning)
 
@@ -261,6 +285,11 @@ class Storyteller(GameMaster):
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
         applied = self._apply(request_id, reply.value.changes, check=turn.check, letter="b")
+        if applied.opened is not None:  # decision 256: the outcome walks into a lock or the patrol
+            announce = _announcement(applied.opened)
+            narration = narration[:NARRATION_CHARS - len(announce)] + announce
+            self._write(lambda: apply.amend_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id,
+                                                      note=announce))
         self._write(lambda: apply.add_corrections(self.conn, campaign_id=self.campaign_id, request_id=request_id,
                                                   lines=tuple(applied.corrections)))
         if earlier is not None:  # the run-up's changes belong to the same turn
@@ -352,6 +381,9 @@ class Storyteller(GameMaster):
                 continue  # after a crash another change came under this ID; the stored one stands
             manifest = None
             out.steps.append((action, result))
+            if result.status == "awaiting_roll":  # the move meets a lock or the patrol: the rest waits for the die
+                out.opened = result
+                break
             if result.status == "rejected" and result.reject_code != "already_there":  # going where one is: no news
                 out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
             elif isinstance(change, Receive):
@@ -367,10 +399,13 @@ class Storyteller(GameMaster):
         took_time = any(r.status == "accepted" and any(e.type == "advance_time" for e in r.effects) for _, r in out.steps)
         slept = any(r.status == "accepted" and isinstance(a, Sleep) for a, r in out.steps)
         span = next((c.passes for c in changes if isinstance(c, TimePasses)), None)
-        if check is None and not slept and (span or not took_time):  # decision 254: on a timetable, talk takes time too
+        until = next((c.at for c in changes if isinstance(c, TimePasses)), None)
+        if out.opened is not None:
+            learning = []
+        if check is None and out.opened is None and not slept and (span or not took_time):  # decision 254: on a timetable, talk takes time too
             # an explicit "time" comes after a move (walk to class, then wait for it); without one, a quiet turn
             # takes TURN_MINUTES
-            passing, problem = self._pass_time(span) if span else (
+            passing, problem = self._pass_time(span, until) if span else (
                 PassTime(minutes=rules.TURN_MINUTES) if rules.TURN_MINUTES else None, "")
             if passing is None and problem:
                 out.corrections.append(t("not_happened", what=problem))
@@ -478,6 +513,11 @@ class Storyteller(GameMaster):
                 if self.content.timetable and not (minute >= EVENING or schedule.curfew(self.content, minute)):
                     return None, t("no_day_sleep")  # measured: a night's sleep at 08:35 skipped the school day
                 return Sleep(), ""
+            case CirclePoints():  # decision 256
+                npc_id = match(change.by, here)
+                if npc_id is None:
+                    return None, t("not_here", who=change.by)
+                return GivePoints(npc_id=npc_id, points=change.amount, reason=_clean(change.reason)[:120]), ""
             case LearnSpell():  # decision 255
                 formula_id = match(change.formula, {key: f.name for key, f in rules.FORMULAS.items()})
                 if formula_id is None:
@@ -491,7 +531,7 @@ class Storyteller(GameMaster):
                 return JoinCircle(circle_id=circle_id), ""
         return None, t("unknown_change")
 
-    def _pass_time(self, passes: str) -> tuple[Action | None, str]:
+    def _pass_time(self, passes: str, at: str | None = None) -> tuple[Action | None, str]:
         """Minutes for a "time" change; "until_next" runs to the next thing on the timetable (decision 254).
 
         Measured: models wait "until next" in the middle of a scene (the Trial skipped to breakfast). So waiting is
@@ -503,10 +543,21 @@ class Storyteller(GameMaster):
         status = self._status()
         day, minute = status.clock.day, int(status.clock.time[:2]) * 60 + int(status.clock.time[3:])
         found = schedule.agenda(self.content, day, minute)
+        if passes == "until":  # decision 256: "in the evening", "until supper"
+            target = schedule.minute_of(at) if at else None
+            if target is None or target <= minute:
+                return None, t("wait_past", at=at or "?")
+            event = next((e for e in (found.now if found else ()) if e.location_id == status.location_id
+                          and e.kind == "event"), None)
+            if event is not None:
+                return None, t("wait_busy", what=event.what)
+            return PassTime(minutes=target - minute), ""
         if found is None or found.next is None:
             return PassTime(minutes=60), ""
         busy = next((e for e in found.now if e.location_id == status.location_id), None)
-        if busy is not None:
+        if busy is not None and busy.kind != "event":  # sit through the lesson or meal (measured: "after the lesson")
+            return PassTime(minutes=max(1, schedule.minute_of(busy.end) - minute)), ""
+        if busy is not None:  # an event is played, not skipped (measured: the Trial skipped to breakfast)
             return None, t("wait_busy", what=busy.what)
         if found.next_day is not None:
             if minute >= EVENING or found.curfew:  # waiting for tomorrow in the evening means going to bed
@@ -514,13 +565,16 @@ class Storyteller(GameMaster):
             return None, t("wait_overnight", what=found.next.what)
         return PassTime(minutes=max(1, schedule.minute_of(found.next.start) - minute)), ""
 
-    def _roll_action(self, proposal: RollProposal) -> tuple[Action | None, str]:
+    def _roll_action(self, proposal: RollProposal, said: str = "") -> tuple[Action | None, str]:
         skill_id = match(proposal.skill, {key: skill.name for key, skill in rules.SKILLS.items()})
         formula_id = None
         if proposal.formula and rules.FORMULAS:  # a formula is cast with its effect (decision 255)
             formula_id = match(proposal.formula, {key: f.name for key, f in rules.FORMULAS.items()})
-            if formula_id is not None:
-                skill_id = rules.FORMULAS[formula_id].effect
+        if formula_id is None and rules.FORMULAS:  # measured: "First attempt to shape Push" with formula null (256)
+            known = {f.formula_id: f.name for f in self._status().magic.formulas}
+            formula_id = next((key for key, name in known.items() if _names(name, f"{proposal.reason} {said}")), None)
+        if formula_id is not None:
+            skill_id = rules.FORMULAS[formula_id].effect
         if skill_id is None:
             return None, t("no_skill", skill=proposal.skill)
         here, _ = self._here()
@@ -560,7 +614,7 @@ class Storyteller(GameMaster):
 
     # --- the reply form and the record ---
 
-    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None):
+    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
@@ -569,8 +623,9 @@ class Storyteller(GameMaster):
         ).fetchone()["circle"] is None
         if kinds is None and (not choosing or not rules.FORMULAS):  # the Circle is chosen once (254); no magic: no learn
             kinds = tuple(model for model in Change.__args__
-                          if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS))
-        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds)
+                          if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
+                          and not (model is CirclePoints and not self.content.circles))
+        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
         allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
@@ -596,6 +651,8 @@ class Storyteller(GameMaster):
                 f"{f.name} ({f.effect}, {f.cost} charge)" for f in magic.formulas) or "none: magic now is raw drawing"))
             if magic.taught_here and (allowed is None or "learn" in allowed):
                 lines.append("Taught here now (learn): " + ", ".join(magic.taught_here))
+        if must_roll:
+            lines.append("The character uses magic in this turn: propose the roll (rule 15) and stop at the run-up.")
         if roll:
             lines += [
                 ROLL_FORM + (FORMULA_FIELD if rules.FORMULAS else ""),
@@ -655,6 +712,32 @@ class Storyteller(GameMaster):
             more=tuple(groups.get("x", [])), bonds=soft("h"), place=soft("o"),
             corrections=tuple(row["corrections"].splitlines()) if row and row["corrections"] else (),
         )
+
+
+# decision 256: words that mean magic in a player's input. Formula names that are plain English verbs (push, mend,
+# find, …) count only when written with a capital, as a name ("I use Push").
+MAGIC_WORDS = re.compile(r"\b(cast|casts|casting|spell|spells|draw raw|draws raw|raw draw|drawing raw|"
+                         r"draw on the storm|storm energy|my charge)\b", re.IGNORECASE)
+
+
+def uses_magic(text: str) -> bool:
+    if not rules.FORMULAS:
+        return False
+    if MAGIC_WORDS.search(text):
+        return True
+    for formula in rules.FORMULAS.values():
+        name = formula.name
+        plain = " " not in name and name.lower() in PLAIN_VERBS
+        if re.search(rf"\b{re.escape(name)}\b", text, 0 if plain else re.IGNORECASE):
+            return True
+    return False
+
+
+PLAIN_VERBS = {"push", "snap", "spark", "glow", "warmth", "flare", "seal", "calm", "quicken", "mend", "echo", "find"}
+
+
+def _names(name: str, text: str) -> bool:
+    return re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
 
 
 def _without_announcement(text: str) -> str:

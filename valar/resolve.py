@@ -14,6 +14,9 @@ from valar.models import (
     AddMoney,
     AddScarcity,
     AddFormula,
+    AwardPoints,
+    GivePoints,
+    Unlock,
     AdjustAttribute,
     AdjustFormula,
     AdjustSkill,
@@ -208,6 +211,8 @@ def _resolve(
             return _resolve_join_circle(conn, campaign_id, player_id, action, content)
         case LearnFormula():
             return _resolve_learn_formula(conn, campaign_id, player_id, action, content)
+        case GivePoints():
+            return _resolve_give_points(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")
@@ -296,6 +301,9 @@ def _resolve_move(
 
     # Die Ankunft beginnt eine neue Szene (Entscheidung 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
+    guarded = _guarded_move(conn, campaign_id, player_id, action.destination_id, minutes, arrived_at, content)
+    if guarded is not None:  # a lock or the curfew patrol stands between (decision 256)
+        return guarded
     # Companions come along (decision 252).
     companions = conn.execute(
         "SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? AND location_id = ? ORDER BY npc_id",
@@ -417,6 +425,83 @@ def _cast_effects(
             if points or new_ticks != row["ticks"]:
                 effects.append(AdjustFormula(formula_id=cast.formula_id, points=points, ticks=new_ticks - row["ticks"]))
     return effects
+
+
+# --- The Circle Cup, locks and the curfew patrol (decision 256) ---
+
+POINTS_PER_CHANGE = 20  # a teacher's award or penalty, at most
+SUCCEEDED = ("success", "critical_success")
+CAUGHT = ("near_miss", "failure", "fumble")
+
+
+def cup(conn: sqlite3.Connection, campaign_id: str, content: Content) -> list[tuple[str, int]]:
+    """The Circle Cup standings, highest first."""
+    rows = dict(conn.execute("SELECT circle_id, points FROM circle_points WHERE campaign_id = ?", (campaign_id,)).fetchall())
+    return sorted(((c.name, rows.get(key, 0)) for key, c in content.circles.items()), key=lambda item: (-item[1], item[0]))
+
+
+def _resolve_give_points(
+    conn: sqlite3.Connection, campaign_id: str, player_id: str, action: GivePoints, content: Content
+) -> Resolution:
+    player = conn.execute("SELECT location_id, circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                          (campaign_id, player_id)).fetchone()
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    if player["circle"] not in content.circles:
+        return Rejected("unknown_circle", "The character belongs to no Circle yet.")
+    member = next((m for m in content.cast if m.npc_id == action.npc_id and m.role in ("teacher", "staff")), None)
+    here = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                        (campaign_id, action.npc_id)).fetchone()
+    if member is None or here is None or here["location_id"] != player["location_id"]:
+        return Rejected("no_teacher_here", "Only a teacher or prefect who is here gives or takes points.")
+    points = max(-POINTS_PER_CHANGE, min(POINTS_PER_CHANGE, action.points))
+    if not points:
+        return Accepted([])
+    return Accepted([AwardPoints(circle_id=player["circle"], points=points, reason=f"{action.reason} ({member.name})")])
+
+
+def _guarded_move(
+    conn: sqlite3.Connection, campaign_id: str, player_id: str, destination: str, minutes: int, arrived_at: int,
+    content: Content,
+) -> Resolution | None:
+    """A move into a locked place, or one during curfew that does not end in the character's own common room, is a
+    roll: a lock on the best of its skills, the patrol on stealth. Caught by the patrol costs Circle points and ends in
+    the common room."""
+    player = _check_player(conn, campaign_id, player_id)
+    circle_id = conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                             (campaign_id, player_id)).fetchone()["circle"]
+    target = content.locations[destination]
+    lock = target.lock if target.lock is not None and conn.execute(
+        "SELECT 1 FROM unlocked WHERE campaign_id = ? AND location_id = ?", (campaign_id, destination)
+    ).fetchone() is None else None
+    now = _game_minutes(conn, campaign_id)
+    _, minute = rules.clock(now, content.start_minute_of_day)
+    circle = content.circles.get(circle_id or "")
+    patrol = content.patrol if (content.patrol is not None and circle is not None and schedule.curfew(content, minute)
+                                and destination != circle.common_room) else None
+    if lock is None and patrol is None:
+        return None
+    enter = EnterLocation(location_id=destination, arrived_at=arrived_at)
+    if lock is not None:
+        skill_id = max(lock.skills, key=lambda s: player_bonus(conn, campaign_id, player, s))
+        difficulty, reason = lock.difficulty, f"Get past {lock.text}"
+        won: tuple = (Unlock(location_id=destination), enter)
+        label = f"you get into {target.name}, and the way stays open"
+    else:
+        skill_id, difficulty = patrol.skill, patrol.difficulty
+        reason, won, label = f"Slip through the dark corridors to {target.name} after curfew", (enter,), f"you reach {target.name} unseen"
+    stakes = [Stake(outcomes=SUCCEEDED, effects=won, label=label)]
+    if patrol is not None:
+        caught = (EnterLocation(location_id=circle.common_room, arrived_at=arrived_at),
+                  AwardPoints(circle_id=circle.circle_id, points=-patrol.points, reason=f"out after curfew, caught by {patrol.by}"))
+        stakes.append(Stake(outcomes=CAUGHT, effects=caught,
+                            label=f"{patrol.by} catches you: −{patrol.points} points for {circle.name}, back to bed"))
+    roll = _open_roll(conn, campaign_id, player, content, skill_id=skill_id, difficulty=difficulty, reason=reason,
+                      minutes=minutes, on_success=tuple(stakes))
+    if roll.dc - roll.bonus <= rules.ROUTINE_NEEDED:
+        check = CheckResult(die=None, bonus=roll.bonus, total=None, dc=roll.dc, outcome="success", ticks=0, skill_points=0)
+        return Accepted([AdvanceTime(minutes=minutes), *won], check)
+    return AwaitingRoll([roll])
 
 
 def _resolve_learn_formula(
@@ -925,7 +1010,11 @@ def _day_changes(
             hunger[who] = rules.hunger_after_midnight(hunger[who], ate)
             players.append(PlayerDay(player_id=who, ate=ate, hunger=hunger[who]))
         roll = rules.weather_roll(campaign["seed"], day)
-        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players)))
+        # the other students win and lose points too, so the Cup lives (decision 256)
+        drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
+        points = {key: drift.randint(-4, 12) for key in content.circles}
+        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players),
+                              points={k: v for k, v in points.items() if v}))
     return days
 
 

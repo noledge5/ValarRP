@@ -1,0 +1,84 @@
+"""School life (decision 256): the Circle Cup, locked places, the curfew patrol.
+
+Runs with VALAR_SETTING=academy. Content here is the academy's own data."""
+
+from tests.academy.test_academy import CAMPAIGN, PLAYER, clock, conn, story, teller, turn  # noqa: F401 (fixture)
+from tests.helpers import FakeTransport
+from valar import queries
+from valar.models import GivePoints, Move, Sleep, SubmitRoll
+
+NIGHT = 5 * 60  # day 1, 23:00
+
+
+def status(conn):
+    return queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
+
+
+def setup(conn, location_id, minutes, circle="farsight"):
+    conn.execute("UPDATE campaign SET game_minutes = ?", (minutes,))
+    conn.execute("UPDATE player SET location_id = ?, circle = ?", (location_id, circle))
+
+
+def test_a_teacher_here_gives_and_takes_points_for_the_character_s_circle(conn):
+    setup(conn, "formulae_room", 14 * 60 + 40)  # Monday 08:40: Kaltenbach teaches here
+    conn.execute("UPDATE npc SET location_id = 'formulae_room' WHERE npc_id IN ('kaltenbach', 'kessler')")
+    assert turn(conn, "p1", GivePoints(npc_id="kaltenbach", points=5, reason="a good answer")).status == "accepted"
+    assert turn(conn, "p2", GivePoints(npc_id="kaltenbach", points=-50, reason="a raw draw in class")).status == "accepted"
+    assert dict(status(conn).cup)["Farsight"] == 5 - 20  # at most 20 at once
+    assert turn(conn, "p3", GivePoints(npc_id="kessler", points=10, reason="friendship")).reject_code == "no_teacher_here"
+    assert turn(conn, "p4", GivePoints(npc_id="raabe", points=10, reason="far away")).reject_code == "no_teacher_here"
+
+
+def test_the_other_students_win_points_every_night(conn):
+    setup(conn, "farsight_room", 3 * 60 + 30)  # day 1, 21:30
+    assert all(points == 0 for _, points in status(conn).cup)
+    turn(conn, "s1", Sleep())
+    assert any(points for _, points in status(conn).cup) and len(status(conn).cup) == 5
+
+
+def test_a_locked_place_takes_a_roll_and_stays_open_after_a_success(conn):
+    setup(conn, "library", 14 * 60 + 40)
+    opened = turn(conn, "m1", Move(destination_id="sealed_stacks"))
+    assert opened.status == "awaiting_roll"
+    roll = status(conn).open_roll
+    assert roll.skill_id in ("SKILL-406", "SKILL-405") and roll.reason == "Get past the brass padlock on the iron grille"
+    turn(conn, "r1", SubmitRoll(value=2))
+    assert status(conn).location_id == "library"
+    turn(conn, "m2", Move(destination_id="sealed_stacks"))
+    turn(conn, "r2", SubmitRoll(value=20))
+    assert status(conn).location_id == "sealed_stacks"
+    turn(conn, "m3", Move(destination_id="library"))
+    assert turn(conn, "m4", Move(destination_id="sealed_stacks")).status == "accepted"  # open for good
+
+
+def test_the_curfew_patrol_catches_a_student_and_sends_them_to_bed(conn):
+    setup(conn, "farsight_room", NIGHT)
+    assert turn(conn, "m1", Move(destination_id="library")).status == "awaiting_roll"
+    assert status(conn).open_roll.stakes[-1].startswith("On failure: Ottilie Grimm, the caretaker catches you")
+    turn(conn, "r1", SubmitRoll(value=1))
+    assert status(conn).location_id == "farsight_room" and dict(status(conn).cup)["Farsight"] == -10
+    turn(conn, "m2", Move(destination_id="library"))
+    turn(conn, "r2", SubmitRoll(value=19))
+    assert status(conn).location_id == "library"
+    assert turn(conn, "m3", Move(destination_id="farsight_room")).status == "accepted"  # back to bed needs no roll
+
+
+def test_without_a_circle_or_by_day_there_is_no_patrol(conn):
+    setup(conn, "storm_hall", NIGHT, circle=None)
+    assert turn(conn, "m1", Move(destination_id="library")).status == "accepted"
+    setup(conn, "storm_hall", 14 * 60 + 40)
+    assert turn(conn, "m2", Move(destination_id="library")).status == "accepted"
+
+
+def test_the_storyteller_announces_the_lock_and_drops_its_own_roll(conn):
+    setup(conn, "library", 14 * 60 + 40)
+    transport = FakeTransport(story(
+        "You slip between the shelves toward the grille at the back of the library.",
+        [{"type": "move", "to": "Sealed Stacks"}, {"type": "move", "to": "Old Wing"}],
+        roll={"skill": "Stealth", "difficulty": "average", "reason": "Not be seen", "against": None},
+    ))
+    result = teller(conn, transport).play("t1", "I sneak into the sealed stacks.")
+    assert result.narration.endswith("Get past the brass padlock on the iron grille. Now the die decides.")
+    assert status(conn).open_roll.reason == "Get past the brass padlock on the iron grille"
+    assert result.corrections == ()
+    assert clock(conn).time == "08:40"

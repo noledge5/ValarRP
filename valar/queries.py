@@ -9,7 +9,7 @@ from valar import db, rules, schedule, search
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
-from valar.resolve import campaign_wiki, known_formulas, pages_here, stages_for, teachable_formulas
+from valar.resolve import campaign_wiki, cup, known_formulas, pages_here, stages_for, teachable_formulas
 from valar.turns import UnknownCampaign
 from valar.wiki import Page, Wiki, default_wiki
 
@@ -218,6 +218,7 @@ class StatusResult(BaseModel):
     circle: str | None = None  # name of the academy Circle (decision 254)
     agenda: list[str] = []  # "Now: …", "Next: …", "Curfew" from the timetable (decision 254)
     magic: MagicView | None = None  # decision 255
+    cup: list[tuple[str, int]] = []  # the Circle Cup, highest first (decision 256)
 
 
 def look(
@@ -433,6 +434,7 @@ def status(
         ).fetchone()
         attributes = player_attributes(conn, campaign_id, player_id)
         formulas = known_formulas(conn, campaign_id, player_id) if rules.MAGIC is not None else {}
+        standings = cup(conn, campaign_id, content) if content.circles else []
 
     scene = rules.scene_start(player["arrived_at"], game_minutes, content.start_minute_of_day)
     location = content.locations.get(player["location_id"])
@@ -467,6 +469,7 @@ def status(
         circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
         agenda=agenda_lines(content, game_minutes),
         magic=_magic(player, attributes, formulas, game_minutes, content),
+        cup=standings,
     )
 
 

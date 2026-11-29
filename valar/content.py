@@ -41,6 +41,29 @@ class QuestDef(BaseModel):
     reward_pennies: int = Field(gt=0)
 
 
+class LockDef(BaseModel):
+    """A locked or warded way in (decision 256): the move opens a roll on the best of `skills`; a success opens it for
+    good."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    skills: tuple[str, ...] = Field(min_length=1)
+    difficulty: str
+    text: str = Field(min_length=1)  # "the brass padlock on the iron grille"
+
+
+class PatrolDef(BaseModel):
+    """The curfew patrol (decision 256): a move during curfew that does not end in the character's common room opens a
+    roll on `skill`; a failure is caught: Circle points lost and back to the common room."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    skill: str
+    difficulty: str
+    points: int = Field(gt=0)
+    by: str = Field(min_length=1)  # who catches, for the story
+
+
 class LocationDef(BaseModel):
     """Ein Ort mit seinem Punkt auf der Karte (x nach Osten, y nach Norden, in Metern).
 
@@ -59,6 +82,7 @@ class LocationDef(BaseModel):
     parent_id: str | None = None
     indoors: bool = False  # drinnen wächst und lebt nichts zum Sammeln (Entscheidung 216)
     wiki: str | None = None
+    lock: LockDef | None = None  # decision 256
 
     @property
     def point(self) -> Point:
@@ -200,6 +224,7 @@ class Content(BaseModel):
     weekdays: tuple[str, ...] = ()  # names, Monday first; empty: no weekdays
     first_weekday: int = Field(default=1, ge=1, le=7)  # weekday of game day 1
     curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
+    patrol: PatrolDef | None = None  # decision 256
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""
@@ -288,6 +313,13 @@ class Content(BaseModel):
                     raise ValueError(f"formula {formula_id}: unknown book place {where!r}")
         if rules.MAGIC is not None and rules.MAGIC.collapse_location not in (None, *self.locations):
             raise ValueError(f"magic: unknown collapse location {rules.MAGIC.collapse_location!r}")
+        for location in self.locations.values():
+            if location.lock is not None:
+                if set(location.lock.skills) - set(rules.SKILLS) or location.lock.difficulty not in rules.DIFFICULTIES:
+                    raise ValueError(f"lock of {location.location_id}: unknown skill or difficulty")
+        if self.patrol is not None and (self.patrol.skill not in rules.SKILLS
+                                        or self.patrol.difficulty not in rules.DIFFICULTIES):
+            raise ValueError("patrol: unknown skill or difficulty")
         if self.weekdays and len(self.weekdays) != 7:
             raise ValueError("weekdays: seven names or none")
 

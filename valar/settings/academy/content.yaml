@@ -47,6 +47,10 @@ locations:
     y: 420
     parent_id: library
     indoors: true
+    lock:
+      skills: [SKILL-406, SKILL-405]
+      difficulty: DIFF-03
+      text: "the brass padlock on the iron grille"
   lecture_hall:
     location_id: lecture_hall
     name: Lecture Hall
@@ -111,6 +115,10 @@ locations:
     y: 460
     parent_id: sturmfels
     indoors: true
+    lock:
+      skills: [SKILL-406, SKILL-101, SKILL-103]
+      difficulty: DIFF-05
+      text: "the warded door in the bricked-up wall"
   beast_yard:
     location_id: beast_yard
     name: Beast Yard
@@ -236,6 +244,12 @@ start_minute_of_day: 1080
 first_weekday: 7
 weekdays: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
 curfew: ["21:30", "06:30"]
+# decision 256: out of the common room after curfew, Grimm's lantern may find you
+patrol:
+  skill: SKILL-403
+  difficulty: DIFF-03
+  points: 10
+  by: "Ottilie Grimm, the caretaker"
 start_player:
   player_id: test_student
   name: Test Student

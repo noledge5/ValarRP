@@ -184,3 +184,19 @@ def test_a_save_of_another_setting_is_set_aside(tmp_path):
     moved = db.set_aside_other_setting(path, "academy")
     assert moved is not None and "-valar1-" in moved.name and not path.exists()
     assert db.set_aside_other_setting(path, "academy") is None
+
+
+def test_waiting_sits_through_a_lesson_and_until_names_a_clock_time(conn):
+    """Measured (decision 256): "after the lesson" was refused while the lesson ran; "in the evening" had no form."""
+    conn.execute("UPDATE campaign SET game_minutes = ?", (14 * 60 + 40,))  # day 2, 08:40, Formulae runs to 10:00
+    conn.execute("UPDATE player SET location_id = 'formulae_room'")
+    transport = FakeTransport(story("The lesson drags on until the bell.", [{"type": "time", "passes": "until_next"}]),
+                              story("You read until the light goes.", [{"type": "time", "passes": "until", "at": "19:30"}]),
+                              story("You wait and watch the clouds.", [{"type": "time", "passes": "until", "at": "09:00"}]))
+    master = teller(conn, transport)
+    master.play("r1", "I sit through the lesson.")
+    assert clock(conn).time == "10:00"
+    master.play("r2", "In the evening I go on reading.")
+    assert clock(conn).time == "19:30"
+    result = master.play("r3", "I wait for nine o'clock.")
+    assert result.corrections == ("Did not happen: waiting until 09:00 (that time has passed today)",)
