@@ -149,6 +149,18 @@ class CirclePoints(BaseModel):
     reason: str = Field(min_length=1, max_length=120)
 
 
+class MakeAppointment(BaseModel):
+    """The character agrees to meet someone at a place and time (decision 265); the code keeps it."""
+
+    model_config = _STRICT
+    type: Literal["appointment"] = "appointment"
+    who: str | None = Field(default=None, max_length=80)
+    place: str = Field(min_length=1, max_length=80)
+    day: str = Field(min_length=1, max_length=20)  # "today", "tomorrow", a weekday, "day 12"
+    at: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    what: str = Field(min_length=1, max_length=120)
+
+
 class PlaceChange(BaseModel):
     model_config = _STRICT
     type: Literal["place"] = "place"
@@ -156,8 +168,9 @@ class PlaceChange(BaseModel):
 
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
-HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints)  # become game turns with consequences
+          | MakeAppointment | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
+        MakeAppointment)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):

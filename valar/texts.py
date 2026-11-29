@@ -30,6 +30,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "wait_overnight": "waiting until tomorrow's {what} (that is sleep)",
         "no_day_sleep": "a night's sleep in the middle of the day",
         "no_formula": "learn “{name}” (there is no such formula)",
+        "no_appointment_place": "an appointment at “{place}” (there is no such place)",
+        "no_appointment_day": "an appointment on “{day}” (name today, tomorrow, a weekday or day N)",
         "wait_past": "waiting until {at} (that time has passed today)",
     },
     "German": {

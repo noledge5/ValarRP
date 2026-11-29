@@ -52,6 +52,20 @@ class LockDef(BaseModel):
     text: str = Field(min_length=1)  # "the brass padlock on the iron grille"
 
 
+class DetentionDef(BaseModel):
+    """Detention (decision 265): a loss of at least `points` Circle points is a demerit; `demerits` of them bring a
+    detention the next day at `start`, with `npc_id` at `location_id`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    npc_id: str
+    location_id: str
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    what: str = Field(min_length=1, max_length=120)
+    points: int = Field(default=10, gt=0)
+    demerits: int = Field(default=3, gt=0)
+
+
 class PatrolDef(BaseModel):
     """The curfew patrol (decision 256): a move during curfew that does not end in the character's common room opens a
     roll on `skill`; a failure is caught: Circle points lost and back to the common room."""
@@ -251,6 +265,7 @@ class Content(BaseModel):
     first_weekday: int = Field(default=1, ge=1, le=7)  # weekday of game day 1
     curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
     patrol: PatrolDef | None = None  # decision 256
+    detention: DetentionDef | None = None  # decision 265
     threads: dict[str, ThreadDef] = {}  # decision 262
 
     def page_id(self, item_id: str) -> str:
@@ -354,6 +369,9 @@ class Content(BaseModel):
         if self.patrol is not None and (self.patrol.skill not in rules.SKILLS
                                         or self.patrol.difficulty not in rules.DIFFICULTIES):
             raise ValueError("patrol: unknown skill or difficulty")
+        if self.detention is not None and (self.detention.location_id not in self.locations
+                                           or self.detention.npc_id not in {m.npc_id for m in self.cast}):
+            raise ValueError("detention: unknown place or person")
         if self.weekdays and len(self.weekdays) != 7:
             raise ValueError("weekdays: seven names or none")
 

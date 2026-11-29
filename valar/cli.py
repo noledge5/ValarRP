@@ -747,6 +747,12 @@ class Session:
                     self.say(f"Circle: {self.content.circles[effect.circle_id].name}")
                 case "award_points":  # decision 256
                     self.say(f"Circle points: {effect.points:+d} for {self.content.circles[effect.circle_id].name}")
+                case "add_appointment":  # decision 265
+                    place = self.content.locations[effect.location_id].name
+                    self.say(f"{'Detention' if effect.kind == 'detention' else 'Appointment'}: day {effect.day},"
+                             f" {effect.start // 60:02d}:{effect.start % 60:02d}, {place}")
+                case "set_appointment":
+                    self.say(f"{'Kept' if effect.status == 'kept' else 'Missed'}: {effect.what}")
                 case "add_formula":  # decision 255
                     self.say(f"Learned: {rules.FORMULAS[effect.formula_id].name}")
                 case "set_burn" if effect.label and effect.label != "the burn has passed":

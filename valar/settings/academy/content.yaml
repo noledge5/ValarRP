@@ -250,6 +250,14 @@ patrol:
   difficulty: DIFF-03
   points: 10
   by: "Ottilie Grimm, the caretaker"
+# decision 265: three losses of 10 points or more bring an evening of scrubbing cauldrons
+detention:
+  npc_id: grimm
+  location_id: brewing_cellar
+  start: "19:45"
+  what: "Detention: scrubbing cauldrons in the Brewing Cellar under Grimm's lantern"
+  points: 10
+  demerits: 3
 start_player:
   player_id: test_student
   name: Test Student

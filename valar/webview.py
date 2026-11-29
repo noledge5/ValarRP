@@ -375,6 +375,9 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append(("malus", "Malus on checks", signed(c.malus)))
     if status.attribute_points:
         fields.append(("punkte", "Attribute points in the pool", str(status.attribute_points)))
+    if status.demerits and session.content.detention is not None:  # decision 265
+        fields.append(("demerits", "Demerits", f"{status.demerits} of {session.content.detention.demerits}"
+                                                " (then detention)"))
     agenda = render_day(session, status)
     skills = "".join(
         f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· ticks this scene</small>' if s.ticked_this_scene else ''}</span>"
@@ -427,6 +430,11 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
         rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
+    for n, a in enumerate(status.appointments):  # decision 265
+        when = "now" if a.now else (a.time if a.day == status.clock.day else f"day {a.day}, {a.time}")
+        who = f" with {a.who}" if a.who else ""
+        rows.append(f"<li{key_attr(f'termin-{n}')} class=\"termin{' jetzt' if a.now else ''}\">"
+                    f"{e(when)}: {e(a.what)}{e(who)} ({e(a.place)})</li>")
     later = [line for line in status.agenda if line.startswith("Curfew") or (
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
     rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]

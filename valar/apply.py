@@ -14,7 +14,10 @@ from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
+    AddAppointment,
     AwardPoints,
+    SetAppointment,
+    SetDemerits,
     Unlock,
     AddFormula,
     AdjustFormula,
@@ -264,6 +267,22 @@ def apply_effects(
                 _npc_update(conn, campaign_id, effect.npc_id, "location_id", effect.location_id)
             case AwardPoints():
                 _award_points(conn, campaign_id, effect.circle_id, effect.points)
+            case AddAppointment():  # decision 265
+                conn.execute(
+                    "INSERT INTO appointment (campaign_id, player_id, npc_id, location_id, day, start, what, kind)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (campaign_id, player_id, effect.npc_id, effect.location_id, effect.day, effect.start, effect.what,
+                     effect.kind),
+                )
+            case SetAppointment():
+                cursor = conn.execute(
+                    "UPDATE appointment SET status = ? WHERE campaign_id = ? AND player_id = ? AND appointment_id = ?"
+                    " AND status = 'open'", (effect.status, campaign_id, player_id, effect.appointment_id))
+                if cursor.rowcount != 1:
+                    raise ApplyError(f"appointment {effect.appointment_id} is not open")
+            case SetDemerits():
+                conn.execute("UPDATE player SET demerits = ? WHERE campaign_id = ? AND player_id = ?",
+                             (effect.demerits, campaign_id, player_id))
             case Unlock():
                 conn.execute("INSERT OR IGNORE INTO unlocked (campaign_id, location_id) VALUES (?, ?)",
                              (campaign_id, effect.location_id))

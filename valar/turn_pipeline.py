@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from valar import apply, queries, rules, schedule
 from valar.changes import (
     CirclePoints,
+    MakeAppointment,
     LearnSpell,
     DIFFICULTY_WORDS,
     FOUND,
@@ -68,6 +69,7 @@ from valar.gm import (
 from valar.llm import ModelClient, ModelError
 from valar.models import (
     SneakMove,
+    Appoint,
     GivePoints,
     LearnFormula,
     FUND,
@@ -130,6 +132,8 @@ CHANGE_FORMS = (
     '- {"type": "learn", "formula": "formula name"}: the character learns a formula that is taught here now',
     '- {"type": "points", "by": "teacher or prefect here", "amount": 5 or -10, "reason": "short"}: Circle points for'
     ' what the character did, given or taken by someone here who may (at most 20; the text names the same number)',
+    '- {"type": "appointment", "who": "name" or null, "place": "place name", "day": "today" or "tomorrow" or a weekday,'
+    ' "at": "HH:MM", "what": "short"}: only when the character agrees to meet someone at a set time; the code keeps it',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
     ' null}: how long the turn takes when nothing else takes time; until_next = to the end of the lesson or meal going on'
     ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
@@ -623,6 +627,18 @@ class Storyteller(GameMaster):
                 if npc_id is None:  # after a roll its stake gave the points (measured: the patrol's caretaker, 258)
                     return None, "" if after_roll else t("not_here", who=change.by)
                 return GivePoints(npc_id=npc_id, points=change.amount, reason=_clean(change.reason)[:120]), ""
+            case MakeAppointment():  # decision 265
+                places = {key: place.name for key, place in self.content.locations.items()}
+                location_id = match(change.place, places)
+                if location_id is None:
+                    return None, t("no_appointment_place", place=change.place)
+                day = self._day_named(change.day, schedule.minute_of(change.at))
+                if day is None:
+                    return None, t("no_appointment_day", day=change.day)
+                people = {row[0]: row[1] for row in self.conn.execute(
+                    "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+                return Appoint(npc_id=match(change.who, people), location_id=location_id, day=day,
+                               start=schedule.minute_of(change.at), what=_clean(change.what)[:120]), ""
             case LearnSpell():  # decision 255
                 formula_id = match(change.formula, {key: f.name for key, f in rules.FORMULAS.items()})
                 if formula_id is None:
@@ -635,6 +651,26 @@ class Storyteller(GameMaster):
                     return None, t("no_circle", name=change.name)
                 return JoinCircle(circle_id=circle_id), ""
         return None, t("unknown_change")
+
+    def _day_named(self, said: str, start: int) -> int | None:
+        """The game day a word names (decision 265): today, tomorrow, a weekday (the next one; today if still ahead),
+        or "day 12"."""
+        clock = self._status().clock
+        today, minute = clock.day, schedule.minute_of(clock.time)
+        word = said.strip().casefold()
+        if word in ("today", "tonight", "this evening"):
+            return today
+        if word == "tomorrow":
+            return today + 1
+        found = re.fullmatch(r"day\s+(\d{1,3})", word)
+        if found:
+            return int(found.group(1))
+        names = [name.casefold() for name in self.content.weekdays]
+        if word in names:
+            for ahead in range(8):
+                if schedule.weekday_name(self.content, today + ahead).casefold() == word and (ahead or start > minute):
+                    return today + ahead
+        return None
 
     def _appointment(self, said: str) -> tuple[ScheduleEntry, int] | None:
         """A lesson or meal of today that the player's words name ("At lunch I sit with Jorin", "I go to Crystal Lore"),
@@ -921,7 +957,8 @@ class Storyteller(GameMaster):
         if kinds is None and (not choosing or not rules.FORMULAS):  # the Circle is chosen once (254); no magic: no learn
             kinds = tuple(model for model in Change.__args__
                           if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
-                          and not (model is CirclePoints and not self.content.circles))
+                          and not (model is CirclePoints and not self.content.circles)
+                          and not (model is MakeAppointment and not self.content.timetable))
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]

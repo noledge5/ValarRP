@@ -26,6 +26,8 @@ How to run the school:
   prefect in the roster (Ironwind: Konrad Asmus; Emberhold: Grete Sommerfeld; Wardstone: Henrike Vossberg;
   Wellspring: Tilo Kehr; Farsight: Ilse Marquardt): they lead their first-years to the towers after the feast, hand
   out the post and keep order in the common rooms. Never make up another prefect.
+- When the character agrees to meet someone at a set time, add an appointment; the code keeps it. An "Appointment
+  NOW" in the state means it is on: the person waits there. A detention is served, or skipped at a cost.
 - Students are fifteen. Crushes and friendships are fine; nothing sexual.
 - Most scenes are ordinary school life. The year's secrets come up only where the state gives a hidden thread for the
   scene, and then only as its line says; never invent ominous hooks of your own (sealed letters, barred doors,

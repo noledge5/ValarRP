@@ -14,8 +14,12 @@ from valar.models import (
     AddMoney,
     AddScarcity,
     AddFormula,
+    AddAppointment,
+    Appoint,
     AwardPoints,
     GivePoints,
+    SetAppointment,
+    SetDemerits,
     SneakMove,
     Unlock,
     AdjustAttribute,
@@ -124,9 +128,88 @@ def resolve(
     if isinstance(resolution, Accepted):
         days = _day_changes(conn, campaign_id, player_id, content, resolution.effects)
         moves = _cast_moves(conn, campaign_id, content, resolution.effects)
-        if days or moves:
-            return Accepted([*resolution.effects, *days, *moves], resolution.check)
+        calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
+        if days or moves or calendar:
+            return Accepted([*resolution.effects, *days, *moves, *calendar], resolution.check)
     return resolution
+
+
+APPOINTMENT_MINUTES = 60  # how long someone waits (decision 265)
+APPOINTMENT_EARLY = 15  # arriving this early counts
+MAX_APPOINTMENTS = 6  # open at once
+APPOINTMENT_DAYS = 14  # how far ahead
+
+
+def appointment_minute(day: int, start: int, content: Content) -> int:
+    """The game minute an appointment begins."""
+    return (day - 1) * rules.MINUTES_PER_DAY + start - content.start_minute_of_day
+
+
+def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+              effects: list[Effect]) -> list[Effect]:
+    """Demerits and detention, kept and missed appointments (decision 265)."""
+    out: list[Effect] = []
+    player = conn.execute("SELECT location_id, circle, demerits FROM player WHERE campaign_id = ? AND player_id = ?",
+                          (campaign_id, player_id)).fetchone()
+    if player is None:
+        return out
+    now = _game_minutes(conn, campaign_id)
+    then = now + sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+    detention = content.detention
+    lost = [e for e in effects if isinstance(e, AwardPoints) and detention is not None and e.points <= -detention.points]
+    if lost:
+        count = player["demerits"] + len(lost)
+        if count >= detention.demerits:
+            day, _ = rules.clock(then, content.start_minute_of_day)
+            out += [SetDemerits(demerits=0),
+                    AddAppointment(npc_id=detention.npc_id, location_id=detention.location_id, day=day + 1,
+                                   start=schedule.minute_of(detention.start), what=detention.what, kind="detention")]
+        else:
+            out.append(SetDemerits(demerits=count))
+    before = player["location_id"]
+    after = next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), before)
+    for row in conn.execute(
+        "SELECT appointment_id, npc_id, location_id, day, start, what, kind FROM appointment"
+        " WHERE campaign_id = ? AND player_id = ? AND status = 'open'", (campaign_id, player_id)
+    ).fetchall():
+        begins = appointment_minute(row["day"], row["start"], content)
+        ends = begins + APPOINTMENT_MINUTES
+        place = row["location_id"]
+        on = lambda minute: begins - APPOINTMENT_EARLY <= minute < ends  # noqa: E731
+        if (before == place and on(now)) or (after == place and on(then)) or (
+                before == place == after and now < begins and then >= ends):
+            out.append(SetAppointment(appointment_id=row["appointment_id"], status="kept", what=row["what"]))
+        elif then >= ends:
+            out.append(SetAppointment(appointment_id=row["appointment_id"], status="missed", what=row["what"]))
+            if row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
+                out.append(AwardPoints(circle_id=player["circle"], points=-2 * detention.points,
+                                       reason="missed detention"))
+            elif row["npc_id"]:
+                bond = conn.execute("SELECT attitude FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
+                                    (campaign_id, row["npc_id"], player_id)).fetchone()
+                attitude = bond["attitude"] if bond else 0
+                out.append(SetBond(npc_id=row["npc_id"], attitude=max(-2, attitude - 1),
+                                   text=f"Waited in vain for the character: {row['what']}"[:200]))
+    return out
+
+
+def _resolve_appoint(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Appoint,
+                     content: Content) -> Resolution:
+    if action.location_id not in content.locations:
+        return Rejected("unknown_location", "There is no such place.")
+    if action.npc_id is not None and conn.execute(
+            "SELECT 1 FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone() is None:
+        return Rejected("unknown_npc", "There is no such person.")
+    now = _game_minutes(conn, campaign_id)
+    begins = appointment_minute(action.day, action.start, content)
+    if begins <= now or begins > now + APPOINTMENT_DAYS * rules.MINUTES_PER_DAY:
+        return Rejected("bad_appointment", "An appointment lies ahead, within two weeks.")
+    count = conn.execute("SELECT COUNT(*) FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open'",
+                         (campaign_id, player_id)).fetchone()[0]
+    if count >= MAX_APPOINTMENTS:
+        return Rejected("bad_appointment", "The character already has enough appointments.")
+    return Accepted([AddAppointment(npc_id=action.npc_id, location_id=action.location_id, day=action.day,
+                                    start=action.start, what=action.what)])
 
 
 def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect]) -> list[MoveNpc]:
@@ -141,12 +224,19 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         for row in conn.execute("SELECT npc_id, location_id, follows FROM npc WHERE campaign_id = ?", (campaign_id,))
     }
     moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
+    meeting = {  # decision 265: whoever has an appointment with the character waits there
+        row["npc_id"]: row["location_id"]
+        for row in conn.execute("SELECT npc_id, location_id, day, start FROM appointment WHERE campaign_id = ?"
+                                " AND status = 'open' AND npc_id IS NOT NULL", (campaign_id,))
+        if appointment_minute(row["day"], row["start"], content) - APPOINTMENT_EARLY <= now + minutes
+        < appointment_minute(row["day"], row["start"], content) + APPOINTMENT_MINUTES
+    }
     moves = []
     for member in content.cast:
         row = rows.get(member.npc_id)
         if row is None or row["follows"] is not None or member.npc_id in moved_along:
             continue
-        target = schedule.where(content, member, day, minute)
+        target = meeting.get(member.npc_id) or schedule.where(content, member, day, minute)
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
     return moves
@@ -217,6 +307,8 @@ def _resolve(
             return _resolve_learn_formula(conn, campaign_id, player_id, action, content)
         case GivePoints():
             return _resolve_give_points(conn, campaign_id, player_id, action, content)
+        case Appoint():  # decision 265
+            return _resolve_appoint(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")

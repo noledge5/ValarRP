@@ -26,6 +26,7 @@ from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
     SneakMove,
+    Appoint,
     GivePoints,
     LearnFormula,
     ACTIONS,
@@ -1016,6 +1017,14 @@ class GameMaster:
                     lines.append(f"Circle points: {effect.points:+d} for {circle}" + (f", {effect.reason}" if effect.reason else ""))
                 case "unlock":
                     lines.append(f"Open now: {self.content.locations[effect.location_id].name}")
+                case "add_appointment":  # decision 265
+                    place = self.content.locations[effect.location_id].name
+                    lines.append(f"{'Detention' if effect.kind == 'detention' else 'Appointment'}: day {effect.day},"
+                                 f" {effect.start // 60:02d}:{effect.start % 60:02d}, {place}")
+                case "set_appointment":
+                    lines.append(f"{'Kept' if effect.status == 'kept' else 'Missed'}: {effect.what}")
+                case "set_demerits" if effect.demerits and self.content.detention is not None:
+                    lines.append(f"Demerits: {effect.demerits} of {self.content.detention.demerits}")
                 case "adjust_formula" if effect.points:
                     lines.append(f"{rules.FORMULAS[effect.formula_id].name} mastery rises by {effect.points}.")
         return lines
@@ -1058,6 +1067,8 @@ class GameMaster:
                 return f"hand over {action.quantity} {title(action.item_id)}{to}"
             case GivePoints():  # decision 256
                 return f"{action.points:+d} Circle points from {npcs.get(action.npc_id, action.npc_id)}"
+            case Appoint():  # decision 265
+                return f"appointment on day {action.day}, {action.start // 60:02d}:{action.start % 60:02d}: {action.what}"
             case LearnFormula():  # decision 255
                 formula = rules.FORMULAS.get(action.formula_id)
                 return f"learn the formula {formula.name if formula else action.formula_id}"

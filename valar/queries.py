@@ -194,6 +194,20 @@ class ConditionView(BaseModel):
     malus: int  # Summe aus Hunger, Erschöpfung und Wetter auf alle Proben (Wahrnehmung kann mehr verlieren)
 
 
+class AppointmentView(BaseModel):
+    """An open appointment or detention (decision 265)."""
+
+    model_config = _FROZEN
+
+    day: int
+    time: str
+    place: str
+    who: str | None
+    what: str
+    kind: str
+    now: bool = False  # it is on right now
+
+
 class StatusResult(BaseModel):
     model_config = _FROZEN
 
@@ -219,6 +233,8 @@ class StatusResult(BaseModel):
     agenda: list[str] = []  # "Now: …", "Next: …", "Curfew" from the timetable (decision 254)
     magic: MagicView | None = None  # decision 255
     cup: list[tuple[str, int]] = []  # the Circle Cup, highest first (decision 256)
+    appointments: list[AppointmentView] = []  # open ones, soonest first (decision 265)
+    demerits: int = 0
 
 
 def look(
@@ -438,6 +454,7 @@ def status(
 
     scene = rules.scene_start(player["arrived_at"], game_minutes, content.start_minute_of_day)
     location = content.locations.get(player["location_id"])
+    appointments = appointments_of(conn, campaign_id, player_id, game_minutes, content)
     return StatusResult(
         revision=revision,
         clock=_clock(game_minutes, content),
@@ -467,7 +484,9 @@ def status(
         open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content)) if open_roll else None,
         condition=_condition(player, game_minutes, seed, content),
         circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
-        agenda=agenda_lines(content, game_minutes),
+        agenda=agenda_lines(content, game_minutes) + [_appointment_line(a, content) for a in appointments],
+        appointments=appointments,
+        demerits=player["demerits"],
         magic=_magic(player, attributes, formulas, game_minutes, content),
         cup=standings,
     )
@@ -491,6 +510,36 @@ def _magic(player, attributes, formulas, game_minutes: int, content: Content) ->
         taught_here=[rules.FORMULAS[key].name for key in teachable_formulas(content, player["location_id"], game_minutes)
                      if key not in formulas],
     )
+
+
+def appointments_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, game_minutes: int,
+                    content: Content) -> list[AppointmentView]:
+    """Open appointments, soonest first (decision 265)."""
+    from valar.resolve import APPOINTMENT_EARLY, APPOINTMENT_MINUTES, appointment_minute
+
+    names = {row[0]: row[1] for row in conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (campaign_id,))}
+    out = []
+    for row in conn.execute(
+        "SELECT npc_id, location_id, day, start, what, kind FROM appointment WHERE campaign_id = ? AND player_id = ?"
+        " AND status = 'open' ORDER BY day, start", (campaign_id, player_id)
+    ):
+        begins = appointment_minute(row["day"], row["start"], content)
+        place = content.locations.get(row["location_id"])
+        out.append(AppointmentView(
+            day=row["day"], time=f"{row['start'] // 60:02d}:{row['start'] % 60:02d}",
+            place=place.name if place else row["location_id"], who=names.get(row["npc_id"]) if row["npc_id"] else None,
+            what=row["what"], kind=row["kind"],
+            now=begins - APPOINTMENT_EARLY <= game_minutes < begins + APPOINTMENT_MINUTES,
+        ))
+    return out
+
+
+def _appointment_line(a: AppointmentView, content: Content) -> str:
+    who = f" with {a.who}" if a.who else ""
+    if a.now:
+        return f"Appointment NOW{who} at {a.place} ({a.time}): {a.what}"
+    when = f"{schedule.weekday_name(content, a.day)}, day {a.day}" if content.weekdays else f"day {a.day}"
+    return f"Appointment {when}, {a.time}{who} at {a.place}: {a.what}"
 
 
 def agenda_lines(content: Content, game_minutes: int) -> list[str]:

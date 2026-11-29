@@ -348,3 +348,4 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 .bisher{border-left:2px solid var(--linie);padding:.2rem 0 .2rem .9rem;margin:0 0 1.4rem;color:var(--blass)}
 .bisher p{margin:.3rem 0 0}
 .tagebuch{margin:0 0 .9rem}
+.agenda.tag li.termin{border-top:1px dotted var(--linie);padding-top:.2rem}

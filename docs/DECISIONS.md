@@ -367,3 +367,16 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A failed summary call costs the turn nothing; the next day's summary covers both days.
      - The web page shows the last summary as "Previously" above the story when older turns are hidden, and all
        summaries as a diary under the notes.
+
+265. **Appointments, demerits and detention** (F2 and F3 of [PLAN-FEATURES.md](PLAN-FEATURES.md)):
+     - A new change `appointment` (who, place, day as today / tomorrow / a weekday / "day N", time, what) becomes the
+       action `appoint`: a place that exists, a time ahead and within two weeks, at most 6 open. Table `appointment`
+       (schema 19).
+     - Whoever has an appointment with the character waits at its place from 15 minutes before to an hour after.
+       Being there in that window keeps it; when the hour has passed it is missed: the other remembers waiting in
+       vain and thinks one step worse of the character.
+     - A loss of 10 Circle points or more (a teacher, the curfew patrol) is a demerit. Three bring a detention the
+       next day at 19:45 with Ottilie Grimm in the Brewing Cellar (`detention` in content.yaml). A missed detention
+       costs 20 points.
+     - The state shows open appointments in the agenda ("Appointment NOW …" while on); the day plan lists them, and
+       the status panel shows demerits.

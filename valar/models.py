@@ -283,6 +283,19 @@ class GivePoints(BaseModel):
     reason: str = Field(min_length=1, max_length=120)
 
 
+class Appoint(BaseModel):
+    """The character agrees to meet someone at a place and time (decision 265). `start`: minutes after midnight."""
+
+    model_config = _STRICT
+
+    type: Literal["appoint"] = "appoint"
+    npc_id: str | None = None
+    location_id: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    start: int = Field(ge=0, le=24 * 60 - 1)
+    what: str = Field(min_length=1, max_length=120)
+
+
 class LearnFormula(BaseModel):
     """The character learns a formula that a lesson here or a book here teaches (decision 255)."""
 
@@ -372,6 +385,7 @@ Action = Annotated[
     | JoinCircle
     | LearnFormula
     | GivePoints
+    | Appoint
     | SneakMove
     | PassTime,
     Field(discriminator="type"),
@@ -590,6 +604,40 @@ class AwardPoints(BaseModel):
     circle_id: str = Field(min_length=1)
     points: int
     reason: str = ""
+
+
+class AddAppointment(BaseModel):
+    """An appointment or a detention goes into the character's calendar (decision 265)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_appointment"] = "add_appointment"
+    npc_id: str | None = None
+    location_id: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    start: int = Field(ge=0, le=24 * 60 - 1)
+    what: str = Field(min_length=1, max_length=120)
+    kind: Literal["meeting", "detention"] = "meeting"
+
+
+class SetAppointment(BaseModel):
+    """An appointment was kept or missed (decision 265)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_appointment"] = "set_appointment"
+    appointment_id: int
+    status: Literal["kept", "missed"]
+    what: str = ""
+
+
+class SetDemerits(BaseModel):
+    """Demerits toward the next detention (decision 265), absolute."""
+
+    model_config = _STRICT
+
+    type: Literal["set_demerits"] = "set_demerits"
+    demerits: int = Field(ge=0)
 
 
 class Unlock(BaseModel):
@@ -831,7 +879,10 @@ Effect = Annotated[
     | AddFormula
     | AdjustFormula
     | AwardPoints
-    | Unlock,
+    | Unlock
+    | AddAppointment
+    | SetAppointment
+    | SetDemerits,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -875,6 +926,7 @@ RejectCode = Literal[
     "formula_known",
     "not_taught_here",
     "no_teacher_here",
+    "bad_appointment",
 ]
 
 

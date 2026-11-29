@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -40,6 +40,15 @@ MIGRATIONS: dict[int, str] = {
         " day INTEGER NOT NULL CHECK (day >= 1), upto INTEGER NOT NULL, text TEXT NOT NULL CHECK (length(text) BETWEEN 1"
         " AND 1500), lasting TEXT NOT NULL DEFAULT '', PRIMARY KEY (campaign_id, player_id, upto),"
         " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
+    # decision 265: appointments, demerits
+    18: "ALTER TABLE player ADD COLUMN demerits INTEGER NOT NULL DEFAULT 0 CHECK (demerits >= 0);"
+        " CREATE TABLE IF NOT EXISTS appointment (appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, npc_id TEXT, location_id TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), start INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),"
+        " what TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),"
+        " kind TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention')),"
+        " status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),"
+        " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -70,6 +79,7 @@ CREATE TABLE IF NOT EXISTS player (
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
     circle        TEXT,  -- the academy Circle chosen at the Trial, else NULL (decision 254)
+    demerits      INTEGER NOT NULL DEFAULT 0 CHECK (demerits >= 0),  -- toward the next detention (decision 265)
     -- magic (decision 255): charge as of game minute charge_at (it comes back by itself), storm-burn malus until the
     -- next sleep, lasting frost-marks
     charge        INTEGER NOT NULL DEFAULT 0 CHECK (charge >= 0),
@@ -167,6 +177,21 @@ CREATE TABLE IF NOT EXISTS model_call (
 -- Wechsel mit dem Spielleiter (Schritt 2b, Entscheidungen 158 bis 166): Eingabe, Erzählung und Chronikzeile.
 -- Gedächtnis des Modells, kein harter Zustand. `turn_request_id`: der Spielzug der Aktion, wenn es einen gab.
 -- `narration` fehlt, wenn die Erzählung scheiterte; dieselbe request_id holt sie nach.
+-- An appointment the character made, or a detention (decision 265): `start` in minutes after midnight of `day`.
+CREATE TABLE IF NOT EXISTS appointment (
+    appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id    TEXT NOT NULL,
+    player_id      TEXT NOT NULL,
+    npc_id         TEXT,
+    location_id    TEXT NOT NULL,
+    day            INTEGER NOT NULL CHECK (day >= 1),
+    start          INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),
+    what           TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),
+    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention')),
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
 -- A summary of the exchanges up to `upto` (an exchange_id), written by the model at the end of a day (decision 264).
 -- `lasting`: what will still matter weeks later, one line each. Memory of the model, not hard state.
 CREATE TABLE IF NOT EXISTS day_summary (
