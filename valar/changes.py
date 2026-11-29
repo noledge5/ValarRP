@@ -3,9 +3,10 @@ IDs. This module only describes and matches; the turn pipeline submits the chang
 check them and only apply.py writes."""
 
 import difflib
+import re
 from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
 from valar.wiki import slug
 
@@ -14,6 +15,10 @@ _STRICT = ConfigDict(extra="forbid", frozen=True)
 MAX_CHANGES = 8
 MAX_TEXT = 2000
 MIN_TEXT = 20
+# measured (decision 254): DeepSeek once narrated a whole turn and a roll reason in Chinese. The games are written in
+# Latin script, so a reply with CJK characters is invalid and the client asks again.
+FOREIGN_SCRIPT = re.compile("[%s]" % "".join(f"{chr(low)}-{chr(high)}" for low, high in (
+    (0x3040, 0x30FF), (0x3400, 0x9FFF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF))))
 # what models write when they mean nobody (measured: "niemand", "x"); such a name is no person
 PLACEHOLDERS = {"", "x", "niemand", "keiner", "keine", "nobody", "none", "null", "no-one", "noone", "unknown",
                 "unbekannt", "n-a"}
@@ -162,6 +167,12 @@ class StoryReply(BaseModel):
     changes: tuple[Change, ...] = Field(default=(), max_length=MAX_CHANGES)
     roll: RollProposal | None = None
     ideas: tuple[Suggestion, ...] = Field(default=(), max_length=3)
+
+    @model_validator(mode="after")
+    def _one_script(self) -> "StoryReply":
+        if FOREIGN_SCRIPT.search(self.model_dump_json()):
+            raise ValueError("the reply must be written in the game's language, not in another script")
+        return self
 
 
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,

@@ -116,7 +116,8 @@ CHANGE_FORMS = (
     '- {"type": "place", "text": "one sentence"}',
 )
 ROLL_FORM = (
-    'roll: null, or {"skill": "skill name", "difficulty": "average", "against": "name" or null, "reason": "short",'
+    'roll: null, or {"skill": "skill name", "difficulty": "average", "against": "name" or null, "reason": "short, in the'
+    ' language of the story",'
     ' "duration": "moment" or "hour" or "half_day", "win": "nothing" or "money" or "item", "item": "thing" or null,'
     ' "source": "name" or "found" or null, "loss": false}'
 )
@@ -334,7 +335,7 @@ class Storyteller(GameMaster):
                 continue  # after a crash another change came under this ID; the stored one stands
             manifest = None
             out.steps.append((action, result))
-            if result.status == "rejected":
+            if result.status == "rejected" and result.reject_code != "already_there":  # going where one is: no news
                 out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
             elif isinstance(change, Receive):
                 got = sum(e.pennies for e in result.effects if e.type == "take_from_npc")
@@ -401,6 +402,9 @@ class Storyteller(GameMaster):
             case MoveTo():
                 places = {key: location.name for key, location in self.content.locations.items()}
                 destination = match(change.to, places)
+                if destination is None:  # "the History room": the place where that subject is taught (254)
+                    subjects = {entry.location_id: entry.what for entry in self.content.timetable if entry.kind == "class"}
+                    destination = match(change.to.lower().replace(" room", "").replace(" class", ""), subjects)
                 if destination is None:
                     return None, t("no_place", to=change.to)
                 return Move(destination_id=destination), ""
@@ -438,6 +442,10 @@ class Storyteller(GameMaster):
                 return GiveItem(item_id=item_id, quantity=change.quantity, npc_id=match(change.to, here),
                                 reason=t("as_told")), ""
             case GoToSleep():
+                clock = self._status().clock
+                minute = int(clock.time[:2]) * 60 + int(clock.time[3:])
+                if self.content.timetable and not (minute >= EVENING or schedule.curfew(self.content, minute)):
+                    return None, t("no_day_sleep")  # measured: a night's sleep at 08:35 skipped the school day
                 return Sleep(), ""
             case ChooseCircle():
                 circles = {key: circle.name for key, circle in self.content.circles.items()}

@@ -147,6 +147,22 @@ def test_the_one_call_turn_runs_the_school_day(conn):
     assert (clock(conn).day, clock(conn).time) == (2, "06:00")  # waiting for tomorrow in the evening is sleep
 
 
+def test_measured_slips_of_the_school_day(conn):
+    """Measured (decision 254): a whole turn in Chinese, a night's sleep at half past eight in the morning, a made-up
+    "History Room", and going where one already is."""
+    conn.execute("UPDATE campaign SET game_minutes = ?", (14 * 60 + 30,))  # day 2, 08:30
+    transport = FakeTransport(
+        story("你离开Lecture Hall。 Then you walk on."),
+        story("You head for the lecture hall, yawning.", [{"type": "move", "to": "History Room"},
+                                                         {"type": "move", "to": "Lecture Hall"}, {"type": "sleep"}]),
+    )
+    result = teller(conn, transport).play("r1", "I go to History and nap.")
+    assert len(transport.requests) == 2  # the Chinese reply was invalid and asked again
+    assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).location_id == "lecture_hall"
+    assert result.corrections == ("Did not happen: a night's sleep in the middle of the day",)
+    assert clock(conn).day == 2
+
+
 def test_text_while_a_roll_is_open_asks_for_the_roll_first(conn):
     attempt = {"skill": "Sensing", "difficulty": "hard", "against": None, "reason": "feel the storm in the glass",
                "duration": "moment", "win": "nothing", "item": None, "source": None, "loss": False}

@@ -27,6 +27,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "roll_first": "A roll is open: roll your d20 first.",
         "wait_busy": "skipping ahead ({what} is going on here)",
         "wait_overnight": "waiting until tomorrow's {what} (that is sleep)",
+        "no_day_sleep": "a night's sleep in the middle of the day",
     },
     "German": {
         "not_happened": "Nicht geschehen: {what}",
@@ -48,6 +49,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "roll_first": "Eine Probe ist offen: erst würfeln.",
         "wait_busy": "vorspulen ({what} läuft hier gerade)",
         "wait_overnight": "warten bis morgen, {what} (das ist Schlaf)",
+        "no_day_sleep": "Nachtschlaf mitten am Tag",
     },
 }
 
