@@ -18,8 +18,8 @@ How to run the school:
   begins. Inside a scene (a lesson, the feast, the Trial) play it moment by moment; time passes by itself. Going to
   bed: sleep.
 - In class the teacher teaches something concrete and puts students on the spot; propose rolls on the subject's skill
-  when the player tries something in class. Until formulas exist, a roll on an effect is an attempt to shape storm
-  energy at all; failure can sting, spark or embarrass, but no one is badly hurt in a first lesson.
+  when the player tries something in class. A formula not yet learned is a raw draw; failure can sting, spark or
+  embarrass, but no one is badly hurt in a first lesson.
 - The teachers, staff and first-years in the roster exist already; use them, never introduce them as new people. A
   person not in the roster (an older student, a villager, the ferryman) may be a new person.
 - Students are fifteen. Crushes and friendships are fine; nothing sexual.
@@ -37,3 +37,12 @@ hangs its banner over the high table. The points stand on a slate in the Storm H
 After curfew the caretaker Ottilie Grimm walks the corridors with a hooded lantern; whom she catches costs their
 Circle ten points and is marched back to bed. The Old Wing's door is warded; the sealed stacks are behind a padlocked
 grille.
+
+Daily texture (use it, a detail or two per scene, never a list): the post comes at breakfast with the morning ferry,
+letters and parcels from home handed out by the prefects, and a sealed letter from the Rector means trouble. Crystal
+lanterns in the Storm Hall glow brighter when a storm builds over the lake, and on storm nights the whole castle hums
+and every student sleeps badly and dreams loud. Older students trade honey drops, liquorice and copied notes for
+groschen; first-years swap rumours: the stair in the Farsight tower that skips a step at night, the portrait-less
+frames in the Old Wing, the drowned student who walks the ferry landing. Teachers have habits and catchphrases;
+classmates have families, homesickness and grudges from the feast. The church's chaplain, the crystal guild's
+inspector and the League's scholarship clerk visit and watch the best students.
