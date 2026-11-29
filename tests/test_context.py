@@ -88,14 +88,14 @@ def test_1_same_state_same_context_in_fixed_order(conn, scene, test_wiki):
         ("vorkommen", "dorfkatze", "summary"),
         ("verweis", "moor", "summary"),
     ]
-    assert first.render().startswith("# Zustand\nOrt: Zunfthaus · Tag 1, 08:00")
+    assert first.render().startswith("# State\nPlace: Zunfthaus · Day 1, 08:00")
 
 
 def test_1_wealth_and_rule_of_the_place_are_in_the_state(conn, scene, tmp_path):
     """Entscheidung 203: Wohlstand und Herrschaft aus der Seite des Orts; das Zunfthaus nimmt die von Sturmhagen."""
     write_wiki(tmp_path / "w", TEST_WIKI)
     rendered = build(conn, wiki.load(tmp_path / "w")).render()
-    assert rendered.startswith("# Zustand\nOrt: Zunfthaus · Wohlstand: arm · Herrschaft: Testmacht · Tag 1, 08:00")
+    assert rendered.startswith("# State\nPlace: Zunfthaus · Wealth: arm · Ruled by: Testmacht · Day 1, 08:00")
 
 
 def test_1_building_the_context_changes_nothing(conn, scene, test_wiki):
@@ -151,8 +151,8 @@ def test_3_npcs_facts_and_items_come_in(conn, scene, test_wiki):
     built = build(conn, test_wiki)
 
     texts = {item.key: item.text for item in built.items}
-    assert texts["npc:hanne-russ"] == "Hanne Ruß (Köhler): Rußige Hände. Haltung zur Figur: neutral."
-    assert texts["fakt:1"] == "Gerücht: Im Moor spukt es. (von Hanne Ruß)"
+    assert texts["npc:hanne-russ"] == "Hanne Ruß (Köhler): Rußige Hände. Attitude toward the character: neutral."
+    assert texts["fakt:1"] == "Rumor: Im Moor spukt es. (from Hanne Ruß)"
     assert ("gepaeck", "sumpfkraut", "summary") in keys(built)
 
 

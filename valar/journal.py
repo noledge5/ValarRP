@@ -26,7 +26,7 @@ SCHEMA_VERSION = 1
 FORMAT = "valar-protokoll"
 KEEP = timedelta(days=30)
 SESSION_PAUSE = timedelta(minutes=30)
-REPORT_KINDS = {"fehler": "Fehler", "unlogisch": "Unlogisch", "zu_hart": "Zu hart", "zu_leicht": "Zu leicht", "toll": "Toll"}
+REPORT_KINDS = {"fehler": "Error", "unlogisch": "Illogical", "zu_hart": "Too hard", "zu_leicht": "Too easy", "toll": "Great"}
 CLIENT_ERROR_KINDS = {"skript": "Skriptfehler", "verbindung": "Verbindung"}
 MAX_NOTE = 300  # ein Satz zur Meldung
 MAX_MESSAGE = 500
@@ -150,7 +150,7 @@ class Journal:
             os.chmod(self.path, 0o600)  # Prompts und Meldungen: nur für den Server lesbar, wie die Schlüsseldatei
             self.purge()
         except (sqlite3.Error, OSError, JournalError) as error:
-            self.problem = f"{self.path.name} ist nicht nutzbar ({type(error).__name__}); gespielt wird ohne Protokoll."
+            self.problem = f"{self.path.name} is not usable ({type(error).__name__}); playing without a log."
             print(f"Protokoll: {error}", file=sys.stderr)
 
     @property

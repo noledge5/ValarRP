@@ -59,9 +59,9 @@ class KeyStore:
     def set(self, key_env: str, key: str) -> None:
         key = key.strip()
         if not KEY_ENV.match(key_env):
-            raise KeyInputError("Unbekannte Umgebungsvariable.")
+            raise KeyInputError("Unknown environment variable.")
         if not KEY.match(key):
-            raise KeyInputError("Ein Schlüssel hat 8 bis 400 Zeichen, ohne Leerzeichen und Umlaute.")
+            raise KeyInputError("A key has 8 to 400 characters, without spaces or umlauts.")
         self._write(self.read() | {key_env: key})
 
     def delete(self, key_env: str) -> None:

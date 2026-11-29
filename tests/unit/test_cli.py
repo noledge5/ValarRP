@@ -19,7 +19,7 @@ def test_format_money_in_gulden_groschen_pfennig(pennies, text):  # Entscheidung
     assert cli.format_money(pennies) == text
 
 
-@pytest.mark.parametrize("meters, text", [(0, "0 m"), (999, "999 m"), (1000, "1,0 km"), (15962, "16,0 km")])
+@pytest.mark.parametrize("meters, text", [(0, "0 m"), (999, "999 m"), (1000, "1.0 km"), (15962, "16.0 km")])
 def test_format_distance(meters, text):
     assert cli.format_distance(meters) == text
 

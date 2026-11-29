@@ -160,8 +160,8 @@ def test_3_the_model_sees_background_and_keepsake(conn, campaign):
     built = context.build_context(conn, campaign_id=CAMPAIGN, player_id="alrik-weidner", content=CONTENT_1I)
 
     assert ("figur", "figur", "full") in [(i.section, i.key, i.level) for i in built.items]
-    assert "Hintergrund: Sohn eines Köhlers" in built.render()
-    assert "Persönlicher Gegenstand: Ein abgegriffener Holzwürfel" in built.render()
+    assert "Background: Sohn eines Köhlers" in built.render()
+    assert "Keepsake: Ein abgegriffener Holzwürfel" in built.render()
 
 
 def test_3_an_empty_kit_and_no_background_are_fine(conn, campaign):
@@ -352,24 +352,24 @@ def test_cli_creation_asks_again_after_each_mistake(db_path):
     code, output = run_main(db_path, SCRIPT)
 
     assert code == 0
-    assert output.startswith("Neue Kampagne angelegt.\nNeue Figur erschaffen.")
-    assert "Genau 18 Punkte verteilen, verteilt sind 17." in output
-    assert "Ziehen ist noch gesperrt" in output
-    assert "Genau 4 Nebenskills wählen, gewählt sind 3." in output
-    assert "Alrik Weidner ist erschaffen." in output
+    assert output.startswith("New campaign created.\nCreate a new character.")
+    assert "Spend exactly 18 points; spent: 17." in output
+    assert "Still locked: Ziehen." in output and "Ziehen is still locked." in output
+    assert "Choose exactly 4 side skills; chosen: 3." in output
+    assert "Alrik Weidner is created." in output
     assert "Alrik Weidner · Level 1 · Zunfthaus" in output
-    assert "Geld: 1 Gulden, 5 Groschen" in output
-    assert "Persönlicher Gegenstand: Ein abgegriffener Holzwürfel" in output
-    assert "Klingenwaffen 30 (0 Ticks)" in output and "Naturkunde 15 (0 Ticks)" in output
+    assert "Money: 1 Gulden, 5 Groschen" in output
+    assert "Keepsake: Ein abgegriffener Holzwürfel" in output
+    assert "Klingenwaffen 30 (0 ticks)" in output and "Naturkunde 15 (0 ticks)" in output
 
     code, output = run_main(db_path, "status\n")  # nächster Start: dieselbe Figur, keine neue Erschaffung
-    assert code == 0 and "Neue Figur" not in output and "Alrik Weidner · Level 1" in output
+    assert code == 0 and "Create a new character" not in output and "Alrik Weidner · Level 1" in output
 
 
 def test_cli_end_of_input_during_creation_creates_nothing(db_path):
     code, output = run_main(db_path, "Alrik\nSTR 15\n")
 
-    assert code == 1 and output.rstrip().endswith("Erschaffung abgebrochen.")
+    assert code == 1 and output.rstrip().endswith("Creation cancelled.")
     conn = db.connect(db_path)
     try:
         assert conn.execute("SELECT COUNT(*) FROM player").fetchone()[0] == 0
@@ -400,17 +400,17 @@ def test_cli_raise_attribute(db_path):
     code, output = run_main(db_path, "steigere Stärke\nsteigere GES 5\nsteigere Mut\nstatus\n")
 
     assert code == 0
-    assert "Stärke steigt um 1 auf 15." in output
-    assert "Abgelehnt: Im Vorrat sind nur 1 Attributspunkte. (no_attribute_points)" in output
-    assert "Attribut 'Mut' kenne ich nicht." in output
-    assert "Attributspunkte im Vorrat: 1" in output
+    assert "Stärke rises by 1 to 15." in output
+    assert "Rejected: There are only 1 attribute points in the pool. (no_attribute_points)" in output
+    assert "Unknown attribute: 'Mut'." in output
+    assert "Attribute points in the pool: 1" in output
 
 
 def test_cli_asks_again_on_control_characters(db_path):
     script = SCRIPT.replace("Ein abgegriffener Holzwürfel", "Würfel\x1b[2J\nEin abgegriffener Holzwürfel")
     code, output = run_main(db_path, script)
-    assert code == 0 and "Steuerzeichen sind nicht erlaubt." in output
-    assert "Persönlicher Gegenstand: Ein abgegriffener Holzwürfel" in output
+    assert code == 0 and "Control characters are not allowed." in output
+    assert "Keepsake: Ein abgegriffener Holzwürfel" in output
 
 
 @pytest.mark.parametrize(

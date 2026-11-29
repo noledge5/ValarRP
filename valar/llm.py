@@ -311,7 +311,7 @@ class ModelClient:
         usable = [(p, self.environ.get(p.key_env, "")) for p in self.settings.provider]
         usable = [(p, key) for p, key in usable if key]
         if not usable:
-            raise ModelError("no_provider", "Kein Anbieter hat einen Schlüssel in der Umgebung.")
+            raise ModelError("no_provider", "No provider has a key in the environment.")
         now = self.clock()
         usable.sort(key=lambda pair: self.resting.get(pair[0].name, 0) > now)  # stabil: die Kette bleibt sonst gleich
         failures: list[ModelError] = []
@@ -330,7 +330,7 @@ class ModelClient:
         if failures:
             raise failures[0]
         raise ModelError(
-            "no_provider", "Kein Anbieter antwortet gerade: Kontingent, Guthaben, Überlastung oder Zeitüberschreitung."
+            "no_provider", "No provider answers right now: quota, credit, overload or timeout."
         )
 
     def _ask(
@@ -345,7 +345,7 @@ class ModelClient:
         conversation = list(messages)
         for attempt in (1, 2):
             if self.ledger.spent_micro_eur(month) >= self.settings.budget.stop_eur * 1_000_000:
-                raise ModelError("budget", f"Monatsbudget von {self.settings.budget.stop_eur:g} € erreicht.")
+                raise ModelError("budget", f"Monthly budget of {self.settings.budget.stop_eur:g} € reached.")
             answer = self._call(provider, key, month, conversation, adapter, schema_name, attempt)
             try:
                 value = adapter.validate_json(_strip_fences(answer.text or ""))
@@ -360,7 +360,7 @@ class ModelClient:
                 )
                 if attempt == 2:
                     raise _Failed(
-                        ModelError("invalid_reply", f"{provider.name}: auch die Wiederholung passt nicht zum Schema.")
+                        ModelError("invalid_reply", f"{provider.name}: the retry does not fit the schema either.")
                     ) from None
                 conversation += [
                     {"role": "assistant", "content": answer.text or ""},
@@ -439,7 +439,7 @@ class ModelClient:
             raise _Unavailable()
         if response.status != 200:
             failed("error", status=response.status, error=_error_body(response))
-            raise _Failed(ModelError("provider_error", f"{provider.name}: Fehler {response.status}."))
+            raise _Failed(ModelError("provider_error", f"{provider.name}: error {response.status}."))
         raw = response.body.decode("utf-8", errors="replace")
         try:
             data = json.loads(response.body)
@@ -534,7 +534,7 @@ def ping(
     jeder Aufruf ins Budget und unterbleibt, wenn der Stopp erreicht ist."""
     key = environ.get(provider.key_env, "")
     if not key:
-        return PingResult(False, "kein Schlüssel", None, 0)
+        return PingResult(False, "no key", None, 0)
     transport = transport or UrllibTransport()
     started = time.monotonic()
 
@@ -563,7 +563,7 @@ def ping(
     try:
         response = transport.get(f"{provider.base_url}/models", {"Authorization": f"Bearer {key}"}, PING_TIMEOUT_S)
     except TransportError as problem:
-        text = f"nicht erreichbar ({problem})"
+        text = f"not reachable ({problem})"
         log("ping", started, False, None, text, f"keine Antwort ({problem})")
         return done(False, text, None)
     listed, text = _list_text(provider, response)
@@ -574,7 +574,7 @@ def ping(
     # 2. Mini-Aufruf
     month = now().strftime("%Y-%m")
     if ledger is not None and budget is not None and ledger.spent_micro_eur(month) >= budget.stop_eur * 1_000_000:
-        return done(False, f"{text}; kein Probeaufruf, das Monatsbudget ist erreicht", response.status)
+        return done(False, f"{text}; no test call, the monthly budget is reached", response.status)
     began = time.monotonic()
     body = {"model": provider.model, "messages": PING_MESSAGES, "max_tokens": PING_MAX_TOKENS}
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
@@ -582,7 +582,7 @@ def ping(
     try:
         answer = transport.post(f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), PING_CALL_TIMEOUT_S)
     except TransportError as problem:
-        text = f"Modell antwortet nicht in {PING_CALL_TIMEOUT_S} s ({problem}), vermutlich überlastet"
+        text = f"the model does not answer within {PING_CALL_TIMEOUT_S} s ({problem}), probably overloaded"
         log("ping-aufruf", began, False, None, text, f"keine Antwort ({problem})", messages=messages)
         if ledger is not None:
             ledger.record(month=month, provider=provider, input_tokens=0, output_tokens=0, outcome="error")
@@ -601,43 +601,43 @@ def ping(
 def _list_text(provider: ProviderSettings, response: HttpResponse) -> tuple[bool | None, str]:
     """Was die Modellliste sagt. False: hier schon gescheitert; None: nicht lesbar, der Aufruf entscheidet."""
     if response.status in (401, 403):
-        return False, f"Schlüssel ungültig oder ohne Rechte (Fehler {response.status})"
+        return False, f"key invalid or without rights (error {response.status})"
     if response.status == 429:
-        return False, "erreichbar, Schlüssel gilt, aber das Kontingent ist gerade erschöpft (Fehler 429)"
+        return False, "reachable, key valid, but the quota is used up right now (error 429)"
     if response.status == 503:
-        return False, "erreichbar, aber überlastet (Fehler 503)"
+        return False, "reachable, but overloaded (error 503)"
     if response.status != 200:
-        return False, f"Fehler {response.status}"
+        return False, f"error {response.status}"
     try:
         # Mistral führt Kurznamen wie `mistral-medium-latest` als `aliases` neben der ID (Entscheidung 232)
         names = {str(n) for m in json.loads(response.body)["data"] for n in [m["id"], *(m.get("aliases") or ())]}
     except (ValueError, KeyError, TypeError):
-        return None, "erreichbar, Schlüssel gilt"
+        return None, "reachable, key valid"
     if provider.model in names or f"models/{provider.model}" in names:
-        return True, "erreichbar, Schlüssel gilt"
-    return False, f"erreichbar, Schlüssel gilt, aber das Modell {provider.model} kennt der Anbieter nicht"
+        return True, "reachable, key valid"
+    return False, f"reachable, key valid, but the provider does not know the model {provider.model}"
 
 
 def _call_text(provider: ProviderSettings, response: HttpResponse) -> tuple[bool, str, dict[str, int]]:
     """Was der Mini-Aufruf sagt, mit Tokens fürs Budget."""
-    start = "erreichbar, Schlüssel gilt, aber "
+    start = "reachable, key valid, but "
     if response.status == 402:
-        return False, start + "kein Guthaben (Fehler 402). Bei Gemini: Schlüssel aus einem Projekt ohne Abrechnung nehmen.", {}
+        return False, start + "no credit (error 402). For Gemini: use a key from a project without billing.", {}
     if response.status == 429:
-        return False, start + "das Kontingent ist gerade erschöpft (Fehler 429)", {}
+        return False, start + "the quota is used up right now (error 429)", {}
     if response.status == 503:
-        return False, start + f"das Modell {provider.model} ist überlastet (Fehler 503)", {}
+        return False, start + f"the model {provider.model} is overloaded (error 503)", {}
     if response.status in (401, 403):
-        return False, start + f"für Aufrufe gesperrt (Fehler {response.status})", {}
+        return False, start + f"blocked for calls (error {response.status})", {}
     if response.status != 200:
-        return False, start + f"der Aufruf scheitert (Fehler {response.status})", {}
+        return False, start + f"the call fails (error {response.status})", {}
     try:
         usage = json.loads(response.body).get("usage") or {}
         tokens = {"input_tokens": max(int(usage.get("prompt_tokens", 0)), 0),
                   "output_tokens": max(int(usage.get("completion_tokens", 0)), 0)}
     except (ValueError, TypeError, AttributeError):
         tokens = {}
-    return True, f"erreichbar, Schlüssel gilt, Modell {provider.model} antwortet", tokens
+    return True, f"reachable, key valid, model {provider.model} answers", tokens
 
 
 _DROPPED_KEYS = {"$defs", "discriminator", "title", "default"}

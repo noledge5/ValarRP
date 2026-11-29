@@ -157,7 +157,7 @@ def _resolve(
     if isinstance(action, SubmitRoll):
         return _resolve_submit_roll(conn, campaign_id, player_id, action, open_roll)
     if open_roll is not None:
-        return Rejected("roll_pending", "Eine Probe ist offen. Erst würfeln.")
+        return Rejected("roll_pending", "A check is open. Roll first.")
     match action:
         case SubmitQuestItems():
             return _resolve_submit_quest_items(conn, campaign_id, player_id, action, content)
@@ -201,7 +201,7 @@ def _resolve(
             return _resolve_join_circle(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
-                return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+                return Rejected("unknown_player", "There is no such character.")
             return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
@@ -210,7 +210,7 @@ def _resolve(
         case KeepSecret():
             return _resolve_keep_secret(conn, campaign_id, action)
         case _:
-            raise TypeError(f"Keine Auflösung für Aktion {type(action).__name__}")
+            raise TypeError(f"No resolver for action {type(action).__name__}")
 
 
 def _resolve_submit_quest_items(
@@ -222,31 +222,31 @@ def _resolve_submit_quest_items(
 ) -> Resolution:
     quest = content.quests.get(action.quest_id)
     if quest is None:
-        return Rejected("unknown_quest", "Diesen Auftrag gibt es nicht.")
+        return Rejected("unknown_quest", "There is no such quest.")
 
     player = conn.execute(
         "SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?",
         (campaign_id, player_id),
     ).fetchone()
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
 
     state = conn.execute(
         "SELECT status FROM quest_state WHERE campaign_id = ? AND player_id = ? AND quest_id = ?",
         (campaign_id, player_id, quest.quest_id),
     ).fetchone()
     if state is None or state["status"] != "active":
-        return Rejected("quest_not_active", "Dieser Auftrag ist nicht aktiv.")
+        return Rejected("quest_not_active", "This quest is not active.")
 
     if player["location_id"] != quest.turn_in_location_id:
-        return Rejected("wrong_location", "Hier kann der Auftrag nicht abgegeben werden.")
+        return Rejected("wrong_location", "The quest cannot be turned in here.")
 
     owned = conn.execute(
         "SELECT quantity FROM inventory WHERE campaign_id = ? AND player_id = ? AND item_id = ?",
         (campaign_id, player_id, quest.item_id),
     ).fetchone()
     if owned is None or owned["quantity"] < quest.quantity:
-        return Rejected("not_enough_items", "Es fehlen Gegenstände für den Auftrag.")
+        return Rejected("not_enough_items", "Items for the quest are missing.")
 
     return Accepted(
         [
@@ -272,16 +272,16 @@ def _resolve_move(
         (campaign_id, player_id),
     ).fetchone()
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     if action.destination_id not in content.locations:
-        return Rejected("unknown_location", "Diesen Ort gibt es nicht.")
+        return Rejected("unknown_location", "There is no such place.")
     if action.destination_id == player["location_id"]:
-        return Rejected("already_there", "Die Figur ist schon dort.")
+        return Rejected("already_there", "The character is already there.")
     minutes = content.route_minutes(player["location_id"], action.destination_id)
     if minutes is None and rules.MULTI_HOP_MOVES:
         minutes = content.path_minutes(player["location_id"], action.destination_id)
     if minutes is None:
-        return Rejected("not_connected", "Von hier führt kein Weg direkt dorthin.")
+        return Rejected("not_connected", "No way leads straight there from here.")
     # Das Wetter des Aufbruchstags verlängert die Reise (Entscheidung 101).
     minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content))
 
@@ -310,10 +310,10 @@ def _resolve_attempt(
     wiki: Wiki | None = None,
 ) -> Resolution:
     if action.skill_id not in rules.SKILLS:
-        return Rejected("unknown_skill", "Diesen Skill gibt es nicht.")
+        return Rejected("unknown_skill", "There is no such skill.")
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     stake = _stake(conn, campaign_id, player, action, action.difficulty, None, wiki)
     roll = _open_roll(
         conn,
@@ -352,14 +352,14 @@ def _stake(
     value, giver = 0, None
     gain = action.gain if action.gain is not None and action.gain.kind != "nichts" else None
     if gain is not None:
-        purse, label = cap, "als Fund"
+        purse, label = cap, "as a find"
         if gain.source != FUND:
             npc = conn.execute(
                 "SELECT name, location_id, money_pennies FROM npc WHERE campaign_id = ? AND npc_id = ?",
                 (campaign_id, gain.source),
             ).fetchone()
             purse = npc["money_pennies"] if npc is not None and npc["location_id"] == player["location_id"] else 0
-            giver, label = (gain.source, f"von {npc['name']}") if purse else (None, "")
+            giver, label = (gain.source, f"from {npc['name']}") if purse else (None, "")
         value = min(gain.pennies or cap, cap, purse)
         if value and (gain.kind == "geld" or not gain.item):
             taken = (TakeFromNpc(npc_id=giver, pennies=value),) if giver else ()
@@ -378,7 +378,7 @@ def _stake(
                 value, effects = ware
                 taken = (TakeFromNpc(npc_id=giver, pennies=value),) if giver else ()
                 stakes.append(Stake(outcomes=("success", "critical_success"), effects=(*effects, *taken),
-                                    label=f"{gain.item} (Wert {rules.format_money(value)}) {label}"))
+                                    label=f"{gain.item} (worth {rules.format_money(value)}) {label}"))
     money = conn.execute(
         "SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player["player_id"])
     ).fetchone()["money_pennies"]
@@ -387,7 +387,7 @@ def _stake(
         to = against or giver
         name = conn.execute("SELECT name FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, to)).fetchone() if to else None
         stakes.append(Stake(outcomes=("near_miss", "failure", "fumble"), effects=(PayMoney(pennies=loss, npc_id=to),),
-                            label=f"du verlierst {rules.format_money(loss)}" + (f" an {name['name']}" if name else "")))
+                            label=f"you lose {rules.format_money(loss)}" + (f" to {name['name']}" if name else "")))
     return tuple(stakes)
 
 
@@ -408,7 +408,7 @@ def _ware(
         page_id = f"{base}-{number}"
     page = CreateCampaignPage(
         page_id=page_id, template=rules.WARE_TEMPLATE, page_type="Gegenstand", title=gain.item,
-        text=f"{gain.item}. Erhalten: {reason}", value_pennies=most,
+        text=f"{gain.item}. Received: {reason}", value_pennies=most,
     )
     return most, (page, AddItems(item_id=page_id, quantity=1))
 
@@ -542,10 +542,10 @@ def _page_here(
     wiki: Wiki, content: Content, player: sqlite3.Row, page_id: str
 ) -> Page | Rejected:
     if page_id not in wiki.pages:
-        return Rejected("unknown_page", "Davon weiß die Welt nichts.")
+        return Rejected("unknown_page", "The world knows nothing of that.")
     page = pages_here(wiki, content, player["location_id"]).get(page_id)
     if page is None:
-        return Rejected("not_here", "Das gibt es hier nicht.")
+        return Rejected("not_here", "That is not here.")
     return page
 
 
@@ -559,14 +559,14 @@ def _resolve_examine(
 ) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     page = _page_here(wiki, content, player, action.page_id)
     if isinstance(page, Rejected):
         return page
     stages = stages_for(conn, campaign_id, player, page)
     unknown = [stage for stage in stages if not stage.known]
     if not unknown:
-        return Rejected("nothing_to_learn", "Hier gibt es nichts Neues zu erfahren.")
+        return Rejected("nothing_to_learn", "There is nothing new to learn here.")
     # Probe im Skill der nächsten unbekannten Stufe. Ein Erfolg kann alle noch nicht gelernten Stufen
     # dieses Skills öffnen, bis zur Höhe des Gesamts (Entscheidung 64).
     target = unknown[0]
@@ -584,7 +584,7 @@ def _resolve_examine(
                 content,
                 skill_id=target.skill_id,
                 difficulty=target.difficulty,
-                reason=f"{page.title} untersuchen",
+                reason=f"examine {page.title}",
                 minutes=content.action_minutes[action.type],
                 on_success=consequences,
             )
@@ -602,25 +602,25 @@ def _resolve_gather(
 ) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     page = wiki.pages.get(action.page_id)
     if page is None:
-        return Rejected("unknown_page", "Davon weiß die Welt nichts.")
+        return Rejected("unknown_page", "The world knows nothing of that.")
     if page.game.item is None or page.game.item.gather_skill is None:
-        return Rejected("not_gatherable", "Das lässt sich nicht sammeln.")
+        return Rejected("not_gatherable", "That cannot be gathered.")
     occurring = {} if player["location_id"] not in content.locations else {
         p.page_id: frequency for p, frequency in wiki.surroundings(content, player["location_id"]).occurring
     }
     frequency = occurring.get(page.page_id)
     if frequency is None or content.locations[player["location_id"]].indoors:
-        return Rejected("not_here", "Das gibt es hier nicht.")
+        return Rejected("not_here", "That is not here.")
 
     difficulty, most = rules.GATHER[frequency]
     # Erzählte Knappheit macht nur schwerer oder unmöglich (Entscheidung 123).
     place = wiki.surroundings(content, player["location_id"]).location
     level = _scarcity(conn, campaign_id, place.page_id if place else None, page.page_id)
     if level == "gone":
-        return Rejected("scarce", "Davon ist hier gerade nichts zu finden.")
+        return Rejected("scarce", "There is none of it to be found here right now.")
     if level == "scarce":
         difficulty = rules.harder(difficulty)
     # Die Menge würfelt der Code schon beim Öffnen; sie steht in der offenen Probe und im Spielzug.
@@ -637,7 +637,7 @@ def _resolve_gather(
                 content,
                 skill_id=page.game.item.gather_skill,
                 difficulty=difficulty,
-                reason=f"{page.title} sammeln",
+                reason=f"gather {page.title}",
                 minutes=content.action_minutes[action.type],
                 on_success=(AddItems(item_id=page.page_id, quantity=quantity),),
             )
@@ -658,20 +658,20 @@ def _resolve_meet_npc(
 ) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     template_page = wiki.pages.get(action.template_id)
     if template_page is None or template_page.game.template is None:
-        return Rejected("unknown_template", "Diese NPC-Vorlage gibt es nicht.")
+        return Rejected("unknown_template", "There is no such NPC template.")
     # Wichtige Figuren schreibt der Autor (Entscheidung 11): kein NPC mit ihrem Namen.
     wanted = slug(action.name)
     if any(p.type == "Person" and wanted in (p.page_id, slug(p.title)) for p in wiki.pages.values()):
-        return Rejected("important_figure", "Diese Figur legt nur der Autor an.")
+        return Rejected("important_figure", "Only the author creates this figure.")
     same = conn.execute(
         "SELECT npc_id FROM npc WHERE campaign_id = ? AND location_id = ? AND name = ? COLLATE NOCASE",
         (campaign_id, player["location_id"], action.name),
     ).fetchone()
     if same is not None:
-        return Rejected("npc_exists", f"Diesen NPC gibt es hier schon: {same['npc_id']}.")
+        return Rejected("npc_exists", f"This NPC is already here: {same['npc_id']}.")
 
     taken = {row["npc_id"] for row in conn.execute("SELECT npc_id FROM npc WHERE campaign_id = ?", (campaign_id,))}
     base = npc_id = wanted or "npc"
@@ -711,14 +711,14 @@ def _resolve_talk(
 ) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     npc = conn.execute(
         "SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)
     ).fetchone()
     if npc is None:
-        return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+        return Rejected("unknown_npc", "There is no such NPC.")
     if npc["location_id"] != player["location_id"]:
-        return Rejected("not_here", "Dieser NPC ist nicht hier.")
+        return Rejected("not_here", "This NPC is not here.")
     return Accepted([AdvanceTime(minutes=content.action_minutes["talk"])])
 
 
@@ -726,21 +726,21 @@ def _resolve_contest(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Contest, content: Content, wiki: Wiki | None = None
 ) -> Resolution:
     if action.skill_id not in rules.SKILLS:
-        return Rejected("unknown_skill", "Diesen Skill gibt es nicht.")
+        return Rejected("unknown_skill", "There is no such skill.")
     against = rules.CONTEST_PAIRS.get(action.skill_id)
     if against is None:
-        return Rejected("no_counter_skill", "Gegen diesen Skill würfelt niemand; das ist ein Versuch.")
+        return Rejected("no_counter_skill", "Nobody rolls against this skill; that is an attempt.")
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     npc = conn.execute(
         "SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?",
         (campaign_id, action.npc_id),
     ).fetchone()
     if npc is None:
-        return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+        return Rejected("unknown_npc", "There is no such NPC.")
     if npc["location_id"] != player["location_id"]:
-        return Rejected("not_here", "Dieser NPC ist nicht hier.")
+        return Rejected("not_here", "This NPC is not here.")
 
     # Der NPC würfelt beim Öffnen mit dem Zufall des Codes; nur die Summe zählt (Entscheidung 63).
     skill = conn.execute(
@@ -834,7 +834,7 @@ def _resolve_join_circle(
         "SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     ).fetchone()
     if row is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     if action.circle_id not in content.circles:
         return Rejected("unknown_circle", f"There is no Circle {action.circle_id!r}.")
     if row["circle"] is not None:
@@ -846,7 +846,7 @@ def _resolve_join_circle(
 def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     now = _game_minutes(conn, campaign_id)
     minutes = rules.sleep_minutes(now, content.start_minute_of_day)
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
@@ -881,12 +881,12 @@ def _resolve_mark_scarcity(
 ) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     if action.page_id not in wiki.pages:
-        return Rejected("unknown_page", "Davon weiß die Welt nichts.")
+        return Rejected("unknown_page", "The world knows nothing of that.")
     around = wiki.surroundings(content, player["location_id"]) if player["location_id"] in content.locations else None
     if around is None or around.location is None or action.page_id not in {p.page_id for p, _ in around.occurring}:
-        return Rejected("not_here", "Das gibt es hier nicht.")
+        return Rejected("not_here", "That is not here.")
     until = _game_minutes(conn, campaign_id) + rules.SCARCITY_MINUTES[action.duration]
     return Accepted(
         [
@@ -905,13 +905,13 @@ def _resolve_record_fact(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: RecordFact
 ) -> Resolution:
     if _check_player(conn, campaign_id, player_id) is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     if action.source_npc_id is not None:
         known = conn.execute(
             "SELECT 1 FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.source_npc_id)
         ).fetchone()
         if known is None:
-            return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+            return Rejected("unknown_npc", "There is no such NPC.")
     # Nur weicher Zustand, keine Zeit: Notieren ist Buchführung, keine Handlung.
     return Accepted(
         [AddFact(kind=action.kind, text=action.text, subject=action.subject, source_npc_id=action.source_npc_id)]
@@ -923,17 +923,17 @@ def _resolve_give_money(conn: sqlite3.Connection, campaign_id: str, player_id: s
         "SELECT location_id, money_pennies FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     ).fetchone()
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     if action.npc_id is not None:
         npc = conn.execute(
             "SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)
         ).fetchone()
         if npc is None:
-            return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+            return Rejected("unknown_npc", "There is no such NPC.")
         if npc["location_id"] != player["location_id"]:
-            return Rejected("wrong_location", "Dieser NPC ist nicht hier.")
+            return Rejected("wrong_location", "This NPC is not here.")
     if action.pennies > player["money_pennies"]:
-        return Rejected("not_enough_money", f"So viel Geld hat die Figur nicht ({rules.format_money(player['money_pennies'])}).")
+        return Rejected("not_enough_money", f"The character does not have that much money ({rules.format_money(player['money_pennies'])}).")
     return Accepted([PayMoney(pennies=action.pennies, npc_id=action.npc_id)])
 
 
@@ -941,15 +941,15 @@ def _npc_here(conn: sqlite3.Connection, campaign_id: str, player_id: str, npc_id
     """The NPC row if it stands where the character stands, else the reason why not."""
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     npc = conn.execute(
         "SELECT npc_id, name, location_id, money_pennies, follows FROM npc WHERE campaign_id = ? AND npc_id = ?",
         (campaign_id, npc_id),
     ).fetchone()
     if npc is None:
-        return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+        return Rejected("unknown_npc", "There is no such NPC.")
     if npc["location_id"] != player["location_id"]:
-        return Rejected("not_here", "Dieser NPC ist nicht hier.")
+        return Rejected("not_here", "This NPC is not here.")
     return npc
 
 
@@ -960,9 +960,9 @@ def _resolve_follow(conn: sqlite3.Connection, campaign_id: str, player_id: str, 
         return npc
     joining = isinstance(action, JoinNpc)
     if joining and npc["follows"] == player_id:
-        return Rejected("already_following", f"{npc['name']} begleitet die Figur schon.")
+        return Rejected("already_following", f"{npc['name']} is already with the character.")
     if not joining and npc["follows"] != player_id:
-        return Rejected("not_following", f"{npc['name']} begleitet die Figur nicht.")
+        return Rejected("not_following", f"{npc['name']} is not with the character.")
     return Accepted([SetFollows(npc_id=action.npc_id, follows=joining)])
 
 
@@ -976,13 +976,13 @@ def _resolve_receive_gift(
         return npc
     most = min(action.pennies or rules.GIFT_CAP, rules.GIFT_CAP, npc["money_pennies"])
     if most <= 0:
-        return Rejected("nothing_to_give", f"{npc['name']} hat nichts, was sich zu geben lohnt.")
+        return Rejected("nothing_to_give", f"{npc['name']} has nothing worth giving.")
     if action.kind == "money" or not action.item:
         return Accepted([AddMoney(pennies=most), TakeFromNpc(npc_id=action.npc_id, pennies=most)])
     gain = Gain(kind="ware", source=action.npc_id, item=action.item, pennies=most)
     ware = _ware(conn, campaign_id, gain, most, action.reason, wiki)
     if ware is None:
-        return Rejected("nothing_to_give", f"{action.item} ist mehr wert, als {npc['name']} hergeben kann.")
+        return Rejected("nothing_to_give", f"{action.item} is worth more than {npc['name']} can give.")
     value, effects = ware
     return Accepted([*effects, TakeFromNpc(npc_id=action.npc_id, pennies=value)])
 
@@ -998,7 +998,7 @@ def _resolve_give_item(conn: sqlite3.Connection, campaign_id: str, player_id: st
         (campaign_id, player_id, action.item_id),
     ).fetchone()
     if row is None or row["quantity"] < action.quantity:
-        return Rejected("not_enough_items", "So viel davon trägt die Figur nicht bei sich.")
+        return Rejected("not_enough_items", "The character does not carry that many.")
     return Accepted([RemoveItems(item_id=action.item_id, quantity=action.quantity)])
 
 
@@ -1013,16 +1013,16 @@ def attitude(conn: sqlite3.Connection, campaign_id: str, npc_id: str, player_id:
 def _resolve_remember_npc(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: RememberNpc) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     npc = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
     if npc is None:
-        return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+        return Rejected("unknown_npc", "There is no such NPC.")
     if npc["location_id"] != player["location_id"]:
-        return Rejected("not_here", "Dieser NPC ist nicht hier.")
+        return Rejected("not_here", "This NPC is not here.")
     old = attitude(conn, campaign_id, action.npc_id, player_id)
     new = max(-2, min(2, old + action.step))
     if new == old and not action.text.strip():
-        return Rejected("nothing_to_learn", "Nichts zu merken.")
+        return Rejected("nothing_to_learn", "Nothing to remember.")
     return Accepted([SetBond(npc_id=action.npc_id, attitude=new, text=action.text.strip())])
 
 
@@ -1030,9 +1030,9 @@ def _resolve_keep_secret(conn: sqlite3.Connection, campaign_id: str, action: Kee
     """Ein Geheimnis gilt einmal und danach fest (Entscheidung 239). Kein Wurf, keine Zeit."""
     npc = conn.execute("SELECT secret FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
     if npc is None:
-        return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+        return Rejected("unknown_npc", "There is no such NPC.")
     if npc["secret"]:
-        return Rejected("nothing_to_learn", "Dieser NPC hat schon ein Geheimnis.")
+        return Rejected("nothing_to_learn", "This NPC already has a secret.")
     return Accepted([SetSecret(npc_id=action.npc_id, text=action.text.strip())])
 
 
@@ -1051,7 +1051,7 @@ def encounters(conn: sqlite3.Connection, campaign_id: str, npc_id: str) -> int:
 def _resolve_note_place(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NotePlace) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     return Accepted([AddPlaceMemory(location_id=player["location_id"], text=action.text.strip())])
 
 
@@ -1063,13 +1063,13 @@ def _resolve_raise_attribute(
         "SELECT attribute_points FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     ).fetchone()
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     if action.points > player["attribute_points"]:
         return Rejected(
-            "no_attribute_points", f"Im Vorrat sind nur {player['attribute_points']} Attributspunkte."
+            "no_attribute_points", f"There are only {player['attribute_points']} attribute points in the pool."
         )
     if player_attributes(conn, campaign_id, player_id)[action.attribute] + action.points > rules.MAX_ATTRIBUTE:
-        return Rejected("attribute_max", f"Kein Attribut steigt über {rules.MAX_ATTRIBUTE}.")
+        return Rejected("attribute_max", f"No attribute rises above {rules.MAX_ATTRIBUTE}.")
     return Accepted([AdjustAttribute(attribute=action.attribute, points=action.points)])
 
 
@@ -1083,20 +1083,20 @@ def _resolve_create_page(
 ) -> Resolution:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
-        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+        return Rejected("unknown_player", "There is no such character.")
     template = rules.PAGE_TEMPLATES.get(action.template)
     if template is None:
-        return Rejected("unknown_template", "Diese Seitenvorlage gibt es nicht.")
+        return Rejected("unknown_template", "There is no such page template.")
     page_id = slug(action.title) or "seite"
     if page_id in wiki.pages:
-        return Rejected("page_exists", f"Die Seite {page_id!r} gibt es schon.")
+        return Rejected("page_exists", f"The page {page_id!r} already exists.")
     where = None
     if template.frequency is not None:
         around = (
             wiki.surroundings(content, player["location_id"]) if player["location_id"] in content.locations else None
         )
         if around is None or around.location is None:
-            return Rejected("not_here", "Hier gibt es keinen Ort im Wiki, an dem sie vorkommen könnte.")
+            return Rejected("not_here", "There is no place in the wiki here where it could occur.")
         where = around.location.page_id
     return Accepted(
         [
@@ -1157,7 +1157,7 @@ def _resolve_submit_roll(
     open_roll: sqlite3.Row | None,
 ) -> Resolution:
     if open_roll is None or open_roll["player_id"] != player_id:
-        return Rejected("no_open_roll", "Es ist keine Probe offen.")
+        return Rejected("no_open_roll", "No check is open.")
 
     # SG und Bonus gelten so, wie sie dem Spieler beim Öffnen gezeigt wurden.
     total = action.value + open_roll["bonus"]

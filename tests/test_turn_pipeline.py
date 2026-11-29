@@ -88,7 +88,7 @@ def test_one_call_moves_with_a_companion_by_names(conn, scene, test_wiki):
     assert location(conn) == BOOMTOWN and npc(conn, "location_id") == BOOMTOWN and npc(conn, "follows") == PLAYER
     assert [r.request_id for r in result.more] == ["r1/x1", "r1/x2"] and result.corrections == ()
     assert "Hanne Ruß" in task(transport, 0) and "Places from here: Sturmhagen" in task(transport, 0)
-    assert exchange(conn, "r1")["chronicle"].endswith("gehen nach Sturmhagen")
+    assert exchange(conn, "r1")["chronicle"].endswith("go to Sturmhagen")
 
 
 def test_what_the_code_refuses_becomes_a_correction_and_reaches_the_next_turn(conn, scene, test_wiki):
@@ -109,7 +109,7 @@ def test_what_the_code_refuses_becomes_a_correction_and_reaches_the_next_turn(co
     assert exchange(conn, "r1")["corrections"].splitlines() == list(result.corrections)
 
     master.play("r2", "Und jetzt?")
-    assert "Korrekturen (ist nicht geschehen): Nicht geschehen: " in task(transport, 1)
+    assert "Corrections (did not happen): Nicht geschehen: " in task(transport, 1)
 
 
 def test_a_gift_is_trimmed_and_says_so(conn, scene, test_wiki):
@@ -177,7 +177,7 @@ def test_a_roll_stops_at_the_run_up_and_the_outcome_comes_after_the_d20(conn, sc
     rolled = master.roll("r2", 15)
 
     assert rolled.turn.check.outcome == "success" and rolled.narration == "Das Holz splittert unter dir."
-    assert "Wurf: W20 15 +5 = 20 gegen SG 14" in task(transport, 1) and '"roll": null' in task(transport, 1)
+    assert "Roll: d20 15 +5 = 20 against DC 14" in task(transport, 1) and '"roll": null' in task(transport, 1)
     assert [n.request_id for n in rolled.notes] == ["r2/bn1"]
 
 
@@ -285,7 +285,7 @@ def test_the_command_line_shows_corrections_and_companions(conn, scene, test_wik
     session.handle("Hanne, komm mit. Ich zahle alles.")
 
     text = out.getvalue()
-    assert "Begleitet dich: Hanne Ruß" in text and "Korrektur: Nicht geschehen: " in text
+    assert "Comes with you: Hanne Ruß" in text and "Correction: Nicht geschehen: " in text
 
 
 def test_measured_slips_are_absorbed(conn, scene, test_wiki):

@@ -208,7 +208,7 @@ def test_1_the_form_creates_the_character(data_dir, test_wiki):
     assert (page.code, page.headers["Location"]) == (303, "/spiel/grete-mueller")
     play = browser.get("/spiel/grete-mueller")
     assert play.code == 200 and "Grete Müller" in play.text
-    assert "Einstieg erzählen" in play.text  # die Attrappe antwortet nicht: der Einstieg wird noch einmal angeboten
+    assert "Tell the opening" in play.text  # die Attrappe antwortet nicht: der Einstieg wird noch einmal angeboten
     with db.connect(data_dir / web.DB_FILE) as conn:
         row = conn.execute("SELECT name, money_pennies FROM player WHERE player_id = 'grete-mueller'").fetchone()
     assert (row["name"], row["money_pennies"]) == ("Grete Müller", 250)
@@ -224,7 +224,7 @@ def test_1_a_new_character_starts_with_an_opening(data_dir, test_wiki):
     play = browser.get("/spiel/grete-mueller")
 
     assert "Ein <em>Schürfer</em> packt dich am Ärmel" in play.text
-    assert "(Einstieg)" not in play.text and "Einstieg erzählen" not in play.text
+    assert "(Einstieg)" not in play.text and "Tell the opening" not in play.text
     again = browser.post("/spiel/grete-mueller", {"request_id": "web-" + "0" * 32, "einstieg": "1"})
     assert again.text.count("packt dich am Ärmel") == 1  # nur einmal je Figur
 
@@ -243,9 +243,9 @@ def test_1_kit_items_take_title_and_description_from_their_page(data_dir):
 @pytest.mark.parametrize(
     ("changes", "message"),
     [
-        ({"attr_STR": "15"}, "Genau 18 Punkte"),
-        ({"attr_STR": "viel"}, "ganze Zahl"),
-        ({"haupt": ["SKILL-101"]}, "Hauptskills"),
+        ({"attr_STR": "15"}, "Spend exactly 18 points"),
+        ({"attr_STR": "viel"}, "whole number"),
+        ({"haupt": ["SKILL-101"]}, "main skills"),
         ({"neben": ["SKILL-101", "SKILL-202", "SKILL-203", "SKILL-204"]}, ""),
         ({"ausruestung": "schatztruhe"}, ""),
         ({"name": "Grete\x1b[31m"}, ""),
@@ -271,7 +271,7 @@ def test_1_the_same_name_twice_is_rejected(data_dir, test_wiki):
 
     page = browser.post("/erschaffen", SHEET)
 
-    assert page.code == 400 and "gibt es schon" in page.text
+    assert page.code == 400 and "There is already a character named" in page.text
 
 
 # --- 2: Spielen mit Spielleiter ---
@@ -285,7 +285,7 @@ def test_2_free_text_goes_to_the_game_master(game_db, data_dir, test_wiki):
 
     assert page.code == 200
     assert "Du trittst hinaus in den Schlamm." in page.text
-    assert "Angekommen: Sturmhagen. Neue Szene." in page.text  # harte Folgen, wie der Code sie bestimmt hat
+    assert "Arrived: Sturmhagen. New scene." in page.text  # harte Folgen, wie der Code sie bestimmt hat
     assert location(game_db) == BOOMTOWN
     later = browser.get(f"/spiel/{PLAYER}")
     assert "Ich gehe hinaus nach Sturmhagen." in later.text and "Du trittst hinaus in den Schlamm." in later.text
@@ -301,7 +301,7 @@ def test_2_several_steps_show_all_their_consequences_also_later(game_db, data_di
     later = browser.get(f"/spiel/{PLAYER}")
 
     for page in (now, later):
-        assert "Angekommen: Sturmhagen" in page.text and "Angekommen: Glasgrund" in page.text
+        assert "Arrived: Sturmhagen" in page.text and "Arrived: Glasgrund" in page.text
     assert '<h2 class="kapitel"><span>Glasgrund</span></h2>' in later.text
 
 
@@ -311,10 +311,10 @@ def test_2_an_open_roll_shows_a_die_field_and_the_roll_is_narrated(game_db, data
 
     page = browser.say("Ich breche die Tür auf.")
 
-    assert 'name="wurf"' in page.text and "Probe offen:" in page.text and "SG 12" in page.text
+    assert 'name="wurf"' in page.text and "Open check:" in page.text and "DC 12" in page.text
     assert "Jetzt entscheidet der Wurf." in page.text
     rolled = browser.post(f"/spiel/{PLAYER}", {"request_id": page.request_id(), "wurf": "15"})
-    assert "Die Tür gibt nach." in rolled.text and "W20 15 +5 = 20 gegen SG 12" in rolled.text
+    assert "Die Tür gibt nach." in rolled.text and "d20 15 +5 = 20 against DC 12" in rolled.text
     assert 'name="wurf"' not in rolled.text
 
 
@@ -325,7 +325,7 @@ def test_2_a_model_error_changes_nothing_and_is_shown(game_db, data_dir, test_wi
 
     page = browser.say("Ich gehe nach Sturmhagen.")
 
-    assert page.code == 200 and "Spielleiter nicht erreichbar, nichts ist passiert" in page.text
+    assert page.code == 200 and "Game master unreachable, nothing happened" in page.text
     assert game_state(dump_state(game_db)) == game_state(before)
 
 
@@ -341,7 +341,7 @@ def test_3_a_form_sent_twice_acts_once(game_db, data_dir, test_wiki):
     second = browser.say("Ich gehe nach Sturmhagen.", form)
 
     assert len(transport.requests) == 2 and turn_count(game_db) == 1
-    assert "Du trittst hinaus." in second.text and "Angekommen: Sturmhagen" in second.text
+    assert "Du trittst hinaus." in second.text and "Arrived: Sturmhagen" in second.text
     assert first.request_id() != second.request_id() != form.request_id()  # jede Seite bringt ein neues Formular
 
 
@@ -353,7 +353,7 @@ def test_3_the_same_form_with_other_text_is_refused(game_db, data_dir, test_wiki
 
     page = browser.say("Ich bleibe hier.", form)
 
-    assert page.code == 200 and "schon mit anderer Eingabe gesendet" in page.text
+    assert page.code == 200 and "already sent with a different input" in page.text
     assert len(transport.requests) == 2 and turn_count(game_db) == 1
 
 
@@ -371,19 +371,19 @@ def test_3_a_missing_narration_is_fetched_with_the_same_request_id(game_db, data
     transport = FakeTransport(decide(TO_TOWN), llm.HttpResponse(500, b""), tell("Endlich draußen."))
     browser = Browser(make_app(data_dir, test_wiki, transport))
     page = browser.say("Ich gehe nach Sturmhagen.")
-    assert "Erzählung fehlt" in page.text and "Erzählung nachholen" in page.text
+    assert "Narration missing" in page.text and "Fetch the narration" in page.text
 
     retry = re.search(r'class="nachholen">.*?name="request_id" value="([^"]+)".*?name="eingabe" value="([^"]+)"', page.text, re.S)
     again = browser.post(f"/spiel/{PLAYER}", {"request_id": retry.group(1), "eingabe": retry.group(2)})
 
-    assert "Endlich draußen." in again.text and "Erzählung nachholen" not in again.text
+    assert "Endlich draußen." in again.text and "Fetch the narration" not in again.text
     assert turn_count(game_db) == 1 and len(transport.requests) == 3
 
 
 # --- 4: Abfragen und Spielen ohne Modell ---
 
 
-@pytest.mark.parametrize(("show", "expected"), [("schau", "Wege:"), ("status", "Geld:"), ("notizen", "Noch nichts"), ("hilfe", "Befehle:")])
+@pytest.mark.parametrize(("show", "expected"), [("schau", "Ways:"), ("status", "Money:"), ("notizen", "Nothing noted"), ("hilfe", "Commands:")])
 def test_4_queries_are_no_turns(game_db, data_dir, test_wiki, show, expected):
     browser = Browser(make_app(data_dir, test_wiki))
     before = dump_state(game_db)
@@ -398,12 +398,12 @@ def test_4_without_model_settings_the_commands_of_the_command_line_apply(game_db
     transport = FakeTransport()
     browser = Browser(make_app(data_dir, test_wiki, transport, settings=False))
     form = browser.get(f"/spiel/{PLAYER}")
-    assert "ohne Spielleiter" in form.text
+    assert "Without a game master" in form.text
 
     page = browser.say("gehe Sturmhagen", form)
 
-    assert "Angekommen: Sturmhagen" in page.text and location(game_db) == BOOMTOWN and transport.requests == []
-    assert "Befehle:" in browser.say("tanze wild").text  # falsche Eingabe: Hilfetext, kein Spielzug
+    assert "Arrived: Sturmhagen" in page.text and location(game_db) == BOOMTOWN and transport.requests == []
+    assert "Commands:" in browser.say("tanze wild").text  # falsche Eingabe: Hilfetext, kein Spielzug
     assert turn_count(game_db) == 1
 
 
@@ -421,13 +421,13 @@ def test_4_unknown_player_or_page(game_db, data_dir, test_wiki):
 def test_5_a_key_is_stored_and_shown_only_by_its_end(game_db, data_dir, test_wiki):
     models = llm.HttpResponse(200, json.dumps({"data": [{"id": "m"}]}).encode())
     browser = Browser(make_app(data_dir, test_wiki, FakeTransport(models), environ={}))
-    assert "FREI_KEY: fehlt" in browser.get("/einstellungen").text
+    assert "FREI_KEY: missing" in browser.get("/einstellungen").text
 
     page = browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": SECRET_KEY})
 
     assert (page.code, page.headers["Location"]) == (303, "/einstellungen?ok=schluessel")
     shown = browser.get("/einstellungen", "ok=schluessel")
-    assert "gesetzt, endet auf …9876" in shown.text and "Schlüssel gespeichert." in shown.text
+    assert "set, ends in …9876" in shown.text and "Key saved." in shown.text
     assert SECRET_KEY not in shown.text and "ABCDEFGH" not in shown.text
     path = data_dir / keys.KEY_FILE
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
@@ -444,7 +444,7 @@ def test_5_the_client_uses_the_stored_key_and_the_environment_comes_first(game_d
 
     assert [r["headers"]["Authorization"] for r in transport.requests] == [f"Bearer {SECRET_KEY}"] * 2 + ["Bearer aus-der-umgebung"] * 2
     page = Browser(make_app(data_dir, test_wiki, environ={"FREI_KEY": "aus-der-umgebung"})).get("/einstellungen")
-    assert "FREI_KEY: aus der Umgebung" in page.text and "aus-der-umgebung" not in page.text
+    assert "FREI_KEY: from the environment" in page.text and "aus-der-umgebung" not in page.text
 
 
 def test_5_the_rotation_takes_a_model_from_the_list_of_the_provider(game_db, data_dir, test_wiki):
@@ -456,35 +456,35 @@ def test_5_the_rotation_takes_a_model_from_the_list_of_the_provider(game_db, dat
     transport = FakeTransport(listing, decide(TO_TOWN), tell())
     browser = Browser(make_app(data_dir, test_wiki, transport, environ={"FREI_KEY": "k-12345678"}))
 
-    assert "Noch keine Listen geladen" in browser.get("/einstellungen").text  # die Seite selbst geht nie aufs Netz
+    assert "No lists loaded yet" in browser.get("/einstellungen").text  # die Seite selbst geht nie aufs Netz
     browser.post("/einstellungen/modelle", {})
     page = browser.get("/einstellungen").text
-    assert '<option value="frei|gross">gross · 0,97/1,94 €</option>' in page and "ohne-json" not in page
+    assert '<option value="frei|gross">gross · 0.97/1.94 €</option>' in page and "ohne-json" not in page
 
     assert browser.post("/einstellungen/kette", {"platz1": "frei|erfunden"}).code == 400
     browser.post("/einstellungen/kette", {"platz1": "frei|gross"})
     browser.say("Los.")
 
     assert [r["body"]["model"] for r in transport.requests[1:]] == ["gross", "gross"]
-    assert "<li>1. frei: gross · 0,97/1,94 €" in browser.get("/einstellungen").text
+    assert "<li>1. frei: gross · 0.97/1.94 €" in browser.get("/einstellungen").text
 
 
 
 def test_5_a_resting_provider_says_so_in_the_settings(game_db, data_dir, test_wiki):
     llm.RESTING["frei"] = time.monotonic() + 90  # Entscheidung 223
-    assert "Ruht noch 2 Min. nach einer Störung" in Browser(make_app(data_dir, test_wiki)).get("/einstellungen").text
+    assert "Resting for 2 more min after a failure" in Browser(make_app(data_dir, test_wiki)).get("/einstellungen").text
 
 
 def test_5_change_and_delete_a_key(game_db, data_dir, test_wiki):
     browser = Browser(make_app(data_dir, test_wiki, environ={}))
     browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": SECRET_KEY})
     browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": "neuer-schluessel-1234"})
-    assert "endet auf …1234" in browser.get("/einstellungen").text
+    assert "ends in …1234" in browser.get("/einstellungen").text
 
     page = browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "aktion": "loeschen"})
 
     assert page.headers["Location"] == "/einstellungen?ok=geloescht"
-    assert "FREI_KEY: fehlt" in browser.get("/einstellungen").text
+    assert "FREI_KEY: missing" in browser.get("/einstellungen").text
     assert keys.KeyStore(data_dir).read() == {}
 
 
@@ -520,12 +520,12 @@ def test_6_budget_shows_the_month_and_can_be_changed(game_db, data_dir, test_wik
         game_db, month="2026-10", provider="frei", model="m", input_tokens=1, output_tokens=1, cost_micro_eur=1_250_000, outcome="ok"
     )
     browser = Browser(make_app(data_dir, test_wiki))
-    assert "Diesen Monat (UTC): 1,25 € · Warnung ab 10 € · Stopp bei 20 €" in browser.get("/einstellungen").text
+    assert "This month (UTC): 1.25 € · warning from 10 € · stop at 20 €" in browser.get("/einstellungen").text
 
     page = browser.post("/einstellungen/budget", {"warn_eur": "0,5", "stop_eur": "1"})
 
     assert page.headers["Location"] == "/einstellungen?ok=budget"
-    assert "Warnung ab 0,5 € · Stopp bei 1 €" in browser.get("/einstellungen").text
+    assert "warning from 0.5 € · stop at 1 €" in browser.get("/einstellungen").text
 
 
 def test_6_the_new_limit_stops_the_game_master(game_db, data_dir, test_wiki):
@@ -538,7 +538,7 @@ def test_6_the_new_limit_stops_the_game_master(game_db, data_dir, test_wiki):
 
     page = browser.say("Ich gehe nach Sturmhagen.")
 
-    assert "Monatsbudget von 1 € erreicht" in page.text and transport.requests == [] and turn_count(game_db) == 0
+    assert "Monthly budget of 1 € reached" in page.text and transport.requests == [] and turn_count(game_db) == 0
 
 
 @pytest.mark.parametrize(("warn", "stop"), [("5", "0"), ("30", "20"), ("viel", "20"), ("inf", "inf"), ("nan", "20"), ("-1", "20")])
@@ -603,7 +603,7 @@ def test_7_same_origin_without_origin_header_is_allowed(game_db, data_dir, test_
         headers={"HTTP_ORIGIN": None, "HTTP_SEC_FETCH_SITE": "same-origin"},
     )
 
-    assert page.code == 200 and "Geld:" in page.text
+    assert page.code == 200 and "Money:" in page.text
 
 
 def test_7_large_or_foreign_bodies_are_refused(game_db, data_dir, test_wiki):
@@ -676,8 +676,8 @@ def test_9_a_turn_as_json_brings_the_parts_of_the_page(game_db, data_dir, test_w
     assert set(answer["teile"]) == {"lage", "verlauf", "unten", "seite"} and answer["titel"]
     story = answer["teile"]["verlauf"]
     narration, consequences = story.split('<ul class="folgen"')
-    assert "Du trittst hinaus in den Schlamm." in narration and "Angekommen" not in narration
-    assert "Angekommen: Sturmhagen. Neue Szene." in consequences  # harte Folgen getrennt von der Erzählung
+    assert "Du trittst hinaus in den Schlamm." in narration and "Arrived" not in narration
+    assert "Arrived: Sturmhagen. New scene." in consequences  # harte Folgen getrennt von der Erzählung
     assert "Sturmhagen" in answer["teile"]["lage"] and location(game_db) == BOOMTOWN
     assert Page("", {}, answer["teile"]["unten"]).request_id() not in (form.request_id(),)  # neues Formular
 
@@ -691,8 +691,8 @@ def test_9_json_turns_act_once_and_refuse_other_text(game_db, data_dir, test_wik
     _, again = zug(browser, {"request_id": request_id, "eingabe": "Ich gehe."})
     _, other = zug(browser, {"request_id": request_id, "eingabe": "Ich bleibe."})
 
-    assert "Du trittst hinaus." in again["teile"]["verlauf"] and "Angekommen: Sturmhagen" in again["teile"]["verlauf"]
-    assert "schon mit anderer Eingabe gesendet" in other["teile"]["unten"]
+    assert "Du trittst hinaus." in again["teile"]["verlauf"] and "Arrived: Sturmhagen" in again["teile"]["verlauf"]
+    assert "already sent with a different input" in other["teile"]["unten"]
     assert len(transport.requests) == 2 and turn_count(game_db) == 1
 
 
@@ -702,11 +702,11 @@ def test_9_an_open_roll_and_the_roll_as_json(game_db, data_dir, test_wiki):
 
     _, opened = zug(browser, {"request_id": browser.get(f"/spiel/{PLAYER}").request_id(), "eingabe": "Tür auf."})
     card = opened["teile"]["unten"]
-    assert 'name="wurf"' in card and "Klingenwaffen" in card and "SG 12" in card and "Tür aufbrechen" in card
-    assert "Probe offen" in opened["teile"]["lage"]
+    assert 'name="wurf"' in card and "Klingenwaffen" in card and "DC 12" in card and "Tür aufbrechen" in card
+    assert "Roll pending" in opened["teile"]["lage"]
     _, rolled = zug(browser, {"request_id": Page("", {}, card).request_id(), "wurf": "15"})
 
-    assert "W20 15 +5 = 20 gegen SG 12" in rolled["teile"]["verlauf"] and "Gewürfelt: 15" in rolled["teile"]["verlauf"]
+    assert "d20 15 +5 = 20 against DC 12" in rolled["teile"]["verlauf"] and "Rolled: 15" in rolled["teile"]["verlauf"]
     assert 'name="wurf"' not in rolled["teile"]["unten"]
 
 
@@ -761,8 +761,8 @@ def test_9_the_side_bar_shows_state_look_notes_and_help(game_db, data_dir, test_
 
     tabs = dict(re.findall(r'<section class="tafel" data-tafel="(\w+)"( hidden)?>', page.text))
     assert tabs == {"status": " hidden", "schau": "", "karte": " hidden", "personen": " hidden", "notizen": " hidden", "hilfe": " hidden"}
-    assert 'data-eingabe="Ich gehe nach Sturmhagen."' in page.text  # Weg als Knopf, füllt nur das Eingabefeld
-    assert "Geld:" in page.text and "STR" in page.text and "Noch nichts notiert." in page.text and "Befehle:" in page.text
+    assert 'data-eingabe="I go to Sturmhagen."' in page.text  # Weg als Knopf, füllt nur das Eingabefeld
+    assert "Money:" in page.text and "STR" in page.text and "Nothing noted yet." in page.text and "Commands:" in page.text
 
 
 def test_9_static_files_come_from_a_fixed_list(game_db, data_dir, test_wiki):
@@ -806,10 +806,10 @@ def test_10_earlier_turns_keep_their_consequences_and_chapters(game_db, data_dir
     story = browser.get(f"/spiel/{PLAYER}").text.split('data-teil="verlauf">')[1].split('data-teil="unten"')[0]
 
     first, second = story.split("Ich breche die Tür auf.")
-    assert "Angekommen: Sturmhagen. Neue Szene." in first and "Notiert (Gerücht): Im Moor tanzt ein Irrlicht." in first
+    assert "Arrived: Sturmhagen. New scene." in first and "Noted (rumor): Im Moor tanzt ein Irrlicht." in first
     assert '<h2 class="kapitel"><span>Sturmhagen</span></h2>' in first  # neuer Ort: Kapitel nach dem Zug
-    assert "Probe angesagt: Klingenwaffen, SG 12. Grund: Tür aufbrechen" in second
-    assert "Jetzt:" not in first  # die heutige Uhrzeit gehört nicht zu einem alten Zug
+    assert "Check called: Klingenwaffen, DC 12. Reason: Tür aufbrechen" in second
+    assert "Now:" not in first  # die heutige Uhrzeit gehört nicht zu einem alten Zug
 
 
 def test_10_older_exchanges_come_in_pages(game_db, data_dir, test_wiki):
@@ -826,7 +826,7 @@ def test_10_older_exchanges_come_in_pages(game_db, data_dir, test_wiki):
     older = browser.get(f"/spiel/{PLAYER}/verlauf", f"vor={oldest}")
     everything = browser.get(f"/spiel/{PLAYER}", "verlauf=40").text
 
-    assert "Eingabe 06" in page and "Eingabe 05" not in page and "Ältere Züge" in page
+    assert "Eingabe 06" in page and "Eingabe 05" not in page and "Older turns" in page
     assert older.headers["Content-Type"].startswith("application/json")
     shown = json.loads(older.text)["verlauf"]
     assert "Eingabe 01" in shown and "Eingabe 05" in shown and "Eingabe 06" not in shown and "data-aelter" not in shown
@@ -846,8 +846,8 @@ def test_10_suggestions_fill_the_field_from_the_state(game_db, data_dir, test_wi
     rolling = browser.say("Ich breche die Tür auf.").text
 
     ideas = page.split('class="vorschlaege')[1].split("</div>")[0]
-    assert 'data-eingabe="Ich sehe mich um."' in ideas and 'data-eingabe="Ich gehe nach Sturmhagen."' in ideas
-    assert 'data-eingabe="gehe Sturmhagen"' in without_master and 'data-eingabe="schau"' in without_master
+    assert 'data-eingabe="I look around."' in ideas and 'data-eingabe="I go to Sturmhagen."' in ideas
+    assert 'data-eingabe="go Sturmhagen"' in without_master and 'data-eingabe="look"' in without_master
     assert 'class="vorschlaege' not in rolling  # bei offener Probe zählt nur der Wurf
     assert turn_count(game_db) == 1
 
@@ -861,8 +861,8 @@ def test_9_the_stake_stands_in_the_die_field_before_the_roll(game_db, data_dir, 
     page = browser.say("Ich suche nach Münzen.").text
 
     card = page.split('class="wurf"')[1].split("</form>")[0]
-    assert '<p class="einsatz">Bei Erfolg: 5 Pfennig als Fund</p>' in card
-    assert "Bei Fehlschlag: du verlierst 2 Pfennig" in card
+    assert '<p class="einsatz">On success: 5 Pfennig as a find</p>' in card
+    assert "On failure: you lose 2 Pfennig" in card
 
 
 
@@ -877,13 +877,13 @@ def test_10_the_game_master_suggests_up_to_three_ideas_as_buttons(game_db, data_
     after = browser.say("Ich gehe hinaus.").text
     buttons = after.split('class="vorschlaege')[1].split("</div>")[0]
     assert 'data-eingabe="Ich frage nach Arbeit." data-art="handlung"' in buttons
-    assert 'data-eingabe="Wer hat hier das Sagen?" data-art="rede">„Wer hat hier das Sagen?“<' in buttons
-    assert buttons.index("Ich sehe mich um.") < buttons.index("Ich frage nach Arbeit.") < buttons.index("Ich gehe nach")
+    assert 'data-eingabe="Wer hat hier das Sagen?" data-art="rede">“Wer hat hier das Sagen?”<' in buttons
+    assert buttons.index("I look around.") < buttons.index("Ich frage nach Arbeit.") < buttons.index("I go to")
     assert "Wer hat hier das Sagen" in browser.get(f"/spiel/{PLAYER}").text  # bleibt beim Neuladen
 
     browser.post("/einstellungen/anzeige", {"vorschlaege": "aus"})
     assert "Wer hat hier das Sagen" not in browser.get(f"/spiel/{PLAYER}").text
-    assert "Vorschläge vom Spielleiter über dem Eingabefeld: aus" in browser.get("/einstellungen").text
+    assert "Suggestions from the game master above the input field: off" in browser.get("/einstellungen").text
     browser.post("/einstellungen/anzeige", {"vorschlaege": "an"})
     assert "Wer hat hier das Sagen" in browser.get(f"/spiel/{PLAYER}").text
 
@@ -902,7 +902,7 @@ def test_10_map_people_and_change_keys(game_db, data_dir, test_wiki):
     tafel = lambda name: page.split(f'data-tafel="{name}"')[1].split("</section>")[0]  # noqa: E731
     assert '<svg class="karte"' in tafel("karte") and 'class="karte-hier"' in tafel("karte")
     assert "Sturmhagen (Zunfthaus)" in tafel("karte")  # Unterort: der Ort darüber mit Namen
-    assert 'class="karte-ziel" data-eingabe="Ich gehe nach Sturmhagen."' not in tafel("karte")  # nur Unterorte erreichbar
+    assert 'class="karte-ziel" data-eingabe="I go to Sturmhagen."' not in tafel("karte")  # nur Unterorte erreichbar
     assert "Hanne Ruß" in tafel("personen") and "Rußige Hände" in tafel("personen") and "Holzkohle" in tafel("personen")
     assert 'data-k="geld"' in page and 'data-k="npc-hanne-russ"' in page and 'data-k="note-0"' in page
 
@@ -933,10 +933,10 @@ def test_11_speech_reaches_the_model_as_spoken_words(game_db, data_dir, test_wik
 
     _, answer = zug(browser, {"request_id": form.request_id(), "eingabe": "Ist hier jemand?", "art": "rede"})
 
-    assert "Ich sage: „Ist hier jemand?“" in transport.prompts()[0]
-    assert '<p class="du rede">„Ist hier jemand?“</p>' in answer["teile"]["verlauf"]
+    assert "I say: “Ist hier jemand?”" in transport.prompts()[0]
+    assert '<p class="du rede">“Ist hier jemand?”</p>' in answer["teile"]["verlauf"]
     row = game_db.execute("SELECT player_input FROM exchange").fetchone()
-    assert row["player_input"] == "Ich sage: „Ist hier jemand?“"
+    assert row["player_input"] == "I say: “Ist hier jemand?”"
 
 
 def test_11_actions_commands_and_rolls_stay_as_they_are(game_db, data_dir, test_wiki):
@@ -949,6 +949,33 @@ def test_11_actions_commands_and_rolls_stay_as_they_are(game_db, data_dir, test_
     plain = Browser(make_app(data_dir, test_wiki, settings=False))
     without_master = plain.post(f"/spiel/{PLAYER}", {"request_id": plain.get(f"/spiel/{PLAYER}").request_id(), "eingabe": "status", "art": "rede"})
 
-    assert "Ich gehe." in transport.prompts()[0] and "Ich sage" not in transport.prompts()[0]
-    assert "Wege:" in command.text and len(transport.requests) == 2  # Befehl mit ! bleibt ein Befehl
-    assert "Geld:" in without_master.text and 'name="art"' not in without_master.text  # ohne Spielleiter keine Wahl
+    assert "Ich gehe." in transport.prompts()[0] and "I say" not in transport.prompts()[0]
+    assert "Ways:" in command.text and len(transport.requests) == 2  # Befehl mit ! bleibt ein Befehl
+    assert "Money:" in without_master.text and 'name="art"' not in without_master.text  # ohne Spielleiter keine Wahl
+
+
+# --- R3.2: Circle, timetable and meals in the side panel (decision 254) ---
+
+
+def test_the_status_panel_shows_circle_and_timetable_and_hides_hunger_when_meals_are_provided(game_db, test_wiki, monkeypatch):
+    from valar import cli, queries, webview
+
+    base = queries.status(game_db, campaign_id=CAMPAIGN, player_id=PLAYER)
+    condition = base.condition.model_copy(update={"hunger": 1, "hunger_name": "Peckish", "exhaustion": 1, "exhaustion_name": "Weary"})
+    status = base.model_copy(update={"circle": "Ember", "agenda": ["Now: Lecture", "Next: Supper", "Curfew at 22:00"], "condition": condition})
+    session = cli.Session(game_db, io.StringIO(), player_id=PLAYER, campaign_id=CAMPAIGN, wiki=test_wiki)
+
+    monkeypatch.setattr(rules, "MEALS_PROVIDED", False)
+    panel, chips = webview.render_status(session, status), webview.render_situation(status, "/spiel/x")
+    assert '<dt>Circle:</dt><dd data-k="circle">Ember</dd>' in panel and '<span data-k="circle">Circle: Ember</span>' in chips
+    assert '<h3>Timetable</h3><ul class="punkte agenda"><li data-k="agenda-0">Now: Lecture</li>' in panel
+    assert '<li data-k="agenda-1">Next: Supper</li><li data-k="agenda-2">Curfew at 22:00</li></ul>' in panel
+    assert '<dt>Hunger:</dt><dd data-k="hunger">Peckish</dd>' in panel and '<span class="warn" data-k="hunger">Peckish</span>' in chips
+
+    monkeypatch.setattr(rules, "MEALS_PROVIDED", True)
+    panel, chips = webview.render_status(session, status), webview.render_situation(status, "/spiel/x")
+    assert "Hunger" not in panel and "Peckish" not in panel and "Peckish" not in chips
+    assert '<dd data-k="erschoepfung">Weary (' in panel and '<span class="warn" data-k="erschoepfung">Weary</span>' in chips
+
+    plain = webview.render_status(session, base)
+    assert "Circle" not in plain and "Timetable" not in plain

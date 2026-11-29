@@ -56,6 +56,7 @@ from valar.models import (
     TurnResult,
 )
 from valar.resolve import campaign_wiki, encounters, pages_here
+from valar.texts import t
 from valar.turns import RequestIdConflict, stored_action, submit_turn
 from valar.wiki import Wiki, default_wiki, slug
 
@@ -231,11 +232,11 @@ OPENING_INPUT = "(Einstieg)"  # steht als Eingabe im Wechsel; die Seite zeigt ih
 OPENING_SEEDS = ("Ereignis", "NPC-Typ", "Brauch")  # woraus ein Einstieg entsteht (Entscheidung 218)
 DIFFICULTY_WORDS = ("sehr leicht", "leicht", "durchschnitt", "schwer", "sehr schwer", "extrem", "legendär")
 OUTCOME_TEXT = {
-    "critical_success": "kritischer Erfolg",
-    "success": "Erfolg",
-    "near_miss": "knapp daneben (zählt als Fehlschlag)",
-    "failure": "Fehlschlag",
-    "fumble": "Patzer",
+    "critical_success": "critical success",
+    "success": "success",
+    "near_miss": "near miss (counts as a failure)",
+    "failure": "failure",
+    "fumble": "fumble",
 }
 
 
@@ -443,7 +444,7 @@ class GameMaster:
         opened = next((e for e in steps[-1][1].effects if e.type == "open_roll"), None)
         if steps[-1][1].status == "awaiting_roll" and opened is not None:
             # Vor dem Wurf erzählt der Code, nicht das Modell: Es verriet trotz Regel 8 den Ausgang (Entscheidung 233).
-            narration = f"Du setzt an: {opened.reason}. Jetzt entscheidet der Wurf."
+            narration = f"{t('announce')} {opened.reason}. {t('announce_end')}"
             self._write(lambda: apply.set_narration(
                 self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration
             ))
@@ -717,9 +718,9 @@ class GameMaster:
             if row["narration"] is None:
                 older.append(row)
                 continue
-            entry = f"Spieler: {row['player_input']}\nSpielleiter: {row['narration']}"
+            entry = f"Player: {row['player_input']}\nGame master: {row['narration']}"
             if row["corrections"]:  # decision 252: what did not happen stays next to the story that claimed it
-                entry += "\nKorrekturen (ist nicht geschehen): " + " / ".join(row["corrections"].splitlines())
+                entry += "\nCorrections (did not happen): " + " / ".join(row["corrections"].splitlines())
             if verbatim < HISTORY_EXCHANGES and context.estimate_tokens(entry) <= remaining:
                 memory.history.insert(0, entry)
                 remaining -= context.estimate_tokens(entry)
@@ -793,10 +794,10 @@ class GameMaster:
     def _messages(self, built: context.TurnContext, memory: _Memory, text: str, tail: list[str]) -> list[dict[str, str]]:
         parts = []
         if memory.chronicle:
-            parts += ["# Chronik", *(f"- {line}" for line in memory.chronicle), ""]
+            parts += ["# Chronicle", *(f"- {line}" for line in memory.chronicle), ""]
         if memory.history:
-            parts += ["# Bisher", "\n\n".join(memory.history), ""]
-        parts += [built.render(actions=False), "", "# Eingabe des Spielers", text, "", *tail]
+            parts += ["# So far", "\n\n".join(memory.history), ""]
+        parts += [built.render(actions=False), "", "# Player input", text, "", *tail]
         return [{"role": "system", "content": self.prompt}, {"role": "user", "content": "\n".join(parts)}]
 
     def _choices(self, built: context.TurnContext) -> _Choices:
@@ -897,18 +898,18 @@ class GameMaster:
         lines: list[str] = []
         minutes = 0
         for number, (step_action, step) in enumerate([(action, turn), *more]):
-            label = "Gewählte Aktion" if number == 0 else "Danach"
+            label = "Chosen action" if number == 0 else "Then"
             lines += [f"{label}: {self._action_text(step_action, title)}"] if step_action else []
             if step.status == "rejected":
-                lines.append(f"Abgelehnt: {step.message}")
+                lines.append(f"Rejected: {step.message}")
                 break
             lines += self._effect_lines(step, title, world)
             minutes += sum(e.minutes for e in step.effects if e.type == "advance_time")
-        lines += [f"Nicht mehr ausgeführt: {self._action_text(a, title)}" for a in skipped]
+        lines += [f"Not carried out: {self._action_text(a, title)}" for a in skipped]
         if any(result.status == "rejected" for result in [turn, *(r for _, r in more)]):
             return lines  # wie bisher: nach einer Ablehnung keine Zeitzeile
         clock = self._status().clock
-        lines.append((f"Dauer: {minutes} Min. " if minutes else "") + f"Jetzt: Tag {clock.day}, {clock.time}")
+        lines.append((f"Took {minutes} min. " if minutes else "") + f"Now: Day {clock.day}, {clock.time}")
         return lines
 
     def _effect_lines(self, turn: TurnResult, title: Callable[[str], str], world: Wiki) -> list[str]:
@@ -917,63 +918,63 @@ class GameMaster:
         if turn.check:
             c = turn.check
             if c.die is None:  # decision 252
-                lines.append(f"Routine, ohne Wurf: {OUTCOME_TEXT[c.outcome]}")
+                lines.append(f"Routine, no roll: {OUTCOME_TEXT[c.outcome]}")
             else:
-                lines.append(f"Wurf: W20 {c.die} {c.bonus:+d} = {c.total} gegen SG {c.dc}: {OUTCOME_TEXT[c.outcome]}")
+                lines.append(f"Roll: d20 {c.die} {c.bonus:+d} = {c.total} against DC {c.dc}: {OUTCOME_TEXT[c.outcome]}")
             if c.outcome in FAILED:
-                lines.append("Die Figur erfährt und gewinnt dadurch nichts; keine Notizen.")
+                lines.append("The character learns and gains nothing from it; no notes.")
         for effect in turn.effects:
             match effect.type:
                 case "enter_location":
-                    lines.append(f"Angekommen: {self.content.locations[effect.location_id].name}")
+                    lines.append(f"Arrived: {self.content.locations[effect.location_id].name}")
                 case "add_items":
-                    lines.append(f"Dazu: {effect.quantity} {title(effect.item_id)}")
+                    lines.append(f"Gained: {effect.quantity} {title(effect.item_id)}")
                 case "remove_items":
-                    lines.append(f"Abgegeben: {effect.quantity} {title(effect.item_id)}")
+                    lines.append(f"Handed over: {effect.quantity} {title(effect.item_id)}")
                 case "set_follows":  # decision 252
                     who = self._npc_names().get(effect.npc_id, effect.npc_id)
-                    lines.append(f"Begleitet die Figur jetzt: {who}" if effect.follows else f"Bleibt zurück: {who}")
+                    lines.append(f"Now with the character: {who}" if effect.follows else f"Stays behind: {who}")
                 case "move_npc" if any(e.type == "enter_location" for e in turn.effects):  # a companion, not the timetable
-                    lines.append(f"Kommt mit: {self._npc_names().get(effect.npc_id, effect.npc_id)}")
+                    lines.append(f"Comes along: {self._npc_names().get(effect.npc_id, effect.npc_id)}")
                 case "set_circle":  # decision 254
                     lines.append(f"Circle: {self.content.circles[effect.circle_id].name}")
-                case "add_money" if not any(line.startswith("Erhalten: ") for line in lines):
+                case "add_money" if not any(line.startswith("Received: ") for line in lines):
                     # ein kritischer Erfolg bringt Geld in zwei Teilen; erzählt wird die Summe (Entscheidung 231)
                     total = sum(e.pennies for e in turn.effects if e.type == "add_money")
-                    lines.append(f"Erhalten: {rules.format_money(total)}")
+                    lines.append(f"Received: {rules.format_money(total)}")
                 case "pay_money":
                     to = self._npc_names().get(effect.npc_id or "")
-                    lines.append(f"Bezahlt: {rules.format_money(effect.pennies)}" + (f" an {to}" if to else ""))
-                case "take_from_npc" if not any(line.startswith("Das kommt von") for line in lines):
-                    lines.append(f"Das kommt von {self._npc_names().get(effect.npc_id, effect.npc_id)}.")
+                    lines.append(f"Paid: {rules.format_money(effect.pennies)}" + (f" to {to}" if to else ""))
+                case "take_from_npc" if not any(line.startswith("It comes from") for line in lines):
+                    lines.append(f"It comes from {self._npc_names().get(effect.npc_id, effect.npc_id)}.")
                 case "set_quest_status" if effect.status == "completed":
-                    lines.append(f"Auftrag erledigt: {effect.quest_id}")
+                    lines.append(f"Quest done: {effect.quest_id}")
                 case "learn_knowledge":
                     page = world.pages.get(effect.page_id)
                     stage = next((s.text for s in (page.game.knowledge if page else ())
                                   if (s.skill, s.difficulty) == (effect.skill_id, effect.difficulty)), None)
                     if stage:
-                        lines.append(f"Die Figur erfährt über {title(effect.page_id)}: {stage}")
+                        lines.append(f"The character learns about {title(effect.page_id)}: {stage}")
                 case "create_npc":
-                    lines.append(f"Neu: {effect.name} ({title(effect.template_id)}), {effect.description}")
+                    lines.append(f"New: {effect.name} ({title(effect.template_id)}), {effect.description}")
                 case "day_change":
                     mine = next((p for p in effect.players if p.player_id == self.player_id), None)
                     food = "" if mine is None else (
-                        " Ration gegessen." if mine.ate else f" Keine Ration: {rules.HUNGER_NAMES[mine.hunger]}."
+                        " Ate a ration." if mine.ate else f" No ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
-                    lines.append(f"Mitternacht: Tag {effect.day}, Wetter: {effect.weather}.{food}")
+                    lines.append(f"Midnight: Day {effect.day}, weather: {effect.weather}.{food}")
                 case "rest":
-                    lines.append("Geschlafen." + (f" Noch {rules.EXHAUSTION_NAMES[effect.debt]}." if effect.debt else " Ausgeruht."))
+                    lines.append("Slept." + (f" Still {rules.EXHAUSTION_NAMES[effect.debt]}." if effect.debt else " Rested."))
                 case "add_scarcity":
-                    lines.append(f"{title(effect.page_id)} ist hier {'knapp' if effect.level == 'scarce' else 'weg'}.")
+                    lines.append(f"{title(effect.page_id)} is {'scarce' if effect.level == 'scarce' else 'gone'} here.")
                 case "create_campaign_page" if effect.template != rules.WARE_TEMPLATE:
-                    lines.append(f"Neues Wissen: {effect.title}")
+                    lines.append(f"New knowledge: {effect.title}")
                 case "adjust_skill" if effect.points:
-                    lines.append(f"{rules.SKILLS[effect.skill_id].name} steigt um {effect.points}.")
+                    lines.append(f"{rules.SKILLS[effect.skill_id].name} rises by {effect.points}.")
                 case "grant_attribute_points":
-                    lines.append(f"Levelaufstieg: +{effect.points} Attributspunkt")
+                    lines.append(f"Level up: +{effect.points} attribute point")
                 case "adjust_attribute":
-                    lines.append(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} steigt um {effect.points}.")
+                    lines.append(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} rises by {effect.points}.")
         return lines
 
     def _npc_id(self, given: str, names: dict[str, str]) -> str:
@@ -989,45 +990,45 @@ class GameMaster:
         match action:
             case Move():
                 location = self.content.locations.get(action.destination_id)
-                return f"gehen nach {location.name if location else action.destination_id}"
+                return f"go to {location.name if location else action.destination_id}"
             case Examine() | Gather():
-                return f"{'untersuchen' if isinstance(action, Examine) else 'sammeln'}: {title(action.page_id)}"
+                return f"{'examine' if isinstance(action, Examine) else 'gather'}: {title(action.page_id)}"
             case MeetNpc():
-                return f"neuen NPC ansprechen: {action.name}"
+                return f"speak to a new NPC: {action.name}"
             case Talk():
-                return f"reden mit {npcs.get(action.npc_id, action.npc_id)}"
+                return f"talk with {npcs.get(action.npc_id, action.npc_id)}"
             case Contest() | AttemptAction():
                 skill = rules.SKILLS[action.skill_id].name if action.skill_id in rules.SKILLS else action.skill_id
-                target = f" gegen {npcs.get(action.npc_id, action.npc_id)}" if isinstance(action, Contest) else ""
-                return f"Probe {skill}{target}: {action.reason}"
+                target = f" against {npcs.get(action.npc_id, action.npc_id)}" if isinstance(action, Contest) else ""
+                return f"check {skill}{target}: {action.reason}"
             case SubmitRoll():
-                return f"Wurf eingetragen: {action.value}"
+                return f"roll entered: {action.value}"
             case JoinNpc():  # decision 252
-                return f"{npcs.get(action.npc_id, action.npc_id)} kommt mit"
+                return f"{npcs.get(action.npc_id, action.npc_id)} comes along"
             case LeaveNpc():
-                return f"{npcs.get(action.npc_id, action.npc_id)} bleibt zurück"
+                return f"{npcs.get(action.npc_id, action.npc_id)} stays behind"
             case ReceiveGift():
-                what = action.item if action.kind == "item" and action.item else "Geld"
-                return f"{what} von {npcs.get(action.npc_id, action.npc_id)}: {action.reason}"
+                what = action.item if action.kind == "item" and action.item else "money"
+                return f"{what} from {npcs.get(action.npc_id, action.npc_id)}: {action.reason}"
             case GiveItem():
-                to = f" an {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
-                return f"{action.quantity} {title(action.item_id)} abgeben{to}"
+                to = f" to {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
+                return f"hand over {action.quantity} {title(action.item_id)}{to}"
             case JoinCircle():  # decision 254
                 circle = self.content.circles.get(action.circle_id)
                 return f"join {circle.name if circle else action.circle_id}"
             case SubmitQuestItems():
-                return f"Auftrag abgeben: {action.quest_id}"
+                return f"turn in quest: {action.quest_id}"
             case MarkScarcity():
-                return f"{title(action.page_id)} als {'knapp' if action.level == 'scarce' else 'weg'} vermerken"
+                return f"mark {title(action.page_id)} as {'scarce' if action.level == 'scarce' else 'gone'}"
             case CreatePage():
-                return f"Seite anlegen: {action.title}"
+                return f"create page: {action.title}"
             case Sleep():
-                return "schlafen"
+                return "sleep"
             case RaiseAttribute():
-                return f"{rules.ATTRIBUTE_NAMES[action.attribute]} steigern"
+                return f"raise {rules.ATTRIBUTE_NAMES[action.attribute]}"
             case GiveMoney():
-                to = f" an {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
-                return f"{rules.format_money(action.pennies)} geben{to}: {action.reason}"
+                to = f" to {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
+                return f"give {rules.format_money(action.pennies)}{to}: {action.reason}"
             case _:
                 return action.type
 
@@ -1050,7 +1051,7 @@ class GameMaster:
         if not texts:
             return None
         clock = self._status().clock
-        return f"Tag {clock.day}, {clock.time}: {'; '.join(texts)}"
+        return f"Day {clock.day}, {clock.time}: {'; '.join(texts)}"
 
 
 # --- Hilfen ---
@@ -1075,7 +1076,7 @@ def load_prompt(path: Path = PROMPT_PATH) -> str:
 def _check_input(text: str) -> str:
     text = " ".join(text.split())
     if not text or len(text) > MAX_INPUT_CHARS:
-        raise InputTooLong(f"Eingabe leer oder länger als {MAX_INPUT_CHARS} Zeichen.")
+        raise InputTooLong(f"Input empty or longer than {MAX_INPUT_CHARS} characters.")
     return text
 
 
@@ -1083,7 +1084,7 @@ def _ideas(ideas: tuple[Idea, ...]) -> tuple[Idea, ...]:
     """Vorschläge ohne leere und doppelte; Anführungszeichen um Rede setzt erst die Seite."""
     seen, result = set(), []
     for idea in ideas:
-        text = " ".join(_clean(idea.text).split()).strip("„“\"' –")
+        text = " ".join(_clean(idea.text).split()).strip("„“”\"' –")
         if text and text.casefold() not in seen:
             seen.add(text.casefold())
             result.append(Idea(kind=idea.kind, text=text))

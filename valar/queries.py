@@ -111,8 +111,8 @@ class LookResult(BaseModel):
     @property
     def standing(self) -> list[str]:
         """Wohlstand und Herrschaft in Worten, z. B. ["Wohlstand: arm", "Herrschaft: Die Fürsten"]."""
-        return ([f"Wohlstand: {rules.WEALTH_NAMES[self.wealth]}"] if self.wealth else []) + (
-            [f"Herrschaft: {self.ruled_by}"] if self.ruled_by else []
+        return ([f"Wealth: {rules.WEALTH_NAMES[self.wealth]}"] if self.wealth else []) + (
+            [f"Ruled by: {self.ruled_by}"] if self.ruled_by else []
         )
 
 

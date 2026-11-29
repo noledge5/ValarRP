@@ -167,12 +167,12 @@ def create_character(
     conn.execute("BEGIN IMMEDIATE")
     try:
         if conn.execute("SELECT 1 FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone() is None:
-            raise character.CharacterError("unknown_campaign", "Diese Kampagne gibt es nicht.")
+            raise character.CharacterError("unknown_campaign", "There is no such campaign.")
         taken = conn.execute(
             "SELECT 1 FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
         ).fetchone()
         if taken:
-            raise character.CharacterError("player_exists", f"Eine Figur mit dem Namen {sheet.name!r} gibt es schon.")
+            raise character.CharacterError("player_exists", f"There is already a character named {sheet.name!r}.")
         create_player(
             conn,
             campaign_id,
