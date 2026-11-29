@@ -427,3 +427,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Streamed are the story calls (`zug`, `ausgang`, `einstieg`, `erzaehlung`), not day summaries or secrets.
        Transports without `post_stream` (tests) and clients without the script answer as before.
      - The typing reveal of the newest narration is skipped after a streamed turn.
+
+271. **Portraits beside spoken lines** ([PORTRAITS.md](PORTRAITS.md)):
+     - The author makes the pictures locally (ComfyUI), 256 × 256 WebP, one per cast member, named `<npc_id>.webp`
+       in `valar/static/bilder/`. The game never generates pictures.
+     - A paragraph with a spoken line shows the picture of the person named nearest to its first quote (before it
+       first). It is a guess from the text, only for the eye; it decides nothing. No file, no picture.
+     - The server sends `/bild/<npc_id>` for ids only; no path from the request reaches the disk otherwise.

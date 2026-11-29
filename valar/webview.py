@@ -10,6 +10,7 @@ import io
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 from valar import cli, days, gm, journal, queries, rules, schedule
 from valar.models import TurnResult
@@ -148,7 +149,8 @@ def render_story(
             if reports else ""
         )
         story.append(
-            render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report)
+            render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
+                            cast=session.content.cast)
         )
         last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # Kapitel nach dem letzten Schritt
         story.append(render_chapter(session, last))
@@ -170,7 +172,8 @@ def render_story(
 
 
 def render_exchange(
-    player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = ""
+    player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = "",
+    cast: Iterable = (),
 ) -> str:
     """Ein Wechsel im Verlauf: Eingabe, Erzählung des Modells, darunter getrennt die harten Folgen und der Melde-Knopf."""
     roll = ROLL_INPUT.fullmatch(player_input)
@@ -178,7 +181,7 @@ def render_exchange(
     words = spoken and (spoken.group(1) if spoken.group(1) is not None else spoken.group(2))
     said = f"Rolled: {roll.group(1)}" if roll else (f"“{words}”" if spoken else player_input)
     told = (
-        '<div class="erzaehlung">' + "".join(f"<p>{emphasis(e(p))}</p>" for p in paragraphs(narration)) + "</div>"
+        '<div class="erzaehlung">' + "".join(render_paragraph(p, cast) for p in paragraphs(narration)) + "</div>"
         if narration else '<p class="klein">(no narration)</p>'
     )
     you = "" if player_input == gm.OPENING_INPUT else f'<p class="du{" rede" if spoken else ""}">{e(said)}</p>'
@@ -266,6 +269,49 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
             if effect.type == "add_fact":
                 lines.append(f"Noted{' (rumor)' if effect.kind == 'rumor' else ''}: {effect.text}")
     return lines
+
+
+# --- Portraits beside spoken lines (decision 271) ---
+
+PORTRAIT_DIR = Path(__file__).parent / "static" / "bilder"
+PORTRAIT_TYPES = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
+NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "von"}
+SPEECH_OPENS = re.compile(r"(?:^|(?<=[\s(—–-]))[\"“‘'](?=\w)")
+
+
+def portrait(npc_id: str) -> Path | None:
+    """The picture of a person, if one lies in static/bilder as <npc_id>.webp, .png or .jpg."""
+    for suffix in PORTRAIT_TYPES:
+        path = PORTRAIT_DIR / f"{npc_id}{suffix}"
+        if path.is_file():
+            return path
+    return None
+
+
+def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
+    """Who speaks in a paragraph with a spoken line: the person named nearest to the first quote, before it if any.
+
+    A guess from the text, only for the picture; it decides nothing."""
+    quote = SPEECH_OPENS.search(paragraph)
+    if quote is None:
+        return None
+    best, best_distance = None, None
+    for npc in cast:
+        names = [n for n in npc.name.split() if n not in NAME_SKIP]
+        for found in re.finditer(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", paragraph):
+            before = found.start() < quote.start()
+            distance = quote.start() - found.end() if before else (found.start() - quote.start()) * 1.5
+            if best_distance is None or distance < best_distance:
+                best, best_distance = (npc.npc_id, npc.name), distance
+    return best
+
+
+def render_paragraph(text: str, cast: Iterable = ()) -> str:
+    who = speaker(text, cast) if cast else None
+    if who is None or portrait(who[0]) is None:
+        return f"<p>{emphasis(e(text))}</p>"
+    picture = f'<img class="bild" src="/bild/{e(who[0])}" alt="{e(who[1])}" title="{e(who[1])}" width="56" height="56">'
+    return f'<p class="spricht">{picture}{emphasis(e(text))}</p>'
 
 
 def emphasis(escaped: str) -> str:
