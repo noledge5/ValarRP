@@ -14,8 +14,18 @@ from valar.models import (
     AddMoney,
     AddScarcity,
     AddFormula,
+    AddAppointment,
+    AddMark,
+    AddTalk,
+    Appoint,
+    ChangeThread,
+    Duel,
+    SetDuel,
+    SetThreadOutcome,
     AwardPoints,
     GivePoints,
+    SetAppointment,
+    SetDemerits,
     SneakMove,
     Unlock,
     AdjustAttribute,
@@ -124,9 +134,233 @@ def resolve(
     if isinstance(resolution, Accepted):
         days = _day_changes(conn, campaign_id, player_id, content, resolution.effects)
         moves = _cast_moves(conn, campaign_id, content, resolution.effects)
-        if days or moves:
-            return Accepted([*resolution.effects, *days, *moves], resolution.check)
+        calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
+        calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
+        calendar += _duel_exchange(conn, campaign_id, player_id, content, resolution.check)
+        calendar += _talk(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])
+        if days or moves or calendar:
+            return Accepted([*resolution.effects, *days, *moves, *calendar], resolution.check)
     return resolution
+
+
+APPOINTMENT_MINUTES = 60  # how long someone waits (decision 265)
+APPOINTMENT_EARLY = 15  # arriving this early counts
+MAX_APPOINTMENTS = 6  # open at once
+APPOINTMENT_DAYS = 14  # how far ahead
+
+
+def appointment_minute(day: int, start: int, content: Content) -> int:
+    """The game minute an appointment begins."""
+    return (day - 1) * rules.MINUTES_PER_DAY + start - content.start_minute_of_day
+
+
+def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+              effects: list[Effect]) -> list[Effect]:
+    """Demerits and detention, kept and missed appointments (decision 265)."""
+    out: list[Effect] = []
+    player = conn.execute("SELECT location_id, circle, demerits FROM player WHERE campaign_id = ? AND player_id = ?",
+                          (campaign_id, player_id)).fetchone()
+    if player is None:
+        return out
+    now = _game_minutes(conn, campaign_id)
+    then = now + sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+    detention = content.detention
+    lost = [e for e in effects if isinstance(e, AwardPoints) and detention is not None and e.points <= -detention.points]
+    if lost:
+        count = player["demerits"] + len(lost)
+        if count >= detention.demerits:
+            day, _ = rules.clock(then, content.start_minute_of_day)
+            out += [SetDemerits(demerits=0),
+                    AddAppointment(npc_id=detention.npc_id, location_id=detention.location_id, day=day + 1,
+                                   start=schedule.minute_of(detention.start), what=detention.what, kind="detention")]
+        else:
+            out.append(SetDemerits(demerits=count))
+    before = player["location_id"]
+    after = next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), before)
+    for row in conn.execute(
+        "SELECT appointment_id, npc_id, location_id, day, start, what, kind FROM appointment"
+        " WHERE campaign_id = ? AND player_id = ? AND status = 'open'", (campaign_id, player_id)
+    ).fetchall():
+        begins = appointment_minute(row["day"], row["start"], content)
+        ends = begins + APPOINTMENT_MINUTES
+        place = row["location_id"]
+        on = lambda minute: begins - APPOINTMENT_EARLY <= minute < ends  # noqa: E731
+        if (before == place and on(now)) or (after == place and on(then)) or (
+                before == place == after and now < begins and then >= ends):
+            out.append(SetAppointment(appointment_id=row["appointment_id"], status="kept", what=row["what"]))
+        elif then >= ends:
+            out.append(SetAppointment(appointment_id=row["appointment_id"], status="missed", what=row["what"]))
+            if row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
+                out.append(AwardPoints(circle_id=player["circle"], points=-2 * detention.points,
+                                       reason="missed detention"))
+            elif row["npc_id"]:
+                bond = conn.execute("SELECT attitude FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
+                                    (campaign_id, row["npc_id"], player_id)).fetchone()
+                attitude = bond["attitude"] if bond else 0
+                out.append(SetBond(npc_id=row["npc_id"], attitude=max(-2, attitude - 1),
+                                   text=f"Waited in vain for the character: {row['what']}"[:200]))
+    return out
+
+
+SCORES = {"critical_success": 4, "success": 3, "near_miss": 2, "failure": 1, "fumble": 0}  # decision 266
+
+
+def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, effects: list[Effect],
+           check: CheckResult | None) -> list[Effect]:
+    """Marks (decision 266): a roll during a class or exam where it is held counts for its subject; being there marks
+    the class attended, and a class that ends without the character marks them absent (an exam missed scores 0)."""
+    if not content.timetable:
+        return []
+    player = conn.execute("SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?",
+                          (campaign_id, player_id)).fetchone()
+    if player is None:
+        return []
+    now = _game_minutes(conn, campaign_id)
+    then = now + sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+    before = player["location_id"]
+    after = next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), before)
+    first, _ = rules.clock(now, content.start_minute_of_day)
+    last, _ = rules.clock(then, content.start_minute_of_day)
+    present = {(row[0], row[1]) for row in conn.execute(
+        "SELECT day, subject FROM mark WHERE campaign_id = ? AND player_id = ? AND kind IN ('present', 'absent', 'exam', 'class')"
+        " AND day BETWEEN ? AND ?", (campaign_id, player_id, first, last))}
+    out: list[Effect] = []
+    for day in range(first, last + 1):
+        for entry in schedule.on_day(content, day):
+            if entry.kind not in ("class", "exam"):
+                continue
+            begins = (day - 1) * rules.MINUTES_PER_DAY + schedule.minute_of(entry.start) - content.start_minute_of_day
+            ends = (day - 1) * rules.MINUTES_PER_DAY + schedule.minute_of(entry.end) - content.start_minute_of_day
+            name, place = schedule.subject(entry), entry.location_id
+            on = lambda minute: begins <= minute < ends  # noqa: E731
+            if check is not None and check.die is not None and before == place and on(now):
+                out.append(AddMark(subject=name, day=day, kind=entry.kind, score=SCORES[check.outcome]))
+                present.add((day, name))
+            there = (before == place and on(now)) or (after == place and on(then)) or (
+                before == place == after and now < begins and then >= ends)
+            if there and (day, name) not in present:
+                out.append(AddMark(subject=name, day=day, kind="present"))
+                present.add((day, name))
+            elif not there and (day, name) not in present and now < ends <= then:
+                out.append(AddMark(subject=name, day=day, kind="exam" if entry.kind == "exam" else "absent"))
+                present.add((day, name))
+    return out
+
+
+THREAD_TRUTH_AFTER = 2  # notes on a thread before its truth is in reach (decision 262)
+TALK_POINTS = 20  # a gain or loss of this many Circle points at once is talked about (decision 267)
+
+
+def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: ChangeThread,
+                           content: Content) -> Resolution:
+    """Only a thread the character has found out enough about (decision 267)."""
+    if action.thread not in content.threads:
+        return Rejected("unknown_thread", "There is no such thread.")
+    found = conn.execute("SELECT COUNT(*) FROM fact WHERE campaign_id = ? AND player_id = ? AND subject = ?",
+                         (campaign_id, player_id, action.thread)).fetchone()[0]
+    if found < THREAD_TRUTH_AFTER:
+        return Rejected("truth_unknown", "The character does not know enough about it yet.")
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    return Accepted([SetThreadOutcome(thread=action.thread, day=day, text=action.text),
+                     AddTalk(day=day, text=action.text)])
+
+
+def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+          effects: list[Effect]) -> list[Effect]:
+    """The character's deeds others see become talk of the castle (decision 267)."""
+    if not content.circles:
+        return []
+    name = conn.execute("SELECT name FROM player WHERE campaign_id = ? AND player_id = ?",
+                        (campaign_id, player_id)).fetchone()
+    if name is None:
+        return []
+    name = name[0]
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    out: list[Effect] = []
+    for effect in effects:
+        if isinstance(effect, AwardPoints) and abs(effect.points) >= TALK_POINTS and effect.circle_id in content.circles:
+            circle = content.circles[effect.circle_id].name
+            verb = "won" if effect.points > 0 else "lost"
+            out.append(AddTalk(day=day, text=f"{circle} {verb} {abs(effect.points)} points because of {name}:"
+                                             f" {effect.reason}"[:300]))
+        elif isinstance(effect, AddAppointment) and effect.kind == "detention":
+            out.append(AddTalk(day=day, text=f"{name} has earned a detention."))
+        elif isinstance(effect, SetAppointment) and effect.status == "missed" and effect.what.startswith("Detention"):
+            out.append(AddTalk(day=day, text=f"{name} skipped detention."))
+        elif isinstance(effect, AddMark) and effect.kind == "exam" and effect.score in (0, 4):
+            word = "did brilliantly in" if effect.score == 4 else "failed"
+            out.append(AddTalk(day=day, text=f"{name} {word} the {effect.subject} exam."))
+    return out
+
+
+def _duel_end(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, npc_id: str,
+              won: bool, how: str) -> list[Effect]:
+    names = dict(conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (campaign_id,)).fetchall())
+    player = conn.execute("SELECT name FROM player WHERE campaign_id = ? AND player_id = ?",
+                          (campaign_id, player_id)).fetchone()[0]
+    bond = conn.execute("SELECT attitude FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
+                        (campaign_id, npc_id, player_id)).fetchone()
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    other = names.get(npc_id, npc_id)
+    text = f"{player} beat {other} in a duel" if won else f"{other} beat {player} in a duel"
+    return [SetDuel(npc_id=npc_id, over=True),
+            AddTalk(day=day, text=f"{text} ({how})."[:300]),
+            SetBond(npc_id=npc_id, attitude=bond["attitude"] if bond else 0,
+                    text=("Lost a duel to the character" if won else "Beat the character in a duel")[:200])]
+
+
+def _resolve_duel(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Duel,
+                  content: Content) -> Resolution:
+    """A duel begins with someone here; without anyone, the character yields (decision 268)."""
+    on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
+                      (campaign_id, player_id)).fetchone()
+    if action.npc_id is None:
+        if on is None:
+            return Rejected("no_duel", "There is no duel to yield.")
+        return Accepted(_duel_end(conn, campaign_id, player_id, content, on["npc_id"], False, "the character yielded"))
+    if on is not None:
+        return Rejected("duel_on", "A duel is already on.")
+    player = _check_player(conn, campaign_id, player_id)
+    npc = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                       (campaign_id, action.npc_id)).fetchone()
+    if player is None or npc is None or npc["location_id"] != player["location_id"]:
+        return Rejected("not_here", "Only someone here can be challenged.")
+    return Accepted([SetDuel(npc_id=action.npc_id)])
+
+
+def _duel_exchange(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+                   check: CheckResult | None) -> list[Effect]:
+    """Every real roll during a duel is an exchange: success or better wins it; two exchanges win the duel."""
+    if check is None or check.die is None:
+        return []
+    on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
+                      (campaign_id, player_id)).fetchone()
+    if on is None:
+        return []
+    won = check.outcome in ("success", "critical_success")
+    wins, losses = on["wins"] + won, on["losses"] + (not won)
+    if wins >= 2 or losses >= 2:
+        return _duel_end(conn, campaign_id, player_id, content, on["npc_id"], wins >= 2, f"{wins} to {losses}")
+    return [SetDuel(npc_id=on["npc_id"], wins=wins, losses=losses)]
+
+
+def _resolve_appoint(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Appoint,
+                     content: Content) -> Resolution:
+    if action.location_id not in content.locations:
+        return Rejected("unknown_location", "There is no such place.")
+    if action.npc_id is not None and conn.execute(
+            "SELECT 1 FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone() is None:
+        return Rejected("unknown_npc", "There is no such person.")
+    now = _game_minutes(conn, campaign_id)
+    begins = appointment_minute(action.day, action.start, content)
+    if begins <= now or begins > now + APPOINTMENT_DAYS * rules.MINUTES_PER_DAY:
+        return Rejected("bad_appointment", "An appointment lies ahead, within two weeks.")
+    count = conn.execute("SELECT COUNT(*) FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open'",
+                         (campaign_id, player_id)).fetchone()[0]
+    if count >= MAX_APPOINTMENTS:
+        return Rejected("bad_appointment", "The character already has enough appointments.")
+    return Accepted([AddAppointment(npc_id=action.npc_id, location_id=action.location_id, day=action.day,
+                                    start=action.start, what=action.what)])
 
 
 def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect]) -> list[MoveNpc]:
@@ -141,12 +375,19 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         for row in conn.execute("SELECT npc_id, location_id, follows FROM npc WHERE campaign_id = ?", (campaign_id,))
     }
     moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
+    meeting = {  # decision 265: whoever has an appointment with the character waits there
+        row["npc_id"]: row["location_id"]
+        for row in conn.execute("SELECT npc_id, location_id, day, start FROM appointment WHERE campaign_id = ?"
+                                " AND status = 'open' AND npc_id IS NOT NULL", (campaign_id,))
+        if appointment_minute(row["day"], row["start"], content) - APPOINTMENT_EARLY <= now + minutes
+        < appointment_minute(row["day"], row["start"], content) + APPOINTMENT_MINUTES
+    }
     moves = []
     for member in content.cast:
         row = rows.get(member.npc_id)
         if row is None or row["follows"] is not None or member.npc_id in moved_along:
             continue
-        target = schedule.where(content, member, day, minute)
+        target = meeting.get(member.npc_id) or schedule.where(content, member, day, minute)
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
     return moves
@@ -217,6 +458,12 @@ def _resolve(
             return _resolve_learn_formula(conn, campaign_id, player_id, action, content)
         case GivePoints():
             return _resolve_give_points(conn, campaign_id, player_id, action, content)
+        case Appoint():  # decision 265
+            return _resolve_appoint(conn, campaign_id, player_id, action, content)
+        case Duel():  # decision 268
+            return _resolve_duel(conn, campaign_id, player_id, action, content)
+        case ChangeThread():  # decision 267
+            return _resolve_change_thread(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")
@@ -1018,8 +1265,17 @@ def _day_changes(
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
         points = {key: drift.randint(0, 12) for key in content.circles}
+        if schedule.term_of(content, day) is None:  # no points in the holidays (decision 266)
+            points = {}
+        year, inside = schedule.year_of(content, day)
+        cup_year = cup_winner = None
+        if content.year is not None and inside == 1 and year > 1 and content.circles:  # a new school year
+            standings = cup(conn, campaign_id, content)
+            cup_year = year - 1
+            cup_winner = next((key for key, c in content.circles.items() if c.name == standings[0][0]), None) \
+                if standings and standings[0][1] > 0 else None
         days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players),
-                              points={k: v for k, v in points.items() if v}))
+                              points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner))
     return days
 
 
@@ -1051,6 +1307,9 @@ def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
         AdvanceTime(minutes=minutes),
         Rest(debt=rules.debt_after_sleep(stage, minutes), awake_since=now + minutes),
     ]
+    if content.circles:  # at school everyone sleeps in their own bed: companions part for the night (decision 263)
+        effects += [SetFollows(npc_id=row["npc_id"], follows=False) for row in conn.execute(
+            "SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? ORDER BY npc_id", (campaign_id, player_id))]
     if rules.MAGIC is not None:  # a night's sleep fills the charge and ends a storm-burn (decision 255)
         cap = rules.charge_cap(player_attributes(conn, campaign_id, player_id))
         effects.append(SetCharge(charge=cap, at=now + minutes))

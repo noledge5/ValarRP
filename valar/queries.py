@@ -194,6 +194,75 @@ class ConditionView(BaseModel):
     malus: int  # Summe aus Hunger, Erschöpfung und Wetter auf alle Proben (Wahrnehmung kann mehr verlieren)
 
 
+class AppointmentView(BaseModel):
+    """An open appointment or detention (decision 265)."""
+
+    model_config = _FROZEN
+
+    day: int
+    time: str
+    place: str
+    who: str | None
+    what: str
+    kind: str
+    now: bool = False  # it is on right now
+
+
+class GradeView(BaseModel):
+    """A subject's grade this term (decision 266)."""
+
+    model_config = _FROZEN
+
+    subject: str
+    grade: str  # "Excellent" … "Failing", or "—" without a mark yet
+    marks: int
+    exam: str | None = None  # the exam's grade, once sat
+    absent: int = 0
+
+
+GRADES = ((3.4, "Excellent"), (2.7, "Good"), (2.0, "Satisfactory"), (1.0, "Poor"), (0.0, "Failing"))
+
+
+def grade_word(score: float) -> str:
+    return next(word for floor, word in GRADES if score >= floor)
+
+
+def grades_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: int, content: Content) -> list[GradeView]:
+    """Grades of the current term (or the last one, in the holidays): class rolls count once, the exam three times;
+    an absence counts as a 1 (decision 266)."""
+    if content.year is None:
+        first, last = 1, day
+    else:
+        year, inside = schedule.year_of(content, day)
+        start = day - inside
+        term = schedule.term_of(content, day) or next(
+            (t for t in reversed(content.year.terms) if t.last < inside), None)
+        if term is None:
+            return []
+        first, last = start + term.first, start + term.last
+    rows = conn.execute("SELECT subject, kind, score FROM mark WHERE campaign_id = ? AND player_id = ?"
+                        " AND day BETWEEN ? AND ? ORDER BY mark_id", (campaign_id, player_id, first, last)).fetchall()
+    subjects: dict[str, list] = {}
+    for row in rows:
+        subjects.setdefault(row["subject"], []).append(row)
+    out = []
+    for name, marks in subjects.items():
+        total = weight = 0
+        exam = None
+        for row in marks:
+            if row["kind"] == "class":
+                total, weight = total + row["score"], weight + 1
+            elif row["kind"] == "absent":
+                total, weight = total + 1, weight + 1
+            elif row["kind"] == "exam":
+                total, weight = total + 3 * row["score"], weight + 3
+                exam = grade_word(row["score"])
+        absent = sum(row["kind"] == "absent" for row in marks)
+        out.append(GradeView(subject=name, grade=grade_word(total / weight) if weight else "—",
+                             marks=sum(row["kind"] in ("class", "exam") for row in marks), exam=exam, absent=absent))
+    return sorted(out, key=lambda g: g.subject)
+
+
 class StatusResult(BaseModel):
     model_config = _FROZEN
 
@@ -219,6 +288,12 @@ class StatusResult(BaseModel):
     agenda: list[str] = []  # "Now: …", "Next: …", "Curfew" from the timetable (decision 254)
     magic: MagicView | None = None  # decision 255
     cup: list[tuple[str, int]] = []  # the Circle Cup, highest first (decision 256)
+    appointments: list[AppointmentView] = []  # open ones, soonest first (decision 265)
+    demerits: int = 0
+    grades: list[GradeView] = []  # this term (decision 266)
+    calendar: list[str] = []  # school year, term, exams, holidays (decision 266)
+    cup_winners: list[tuple[int, str]] = []  # (year, Circle name)
+    duel: str | None = None  # "Wendel Pfaff, 1 to 0" while a duel is on (decision 268)
 
 
 def look(
@@ -438,6 +513,7 @@ def status(
 
     scene = rules.scene_start(player["arrived_at"], game_minutes, content.start_minute_of_day)
     location = content.locations.get(player["location_id"])
+    appointments = appointments_of(conn, campaign_id, player_id, game_minutes, content)
     return StatusResult(
         revision=revision,
         clock=_clock(game_minutes, content),
@@ -467,7 +543,17 @@ def status(
         open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content)) if open_roll else None,
         condition=_condition(player, game_minutes, seed, content),
         circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
-        agenda=agenda_lines(content, game_minutes),
+        agenda=agenda_lines(content, game_minutes) + [_appointment_line(a, content) for a in appointments],
+        appointments=appointments,
+        demerits=player["demerits"],
+        grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
+        calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),
+        duel=next((f"{row[0]}, {row[1]} to {row[2]}" for row in conn.execute(
+            "SELECT n.name, d.wins, d.losses FROM duel d JOIN npc n ON n.campaign_id = d.campaign_id"
+            " AND n.npc_id = d.npc_id WHERE d.campaign_id = ? AND d.player_id = ?", (campaign_id, player_id))), None),
+        cup_winners=[(row[0], content.circles[row[1]].name) for row in conn.execute(
+            "SELECT year, circle_id FROM cup_winner WHERE campaign_id = ? ORDER BY year", (campaign_id,))
+            if row[1] in content.circles],
         magic=_magic(player, attributes, formulas, game_minutes, content),
         cup=standings,
     )
@@ -491,6 +577,36 @@ def _magic(player, attributes, formulas, game_minutes: int, content: Content) ->
         taught_here=[rules.FORMULAS[key].name for key in teachable_formulas(content, player["location_id"], game_minutes)
                      if key not in formulas],
     )
+
+
+def appointments_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, game_minutes: int,
+                    content: Content) -> list[AppointmentView]:
+    """Open appointments, soonest first (decision 265)."""
+    from valar.resolve import APPOINTMENT_EARLY, APPOINTMENT_MINUTES, appointment_minute
+
+    names = {row[0]: row[1] for row in conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (campaign_id,))}
+    out = []
+    for row in conn.execute(
+        "SELECT npc_id, location_id, day, start, what, kind FROM appointment WHERE campaign_id = ? AND player_id = ?"
+        " AND status = 'open' ORDER BY day, start", (campaign_id, player_id)
+    ):
+        begins = appointment_minute(row["day"], row["start"], content)
+        place = content.locations.get(row["location_id"])
+        out.append(AppointmentView(
+            day=row["day"], time=f"{row['start'] // 60:02d}:{row['start'] % 60:02d}",
+            place=place.name if place else row["location_id"], who=names.get(row["npc_id"]) if row["npc_id"] else None,
+            what=row["what"], kind=row["kind"],
+            now=begins - APPOINTMENT_EARLY <= game_minutes < begins + APPOINTMENT_MINUTES,
+        ))
+    return out
+
+
+def _appointment_line(a: AppointmentView, content: Content) -> str:
+    who = f" with {a.who}" if a.who else ""
+    if a.now:
+        return f"Appointment NOW{who} at {a.place} ({a.time}): {a.what}"
+    when = f"{schedule.weekday_name(content, a.day)}, day {a.day}" if content.weekdays else f"day {a.day}"
+    return f"Appointment {when}, {a.time}{who} at {a.place}: {a.what}"
 
 
 def agenda_lines(content: Content, game_minutes: int) -> list[str]:

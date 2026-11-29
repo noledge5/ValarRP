@@ -14,7 +14,14 @@ from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
+    AddAppointment,
+    AddMark,
+    AddTalk,
+    SetDuel,
+    SetThreadOutcome,
     AwardPoints,
+    SetAppointment,
+    SetDemerits,
     Unlock,
     AddFormula,
     AdjustFormula,
@@ -264,6 +271,38 @@ def apply_effects(
                 _npc_update(conn, campaign_id, effect.npc_id, "location_id", effect.location_id)
             case AwardPoints():
                 _award_points(conn, campaign_id, effect.circle_id, effect.points)
+            case AddAppointment():  # decision 265
+                conn.execute(
+                    "INSERT INTO appointment (campaign_id, player_id, npc_id, location_id, day, start, what, kind)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (campaign_id, player_id, effect.npc_id, effect.location_id, effect.day, effect.start, effect.what,
+                     effect.kind),
+                )
+            case SetAppointment():
+                cursor = conn.execute(
+                    "UPDATE appointment SET status = ? WHERE campaign_id = ? AND player_id = ? AND appointment_id = ?"
+                    " AND status = 'open'", (effect.status, campaign_id, player_id, effect.appointment_id))
+                if cursor.rowcount != 1:
+                    raise ApplyError(f"appointment {effect.appointment_id} is not open")
+            case AddMark():  # decision 266
+                conn.execute("INSERT INTO mark (campaign_id, player_id, subject, day, kind, score) VALUES (?, ?, ?, ?, ?, ?)",
+                             (campaign_id, player_id, effect.subject, effect.day, effect.kind, effect.score))
+            case SetThreadOutcome():  # decision 267
+                conn.execute("INSERT OR REPLACE INTO thread_outcome (campaign_id, thread, day, text) VALUES (?, ?, ?, ?)",
+                             (campaign_id, effect.thread, effect.day, effect.text))
+            case AddTalk():
+                conn.execute("INSERT INTO talk (campaign_id, day, text) VALUES (?, ?, ?)",
+                             (campaign_id, effect.day, effect.text))
+            case SetDuel():  # decision 268
+                if effect.over:
+                    conn.execute("DELETE FROM duel WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id))
+                else:
+                    conn.execute("INSERT OR REPLACE INTO duel (campaign_id, player_id, npc_id, wins, losses)"
+                                 " VALUES (?, ?, ?, ?, ?)", (campaign_id, player_id, effect.npc_id, effect.wins,
+                                                             effect.losses))
+            case SetDemerits():
+                conn.execute("UPDATE player SET demerits = ? WHERE campaign_id = ? AND player_id = ?",
+                             (effect.demerits, campaign_id, player_id))
             case Unlock():
                 conn.execute("INSERT OR IGNORE INTO unlocked (campaign_id, location_id) VALUES (?, ?)",
                              (campaign_id, effect.location_id))
@@ -463,6 +502,10 @@ def _enter_location(
     )
     if cursor.rowcount != 1:
         raise ApplyError(f"Spielfigur {player_id!r} existiert nicht")
+    # Companions go wherever the character goes: also when the patrol sends them to bed or a collapse ends in the
+    # infirmary (measured by the long-run harness, decision 263).
+    conn.execute("UPDATE npc SET location_id = ? WHERE campaign_id = ? AND follows = ?",
+                 (effect.location_id, campaign_id, player_id))
 
 
 def _open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: OpenRoll) -> None:
@@ -624,6 +667,13 @@ def _award_points(conn: sqlite3.Connection, campaign_id: str, circle_id: str, po
 
 
 def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -> None:
+    if effect.cup_year is not None:  # decision 266: the year's Cup is awarded, the new year starts at nothing
+        if effect.cup_winner is not None:
+            points = conn.execute("SELECT points FROM circle_points WHERE campaign_id = ? AND circle_id = ?",
+                                  (campaign_id, effect.cup_winner)).fetchone()
+            conn.execute("INSERT OR REPLACE INTO cup_winner (campaign_id, year, circle_id, points) VALUES (?, ?, ?, ?)",
+                         (campaign_id, effect.cup_year, effect.cup_winner, points[0] if points else 0))
+        conn.execute("UPDATE circle_points SET points = 0 WHERE campaign_id = ?", (campaign_id,))
     for circle_id, points in effect.points.items():  # decision 256
         _award_points(conn, campaign_id, circle_id, points)
     for day in effect.players:
@@ -718,6 +768,18 @@ def record_exchange(
         " corrections) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (campaign_id, request_id, player_id, player_input, turn_request_id, narration, chronicle,
          "\n".join(line.replace("\n", " ").strip() for line in corrections)),
+    )
+
+
+def record_day_summary(
+    conn: sqlite3.Connection, *, campaign_id: str, player_id: str, day: int, upto: int, text: str,
+    lasting: tuple[str, ...] = (),
+) -> None:
+    """A summary of the exchanges up to `upto` (decision 264). Memory of the model, not hard state."""
+    conn.execute(
+        "INSERT OR REPLACE INTO day_summary (campaign_id, player_id, day, upto, text, lasting) VALUES (?, ?, ?, ?, ?, ?)",
+        (campaign_id, player_id, day, upto, text.strip(),
+         "\n".join(line.replace("\n", " ").strip() for line in lasting if line.strip())),
     )
 
 

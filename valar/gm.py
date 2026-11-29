@@ -21,11 +21,14 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, queries, rules
+from valar import apply, context, days, queries, rules
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
     SneakMove,
+    Appoint,
+    ChangeThread,
+    Duel,
     GivePoints,
     LearnFormula,
     ACTIONS,
@@ -282,6 +285,8 @@ class _Exchange:
 class _Memory:
     history: list[str] = field(default_factory=list)  # Wechsel wörtlich, älteste zuerst
     chronicle: list[str] = field(default_factory=list)
+    days: list[str] = field(default_factory=list)  # summaries of earlier days (decision 264)
+    lasting: list[str] = field(default_factory=list)
     last_narration: str = ""
 
 
@@ -309,16 +314,32 @@ class GameMaster:
 
     def play(self, request_id: str, player_input: str) -> GmResult:
         """Ein freier Zug. Fehler in Aufruf A (ModelError) ändern nichts; scheitert B, steht die Aktion."""
+        day = self._status().clock.day
         result = self._play(request_id, player_input)
         if not result.replayed and result.narration is not None:  # decision 251: not after a failed narration
             self._give_secret(request_id)
+        if not result.replayed:
+            self._end_of_day(day)
         return result
+
+    def _end_of_day(self, day: int) -> None:
+        """When a new day has begun, the one before is summed up (decision 264). A failed summary costs nothing: the
+        next day's summary covers both."""
+        if self._status().clock.day <= day:
+            return
+        try:
+            days.summarize(self.conn, self.client, self.campaign_id, self.player_id, day)
+        except ModelError:
+            pass
 
     def roll(self, request_id: str, value: int) -> GmResult:
         """Der Spieler trägt seinen W20 ein; ohne Aufruf A. Ein abgelehnter Wurf wird nicht erzählt."""
+        day = self._status().clock.day
         result = self._roll(request_id, value)
         if not result.replayed and result.narration is not None:
             self._give_secret(request_id)
+        if not result.replayed:
+            self._end_of_day(day)
         return result
 
     def _give_secret(self, request_id: str) -> None:
@@ -708,13 +729,14 @@ class GameMaster:
 
     def _memory(self, exclude: str | None = None) -> _Memory:
         """Die letzten Wechsel wörtlich (höchstens HISTORY_EXCHANGES und HISTORY_BUDGET), davor die Chronik."""
+        summed = days.recall(self.conn, self.campaign_id, self.player_id)
         rows = self.conn.execute(
-            "SELECT request_id, player_input, narration, chronicle, corrections FROM exchange"
+            "SELECT exchange_id, request_id, player_input, narration, chronicle, corrections FROM exchange"
             " WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC",
             (self.campaign_id, self.player_id),
         ).fetchall()
         rows = [row for row in rows if row["request_id"] != exclude]
-        memory = _Memory()
+        memory = _Memory(days=summed.days, lasting=summed.lasting)
         remaining, verbatim = HISTORY_BUDGET, 0
         older = []
         for index, row in enumerate(rows):
@@ -738,6 +760,8 @@ class GameMaster:
             line = row["chronicle"]
             if not line:
                 continue
+            if row["exchange_id"] <= summed.upto:  # a day summary covers it (decision 264)
+                break
             if context.estimate_tokens(line) > remaining:
                 break
             memory.chronicle.insert(0, line)
@@ -796,6 +820,10 @@ class GameMaster:
 
     def _messages(self, built: context.TurnContext, memory: _Memory, text: str, tail: list[str]) -> list[dict[str, str]]:
         parts = []
+        if memory.lasting:
+            parts += ["# What stays with the character", *(f"- {line}" for line in memory.lasting), ""]
+        if memory.days:
+            parts += ["# Earlier days", *(f"- {line}" for line in memory.days), ""]
         if memory.chronicle:
             parts += ["# Chronicle", *(f"- {line}" for line in memory.chronicle), ""]
         if memory.history:
@@ -991,6 +1019,17 @@ class GameMaster:
                     lines.append(f"Circle points: {effect.points:+d} for {circle}" + (f", {effect.reason}" if effect.reason else ""))
                 case "unlock":
                     lines.append(f"Open now: {self.content.locations[effect.location_id].name}")
+                case "add_appointment":  # decision 265
+                    place = self.content.locations[effect.location_id].name
+                    lines.append(f"{'Detention' if effect.kind == 'detention' else 'Appointment'}: day {effect.day},"
+                                 f" {effect.start // 60:02d}:{effect.start % 60:02d}, {place}")
+                case "set_appointment":
+                    lines.append(f"{'Kept' if effect.status == 'kept' else 'Missed'}: {effect.what}")
+                case "set_duel":  # decision 268
+                    who = self._npc_names().get(effect.npc_id, effect.npc_id)
+                    lines.append(f"Duel with {who} over" if effect.over else f"Duel with {who}: {effect.wins} to {effect.losses}")
+                case "set_demerits" if effect.demerits and self.content.detention is not None:
+                    lines.append(f"Demerits: {effect.demerits} of {self.content.detention.demerits}")
                 case "adjust_formula" if effect.points:
                     lines.append(f"{rules.FORMULAS[effect.formula_id].name} mastery rises by {effect.points}.")
         return lines
@@ -1033,6 +1072,12 @@ class GameMaster:
                 return f"hand over {action.quantity} {title(action.item_id)}{to}"
             case GivePoints():  # decision 256
                 return f"{action.points:+d} Circle points from {npcs.get(action.npc_id, action.npc_id)}"
+            case Duel():  # decision 268
+                return f"duel with {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else "yield the duel"
+            case ChangeThread():  # decision 267
+                return f"change how it goes: {action.text}"
+            case Appoint():  # decision 265
+                return f"appointment on day {action.day}, {action.start // 60:02d}:{action.start % 60:02d}: {action.what}"
             case LearnFormula():  # decision 255
                 formula = rules.FORMULAS.get(action.formula_id)
                 return f"learn the formula {formula.name if formula else action.formula_id}"

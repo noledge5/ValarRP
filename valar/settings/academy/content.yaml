@@ -174,7 +174,52 @@ locations:
     x: 2000
     y: -1500
     wiki: kesselhaven
+  # decision 269: the land around the lake, for free days
+  lake_shore:
+    location_id: lake_shore
+    name: Shingle Shore
+    description: "A strip of black shingle under the crag west of the landing: upturned boats, driftwood, storm-wrack, and the lake hissing on the stones."
+    x: -600
+    y: 100
+    wiki: lakeshore
+  crystal_shoals:
+    location_id: crystal_shoals
+    name: Crystal Shoals
+    description: "Slick rocks below the Beast Yard where the lake throws up storm crystals after a storm; crystal hunters come here at dawn, and the water is deep a step from the edge."
+    x: 300
+    y: 250
+    wiki: lakeshore
+  blackpine_wood:
+    location_id: blackpine_wood
+    name: Blackpine Wood
+    description: "Old pines on the hill above the shore, dark even at noon, with a charcoal burners' track, a spring, and things that move in the undergrowth."
+    x: -1500
+    y: 900
+    wiki: lakeshore
+  watchtower:
+    location_id: watchtower
+    name: Old Watchtower
+    description: "A roofless tower on the headland north of the castle, older than the school, with a view over the whole lake and the moor behind."
+    x: 900
+    y: 1600
+    wiki: lakeshore
 routes:
+- a: ferry_landing
+  b: lake_shore
+  kind: path
+  minutes: 12
+- a: lake_shore
+  b: crystal_shoals
+  kind: path
+  minutes: 20
+- a: lake_shore
+  b: blackpine_wood
+  kind: path
+  minutes: 30
+- a: sturmfels
+  b: watchtower
+  kind: path
+  minutes: 40
 - a: ferry_landing
   b: sturmfels
   kind: path
@@ -250,6 +295,24 @@ patrol:
   difficulty: DIFF-03
   points: 10
   by: "Ottilie Grimm, the caretaker"
+# decision 266: three terms of twelve weeks, holidays between, exams in each term's last five days
+year:
+  days: 336
+  terms:
+    - {name: "Autumn term", first: 1, last: 84}
+    - {name: "Winter term", first: 99, last: 182}
+    - {name: "Summer term", first: 197, last: 280}
+  exam_days: 5
+  end_feast: "End-of-year feast: the Circle Cup is awarded"
+  end_feast_location: storm_hall
+# decision 265: three losses of 10 points or more bring an evening of scrubbing cauldrons
+detention:
+  npc_id: grimm
+  location_id: brewing_cellar
+  start: "19:45"
+  what: "Detention: scrubbing cauldrons in the Brewing Cellar under Grimm's lantern"
+  points: 10
+  demerits: 3
 start_player:
   player_id: test_student
   name: Test Student
@@ -776,6 +839,13 @@ timetable:
   location_id: storm_tower
   day: 4
   teacher: weil
+- what: "Free afternoon: students walk the shore and the woods until supper"
+  kind: event
+  start: "14:00"
+  end: "17:00"
+  location_id: lake_shore
+  weekdays: [7]
+  except_days: [1]
 - what: "Village afternoon: first-years may take the ferry to Kesselhaven"
   kind: event
   start: "13:00"

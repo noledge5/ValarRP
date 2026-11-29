@@ -166,6 +166,34 @@ class UrllibTransport:
     def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> HttpResponse:
         return self._send(urllib.request.Request(url, data=body, headers=dict(headers), method="POST"), timeout)
 
+    def post_stream(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float):
+        """A streamed POST (decision 270): the status and the lines as they come, within the whole timeout."""
+        deadline = time.monotonic() + timeout
+        request = urllib.request.Request(url, data=body, headers=dict(headers), method="POST")
+        try:
+            response = self._opener.open(request, timeout=timeout)  # Adresse in ProviderSettings geprüft
+        except urllib.error.HTTPError as error:
+            return error.code, iter([error.read(MAX_RESPONSE_BYTES)])
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise TransportError(type(error).__name__) from None
+
+        def lines():
+            size = 0
+            with response:
+                while size < MAX_RESPONSE_BYTES:
+                    if time.monotonic() > deadline:
+                        raise TransportError("Gesamtzeit überschritten")
+                    try:
+                        line = response.readline(65_536)
+                    except (TimeoutError, OSError) as error:
+                        raise TransportError(type(error).__name__) from None
+                    if not line:
+                        return
+                    size += len(line)
+                    yield line
+
+        return response.status, lines()
+
     def get(self, url: str, headers: Mapping[str, str], timeout: float) -> HttpResponse:
         return self._send(urllib.request.Request(url, headers=dict(headers), method="GET"), timeout)
 
@@ -304,6 +332,8 @@ class ModelClient:
         self.now = now
         self.call_log = call_log
 
+    on_text: Callable[[str], None] | None = None  # decision 270: the story as it is written, for the web page
+
     def request(self, messages: list[dict[str, str]], adapter: TypeAdapter[T], *, schema_name: str = "antwort") -> Reply[T]:
         """Fragt die Anbieter der Reihe nach, bis einer eine gültige Antwort liefert oder alle erschöpft sind.
         Wer gerade ruht, kommt erst nach den anderen dran, aber nie gar nicht (Entscheidung 223)."""
@@ -427,10 +457,30 @@ class ModelClient:
             log(outcome, **details)
             self.ledger.record(month=month, provider=provider, input_tokens=0, output_tokens=0, outcome=outcome)
 
+        stream = self.on_text is not None and schema_name in STREAMED and hasattr(self.transport, "post_stream")
+        if stream:  # decision 270
+            body["stream"] = True
         try:
-            response = self.transport.post(
-                f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), provider.timeout_s
-            )
+            if stream:
+                status, lines = self.transport.post_stream(
+                    f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), provider.timeout_s
+                )
+                if status == 200:
+                    try:
+                        text, usage = read_stream(lines, self.on_text)
+                    except ValueError as error:
+                        failed("error", status=200, error=str(error))
+                        raise _Failed(ModelError("provider_error", f"{provider.name}: error in the stream.")) from None
+                    input_tokens = int(usage.get("prompt_tokens", estimate))
+                    output_tokens = int(usage.get("completion_tokens", len(text) // CHARS_PER_TOKEN))
+                    return _Answer(text or None, max(input_tokens, 0), max(output_tokens, 0),
+                                   partial(log, status=200, reply=text, input_tokens=input_tokens,
+                                           output_tokens=output_tokens))
+                response = HttpResponse(status, b"".join(lines))
+            else:
+                response = self.transport.post(
+                    f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), provider.timeout_s
+                )
         except TransportError as error:  # keine Antwort: der nächste, dieser ruht (Entscheidung 223)
             failed("error", error=f"keine Antwort ({error})")
             raise _Unavailable() from None
@@ -456,6 +506,71 @@ class ModelClient:
             text, input_tokens, output_tokens,
             partial(log, status=200, reply=text, input_tokens=input_tokens, output_tokens=output_tokens),
         )
+
+
+# --- Streaming (decision 270) ---
+
+STREAMED = {"zug", "ausgang", "einstieg", "erzaehlung"}  # calls whose "text" the player reads as it comes
+_ESCAPES = {"n": "\n", "t": "\t", '"': '"', "\\": "\\", "/": "/", "r": "", "b": "", "f": ""}
+
+
+def story_text(partial: str) -> str | None:
+    """The "text" field of a reply that is still being written, as far as it has come; None before it starts."""
+    found = re.search(r'"text"\s*:\s*"', partial)
+    if found is None:
+        return None
+    out, i = [], found.end()
+    while i < len(partial):
+        char = partial[i]
+        if char == '"':
+            break
+        if char == "\\":
+            if i + 1 >= len(partial):
+                break
+            following = partial[i + 1]
+            if following == "u":
+                if i + 6 > len(partial):
+                    break
+                try:
+                    out.append(chr(int(partial[i + 2:i + 6], 16)))
+                except ValueError:
+                    break
+                i += 6
+                continue
+            out.append(_ESCAPES.get(following, following))
+            i += 2
+            continue
+        out.append(char)
+        i += 1
+    return "".join(out)
+
+
+def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
+    """Reads an OpenAI-style event stream: the whole content and the usage; on_text gets the story so far."""
+    content, usage, shown = [], {}, None
+    for raw in lines:
+        line = raw.decode("utf-8", errors="replace").strip()
+        if not line.startswith("data:"):
+            continue  # comments (": OPENROUTER PROCESSING") and blank lines
+        payload = line[5:].strip()
+        if payload == "[DONE]":
+            break
+        try:
+            data = json.loads(payload)
+        except ValueError:
+            continue
+        if "error" in data:
+            raise ValueError(str(data["error"])[:200])
+        usage = data.get("usage") or usage
+        for choice in data.get("choices") or ():
+            piece = (choice.get("delta") or {}).get("content")
+            if piece:
+                content.append(piece)
+        text = story_text("".join(content))
+        if text is not None and text != shown:
+            shown = text
+            on_text(text)
+    return "".join(content), usage
 
 
 # --- Ping: Ist der Anbieter erreichbar, gilt der Schlüssel, antwortet das Modell? (Entscheidungen 212 und 213) ---

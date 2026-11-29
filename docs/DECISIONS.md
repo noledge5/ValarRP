@@ -341,3 +341,96 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured with the real model: an ordinary Monday had no ominous hook; at lunch on day 6 Wendel told of the dead
        crystal hunter and of Jorin at the storm watch; digging at the dark stall found listed traces, noted with the
        subject "stall", and Moorbeck kept his secret.
+
+263. **Backups, invariants, and two bugs from a long run** (after an outside review; plan in
+     [PLAN-FEATURES.md](PLAN-FEATURES.md)):
+     - The game stays private for one player; publishing is out of scope. The next work is feature-complete play.
+     - `valar/backup.py`: the server copies the save once per calendar day (on start and before the first turn of a
+       day) into `daten/backups/`, keeping 14. `python -m valar.backup daten --restore <file>` puts one back and
+       keeps the replaced save as `replaced-…`.
+     - `valar/invariants.py`: checks a campaign for what must always hold (known places, one of each cast member,
+       companions beside the character, at most one open roll, known formulas and Circles, nothing in the future).
+     - `valar/longrun.py`: a bot player and a bot model play a campaign for many turns and check the invariants after
+       each. Parked for now; two 1,000-turn runs were clean after these fixes:
+       - Waiting "until 21:00" in the small hours crashed the turn (more than the 16-hour cap of a pass of time). The
+         cap is now under one day.
+       - Companions stayed behind when the character was sent elsewhere by the patrol or a collapse. Entering a place
+         now brings them along, and at school a night's sleep parts them (everyone sleeps in their own bed).
+
+264. **Day summaries** (F1 of [PLAN-FEATURES.md](PLAN-FEATURES.md); REWORK-ACADEMY.md 4.3):
+     - When a turn begins a new day (sleep, or waiting past midnight), the model sums up everything no summary covers
+       yet in a separate call: 3 to 6 sentences, and at most 3 "lasting" facts (a promise, an enemy, a secret learned).
+       Stored in `day_summary` (schema 18), written by `apply.record_day_summary`; memory, not hard state.
+     - The prompt gets "What stays with the character" (lasting facts, 400 tokens, newest kept) and "Earlier days"
+       (summaries, 700 tokens, newest kept) before the chronicle; the chronicle now covers only what came after the
+       last summary.
+     - A failed summary call costs the turn nothing; the next day's summary covers both days.
+     - The web page shows the last summary as "Previously" above the story when older turns are hidden, and all
+       summaries as a diary under the notes.
+
+265. **Appointments, demerits and detention** (F2 and F3 of [PLAN-FEATURES.md](PLAN-FEATURES.md)):
+     - A new change `appointment` (who, place, day as today / tomorrow / a weekday / "day N", time, what) becomes the
+       action `appoint`: a place that exists, a time ahead and within two weeks, at most 6 open. Table `appointment`
+       (schema 19).
+     - Whoever has an appointment with the character waits at its place from 15 minutes before to an hour after.
+       Being there in that window keeps it; when the hour has passed it is missed: the other remembers waiting in
+       vain and thinks one step worse of the character.
+     - A loss of 10 Circle points or more (a teacher, the curfew patrol) is a demerit. Three bring a detention the
+       next day at 19:45 with Ottilie Grimm in the Brewing Cellar (`detention` in content.yaml). A missed detention
+       costs 20 points.
+     - The state shows open appointments in the agenda ("Appointment NOW …" while on); the day plan lists them, and
+       the status panel shows demerits.
+
+266. **Grades, exams, terms and the school year** (F4 and F8 of [PLAN-FEATURES.md](PLAN-FEATURES.md)):
+     - `year` in content.yaml: 336 days, three terms of twelve weeks (days 1–84, 99–182, 197–280) with holidays
+       between and a long summer break. The year repeats; the state says "School year N: the character is a …-year",
+       the term and week, and when exams come.
+     - In the holidays the timetable has no classes and the other students win no Cup points. In a term's last five
+       days each class is its exam (`kind: exam`). On the year's last day the end-of-year feast is on in the Storm
+       Hall; when the next year begins, the Cup's winner is kept in `cup_winner` and all points start at zero.
+     - Marks (`mark`, schema 20): a real roll during a class or exam where it is held counts for the subject (0 to 4
+       by outcome); being there marks the class attended; a class that ends without the character is an absence
+       (counts as a 1), a missed exam scores 0. The grade is the average, the exam weighing three times:
+       Excellent, Good, Satisfactory, Poor, Failing.
+     - The state shows this term's grades and absences, so teachers treat the character accordingly; the status panel
+       lists them. world.md: one roll on the subject's skill decides an exam.
+
+267. **Threads that react, and the castle talks** (F5 and F6 of [PLAN-FEATURES.md](PLAN-FEATURES.md); widens 262):
+     - Once the character knows a thread's truth (two notes on it), its scene item offers the change
+       `{"type": "thread", "key": …, "outcome": "one sentence"}` for when the character's own deed changes how it goes
+       (reported, stopped, exposed, helped). The action `change_thread` is refused before the truth is in reach.
+       Stored in `thread_outcome` (schema 21), one per thread, the latest standing.
+     - From then on the thread's scripted events after that day never happen; its item says what the character
+       changed and that what follows comes from that, and the outcome is talk of the castle.
+     - Talk of the castle (`talk`) also gets the character's deeds others see: a gain or loss of 20 Circle points
+       at once, a detention earned or skipped, an exam done brilliantly or failed. Shown for a week with the public
+       thread events, at most six.
+
+268. **Duels** (F7 of [PLAN-FEATURES.md](PLAN-FEATURES.md); REWORK-ACADEMY.md 3.4 "Combat"):
+     - The change `{"type": "duel", "with": name}` begins a formal duel with someone here (action `duel`, table
+       `duel`, schema 22); `"with": null` yields one that is on (a loss).
+     - While a duel is on, every turn must propose a roll (like casting): the state says "DUEL on with …" and asks
+       for the move up to the moment it lands and a roll against the opponent. Charge is spent as with any casting.
+     - Every real roll during the duel is an exchange: success or better wins it. Two exchanges won or lost end the
+       duel; the castle talks about who beat whom, and the opponent remembers it.
+
+269. **Outings** (F9 of [PLAN-FEATURES.md](PLAN-FEATURES.md)): four places around the lake (Shingle Shore, Crystal
+     Shoals, Blackpine Wood, Old Watchtower) with a wiki page `orte/lakeshore.md`, and a free Sunday afternoon on the
+     shore (students go there 14:00–17:00, not on the arrival day). world.md: first-years may leave the grounds on
+     Saturdays and Sundays in daylight; otherwise it is out of bounds, and the world outside is not safe.
+
+270. **Streaming** (F10 of [PLAN-FEATURES.md](PLAN-FEATURES.md); R6 in part):
+     - The page's script asks `/zug` for `text/event-stream`. The turn runs as always (in its own thread, under the
+       same lock); while the model writes, "text" events carry the story so far, read from the reply's `text` field
+       as it streams; "done" brings the same parts as before and replaces the live text, so what stands is what the
+       code checked. "error" carries the message.
+     - Streamed are the story calls (`zug`, `ausgang`, `einstieg`, `erzaehlung`), not day summaries or secrets.
+       Transports without `post_stream` (tests) and clients without the script answer as before.
+     - The typing reveal of the newest narration is skipped after a streamed turn.
+
+271. **Portraits beside spoken lines** ([PORTRAITS.md](PORTRAITS.md)):
+     - The author makes the pictures locally (ComfyUI), 256 × 256 WebP, one per cast member, named `<npc_id>.webp`
+       in `valar/static/bilder/`. The game never generates pictures.
+     - A paragraph with a spoken line shows the picture of the person named nearest to its first quote (before it
+       first). It is a guess from the text, only for the eye; it decides nothing. No file yet: an empty frame.
+     - The server sends `/bild/<npc_id>` for ids only; no path from the request reaches the disk otherwise.

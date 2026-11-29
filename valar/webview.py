@@ -10,8 +10,9 @@ import io
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
-from valar import cli, gm, journal, queries, rules, schedule
+from valar import cli, days, gm, journal, queries, rules, schedule
 from valar.models import TurnResult
 from valar.turns import stored_result
 
@@ -148,12 +149,18 @@ def render_story(
             if reports else ""
         )
         story.append(
-            render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report)
+            render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
+                            cast=session.content.cast)
         )
         last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # Kapitel nach dem letzten Schritt
         story.append(render_chapter(session, last))
     if output and not shown:  # ohne Spielleiter, Befehle, Fehler: die Ausgabe der Sitzung als eigener Eintrag
         story.append(render_output(said, output))
+    if more and before is None:  # decision 264: a returning player reads the last day's summary first
+        diary = days.journal(session.conn, session.campaign_id, session.player_id)
+        if diary:
+            story.insert(0, f'<aside class="bisher"><small>Previously, day {diary[0][0]}</small>'
+                            f'<p>{e(diary[0][1])}</p></aside>')
     if more:
         oldest = rows[-1]["exchange_id"]
         story.insert(
@@ -165,7 +172,8 @@ def render_story(
 
 
 def render_exchange(
-    player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = ""
+    player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = "",
+    cast: Iterable = (),
 ) -> str:
     """Ein Wechsel im Verlauf: Eingabe, Erzählung des Modells, darunter getrennt die harten Folgen und der Melde-Knopf."""
     roll = ROLL_INPUT.fullmatch(player_input)
@@ -173,7 +181,7 @@ def render_exchange(
     words = spoken and (spoken.group(1) if spoken.group(1) is not None else spoken.group(2))
     said = f"Rolled: {roll.group(1)}" if roll else (f"“{words}”" if spoken else player_input)
     told = (
-        '<div class="erzaehlung">' + "".join(f"<p>{emphasis(e(p))}</p>" for p in paragraphs(narration)) + "</div>"
+        '<div class="erzaehlung">' + "".join(render_paragraph(p, cast) for p in paragraphs(narration)) + "</div>"
         if narration else '<p class="klein">(no narration)</p>'
     )
     you = "" if player_input == gm.OPENING_INPUT else f'<p class="du{" rede" if spoken else ""}">{e(said)}</p>'
@@ -261,6 +269,52 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
             if effect.type == "add_fact":
                 lines.append(f"Noted{' (rumor)' if effect.kind == 'rumor' else ''}: {effect.text}")
     return lines
+
+
+# --- Portraits beside spoken lines (decision 271) ---
+
+PORTRAIT_DIR = Path(__file__).parent / "static" / "bilder"
+PORTRAIT_TYPES = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
+NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "von"}
+SPEECH_OPENS = re.compile(r"(?:^|(?<=[\s(—–-]))[\"“‘'](?=\w)")
+
+
+def portrait(npc_id: str) -> Path | None:
+    """The picture of a person, if one lies in static/bilder as <npc_id>.webp, .png or .jpg."""
+    for suffix in PORTRAIT_TYPES:
+        path = PORTRAIT_DIR / f"{npc_id}{suffix}"
+        if path.is_file():
+            return path
+    return None
+
+
+def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
+    """Who speaks in a paragraph with a spoken line: the person named nearest to the first quote, before it if any.
+
+    A guess from the text, only for the picture; it decides nothing."""
+    quote = SPEECH_OPENS.search(paragraph)
+    if quote is None:
+        return None
+    best, best_distance = None, None
+    for npc in cast:
+        names = [n for n in npc.name.split() if n not in NAME_SKIP]
+        for found in re.finditer(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", paragraph):
+            before = found.start() < quote.start()
+            distance = quote.start() - found.end() if before else (found.start() - quote.start()) * 1.5
+            if best_distance is None or distance < best_distance:
+                best, best_distance = (npc.npc_id, npc.name), distance
+    return best
+
+
+def render_paragraph(text: str, cast: Iterable = ()) -> str:
+    who = speaker(text, cast) if cast else None
+    if who is None:
+        return f"<p>{emphasis(e(text))}</p>"
+    if portrait(who[0]) is None:  # not painted yet: an empty frame keeps the place
+        picture = f'<span class="bild leer" title="{e(who[1])}" aria-hidden="true"></span>'
+    else:
+        picture = f'<img class="bild" src="/bild/{e(who[0])}" alt="{e(who[1])}" title="{e(who[1])}" width="56" height="56">'
+    return f'<p class="spricht">{picture}{emphasis(e(text))}</p>'
 
 
 def emphasis(escaped: str) -> str:
@@ -370,6 +424,11 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append(("malus", "Malus on checks", signed(c.malus)))
     if status.attribute_points:
         fields.append(("punkte", "Attribute points in the pool", str(status.attribute_points)))
+    if status.duel:  # decision 268
+        fields.append(("duel", "Duel", status.duel))
+    if status.demerits and session.content.detention is not None:  # decision 265
+        fields.append(("demerits", "Demerits", f"{status.demerits} of {session.content.detention.demerits}"
+                                                " (then detention)"))
     agenda = render_day(session, status)
     skills = "".join(
         f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· ticks this scene</small>' if s.ticked_this_scene else ''}</span>"
@@ -384,6 +443,12 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
     taught = ", ".join(status.magic.taught_here) if status.magic else ""
     cup = "".join(f"<li{key_attr('cup-' + str(n))}><span>{e(name)}</span><span>{points}</span></li>"
                   for n, (name, points) in enumerate(status.cup))
+    grades = "".join(  # decision 266
+        f"<li{key_attr('grade-' + str(n))}><span>{e(g.subject)}"
+        + (f" <small>· exam {e(g.exam)}</small>" if g.exam else "")
+        + (f" <small>· absent {g.absent}</small>" if g.absent else "")
+        + f"</span><span>{e(g.grade)}</span></li>"
+        for n, g in enumerate(status.grades))
     pack = "".join(
         f"<li{key_attr('item-' + item)}><span>{e(session.title(item))}</span><span>{q}</span></li>"
         for item, q in status.inventory.items()
@@ -397,6 +462,7 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + agenda
+        + (f'<h3>Grades</h3><ul class="liste">{grades}</ul>' if grades else "")
         + (f'<h3>Circle Cup</h3><ul class="liste">{cup}</ul>' if cup else "")
         + (f'<h3>Formulas</h3><ul class="liste">{formulas}</ul>' if formulas else "")
         + (f'<p class="klein">Taught here now: {e(taught)}</p>' if taught else "")
@@ -422,11 +488,17 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
         rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
+    for n, a in enumerate(status.appointments):  # decision 265
+        when = "now" if a.now else (a.time if a.day == status.clock.day else f"day {a.day}, {a.time}")
+        who = f" with {a.who}" if a.who else ""
+        rows.append(f"<li{key_attr(f'termin-{n}')} class=\"termin{' jetzt' if a.now else ''}\">"
+                    f"{e(when)}: {e(a.what)}{e(who)} ({e(a.place)})</li>")
     later = [line for line in status.agenda if line.startswith("Curfew") or (
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
     rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
     title = f"{schedule.weekday_name(content, status.clock.day)}, day {status.clock.day}"
-    return f'<h3>Timetable</h3><p class="klein">{e(title)}</p><ul class="punkte agenda tag">{"".join(rows)}</ul>'
+    term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
+    return f'<h3>Timetable</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
 
 
 def render_look(session: cli.Session, with_master: bool) -> str:
@@ -562,7 +634,11 @@ def render_notes(session: cli.Session) -> str:
             f'<li{key_attr(f"note-{number}")}><small>Day {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
             f"<br>{e(note.text)}</li>"
         )
-    return "<h2>Notes</h2>" + (f'<ul class="notizen">{"".join(items)}</ul>' if items else "<p>Nothing noted yet.</p>")
+    notes_html = f'<ul class="notizen">{"".join(items)}</ul>' if items else "<p>Nothing noted yet.</p>"
+    diary = days.journal(session.conn, session.campaign_id, session.player_id)  # decision 264
+    diary_html = "<h2>Diary</h2>" + "".join(
+        f'<p class="tagebuch"><small>Day {day}</small><br>{e(text)}</p>' for day, text in diary) if diary else ""
+    return "<h2>Notes</h2>" + notes_html + diary_html
 
 
 def render_help(with_master: bool) -> str:

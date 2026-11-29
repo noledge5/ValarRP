@@ -149,6 +149,35 @@ class CirclePoints(BaseModel):
     reason: str = Field(min_length=1, max_length=120)
 
 
+class MakeAppointment(BaseModel):
+    """The character agrees to meet someone at a place and time (decision 265); the code keeps it."""
+
+    model_config = _STRICT
+    type: Literal["appointment"] = "appointment"
+    who: str | None = Field(default=None, max_length=80)
+    place: str = Field(min_length=1, max_length=80)
+    day: str = Field(min_length=1, max_length=20)  # "today", "tomorrow", a weekday, "day 12"
+    at: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    what: str = Field(min_length=1, max_length=120)
+
+
+class ThreadChange(BaseModel):
+    """The character's own deed changes how a hidden thread goes (decision 267); only as the state allows."""
+
+    model_config = _STRICT
+    type: Literal["thread"] = "thread"
+    key: str = Field(min_length=1, max_length=40)
+    outcome: str = Field(min_length=1, max_length=300)
+
+
+class DuelChange(BaseModel):
+    """A formal duel with someone here begins (decision 268); "with": null when the character yields."""
+
+    model_config = _STRICT
+    type: Literal["duel"] = "duel"
+    with_: str | None = Field(default=None, alias="with", max_length=80)
+
+
 class PlaceChange(BaseModel):
     model_config = _STRICT
     type: Literal["place"] = "place"
@@ -156,8 +185,9 @@ class PlaceChange(BaseModel):
 
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
-HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints)  # become game turns with consequences
+          | MakeAppointment | ThreadChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
+        MakeAppointment, ThreadChange, DuelChange)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):

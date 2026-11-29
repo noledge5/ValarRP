@@ -99,7 +99,10 @@ button.klein{padding:.2rem .6rem;font-size:.75rem}
 .du{font:500 .97rem/1.45 var(--sans);color:var(--rot-dunkel);text-align:right;margin:0 0 .6rem 15%;white-space:pre-wrap}
 .du::before{content:"— "}
 .erzaehlung p{margin:0 0 .75rem;text-align:justify;hyphens:auto}
-.erzaehlung p:first-child::first-letter{font-family:var(--fraktur);font-size:3.1em;float:left;line-height:.8;margin:.06em .08em 0 0;color:var(--rot)}
+.erzaehlung p.spricht{display:flow-root}
+.erzaehlung .bild{float:left;width:3.5rem;height:3.5rem;object-fit:cover;border-radius:50%;margin:.15rem .7rem .2rem 0;border:1px solid var(--linie)}
+.erzaehlung .bild.leer{display:block;background:var(--papier-hell);border-style:dashed}
+.erzaehlung p:first-child:not(.spricht)::first-letter{font-family:var(--fraktur);font-size:3.1em;float:left;line-height:.8;margin:.06em .08em 0 0;color:var(--rot)}
 .folgen{list-style:none;margin:.8rem 0 0;padding:.45rem .8rem;display:flex;flex-wrap:wrap;gap:.2rem 1rem;
   border:1px solid var(--linie);border-radius:var(--ecke);background:color-mix(in srgb,var(--rot) 5%,transparent);font:500 .86rem/1.45 var(--sans)}
 .folgen b{color:var(--rot);font-size:.86rem;margin-right:.25rem}
@@ -345,3 +348,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 /* the day's timetable (decision 261): over is pale, now is marked */
 .agenda.tag li.vorbei{color:var(--blass)}
 .agenda.tag li.jetzt{color:var(--rot-dunkel);font-weight:600}
+.bisher{border-left:2px solid var(--linie);padding:.2rem 0 .2rem .9rem;margin:0 0 1.4rem;color:var(--blass)}
+.bisher p{margin:.3rem 0 0}
+.tagebuch{margin:0 0 .9rem}
+.agenda.tag li.termin{border-top:1px dotted var(--linie);padding-top:.2rem}

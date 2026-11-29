@@ -25,6 +25,7 @@ import io
 import json
 import math
 import os
+import queue
 import random
 import re
 import sqlite3
@@ -33,7 +34,7 @@ import threading
 import time
 import traceback
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -44,7 +45,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, character, cli, db, gm, journal, keys, llm, queries, rules, turn_pipeline, webview
+from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rules, turn_pipeline, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -111,6 +112,7 @@ class Response:
     location: str | None = None
     cache: str = "no-store"
     download: str | None = None  # Dateiname: die Antwort ist eine Datei zum Speichern, keine Seite
+    stream: Iterator[bytes] | None = None  # decision 270: server-sent events instead of a body
 
 
 class HttpError(Exception):
@@ -174,6 +176,7 @@ class App:
             db.init_schema(conn)
             if not conn.execute("SELECT 1 FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone():
                 apply.create_campaign(conn, campaign_id)
+        backup.daily(self.db_path, self.now())  # decision 263
 
     # --- WSGI ---
 
@@ -192,6 +195,9 @@ class App:
             headers.append(("Location", response.location))
         if response.download:
             headers.append(("Content-Disposition", f'attachment; filename="{response.download}"'))
+        if response.stream is not None:  # decision 270: no length, sent as it comes
+            start_response(response.status, [*headers, ("X-Accel-Buffering", "no")])
+            return response.stream
         body = response.body if isinstance(response.body, bytes) else response.body.encode("utf-8")
         headers.append(("Content-Length", str(len(body))))
         start_response(response.status, headers)
@@ -215,6 +221,12 @@ class App:
             name, content_type = STATIC[path]
             cache = FONT_CACHE if content_type in ("font/woff2", "image/png") else "no-store"
             return Response("200 OK", (STATIC_DIR / name).read_bytes(), content_type, cache=cache)
+        if path.startswith("/bild/") and method == "GET":  # decision 271: a portrait, by person id only
+            npc_id = path.removeprefix("/bild/")
+            picture = webview.portrait(npc_id) if re.fullmatch(r"[a-z0-9_]{1,40}", npc_id) else None
+            if picture is None:
+                raise HttpError("404 Not Found", "No such picture.")
+            return Response("200 OK", picture.read_bytes(), webview.PORTRAIT_TYPES[picture.suffix], cache="public, max-age=86400")
         if path == "/" and method == "GET":
             return self.index()
         if path == "/erschaffen" and method == "GET" and query.get("zufall"):
@@ -250,6 +262,8 @@ class App:
             if sub == "/melden" and method == "POST":
                 return self.report(player_id, form, as_json=asks_json(environ))
             if method == "POST" and sub in (None, "/zug"):
+                if sub == "/zug" and wants_stream(environ):  # decision 270
+                    return self.play_streamed(player_id, form, environ.get("wsgi.errors", sys.stderr))
                 return self.play(player_id, form, as_json=sub == "/zug")
             if sub:
                 raise HttpError("405 Method Not Allowed", "Turns only with POST.")
@@ -458,7 +472,36 @@ class App:
         )
         return session, problem
 
-    def play(self, player_id: str, form: Form, *, as_json: bool = False) -> Response:
+    def play_streamed(self, player_id: str, form: Form, errors) -> Response:
+        """The turn as server-sent events (decision 270): "text" with the story so far while the model writes, then
+        "done" with the same parts as `/zug`, or "error". The turn itself runs as always, in its own thread."""
+        events: queue.Queue = queue.Queue()
+
+        def work() -> None:
+            try:
+                response = self.play(player_id, form, as_json=True, on_text=lambda text: events.put(("text", text)))
+                events.put(("done", response.body))
+            except HttpError as error:
+                events.put(("error", str(error)))
+            except Exception:
+                traceback.print_exc(file=errors)
+                events.put(("error", "Internal error. Please reload the page; the game stays in the database."))
+
+        threading.Thread(target=work, daemon=True).start()
+
+        def stream() -> Iterator[bytes]:
+            while True:
+                kind, data = events.get()
+                if kind == "text":
+                    yield sse("text", json.dumps({"text": data}, ensure_ascii=False))
+                    continue
+                yield sse(kind, data if kind == "done" else json.dumps({"fehler": data}, ensure_ascii=False))
+                return
+
+        return Response("200 OK", content_type="text/event-stream; charset=utf-8", stream=stream())
+
+    def play(self, player_id: str, form: Form, *, as_json: bool = False,
+             on_text: Callable[[str], None] | None = None) -> Response:
         """Eine Eingabe: freier Text, Befehl oder Wurf. Dieselbe request_id wirkt nur einmal.
 
         Als Formular kommt die ganze Seite zurück, unter `/zug` dieselben Teile als JSON für das Skript."""
@@ -477,9 +520,13 @@ class App:
                 return self.play_response(conn, player_id, as_json, notice="Empty input.")
         out = io.StringIO()
         self.journal.touch()  # gespielt wird jetzt: zählt für die Sitzung (Entscheidung 207)
+        with self.lock:
+            backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
         with self.lock, closing(self._connect()) as conn:
             self._player(conn, player_id)
             session, problem = self._session(conn, player_id, out, request_id)
+            if on_text is not None and session.game_master is not None:  # decision 270
+                session.game_master.client.on_text = on_text
             try:
                 if not opening:
                     session.handle(line)
@@ -1045,6 +1092,15 @@ def read_form(environ: Mapping) -> Form:
         return Form(parse_qs(text, keep_blank_values=True, max_num_fields=MAX_FIELDS))
     except (UnicodeDecodeError, ValueError):
         raise HttpError("400 Bad Request", "Form not readable.") from None
+
+
+def wants_stream(environ: Mapping[str, str]) -> bool:
+    """The own script asks for the turn as server-sent events (decision 270)."""
+    return environ.get("HTTP_ACCEPT", "").split(",")[0].strip().lower() == "text/event-stream"
+
+
+def sse(event: str, data: str) -> bytes:
+    return ("event: " + event + "\n" + "".join(f"data: {line}\n" for line in data.split("\n")) + "\n").encode()
 
 
 def asks_json(environ: Mapping[str, str]) -> bool:

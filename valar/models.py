@@ -258,7 +258,9 @@ class PassTime(BaseModel):
     model_config = _STRICT
 
     type: Literal["pass_time"] = "pass_time"
-    minutes: int = Field(gt=0, le=16 * 60)
+    # under a day: the code computes the minutes, never the model (measured by the long-run harness: "until 21:00"
+    # at 03:50 crashed the turn at the old cap of 16 hours, decision 263)
+    minutes: int = Field(gt=0, lt=24 * 60)
 
 
 class JoinCircle(BaseModel):
@@ -279,6 +281,38 @@ class GivePoints(BaseModel):
     npc_id: str = Field(min_length=1)
     points: int = Field(ge=-100, le=100)
     reason: str = Field(min_length=1, max_length=120)
+
+
+class Appoint(BaseModel):
+    """The character agrees to meet someone at a place and time (decision 265). `start`: minutes after midnight."""
+
+    model_config = _STRICT
+
+    type: Literal["appoint"] = "appoint"
+    npc_id: str | None = None
+    location_id: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    start: int = Field(ge=0, le=24 * 60 - 1)
+    what: str = Field(min_length=1, max_length=120)
+
+
+class ChangeThread(BaseModel):
+    """The character's own action changes how a hidden thread goes (decision 267)."""
+
+    model_config = _STRICT
+
+    type: Literal["change_thread"] = "change_thread"
+    thread: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=300)
+
+
+class Duel(BaseModel):
+    """A duel begins with someone here, or (no npc_id) the character yields (decision 268)."""
+
+    model_config = _STRICT
+
+    type: Literal["duel"] = "duel"
+    npc_id: str | None = None
 
 
 class LearnFormula(BaseModel):
@@ -370,6 +404,9 @@ Action = Annotated[
     | JoinCircle
     | LearnFormula
     | GivePoints
+    | Appoint
+    | ChangeThread
+    | Duel
     | SneakMove
     | PassTime,
     Field(discriminator="type"),
@@ -556,6 +593,8 @@ class DayChange(BaseModel):
     weather: str = Field(min_length=1)
     players: tuple[PlayerDay, ...] = ()
     points: dict[str, int] = {}  # Circle points the other students won that day (decision 256)
+    cup_year: int | None = None  # a new school year begins: the Cup of this year is awarded and reset (decision 266)
+    cup_winner: str | None = None
 
 
 class Rest(BaseModel):
@@ -588,6 +627,85 @@ class AwardPoints(BaseModel):
     circle_id: str = Field(min_length=1)
     points: int
     reason: str = ""
+
+
+class AddAppointment(BaseModel):
+    """An appointment or a detention goes into the character's calendar (decision 265)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_appointment"] = "add_appointment"
+    npc_id: str | None = None
+    location_id: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    start: int = Field(ge=0, le=24 * 60 - 1)
+    what: str = Field(min_length=1, max_length=120)
+    kind: Literal["meeting", "detention"] = "meeting"
+
+
+class SetAppointment(BaseModel):
+    """An appointment was kept or missed (decision 265)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_appointment"] = "set_appointment"
+    appointment_id: int
+    status: Literal["kept", "missed"]
+    what: str = ""
+
+
+class AddMark(BaseModel):
+    """A mark (decision 266): a roll in class or exam, or attendance."""
+
+    model_config = _STRICT
+
+    type: Literal["add_mark"] = "add_mark"
+    subject: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    kind: Literal["class", "exam", "present", "absent"]
+    score: int = Field(default=0, ge=0, le=4)
+
+
+class SetThreadOutcome(BaseModel):
+    """A hidden thread takes the character's outcome (decision 267)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_thread_outcome"] = "set_thread_outcome"
+    thread: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=300)
+
+
+class AddTalk(BaseModel):
+    """Something the castle talks about (decision 267)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_talk"] = "add_talk"
+    day: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=300)
+
+
+class SetDuel(BaseModel):
+    """The duel's score, or its end (decision 268)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_duel"] = "set_duel"
+    npc_id: str = Field(min_length=1)
+    wins: int = Field(default=0, ge=0, le=2)
+    losses: int = Field(default=0, ge=0, le=2)
+    over: bool = False
+
+
+class SetDemerits(BaseModel):
+    """Demerits toward the next detention (decision 265), absolute."""
+
+    model_config = _STRICT
+
+    type: Literal["set_demerits"] = "set_demerits"
+    demerits: int = Field(ge=0)
 
 
 class Unlock(BaseModel):
@@ -829,7 +947,14 @@ Effect = Annotated[
     | AddFormula
     | AdjustFormula
     | AwardPoints
-    | Unlock,
+    | Unlock
+    | AddAppointment
+    | SetAppointment
+    | SetDemerits
+    | AddMark
+    | SetThreadOutcome
+    | AddTalk
+    | SetDuel,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -873,6 +998,11 @@ RejectCode = Literal[
     "formula_known",
     "not_taught_here",
     "no_teacher_here",
+    "bad_appointment",
+    "unknown_thread",
+    "truth_unknown",
+    "duel_on",
+    "no_duel",
 ]
 
 

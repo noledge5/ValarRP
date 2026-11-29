@@ -15,7 +15,7 @@ import zlib
 
 from valar import queries, rules, schedule
 from valar.content import CONTENT, Content
-from valar.resolve import campaign_wiki
+from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # Tokens für Weltwissen je Zug (Entscheidung 138, Vorschlag)
@@ -25,7 +25,7 @@ SUMMARY_CHARS = 240  # Ersatz, wenn eine Seite keine `description` hat
 # Hidden threads (decision 262): one scene in HINT_EVERY may show a trace unasked; the truth after TRUTH_AFTER traces;
 # public events are talked about for RECENT_DAYS days.
 HINT_EVERY = 5
-TRUTH_AFTER = 2
+TRUTH_AFTER = THREAD_TRUTH_AFTER
 RECENT_DAYS = 7
 CROWD = 5  # more people here than this: a thread's person counts only when named
 
@@ -165,7 +165,7 @@ def build_context(
     said = f"{player_input}\n{narration}".casefold()
     close = set(present) if len(present) <= CROWD else {
         npc.npc_id for npc in seen.npcs if any(part.casefold() in said for part in npc.name.split() if len(part) > 3)}
-    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes)
+    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn)
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description else ""
@@ -245,22 +245,29 @@ def build_context(
 
 
 def _threads(campaign_id: str, content: Content, status: queries.StatusResult, location_id: str, present: set[str],
-             notes: list) -> list[tuple[str, str, list[tuple[Level, str]]]]:
+             notes: list, conn: sqlite3.Connection | None = None) -> list[tuple[str, str, list[tuple[Level, str]]]]:
     """The year's hidden threads in this scene (decision 262): only threads whose places or people are here, a trace
     in passing only when the code's hint falls, the truth only after the character has noted enough traces; public
     events of the last days as talk of the castle."""
-    if not content.threads:
-        return []
     day, minute = status.clock.day, schedule.minute_of(status.clock.time)
+    outcomes = {row[0]: (row[1], row[2]) for row in conn.execute(
+        "SELECT thread, day, text FROM thread_outcome WHERE campaign_id = ?", (campaign_id,))} if conn else {}
+    deeds = [f"Day {row[0]}: {row[1]}" for row in conn.execute(  # decision 267
+        "SELECT day, text FROM talk WHERE campaign_id = ? AND day > ? ORDER BY talk_id DESC LIMIT 6",
+        (campaign_id, day - RECENT_DAYS))][::-1] if conn else []
     out: list[tuple[str, str, list[tuple[Level, str]]]] = []
     talk = []
     for key, thread in content.threads.items():
         on_it = any(note.subject == key for note in notes)
+        changed = outcomes.get(key)
         for event in thread.events:
+            if changed is not None and event.day > changed[0]:  # the character's outcome replaces the script
+                continue
             if event.public and day - RECENT_DAYS < event.day <= day:
                 talk.append(f"Day {event.day}: {event.text}" + (
                     " (The character was on this before: if their notes show they acted, it went as their actions make"
                     " likely.)" if on_it else ""))
+    talk += deeds
     if talk:
         out.append(("gerede", "gerede", [("full", " ".join(talk))]))
     hinted = False
@@ -272,12 +279,21 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
         hinted = hinted or hint
         parts = [f'{thread.title} (note subject "{key}"). Traces here, for when the character looks, asks, follows or'
                  f" waits (use these, invent no others): {' '.join(thread.traces)}"]
-        hidden = [event.text for event in thread.events if not event.public and event.day <= day]
+        changed = outcomes.get(key)
+        hidden = [event.text for event in thread.events if not event.public and event.day <= day
+                  and (changed is None or event.day <= changed[0])]
         if hidden:
             parts.append("Has happened, unknown around the school: " + " ".join(hidden))
         if found >= TRUTH_AFTER:
             parts.append("The truth, which can come out now if the character pushes (a won roll, a confession, a find):"
                          f" {thread.truth}")
+            if changed is None:
+                parts.append(f'When the character\'s own deed changes how this goes (they report it, stop it, expose'
+                             f' or help someone), add the change {{"type": "thread", "key": "{key}", "outcome": "one'
+                             f' sentence"}}.')
+        if changed is not None:
+            parts.append(f"The character changed this on day {changed[0]}: {changed[1]} What follows comes from that,"
+                         " not from the script.")
         parts.append(f'A trace the character finds becomes a note with subject "{key}".')
         parts.append("This scene may show one trace in passing, in the background, with nobody pointing at it."
                      if hint else "Do not bring it up unless the character does.")
@@ -348,8 +364,20 @@ def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
         lines += [f"Circle: {circle}", *status.agenda]
+    lines += status.calendar  # decision 266
     if status.cup:  # decision 256
         lines.append("Circle Cup: " + " · ".join(f"{name} {points}" for name, points in status.cup))
+    if status.cup_winners:
+        lines.append("Cup won before: " + ", ".join(f"year {year} {name}" for year, name in status.cup_winners))
+    if status.grades:  # decision 266: teachers know how the character is doing
+        lines.append("Grades this term: " + ", ".join(
+            f"{g.subject} {g.grade}" + (f" (absent {g.absent}x)" if g.absent else "") for g in status.grades))
+    if status.duel:  # decision 268
+        lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn is one exchange: tell the"
+                     " character's move up to the moment it lands and propose the roll against the opponent, on a"
+                     " magic effect with the formula used (or Athletics to dodge); the code counts the score.")
+    if status.demerits:  # decision 265
+        lines.append(f"Demerits: {status.demerits} (three bring a detention)")
     if status.magic is not None:  # decision 255
         m = status.magic
         line = f"Charge: {m.charge} of {m.cap} (one back every {m.regen_minutes} min; a night's sleep fills it)"

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 22
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -35,6 +35,38 @@ MIGRATIONS: dict[int, str] = {
         " circle_id TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (campaign_id, circle_id)) STRICT;"
         " CREATE TABLE IF NOT EXISTS unlocked (campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id),"
         " location_id TEXT NOT NULL, PRIMARY KEY (campaign_id, location_id)) STRICT",
+    # decision 264: day summaries
+    17: "CREATE TABLE IF NOT EXISTS day_summary (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), upto INTEGER NOT NULL, text TEXT NOT NULL CHECK (length(text) BETWEEN 1"
+        " AND 1500), lasting TEXT NOT NULL DEFAULT '', PRIMARY KEY (campaign_id, player_id, upto),"
+        " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
+    # decision 265: appointments, demerits
+    18: "ALTER TABLE player ADD COLUMN demerits INTEGER NOT NULL DEFAULT 0 CHECK (demerits >= 0);"
+        " CREATE TABLE IF NOT EXISTS appointment (appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        " campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, npc_id TEXT, location_id TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), start INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),"
+        " what TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),"
+        " kind TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention')),"
+        " status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),"
+        " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT",
+    # decision 266: marks and the Cup's past winners
+    19: "CREATE TABLE IF NOT EXISTS mark (mark_id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT NOT NULL,"
+        " player_id TEXT NOT NULL, subject TEXT NOT NULL, day INTEGER NOT NULL CHECK (day >= 1),"
+        " kind TEXT NOT NULL CHECK (kind IN ('class', 'exam', 'present', 'absent')),"
+        " score INTEGER NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 4),"
+        " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT;"
+        " CREATE TABLE IF NOT EXISTS cup_winner (campaign_id TEXT NOT NULL, year INTEGER NOT NULL,"
+        " circle_id TEXT NOT NULL, points INTEGER NOT NULL, PRIMARY KEY (campaign_id, year)) STRICT",
+    # decision 267: threads that take the character's outcome, and talk of the castle
+    20: "CREATE TABLE IF NOT EXISTS thread_outcome (campaign_id TEXT NOT NULL, thread TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300),"
+        " PRIMARY KEY (campaign_id, thread)) STRICT;"
+        " CREATE TABLE IF NOT EXISTS talk (talk_id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300)) STRICT",
+    # decision 268: duels
+    21: "CREATE TABLE IF NOT EXISTS duel (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, npc_id TEXT NOT NULL,"
+        " wins INTEGER NOT NULL DEFAULT 0 CHECK (wins BETWEEN 0 AND 2),"
+        " losses INTEGER NOT NULL DEFAULT 0 CHECK (losses BETWEEN 0 AND 2), PRIMARY KEY (campaign_id, player_id)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -65,6 +97,7 @@ CREATE TABLE IF NOT EXISTS player (
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
     circle        TEXT,  -- the academy Circle chosen at the Trial, else NULL (decision 254)
+    demerits      INTEGER NOT NULL DEFAULT 0 CHECK (demerits >= 0),  -- toward the next detention (decision 265)
     -- magic (decision 255): charge as of game minute charge_at (it comes back by itself), storm-burn malus until the
     -- next sleep, lasting frost-marks
     charge        INTEGER NOT NULL DEFAULT 0 CHECK (charge >= 0),
@@ -162,6 +195,82 @@ CREATE TABLE IF NOT EXISTS model_call (
 -- Wechsel mit dem Spielleiter (Schritt 2b, Entscheidungen 158 bis 166): Eingabe, Erzählung und Chronikzeile.
 -- Gedächtnis des Modells, kein harter Zustand. `turn_request_id`: der Spielzug der Aktion, wenn es einen gab.
 -- `narration` fehlt, wenn die Erzählung scheiterte; dieselbe request_id holt sie nach.
+-- An appointment the character made, or a detention (decision 265): `start` in minutes after midnight of `day`.
+CREATE TABLE IF NOT EXISTS appointment (
+    appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id    TEXT NOT NULL,
+    player_id      TEXT NOT NULL,
+    npc_id         TEXT,
+    location_id    TEXT NOT NULL,
+    day            INTEGER NOT NULL CHECK (day >= 1),
+    start          INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),
+    what           TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),
+    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention')),
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
+-- Marks (decision 266): a roll in class or exam (score 0 to 4), and attendance (present, absent) per class.
+CREATE TABLE IF NOT EXISTS mark (
+    mark_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    subject     TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    kind        TEXT NOT NULL CHECK (kind IN ('class', 'exam', 'present', 'absent')),
+    score       INTEGER NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 4),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
+-- Who won the Circle Cup of a school year (decision 266).
+CREATE TABLE IF NOT EXISTS cup_winner (
+    campaign_id TEXT NOT NULL,
+    year        INTEGER NOT NULL,
+    circle_id   TEXT NOT NULL,
+    points      INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, year)
+) STRICT;
+
+-- How the character changed a hidden thread (decision 267); later events of the thread follow from this.
+CREATE TABLE IF NOT EXISTS thread_outcome (
+    campaign_id TEXT NOT NULL,
+    thread      TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    text        TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300),
+    PRIMARY KEY (campaign_id, thread)
+) STRICT;
+
+-- What the castle talks about: the character's deeds others saw (decision 267).
+CREATE TABLE IF NOT EXISTS talk (
+    talk_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    text        TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300)
+) STRICT;
+
+-- A duel going on (decision 268): best of three exchanges against one NPC.
+CREATE TABLE IF NOT EXISTS duel (
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    npc_id      TEXT NOT NULL,
+    wins        INTEGER NOT NULL DEFAULT 0 CHECK (wins BETWEEN 0 AND 2),
+    losses      INTEGER NOT NULL DEFAULT 0 CHECK (losses BETWEEN 0 AND 2),
+    PRIMARY KEY (campaign_id, player_id)
+) STRICT;
+
+-- A summary of the exchanges up to `upto` (an exchange_id), written by the model at the end of a day (decision 264).
+-- `lasting`: what will still matter weeks later, one line each. Memory of the model, not hard state.
+CREATE TABLE IF NOT EXISTS day_summary (
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    upto        INTEGER NOT NULL,
+    text        TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 1500),
+    lasting     TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (campaign_id, player_id, upto),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS exchange (
     exchange_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id     TEXT NOT NULL REFERENCES campaign (campaign_id),

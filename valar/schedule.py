@@ -7,7 +7,7 @@ after midnight.
 from dataclasses import dataclass
 
 from valar import rules
-from valar.content import CastMember, Content, ScheduleEntry
+from valar.content import CastMember, Content, ScheduleEntry, TermDef
 
 DAY_MINUTES = 24 * 60
 
@@ -26,11 +26,73 @@ def weekday_name(content: Content, day: int) -> str:
     return content.weekdays[weekday(content, day) - 1] if content.weekdays else ""
 
 
+def year_of(content: Content, day: int) -> tuple[int, int]:
+    """(school year, day within it), both from 1 (decision 266). Without a year: (1, day)."""
+    if content.year is None:
+        return 1, day
+    year, inside = divmod(day - 1, content.year.days)
+    return year + 1, inside + 1
+
+
+def term_of(content: Content, day: int) -> TermDef | None:
+    """The term a day lies in; None in the holidays. Without a year every day is term time."""
+    if content.year is None:
+        return TermDef(name="term", first=1, last=10**6)
+    _, inside = year_of(content, day)
+    return next((t for t in content.year.terms if t.first <= inside <= t.last), None)
+
+
+def exams(content: Content, day: int) -> bool:
+    """True in the exam days at a term's end (decision 266)."""
+    term = term_of(content, day)
+    return content.year is not None and term is not None and year_of(content, day)[1] > term.last - content.year.exam_days
+
+
 def on_day(content: Content, day: int) -> list[ScheduleEntry]:
-    """Everything on the calendar of one game day, by start time."""
+    """Everything on the calendar of one game day, by start time. In the holidays no classes; in exam days each class
+    is its exam; the last day of the year ends with the feast (decision 266)."""
     today = weekday(content, day)
     entries = [e for e in content.timetable if e.day == day or (today in e.weekdays and day not in e.except_days)]
+    if content.year is not None:
+        term = term_of(content, day)
+        if term is None:
+            entries = [e for e in entries if e.kind != "class"]
+        elif exams(content, day):
+            entries = [e.model_copy(update={"what": f"{e.what} exam", "kind": "exam"}) if e.kind == "class" else e
+                       for e in entries]
+        if term is not None and year_of(content, day)[1] == content.year.terms[-1].last:
+            place = content.year.end_feast_location or next(iter(content.locations))
+            entries.append(ScheduleEntry(what=content.year.end_feast, kind="event", start="20:00", end="22:00",
+                                         location_id=place, day=day, who="everyone"))
     return sorted(entries, key=lambda e: e.start)
+
+
+def subject(entry: ScheduleEntry) -> str:
+    """The subject of a class or exam (decision 266)."""
+    return entry.what.removesuffix(" exam")
+
+
+def calendar_lines(content: Content, day: int) -> list[str]:
+    """The school year for the state (decision 266): year, term and week, exams, holidays."""
+    if content.year is None:
+        return []
+    year, inside = year_of(content, day)
+    ordinal = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh"}.get(year, f"{year}th")
+    lines = [f"School year {year}: the character is a {ordinal}-year"]
+    term = term_of(content, day)
+    start = day - inside  # the day before the year began
+    if term is None:
+        upcoming = next((t for t in content.year.terms if t.first > inside), None)
+        back = start + upcoming.first if upcoming else start + content.year.days + content.year.terms[0].first
+        lines.append(f"Holidays: no classes; most students have gone home. Term begins again on day {back}")
+        return lines
+    week = (inside - term.first) // 7 + 1
+    line = f"{term.name}, week {week}, ends on day {start + term.last}"
+    if exams(content, day):
+        line += ". Exam days: each class is its exam"
+    elif term.last - inside < 14:
+        line += f". Exams from day {start + term.last - content.year.exam_days + 1}"
+    return lines + [line]
 
 
 def active(content: Content, day: int, minute: int) -> list[ScheduleEntry]:
