@@ -669,6 +669,7 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
     return (
         f'<nav class="reiter" aria-label="Side panel">{tabs}</nav>'
         f'<button type="button" class="schliessen nur-js" data-seite-zu aria-label="Close">×</button>{body}'
+        '<p class="seite-fuss"><a href="/">Characters</a><a href="/einstellungen">Settings</a></p>'  # reachable on a phone
     )
 
 

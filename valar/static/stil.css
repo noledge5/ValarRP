@@ -100,6 +100,8 @@ button.klein{padding:.2rem .6rem;font-size:.75rem}
 .du::before{content:"— "}
 .erzaehlung p{margin:0 0 .75rem;text-align:justify;hyphens:auto}
 .erzaehlung p.spricht{display:flow-root}
+.seite-fuss{display:flex;gap:1.5rem;margin:1.5rem 0 0;padding-top:.6rem;border-top:1px solid var(--linie);font-family:var(--sans)}
+.seite-fuss a{min-height:var(--tipp);display:inline-flex;align-items:center}
 .erzaehlung .bild{float:left;width:3.5rem;height:3.5rem;object-fit:cover;border-radius:50%;margin:.15rem .7rem .2rem 0;border:1px solid var(--linie)}
 .erzaehlung .bild.leer{display:block;background:var(--papier-hell);border-style:dashed}
 .erzaehlung p:first-child:not(.spricht)::first-letter{font-family:var(--fraktur);font-size:3.1em;float:left;line-height:.8;margin:.06em .08em 0 0;color:var(--rot)}

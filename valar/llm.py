@@ -426,6 +426,8 @@ class ModelClient:
             }
         elif provider.output == "json_object":
             body["response_format"] = {"type": "json_object"}
+        if "openrouter.ai" in provider.base_url and provider.model.startswith(THINK_LESS):
+            body["reasoning"] = {"effort": "low"}  # decision 272: Grok thinks up to 70 s a turn otherwise
         if "response_format" in body and "openrouter.ai" in provider.base_url:
             # Nur Unteranbieter, die das Format können; sonst entscheidet der Zufall (Entscheidung 214).
             body["provider"] = {"require_parameters": True}
@@ -507,6 +509,9 @@ class ModelClient:
             partial(log, status=200, reply=text, input_tokens=input_tokens, output_tokens=output_tokens),
         )
 
+
+# Models that think long before they write; on OpenRouter they get low reasoning effort (decision 272).
+THINK_LESS = ("x-ai/",)
 
 # --- Streaming (decision 270) ---
 
