@@ -25,7 +25,9 @@ from tests.helpers import (
     submit,
     write_wiki,
 )
-from valar import llm, rules, turn_pipeline, wiki
+import io
+
+from valar import cli, gm, llm, rules, turn_pipeline, wiki
 from valar.content import BOOMTOWN, GUILD_HALL
 from valar.models import MeetNpc
 
@@ -258,3 +260,28 @@ def test_the_prompt_names_the_language_and_the_world(conn, scene, test_wiki):
     teller(conn, test_wiki, transport).play("r1", "Ich warte.")
     system = transport.requests[0]["body"]["messages"][0]["content"]
     assert "in German" in system and "crystal rush" in system and "No sexual content" in system
+
+
+# --- switch and display ---
+
+
+def test_the_settings_choose_the_game_master(conn, scene, test_wiki):
+    assert llm.ModelSettings(provider=SETTINGS.provider).pipeline == "two_calls"  # until the measurement decides
+    client = teller(conn, test_wiki, FakeTransport()).client
+    kwargs = {"campaign_id": CAMPAIGN, "player_id": PLAYER, "content": CONTENT, "wiki": test_wiki}
+    assert type(turn_pipeline.make_game_master("one_call", conn, client, **kwargs)) is turn_pipeline.Storyteller
+    assert type(turn_pipeline.make_game_master("two_calls", conn, client, **kwargs)) is gm.GameMaster
+
+
+def test_the_command_line_shows_corrections_and_companions(conn, scene, test_wiki):
+    transport = FakeTransport(story("Hanne kommt mit; du zahlst ein Vermögen.", [
+        {"type": "joins", "who": "Hanne"}, {"type": "pay", "amount": 99999, "to": None, "reason": "Wucher"},
+    ]))
+    out = io.StringIO()
+    session = cli.Session(conn, out, player_id=PLAYER, campaign_id=CAMPAIGN, content=CONTENT, wiki=test_wiki,
+                          game_master=teller(conn, test_wiki, transport))
+
+    session.handle("Hanne, komm mit. Ich zahle alles.")
+
+    text = out.getvalue()
+    assert "Begleitet dich: Hanne Ruß" in text and "Korrektur: Nicht geschehen: " in text

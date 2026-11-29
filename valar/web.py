@@ -44,7 +44,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, character, cli, db, gm, journal, keys, llm, queries, rules, webview
+from valar import apply, character, cli, db, gm, journal, keys, llm, queries, rules, turn_pipeline, webview
 from valar.content import CONTENT, Content
 from valar.turns import RequestIdConflict
 from valar.wiki import Wiki, default_wiki
@@ -432,8 +432,9 @@ class App:
             now=self.now,
             call_log=self.journal.calls(player_id=player_id, request_id=request_id),
         )
-        master = gm.GameMaster(
-            conn, client, campaign_id=self.campaign_id, player_id=player_id, content=self.content, wiki=self.wiki
+        master = turn_pipeline.make_game_master(
+            settings.pipeline, conn, client, campaign_id=self.campaign_id, player_id=player_id, content=self.content,
+            wiki=self.wiki,
         )
         return master, None
 

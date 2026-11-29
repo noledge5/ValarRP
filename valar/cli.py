@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TextIO
 
-from valar import apply, character, context, db, gm, llm, queries, rules
+from valar import apply, character, context, db, gm, llm, queries, rules, turn_pipeline
 from valar.content import CONTENT, Content
 from valar.models import (
     Action,
@@ -508,6 +508,8 @@ class Session:
             for effect in note.effects:
                 if effect.type == "add_fact":
                     self.say(f"Notiert{' (Gerücht)' if effect.kind == 'rumor' else ''}: {effect.text}")
+        for line in result.corrections:  # decision 252
+            self.say(f"Korrektur: {line}")
         if result.budget_warning:
             self.say("Warnung: Die Warnschwelle des Monatsbudgets ist erreicht.")
         self.revision = self.status().revision
@@ -953,7 +955,8 @@ def main(
                 say(f"Einstellungen nicht lesbar: {args.modell} ({type(error).__name__})")
                 return 2
             client = llm.ModelClient(settings, llm.Ledger(conn), transport=transport)
-            game_master = gm.GameMaster(conn, client, campaign_id=CAMPAIGN, player_id=player_id)
+            game_master = turn_pipeline.make_game_master(settings.pipeline, conn, client, campaign_id=CAMPAIGN,
+                                                         player_id=player_id)
         session = Session(conn, stdout, player_id=player_id, game_master=game_master)
         if interactive:
             session.say("ValarRP mit Spielleiter. 'hilfe' zeigt die Befehle." if game_master else

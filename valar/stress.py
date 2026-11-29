@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from valar import apply, db, gm, llm, queries
+from valar import apply, db, gm, llm, queries, turn_pipeline
 from valar.content import BOOMTOWN, CONTENT, CRYSTAL_FIELD, CRYSTAL_SHARD, GUILD_HALL, GUILD_SHARD_ORDER, TAVERN, VILLAGE
 from valar.models import Action, Move
 from valar.turns import stored_action, submit_turn
@@ -274,6 +274,7 @@ class StepResult:
     narration: str | None = None
     notes: list[str] = field(default_factory=list)
     code_result: list[str] = field(default_factory=list)
+    corrections: list[str] = field(default_factory=list)  # decision 252
     calls: list[CallLog] = field(default_factory=list)
 
 
@@ -304,6 +305,7 @@ def run_scene(
     budget: Budget,
     transport: llm.Transport | None = None,
     environ: Mapping[str, str] | None = None,
+    pipeline: str = "two_calls",
 ) -> list[StepResult]:
     """Eine Szene mit einem Modell in frischem Spielstand. Der Seed hängt nur von Szene und Lauf ab."""
     seed = 1000 * run + SCENES.index(scene) if scene in SCENES else run
@@ -325,7 +327,8 @@ def run_scene(
             transport=measuring,
             **({"environ": environ} if environ is not None else {}),
         )
-        master = gm.GameMaster(conn, client, campaign_id=CAMPAIGN, player_id=player_id, content=CONTENT, wiki=wiki)
+        master = turn_pipeline.make_game_master(pipeline, conn, client, campaign_id=CAMPAIGN, player_id=player_id,
+                                                content=CONTENT, wiki=wiki)
         results = []
         for number, current in enumerate(scene.steps, start=1):
             results.append(_play_step(conn, master, measuring, budget, provider, scene, run, number, current, player_id, wiki))
@@ -359,7 +362,18 @@ def _play_step(conn, master: gm.GameMaster, measuring: MeasuringTransport, budge
         return result
     if outcome.error is not None:
         result.model_error = f"Erzählung: {outcome.error.code}: {outcome.error}"
-    if outcome.turn is None:
+    result.corrections = list(outcome.corrections)
+    if isinstance(master, turn_pipeline.Storyteller):
+        # decision 252: a turn is a set of changes; it fits if any of them is expected. Talk is narration.
+        labels = {stored_action(conn, CAMPAIGN, r.request_id).type for r in [outcome.turn, *outcome.more] if r is not None}
+        if outcome.npcs:
+            labels.add("meet_npc")
+        labels = labels or {"narrate", "talk"}
+        result.action = ",".join(sorted(labels))
+        result.action_ok = bool(labels & current.expect)
+        if outcome.turn is not None:
+            result.code_result = master.describe(stored_action(conn, CAMPAIGN, outcome.turn.request_id), outcome.turn)
+    elif outcome.turn is None:
         result.action = "narrate"
     else:
         action = None
@@ -367,7 +381,8 @@ def _play_step(conn, master: gm.GameMaster, measuring: MeasuringTransport, budge
             action = action or stored_action(conn, CAMPAIGN, request_id + suffix)
         result.action = action.type if action else "submit_roll"
         result.code_result = master.describe(action, outcome.turn)
-    result.action_ok = result.action in current.expect
+    if result.action_ok is None:
+        result.action_ok = result.action in current.expect
     result.narration = outcome.narration
     result.notes = [e.text for n in outcome.notes for e in n.effects if e.type == "add_fact"]
     if current.check is not None:
@@ -490,6 +505,8 @@ def transcript(model: str, rows: list[StepResult]) -> str:
             out.append("- Code: " + " · ".join(r.code_result))
         if r.notes:
             out.append("- Notizen: " + " · ".join(r.notes))
+        if r.corrections:
+            out.append("- Korrekturen: " + " · ".join(r.corrections))
         out.append("")
         if r.narration:
             out += ["> " + line if line else ">" for line in r.narration.splitlines()]
@@ -505,6 +522,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--nur", action="append", help="nur diese Kandidaten (Name), mehrfach möglich")
     parser.add_argument("--szene", action="append", help="nur diese Szenen (ID), mehrfach möglich")
     parser.add_argument("--max-usd", type=float, default=3.0, help="Obergrenze aller Kosten in Dollar")
+    parser.add_argument("--pipeline", choices=("two_calls", "one_call"), default="two_calls",
+                        help="which game master to test (decision 252)")
     args = parser.parse_args(argv)
 
     settings = llm.load_settings(args.modelle)
@@ -516,7 +535,8 @@ def main(argv: list[str] | None = None) -> int:
     default_wiki()  # einmal laden, bevor die Threads starten
 
     with ThreadPoolExecutor(max_workers=len(providers) or 1) as pool:
-        futures = {p.name: pool.submit(run_model, p, scenes, args.laeufe, out, budget) for p in providers}
+        futures = {p.name: pool.submit(run_model, p, scenes, args.laeufe, out, budget, pipeline=args.pipeline)
+                   for p in providers}
         results = {name: future.result() for name, future in futures.items()}
 
     table = report(results)

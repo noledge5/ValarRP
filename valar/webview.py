@@ -53,7 +53,7 @@ CONSEQUENCE_LABELS = (
     ("(Erzählung fehlt", "Fehler"),
     ("Spielleiter nicht erreichbar", "Fehler"),
 )
-BAD_LABELS = {"Abgelehnt", "Fehler", "Budget"}
+BAD_LABELS = {"Abgelehnt", "Fehler", "Budget", "Korrektur"}
 ROLL_CARD_LINES = ("Probe offen:", "Gegenprobe:", "Grund:", "Einsatz:", "Jetzt würfeln:")  # stehen schon im Würfelfeld
 MAX_SUGGESTED_EXITS = 4
 MAX_SUGGESTED_THINGS = 2
@@ -295,8 +295,10 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
         f" nötig {max(roll.dc - roll.bonus, 1)}+</p>"
         f'<p class="grund">Grund: {e(roll.reason)}</p>{stakes}{against}<p class="klein">{ticks} · Dauer {roll.minutes} Min</p></div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
-        '<div class="wurf-feld"><label>Dein W20 <input type="number" name="wurf" min="1" max="20" required inputmode="numeric"'
-        ' placeholder="1–20"></label><button>Wurf eintragen</button></div></form>'
+        # decision 252: one tap per number instead of typing (244: the die stays analog)
+        '<fieldset class="wuerfel"><legend>Dein W20</legend>'
+        + "".join(f'<button type="submit" name="wurf" value="{n}">{n}</button>' for n in range(1, 21))
+        + "</fieldset></form>"
     )
 
 

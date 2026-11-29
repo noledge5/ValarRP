@@ -108,6 +108,11 @@ ROLL_FORM = (
 )
 
 
+def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClient, **kwargs) -> GameMaster:
+    """The game master the settings ask for (decision 252): `one_call` or the old `two_calls`."""
+    return (Storyteller if pipeline == "one_call" else GameMaster)(conn, client, **kwargs)
+
+
 def load_story_prompt(path: Path = PROMPT_PATH) -> str:
     text = path.read_text(encoding="utf-8").strip()
     return text.replace("{world}", SETTING.world or "-").replace("{language}", SETTING.rules.language)

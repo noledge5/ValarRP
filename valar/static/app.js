@@ -254,7 +254,7 @@ function initPlay() {
     showTab(tab);
     revealNewest();
     toBottom();
-    const field = $(".wurf input[name=wurf]", parts.unten) || input();
+    const field = $(".wurf button[name=wurf]", parts.unten) || input();
     if (field && window.matchMedia("(hover: hover)").matches) field.focus({ preventScroll: true });
   }
 
@@ -274,9 +274,10 @@ function initPlay() {
     }
   }
 
-  async function send(form) {
+  async function send(form, submitter) {
     if (busy) return;
     const data = new URLSearchParams(new FormData(form));
+    if (submitter && submitter.name) data.set(submitter.name, submitter.value);  // the tapped die number
     const roll = (data.get("wurf") || "").trim();
     const said = roll ? "wurf " + roll : (data.get("eingabe") || "").trim();
     if (!said) return;
@@ -349,7 +350,7 @@ function initPlay() {
     const form = event.target.closest("form[data-zug]");
     if (!form) return;
     event.preventDefault();
-    send(form);
+    send(form, event.submitter);
   });
 
   document.addEventListener("keydown", (event) => {
