@@ -418,3 +418,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      Shoals, Blackpine Wood, Old Watchtower) with a wiki page `orte/lakeshore.md`, and a free Sunday afternoon on the
      shore (students go there 14:00–17:00, not on the arrival day). world.md: first-years may leave the grounds on
      Saturdays and Sundays in daylight; otherwise it is out of bounds, and the world outside is not safe.
+
+270. **Streaming** (F10 of [PLAN-FEATURES.md](PLAN-FEATURES.md); R6 in part):
+     - The page's script asks `/zug` for `text/event-stream`. The turn runs as always (in its own thread, under the
+       same lock); while the model writes, "text" events carry the story so far, read from the reply's `text` field
+       as it streams; "done" brings the same parts as before and replaces the live text, so what stands is what the
+       code checked. "error" carries the message.
+     - Streamed are the story calls (`zug`, `ausgang`, `einstieg`, `erzaehlung`), not day summaries or secrets.
+       Transports without `post_stream` (tests) and clients without the script answer as before.
+     - The typing reveal of the newest narration is skipped after a streamed turn.

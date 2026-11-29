@@ -199,9 +199,61 @@ function initPlay() {
     return article;
   }
 
+  // Der Zug als Ereignisstrom (Entscheidung 270): "text" zeigt die Erzählung, während das Modell schreibt; "done"
+  // bringt dieselben Teile wie /zug, die den Zwischenstand ersetzen.
+  class TurnError extends Error {}
+  let streamed = false;
+
+  function showLive(article, text) {
+    let live = $(".erzaehlung.live", article);
+    if (!live) {
+      $(".denkt", article)?.remove();
+      live = document.createElement("div");
+      live.className = "erzaehlung live";
+      article.append(live);
+    }
+    const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim());
+    live.replaceChildren(...paragraphs.map((p) => {
+      const element = document.createElement("p");
+      element.textContent = p.trim();
+      return element;
+    }));
+    toBottom();
+  }
+
+  async function readTurn(response, article) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("The answer broke off.");
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        const event = (block.match(/^event: (.*)$/m) || [])[1];
+        const data = block.split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
+        if (event === "text") {
+          showLive(article, JSON.parse(data).text);
+          streamed = true;
+        } else if (event === "done") {
+          return JSON.parse(data);
+        } else if (event === "error") {
+          throw new TurnError(JSON.parse(data).fehler || "Error.");
+        }
+      }
+    }
+  }
+
   // Text erscheint nach und nach; ein Klick oder eine Taste zeigt ihn ganz.
   function revealNewest() {
     const story = $(".wechsel.neu .erzaehlung", parts.verlauf);
+    if (streamed) {  // already read as it came (decision 270)
+      streamed = false;
+      return;
+    }
     if (!story || calm.matches) return;
     const paragraphs = $$("p", story).map((p) => [p, p.textContent]);
     for (const [p] of paragraphs) p.textContent = "";
@@ -284,16 +336,21 @@ function initPlay() {
     setBusy(true);
     const pendingTurn = pending(said, form.classList.contains("nachholen"));
     try {
+      const streaming = "ReadableStream" in window && "TextDecoder" in window;  // decision 270
       const response = await fetch(form.getAttribute("action") + "/zug", {
         method: "POST",
         body: data,
-        headers: { Accept: "application/json" },
+        headers: { Accept: streaming ? "text/event-stream" : "application/json" },
         credentials: "same-origin",
       });
       let answer;
       try {
-        answer = await response.json();
-      } catch {
+        const type = response.headers.get("Content-Type") || "";
+        answer = streaming && response.ok && type.startsWith("text/event-stream")
+          ? await readTurn(response, pendingTurn)
+          : await response.json();
+      } catch (error) {
+        if (error instanceof TurnError) throw error;
         reportProblem("verbindung", `Answer not readable (${response.status})`, { source: form.getAttribute("action") + "/zug" });
         throw new Error(`Answer not readable (${response.status}).`);
       }
