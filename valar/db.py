@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -57,6 +57,12 @@ MIGRATIONS: dict[int, str] = {
         " FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT;"
         " CREATE TABLE IF NOT EXISTS cup_winner (campaign_id TEXT NOT NULL, year INTEGER NOT NULL,"
         " circle_id TEXT NOT NULL, points INTEGER NOT NULL, PRIMARY KEY (campaign_id, year)) STRICT",
+    # decision 267: threads that take the character's outcome, and talk of the castle
+    20: "CREATE TABLE IF NOT EXISTS thread_outcome (campaign_id TEXT NOT NULL, thread TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300),"
+        " PRIMARY KEY (campaign_id, thread)) STRICT;"
+        " CREATE TABLE IF NOT EXISTS talk (talk_id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT NOT NULL,"
+        " day INTEGER NOT NULL CHECK (day >= 1), text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300)) STRICT",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -219,6 +225,23 @@ CREATE TABLE IF NOT EXISTS cup_winner (
     circle_id   TEXT NOT NULL,
     points      INTEGER NOT NULL,
     PRIMARY KEY (campaign_id, year)
+) STRICT;
+
+-- How the character changed a hidden thread (decision 267); later events of the thread follow from this.
+CREATE TABLE IF NOT EXISTS thread_outcome (
+    campaign_id TEXT NOT NULL,
+    thread      TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    text        TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300),
+    PRIMARY KEY (campaign_id, thread)
+) STRICT;
+
+-- What the castle talks about: the character's deeds others saw (decision 267).
+CREATE TABLE IF NOT EXISTS talk (
+    talk_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id TEXT NOT NULL,
+    day         INTEGER NOT NULL CHECK (day >= 1),
+    text        TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 300)
 ) STRICT;
 
 -- A summary of the exchanges up to `upto` (an exchange_id), written by the model at the end of a day (decision 264).

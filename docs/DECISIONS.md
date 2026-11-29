@@ -394,3 +394,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        Excellent, Good, Satisfactory, Poor, Failing.
      - The state shows this term's grades and absences, so teachers treat the character accordingly; the status panel
        lists them. world.md: one roll on the subject's skill decides an exam.
+
+267. **Threads that react, and the castle talks** (F5 and F6 of [PLAN-FEATURES.md](PLAN-FEATURES.md); widens 262):
+     - Once the character knows a thread's truth (two notes on it), its scene item offers the change
+       `{"type": "thread", "key": …, "outcome": "one sentence"}` for when the character's own deed changes how it goes
+       (reported, stopped, exposed, helped). The action `change_thread` is refused before the truth is in reach.
+       Stored in `thread_outcome` (schema 21), one per thread, the latest standing.
+     - From then on the thread's scripted events after that day never happen; its item says what the character
+       changed and that what follows comes from that, and the outcome is talk of the castle.
+     - Talk of the castle (`talk`) also gets the character's deeds others see: a gain or loss of 20 Circle points
+       at once, a detention earned or skipped, an exam done brilliantly or failed. Shown for a week with the public
+       thread events, at most six.

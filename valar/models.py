@@ -296,6 +296,16 @@ class Appoint(BaseModel):
     what: str = Field(min_length=1, max_length=120)
 
 
+class ChangeThread(BaseModel):
+    """The character's own action changes how a hidden thread goes (decision 267)."""
+
+    model_config = _STRICT
+
+    type: Literal["change_thread"] = "change_thread"
+    thread: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=300)
+
+
 class LearnFormula(BaseModel):
     """The character learns a formula that a lesson here or a book here teaches (decision 255)."""
 
@@ -386,6 +396,7 @@ Action = Annotated[
     | LearnFormula
     | GivePoints
     | Appoint
+    | ChangeThread
     | SneakMove
     | PassTime,
     Field(discriminator="type"),
@@ -645,6 +656,27 @@ class AddMark(BaseModel):
     score: int = Field(default=0, ge=0, le=4)
 
 
+class SetThreadOutcome(BaseModel):
+    """A hidden thread takes the character's outcome (decision 267)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_thread_outcome"] = "set_thread_outcome"
+    thread: str = Field(min_length=1)
+    day: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=300)
+
+
+class AddTalk(BaseModel):
+    """Something the castle talks about (decision 267)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_talk"] = "add_talk"
+    day: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=300)
+
+
 class SetDemerits(BaseModel):
     """Demerits toward the next detention (decision 265), absolute."""
 
@@ -897,7 +929,9 @@ Effect = Annotated[
     | AddAppointment
     | SetAppointment
     | SetDemerits
-    | AddMark,
+    | AddMark
+    | SetThreadOutcome
+    | AddTalk,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -942,6 +976,8 @@ RejectCode = Literal[
     "not_taught_here",
     "no_teacher_here",
     "bad_appointment",
+    "unknown_thread",
+    "truth_unknown",
 ]
 
 

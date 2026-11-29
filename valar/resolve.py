@@ -16,7 +16,10 @@ from valar.models import (
     AddFormula,
     AddAppointment,
     AddMark,
+    AddTalk,
     Appoint,
+    ChangeThread,
+    SetThreadOutcome,
     AwardPoints,
     GivePoints,
     SetAppointment,
@@ -131,6 +134,7 @@ def resolve(
         moves = _cast_moves(conn, campaign_id, content, resolution.effects)
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
+        calendar += _talk(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])
         if days or moves or calendar:
             return Accepted([*resolution.effects, *days, *moves, *calendar], resolution.check)
     return resolution
@@ -237,6 +241,52 @@ def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: 
             elif not there and (day, name) not in present and now < ends <= then:
                 out.append(AddMark(subject=name, day=day, kind="exam" if entry.kind == "exam" else "absent"))
                 present.add((day, name))
+    return out
+
+
+THREAD_TRUTH_AFTER = 2  # notes on a thread before its truth is in reach (decision 262)
+TALK_POINTS = 20  # a gain or loss of this many Circle points at once is talked about (decision 267)
+
+
+def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: ChangeThread,
+                           content: Content) -> Resolution:
+    """Only a thread the character has found out enough about (decision 267)."""
+    if action.thread not in content.threads:
+        return Rejected("unknown_thread", "There is no such thread.")
+    found = conn.execute("SELECT COUNT(*) FROM fact WHERE campaign_id = ? AND player_id = ? AND subject = ?",
+                         (campaign_id, player_id, action.thread)).fetchone()[0]
+    if found < THREAD_TRUTH_AFTER:
+        return Rejected("truth_unknown", "The character does not know enough about it yet.")
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    return Accepted([SetThreadOutcome(thread=action.thread, day=day, text=action.text),
+                     AddTalk(day=day, text=action.text)])
+
+
+def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+          effects: list[Effect]) -> list[Effect]:
+    """The character's deeds others see become talk of the castle (decision 267)."""
+    if not content.circles:
+        return []
+    name = conn.execute("SELECT name FROM player WHERE campaign_id = ? AND player_id = ?",
+                        (campaign_id, player_id)).fetchone()
+    if name is None:
+        return []
+    name = name[0]
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    out: list[Effect] = []
+    for effect in effects:
+        if isinstance(effect, AwardPoints) and abs(effect.points) >= TALK_POINTS and effect.circle_id in content.circles:
+            circle = content.circles[effect.circle_id].name
+            verb = "won" if effect.points > 0 else "lost"
+            out.append(AddTalk(day=day, text=f"{circle} {verb} {abs(effect.points)} points because of {name}:"
+                                             f" {effect.reason}"[:300]))
+        elif isinstance(effect, AddAppointment) and effect.kind == "detention":
+            out.append(AddTalk(day=day, text=f"{name} has earned a detention."))
+        elif isinstance(effect, SetAppointment) and effect.status == "missed" and effect.what.startswith("Detention"):
+            out.append(AddTalk(day=day, text=f"{name} skipped detention."))
+        elif isinstance(effect, AddMark) and effect.kind == "exam" and effect.score in (0, 4):
+            word = "did brilliantly in" if effect.score == 4 else "failed"
+            out.append(AddTalk(day=day, text=f"{name} {word} the {effect.subject} exam."))
     return out
 
 
@@ -356,6 +406,8 @@ def _resolve(
             return _resolve_give_points(conn, campaign_id, player_id, action, content)
         case Appoint():  # decision 265
             return _resolve_appoint(conn, campaign_id, player_id, action, content)
+        case ChangeThread():  # decision 267
+            return _resolve_change_thread(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")

@@ -161,6 +161,15 @@ class MakeAppointment(BaseModel):
     what: str = Field(min_length=1, max_length=120)
 
 
+class ThreadChange(BaseModel):
+    """The character's own deed changes how a hidden thread goes (decision 267); only as the state allows."""
+
+    model_config = _STRICT
+    type: Literal["thread"] = "thread"
+    key: str = Field(min_length=1, max_length=40)
+    outcome: str = Field(min_length=1, max_length=300)
+
+
 class PlaceChange(BaseModel):
     model_config = _STRICT
     type: Literal["place"] = "place"
@@ -168,9 +177,9 @@ class PlaceChange(BaseModel):
 
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | MakeAppointment | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+          | MakeAppointment | ThreadChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment)  # become game turns with consequences
+        MakeAppointment, ThreadChange)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):

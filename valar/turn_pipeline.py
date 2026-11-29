@@ -23,6 +23,7 @@ from valar import apply, queries, rules, schedule
 from valar.changes import (
     CirclePoints,
     MakeAppointment,
+    ThreadChange,
     LearnSpell,
     DIFFICULTY_WORDS,
     FOUND,
@@ -70,6 +71,7 @@ from valar.llm import ModelClient, ModelError
 from valar.models import (
     SneakMove,
     Appoint,
+    ChangeThread,
     GivePoints,
     LearnFormula,
     FUND,
@@ -134,6 +136,7 @@ CHANGE_FORMS = (
     ' what the character did, given or taken by someone here who may (at most 20; the text names the same number)',
     '- {"type": "appointment", "who": "name" or null, "place": "place name", "day": "today" or "tomorrow" or a weekday,'
     ' "at": "HH:MM", "what": "short"}: only when the character agrees to meet someone at a set time; the code keeps it',
+    '- {"type": "thread", "key": "…", "outcome": "one sentence"}: only where a hidden thread in the state says so',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
     ' null}: how long the turn takes when nothing else takes time; until_next = to the end of the lesson or meal going on'
     ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
@@ -639,6 +642,11 @@ class Storyteller(GameMaster):
                     "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
                 return Appoint(npc_id=match(change.who, people), location_id=location_id, day=day,
                                start=schedule.minute_of(change.at), what=_clean(change.what)[:120]), ""
+            case ThreadChange():  # decision 267
+                key = match(change.key, {k: thread.title for k, thread in self.content.threads.items()})
+                if key is None:
+                    return None, t("unknown_change")
+                return ChangeThread(thread=key, text=_clean(change.outcome)[:300]), ""
             case LearnSpell():  # decision 255
                 formula_id = match(change.formula, {key: f.name for key, f in rules.FORMULAS.items()})
                 if formula_id is None:
@@ -958,7 +966,8 @@ class Storyteller(GameMaster):
             kinds = tuple(model for model in Change.__args__
                           if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
                           and not (model is CirclePoints and not self.content.circles)
-                          and not (model is MakeAppointment and not self.content.timetable))
+                          and not (model is MakeAppointment and not self.content.timetable)
+                          and not (model is ThreadChange and not self.content.threads))
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]

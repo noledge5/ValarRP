@@ -16,6 +16,8 @@ from valar.rules import ATTRIBUTES
 from valar.models import (
     AddAppointment,
     AddMark,
+    AddTalk,
+    SetThreadOutcome,
     AwardPoints,
     SetAppointment,
     SetDemerits,
@@ -284,6 +286,12 @@ def apply_effects(
             case AddMark():  # decision 266
                 conn.execute("INSERT INTO mark (campaign_id, player_id, subject, day, kind, score) VALUES (?, ?, ?, ?, ?, ?)",
                              (campaign_id, player_id, effect.subject, effect.day, effect.kind, effect.score))
+            case SetThreadOutcome():  # decision 267
+                conn.execute("INSERT OR REPLACE INTO thread_outcome (campaign_id, thread, day, text) VALUES (?, ?, ?, ?)",
+                             (campaign_id, effect.thread, effect.day, effect.text))
+            case AddTalk():
+                conn.execute("INSERT INTO talk (campaign_id, day, text) VALUES (?, ?, ?)",
+                             (campaign_id, effect.day, effect.text))
             case SetDemerits():
                 conn.execute("UPDATE player SET demerits = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.demerits, campaign_id, player_id))

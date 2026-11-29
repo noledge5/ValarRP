@@ -27,6 +27,7 @@ from valar.llm import ModelClient, ModelError
 from valar.models import (
     SneakMove,
     Appoint,
+    ChangeThread,
     GivePoints,
     LearnFormula,
     ACTIONS,
@@ -1067,6 +1068,8 @@ class GameMaster:
                 return f"hand over {action.quantity} {title(action.item_id)}{to}"
             case GivePoints():  # decision 256
                 return f"{action.points:+d} Circle points from {npcs.get(action.npc_id, action.npc_id)}"
+            case ChangeThread():  # decision 267
+                return f"change how it goes: {action.text}"
             case Appoint():  # decision 265
                 return f"appointment on day {action.day}, {action.start // 60:02d}:{action.start % 60:02d}: {action.what}"
             case LearnFormula():  # decision 255
