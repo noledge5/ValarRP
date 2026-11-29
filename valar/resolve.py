@@ -29,8 +29,14 @@ from valar.models import (
     EnterLocation,
     Examine,
     Gather,
+    GiveItem,
     GiveMoney,
+    JoinNpc,
+    LeaveNpc,
+    MoveNpc,
     NotePlace,
+    ReceiveGift,
+    SetFollows,
     RememberNpc,
     GrantAttributePoints,
     LearnKnowledge,
@@ -162,6 +168,12 @@ def _resolve(
             return _resolve_remember_npc(conn, campaign_id, player_id, action)
         case NotePlace():
             return _resolve_note_place(conn, campaign_id, player_id, action)
+        case JoinNpc() | LeaveNpc():
+            return _resolve_follow(conn, campaign_id, player_id, action)
+        case ReceiveGift():
+            return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
+        case GiveItem():
+            return _resolve_give_item(conn, campaign_id, player_id, action)
         case KeepSecret():
             return _resolve_keep_secret(conn, campaign_id, action)
         case _:
@@ -240,10 +252,16 @@ def _resolve_move(
 
     # Die Ankunft beginnt eine neue Szene (Entscheidung 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
+    # Companions come along (decision 252).
+    companions = conn.execute(
+        "SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? AND location_id = ? ORDER BY npc_id",
+        (campaign_id, player_id, player["location_id"]),
+    ).fetchall()
     return Accepted(
         [
             AdvanceTime(minutes=minutes),
             EnterLocation(location_id=action.destination_id, arrived_at=arrived_at),
+            *(MoveNpc(npc_id=row["npc_id"], location_id=action.destination_id) for row in companions),
         ]
     )
 
@@ -262,21 +280,23 @@ def _resolve_attempt(
     if player is None:
         return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
     stake = _stake(conn, campaign_id, player, action, action.difficulty, None, wiki)
-    return AwaitingRoll(
-        [
-            _open_roll(
-                conn,
-                campaign_id,
-                player,
-                content,
-                skill_id=action.skill_id,
-                difficulty=action.difficulty,
-                reason=action.reason,
-                minutes=rules.ATTEMPT_MINUTES[action.duration],
-                on_success=stake,
-            )
-        ]
+    roll = _open_roll(
+        conn,
+        campaign_id,
+        player,
+        content,
+        skill_id=action.skill_id,
+        difficulty=action.difficulty,
+        reason=action.reason,
+        minutes=rules.ATTEMPT_MINUTES[action.duration],
+        on_success=stake,
     )
+    if roll.dc - roll.bonus <= rules.ROUTINE_NEEDED:
+        # Routine is not rolled (decision 252): it succeeds, without ticks, and takes its time.
+        won = [effect for part in stake if "success" in part.outcomes for effect in part.effects]
+        check = CheckResult(die=None, bonus=roll.bonus, total=None, dc=roll.dc, outcome="success", ticks=0, skill_points=0)
+        return Accepted([*won, AdvanceTime(minutes=roll.minutes)], check)
+    return AwaitingRoll([roll])
 
 
 def _stake(
@@ -861,6 +881,71 @@ def _resolve_give_money(conn: sqlite3.Connection, campaign_id: str, player_id: s
     if action.pennies > player["money_pennies"]:
         return Rejected("not_enough_money", f"So viel Geld hat die Figur nicht ({rules.format_money(player['money_pennies'])}).")
     return Accepted([PayMoney(pennies=action.pennies, npc_id=action.npc_id)])
+
+
+def _npc_here(conn: sqlite3.Connection, campaign_id: str, player_id: str, npc_id: str) -> sqlite3.Row | Rejected:
+    """The NPC row if it stands where the character stands, else the reason why not."""
+    player = _check_player(conn, campaign_id, player_id)
+    if player is None:
+        return Rejected("unknown_player", "Diese Spielfigur gibt es nicht.")
+    npc = conn.execute(
+        "SELECT npc_id, name, location_id, money_pennies, follows FROM npc WHERE campaign_id = ? AND npc_id = ?",
+        (campaign_id, npc_id),
+    ).fetchone()
+    if npc is None:
+        return Rejected("unknown_npc", "Diesen NPC gibt es nicht.")
+    if npc["location_id"] != player["location_id"]:
+        return Rejected("not_here", "Dieser NPC ist nicht hier.")
+    return npc
+
+
+def _resolve_follow(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: JoinNpc | LeaveNpc) -> Resolution:
+    """Decision 252: whoever joins comes along on every move until they leave. No roll, no time."""
+    npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+    if isinstance(npc, Rejected):
+        return npc
+    joining = isinstance(action, JoinNpc)
+    if joining and npc["follows"] == player_id:
+        return Rejected("already_following", f"{npc['name']} begleitet die Figur schon.")
+    if not joining and npc["follows"] != player_id:
+        return Rejected("not_following", f"{npc['name']} begleitet die Figur nicht.")
+    return Accepted([SetFollows(npc_id=action.npc_id, follows=joining)])
+
+
+def _resolve_receive_gift(
+    conn: sqlite3.Connection, campaign_id: str, player_id: str, action: ReceiveGift, wiki: Wiki | None
+) -> Resolution:
+    """A gift from an NPC here (decision 252), trimmed by the world laws source and scale instead of rejected: at most
+    what the NPC has, at most GIFT_CAP, and at most the model's number if it gave one."""
+    npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+    if isinstance(npc, Rejected):
+        return npc
+    most = min(action.pennies or rules.GIFT_CAP, rules.GIFT_CAP, npc["money_pennies"])
+    if most <= 0:
+        return Rejected("nothing_to_give", f"{npc['name']} hat nichts, was sich zu geben lohnt.")
+    if action.kind == "money" or not action.item:
+        return Accepted([AddMoney(pennies=most), TakeFromNpc(npc_id=action.npc_id, pennies=most)])
+    gain = Gain(kind="ware", source=action.npc_id, item=action.item, pennies=most)
+    ware = _ware(conn, campaign_id, gain, most, action.reason, wiki)
+    if ware is None:
+        return Rejected("nothing_to_give", f"{action.item} ist mehr wert, als {npc['name']} hergeben kann.")
+    value, effects = ware
+    return Accepted([*effects, TakeFromNpc(npc_id=action.npc_id, pennies=value)])
+
+
+def _resolve_give_item(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: GiveItem) -> Resolution:
+    """The character hands over or leaves something it carries (decision 252). NPC inventories are not kept."""
+    if action.npc_id is not None:
+        npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+        if isinstance(npc, Rejected):
+            return npc
+    row = conn.execute(
+        "SELECT quantity FROM inventory WHERE campaign_id = ? AND player_id = ? AND item_id = ?",
+        (campaign_id, player_id, action.item_id),
+    ).fetchone()
+    if row is None or row["quantity"] < action.quantity:
+        return Rejected("not_enough_items", "So viel davon trägt die Figur nicht bei sich.")
+    return Accepted([RemoveItems(item_id=action.item_id, quantity=action.quantity)])
 
 
 def attitude(conn: sqlite3.Connection, campaign_id: str, npc_id: str, player_id: str) -> int:

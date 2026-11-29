@@ -33,11 +33,11 @@ def test_an_outdated_game_is_set_aside_not_deleted(tmp_path):
     path = tmp_path / "spiel.db"
     with closing(sqlite3.connect(path)) as old:
         old.execute("CREATE TABLE altes (x)")
-        old.execute(f"PRAGMA user_version = {db.SCHEMA_VERSION - 1}")
+        old.execute(f"PRAGMA user_version = {db.FIRST_MIGRATABLE - 1}")
 
     moved = db.set_aside_outdated(path)
 
-    assert not path.exists() and moved.name.startswith(f"spiel-v{db.SCHEMA_VERSION - 1}-") and moved.exists()
+    assert not path.exists() and moved.name.startswith(f"spiel-v{db.FIRST_MIGRATABLE - 1}-") and moved.exists()
     with closing(sqlite3.connect(moved)) as kept:
         assert kept.execute("SELECT name FROM sqlite_master").fetchone()[0] == "altes"
 

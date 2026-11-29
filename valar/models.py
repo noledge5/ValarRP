@@ -241,6 +241,50 @@ class MarkScarcity(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class JoinNpc(BaseModel):
+    """An NPC here comes along with the character until it leaves (decision 252). No roll, no time."""
+
+    model_config = _STRICT
+
+    type: Literal["join_npc"] = "join_npc"
+    npc_id: str = Field(min_length=1)
+
+
+class LeaveNpc(BaseModel):
+    """A companion stays behind (decision 252)."""
+
+    model_config = _STRICT
+
+    type: Literal["leave_npc"] = "leave_npc"
+    npc_id: str = Field(min_length=1)
+
+
+class ReceiveGift(BaseModel):
+    """An NPC here gives the character money or a thing without a roll (decision 252). The world laws trim it: at
+    most what the NPC has and at most GIFT_CAP; the code decides the amount, the model's number is an upper bound."""
+
+    model_config = _STRICT
+
+    type: Literal["receive_gift"] = "receive_gift"
+    npc_id: str = Field(min_length=1)
+    kind: Literal["money", "item"] = "money"
+    item: str | None = Field(default=None, min_length=1, max_length=60)
+    pennies: int = Field(default=0, ge=0, le=1_000_000)
+    reason: str = Field(min_length=1, max_length=120)
+
+
+class GiveItem(BaseModel):
+    """The character hands over or leaves a thing it carries (decision 252); to an NPC here or to no one."""
+
+    model_config = _STRICT
+
+    type: Literal["give_item"] = "give_item"
+    item_id: str = Field(min_length=1)
+    quantity: int = Field(default=1, ge=1, le=100)
+    npc_id: str | None = Field(default=None, min_length=1)
+    reason: str = Field(min_length=1, max_length=120)
+
+
 class SubmitRoll(BaseModel):
     """Der Spieler tippt das Ergebnis seines analogen W20 ein."""
 
@@ -269,7 +313,11 @@ Action = Annotated[
     | GiveMoney
     | RememberNpc
     | NotePlace
-    | KeepSecret,
+    | KeepSecret
+    | JoinNpc
+    | LeaveNpc
+    | ReceiveGift
+    | GiveItem,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -569,6 +617,26 @@ class GrantAttributePoints(BaseModel):
     points: int = Field(gt=0)
 
 
+class SetFollows(BaseModel):
+    """An NPC starts or stops accompanying the acting character (decision 252)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_follows"] = "set_follows"
+    npc_id: str = Field(min_length=1)
+    follows: bool
+
+
+class MoveNpc(BaseModel):
+    """A companion arrives with the character (decision 252)."""
+
+    model_config = _STRICT
+
+    type: Literal["move_npc"] = "move_npc"
+    npc_id: str = Field(min_length=1)
+    location_id: str = Field(min_length=1)
+
+
 class AdjustAttribute(BaseModel):
     """Hebt ein Attribut um `points` und nimmt ebenso viele Punkte aus dem Vorrat."""
 
@@ -603,7 +671,9 @@ Effect = Annotated[
     | DayChange
     | Rest
     | AddScarcity
-    | AdjustAttribute,
+    | AdjustAttribute
+    | SetFollows
+    | MoveNpc,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -638,6 +708,9 @@ RejectCode = Literal[
     "no_attribute_points",
     "attribute_max",
     "not_enough_money",
+    "already_following",
+    "not_following",
+    "nothing_to_give",
 ]
 
 
@@ -646,9 +719,9 @@ class CheckResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    die: int
+    die: int | None  # None: routine, succeeded without a roll (decision 252)
     bonus: int
-    total: int
+    total: int | None
     dc: int
     outcome: Outcome
     ticks: int  # Ticks, die diese Probe eingebracht hat

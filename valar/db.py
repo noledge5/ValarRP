@@ -8,11 +8,15 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
-MIGRATIONS: dict[int, str] = {}
+MIGRATIONS: dict[int, str] = {
+    # decision 252: companions and corrections
+    13: "ALTER TABLE npc ADD COLUMN follows TEXT;"
+        " ALTER TABLE exchange ADD COLUMN corrections TEXT NOT NULL DEFAULT ''",
+}
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
 
@@ -113,6 +117,7 @@ CREATE TABLE IF NOT EXISTS exchange (
     turn_request_id TEXT,
     narration       TEXT CHECK (narration IS NULL OR length(narration) BETWEEN 1 AND 2000),
     chronicle       TEXT,
+    corrections     TEXT NOT NULL DEFAULT '',  -- what the code refused or trimmed, one line each (decision 252)
     UNIQUE (campaign_id, request_id),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
@@ -164,6 +169,7 @@ CREATE TABLE IF NOT EXISTS npc (
     fears         TEXT NOT NULL DEFAULT '',  -- wovor er Angst hat
     secret        TEXT NOT NULL DEFAULT '',  -- ab der zweiten Begegnung, nur für den Spielleiter (Entscheidung 239)
     money_pennies INTEGER NOT NULL DEFAULT 0 CHECK (money_pennies >= 0),
+    follows       TEXT,  -- the player_id this NPC accompanies, else NULL (decision 252)
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 

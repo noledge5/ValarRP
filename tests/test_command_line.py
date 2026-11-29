@@ -248,14 +248,22 @@ def test_5_state_and_open_roll_survive_a_restart(tmp_path):
 
 
 def test_status_shows_money_clock_figure_and_open_roll(session):
-    output = play(session, "versuche Klingenwaffen 1 moment Kleinigkeit", "status")
+    output = play(session, "versuche Klingenwaffen 3 moment Kleinigkeit", "status")
 
     assert "Testfigur · Level 1 · Zunfthaus" in output
     assert "Tag 1, 08:00 · Revision 1" in output
     assert "Geld: 3 Groschen" in output
     assert "Klingenwaffen 30 (0 Ticks)" in output
-    assert "Keine Ticks: Routine." in output
+    assert "Probe offen: Klingenwaffen, SG 12" in output
     assert "Jetzt würfeln" in output
+
+
+def test_routine_succeeds_without_a_roll(session):
+    """Decision 252: if a 5 or less would do, there is no roll."""
+    output = play(session, "versuche Klingenwaffen 1 moment Kleinigkeit", "status")
+
+    assert "Routine (Bonus +5 gegen SG 8): gelingt ohne Wurf" in output
+    assert "Jetzt würfeln" not in output and "Tag 1, 08:05 · Revision 1" in output
 
 
 def test_second_success_in_the_scene_says_why_there_are_no_ticks(session):

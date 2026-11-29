@@ -81,6 +81,7 @@ class CharacterDef(_Data):
 
 
 class RulesData(_Data):
+    language: str = "English"  # the language the game master narrates in (decision 252)
     attributes: tuple[AttributeDef, ...] = Field(min_length=1)
     max_attribute: int = Field(ge=1, le=20)  # the database allows 1 to 20
     skills: dict[str, SkillDef] = Field(min_length=1)
@@ -145,6 +146,7 @@ class Setting(_Data):
     name: str
     rules: RulesData
     content: dict[str, Any]  # validated by valar.content.Content
+    world: str = ""  # world.md: the world in a few lines, for the game master's prompt (decision 252)
 
 
 def _read(path: Path) -> Any:
@@ -159,7 +161,11 @@ def load(name: str | None = None) -> Setting:
     if not folder.is_dir():
         raise RuntimeError(f"Unknown setting {name!r}: there is no folder {folder}")
     try:
-        return Setting(name=name, rules=_read(folder / "rules.yaml"), content=_read(folder / "content.yaml"))
+        world = folder / "world.md"
+        return Setting(
+            name=name, rules=_read(folder / "rules.yaml"), content=_read(folder / "content.yaml"),
+            world=world.read_text(encoding="utf-8").strip() if world.exists() else "",
+        )
     except (OSError, yaml.YAMLError, ValidationError) as error:
         raise RuntimeError(f"Setting {name!r} cannot be loaded: {error}") from error
 

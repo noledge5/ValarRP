@@ -242,6 +242,7 @@ class GmResult:
     bonds: tuple[TurnResult, ...] = ()  # Gedächtnis und Haltung der NPCs (Entscheidung 197)
     place: tuple[TurnResult, ...] = ()  # Orts-Gedächtnis (Entscheidung 198)
     ideas: tuple[Idea, ...] = ()  # nur Anzeige, nicht gespeichert (Entscheidung 201)
+    corrections: tuple[str, ...] = ()  # what the code refused or trimmed (decision 252), shown in small print
     replayed: bool = False
     budget_warning: bool = False
 
@@ -695,7 +696,7 @@ class GameMaster:
     def _memory(self, exclude: str | None = None) -> _Memory:
         """Die letzten Wechsel wörtlich (höchstens HISTORY_EXCHANGES und HISTORY_BUDGET), davor die Chronik."""
         rows = self.conn.execute(
-            "SELECT request_id, player_input, narration, chronicle FROM exchange"
+            "SELECT request_id, player_input, narration, chronicle, corrections FROM exchange"
             " WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC",
             (self.campaign_id, self.player_id),
         ).fetchall()
@@ -708,6 +709,8 @@ class GameMaster:
                 older.append(row)
                 continue
             entry = f"Spieler: {row['player_input']}\nSpielleiter: {row['narration']}"
+            if row["corrections"]:  # decision 252: what did not happen stays next to the story that claimed it
+                entry += "\nKorrekturen (ist nicht geschehen): " + " / ".join(row["corrections"].splitlines())
             if verbatim < HISTORY_EXCHANGES and context.estimate_tokens(entry) <= remaining:
                 memory.history.insert(0, entry)
                 remaining -= context.estimate_tokens(entry)
@@ -904,7 +907,10 @@ class GameMaster:
         lines: list[str] = []
         if turn.check:
             c = turn.check
-            lines.append(f"Wurf: W20 {c.die} {c.bonus:+d} = {c.total} gegen SG {c.dc}: {OUTCOME_TEXT[c.outcome]}")
+            if c.die is None:  # decision 252
+                lines.append(f"Routine, ohne Wurf: {OUTCOME_TEXT[c.outcome]}")
+            else:
+                lines.append(f"Wurf: W20 {c.die} {c.bonus:+d} = {c.total} gegen SG {c.dc}: {OUTCOME_TEXT[c.outcome]}")
             if c.outcome in FAILED:
                 lines.append("Die Figur erfährt und gewinnt dadurch nichts; keine Notizen.")
         for effect in turn.effects:
@@ -915,6 +921,11 @@ class GameMaster:
                     lines.append(f"Dazu: {effect.quantity} {title(effect.item_id)}")
                 case "remove_items":
                     lines.append(f"Abgegeben: {effect.quantity} {title(effect.item_id)}")
+                case "set_follows":  # decision 252
+                    who = self._npc_names().get(effect.npc_id, effect.npc_id)
+                    lines.append(f"Begleitet die Figur jetzt: {who}" if effect.follows else f"Bleibt zurück: {who}")
+                case "move_npc":
+                    lines.append(f"Kommt mit: {self._npc_names().get(effect.npc_id, effect.npc_id)}")
                 case "add_money" if not any(line.startswith("Erhalten: ") for line in lines):
                     # ein kritischer Erfolg bringt Geld in zwei Teilen; erzählt wird die Summe (Entscheidung 231)
                     total = sum(e.pennies for e in turn.effects if e.type == "add_money")

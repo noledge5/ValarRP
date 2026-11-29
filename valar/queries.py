@@ -71,6 +71,7 @@ class NpcView(BaseModel):
     attitude: int = 0  # Haltung zur abfragenden Figur, -2 bis 2; 0 auch ohne Figur
     memories: list[str] = []  # was zwischen beiden geschah, älteste zuerst, höchstens MAX_NPC_MEMORY_SHOWN
     secret: str = ""  # nur für den Spielleiter, nie für die Seite (Entscheidung 239)
+    follows: bool = False  # accompanies the asking character (decision 252)
 
 
 class FactView(BaseModel):
@@ -225,10 +226,10 @@ def look(
             for page, frequency in (around.occurring if around else ())
         ]
         npcs = conn.execute(
-            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret FROM npc"
-            " WHERE campaign_id = ? AND location_id = ?"
+            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, follows = ? AS follows"
+            " FROM npc WHERE campaign_id = ? AND location_id = ?"
             " ORDER BY name, npc_id",
-            (campaign_id, location_id),
+            (player_id, campaign_id, location_id),
         ).fetchall()
         bonds = _bonds(conn, campaign_id, player_id)
         place_memory = [row["text"] for row in conn.execute(
@@ -334,6 +335,7 @@ def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {}))
         wants=row["wants"],
         fears=row["fears"],
         secret=row["secret"] if "secret" in row.keys() else "",
+        follows=bool(row["follows"]) if "follows" in row.keys() else False,
         attitude=attitudes.get(row["npc_id"], 0),
         memories=memories.get(row["npc_id"], []),
     )

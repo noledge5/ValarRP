@@ -92,3 +92,31 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        (`apply.amend_narration`), so neither the page nor the model's memory claims a payment that did not happen.
      - Not changed, on purpose: the web lock stays global. With one player and one campaign it costs nothing; R2
        revisits it with streaming. Plain HTTP to models on the home network comes with R6.
+
+## Package R2: the new turn
+
+252. **One call per turn** (R2; REWORK-ACADEMY.md 4.1; widens 196 and 197, changes 9 and 233 in part). A second game
+     master, `turn_pipeline.Storyteller`, next to the old two-call `gm.GameMaster` until the measurement decides:
+     - **One call** returns the narration, a list of **proposed changes** and an optional **roll**. Changes:
+       `move`, `joins`, `leaves`, `pay`, `receive`, `hand_over`, `sleep` (hard), and `new_person`,
+       `bond`, `note`, `place` (soft). Threads, clues, spells, merits and charge come with R4 and R5.
+     - **Names instead of IDs:** the model writes names; `changes.match` finds the ID (exact, unique first or last
+       name, close spelling). New people come first, so later changes of the same reply can name them.
+     - **The code decides:** every change becomes an ordinary action, so resolvers check it (world laws of 196) and
+       only `apply.py` writes. Too large is trimmed: a gift without a roll (`receive_gift`) is at most what the
+       person has and at most `GIFT_CAP` (the stake cap of an average check).
+     - **Corrections:** whatever the code refuses or trims becomes a line in `exchange.corrections` (schema 14). The
+       page shows it in small print; the model sees it next to the story that claimed it and bends the story back.
+     - **Companions:** `npc.follows` (schema 14). Whoever joins moves along on every move until they leave.
+     - **Handing over a thing** (`give_item`) needs it in the pack; NPC inventories are not kept.
+     - **Rolls:** with a roll the text stops at the run-up and the code appends the announcement (as in 233); after
+       the d20 a second call narrates the outcome with its own changes. After a failure the character learns nothing
+       and is given nothing.
+     - **Routine is not rolled** (changes 9): if DC minus bonus is 5 or less, an attempt succeeds at once, without
+       ticks, and its outcome is narrated right away. Contests are always rolled.
+     - **Attitude** (widens 197): talk alone can lift a cool or neutral attitude by one step; above neutral only a
+       success or a gift does. Worse is always allowed.
+     - **Every turn leaves a chronicle line**, talk included (the player's words when nothing hard happened).
+     - The prompt (`valar/prompts/storyteller.md`) is English; it narrates in the setting's `language` and
+       describes the world from the setting's `world.md`. Player-facing strings of the code stay in the game's
+       language (German until R3).

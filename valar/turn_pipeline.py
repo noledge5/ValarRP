@@ -1,0 +1,509 @@
+"""The one-call turn (decision 252, REWORK-ACADEMY.md 4.1).
+
+One model call narrates and proposes changes, with names instead of IDs. The code matches the names, submits every
+change as an ordinary action (so resolvers check it against the world laws and only apply.py writes) and keeps what it
+refused or trimmed as corrections: shown in small print, and in the model's memory next to the story that claimed it.
+With a roll the text stops at the run-up; after the player's d20 a second call narrates the outcome. Routine needs no
+roll, so its outcome is narrated right away.
+
+Step IDs under the turn's request_id: `/p` new people, `/x` hard changes, `/a` the roll, `/n` notes, `/h`
+memory and attitude, `/o` the place; the outcome call uses the same letters after `b` (`/bx1`).
+Player-facing strings follow the game's language (German until R3); prompts to the model are English.
+"""
+
+import random
+import sqlite3
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from valar import apply, queries, rules
+from valar.changes import (
+    DIFFICULTY_WORDS,
+    FOUND,
+    HARD,
+    BondChange,
+    GoToSleep,
+    HandOver,
+    Joins,
+    Leaves,
+    MoveTo,
+    NewPerson,
+    NoteChange,
+    Pay,
+    PlaceChange,
+    Receive,
+    RollProposal,
+    match,
+    reply_adapter,
+)
+from valar.content import CONTENT, Content
+from valar.gm import (
+    FAILED,
+    MAX_BONDS,
+    MAX_NOTES,
+    MAX_NPCS,
+    NARRATION_CHARS,
+    OPENING_INPUT,
+    OPENING_SEEDS,
+    SUCCESS,
+    GameMaster,
+    GmResult,
+    Idea,
+    _check_input,
+    _clean,
+    _Exchange,
+    _ideas,
+    _Memory,
+)
+from valar.llm import ModelClient, ModelError
+from valar.models import (
+    FUND,
+    Action,
+    AttemptAction,
+    CheckResult,
+    Contest,
+    Gain,
+    GiveItem,
+    GiveMoney,
+    IntroduceNpc,
+    JoinNpc,
+    LeaveNpc,
+    Move,
+    NotePlace,
+    ReceiveGift,
+    RecordFact,
+    RememberNpc,
+    Sleep,
+    SubmitRoll,
+    TurnResult,
+)
+from valar.resolve import campaign_wiki
+from valar.setting import SETTING
+from valar.turns import RequestIdConflict, stored_action
+from valar.wiki import Wiki, default_wiki
+
+PROMPT_PATH = Path(__file__).parent / "prompts" / "storyteller.md"
+MAX_HARD = 4  # hard changes per call; more is a correction
+CHANGE_FORMS = (
+    '- {"type": "move", "to": "place name"}',
+    '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone comes along or stays behind',
+    '- {"type": "pay", "amount": 10, "to": "name" or null, "reason": "short"}',
+    '- {"type": "receive", "giver": "name", "what": "money" or "item", "item": "thing" or null, "amount": 0,'
+    ' "reason": "short"}: a person here gives something; amount is an upper bound, 0 lets the code decide',
+    '- {"type": "hand_over", "item": "thing from the pack", "quantity": 1, "to": "name" or null}',
+    '- {"type": "sleep"}',
+    '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one sentence",'
+    ' "wants": "one sentence", "fears": "one sentence"}',
+    '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}',
+    '- {"type": "note", "kind": "fact" or "rumor", "text": "one sentence", "subject": "topic" or null,'
+    ' "source": "name" or null}',
+    '- {"type": "place", "text": "one sentence"}',
+)
+ROLL_FORM = (
+    'roll: null, or {"skill": "skill name", "difficulty": "average", "against": "name" or null, "reason": "short",'
+    ' "duration": "moment" or "hour" or "half_day", "win": "nothing" or "money" or "item", "item": "thing" or null,'
+    ' "source": "name" or "found" or null, "loss": false}'
+)
+
+
+def load_story_prompt(path: Path = PROMPT_PATH) -> str:
+    text = path.read_text(encoding="utf-8").strip()
+    return text.replace("{world}", SETTING.world or "-").replace("{language}", SETTING.rules.language)
+
+
+@dataclass
+class _Applied:
+    steps: list[tuple[Action, TurnResult]] = field(default_factory=list)  # hard changes, in order
+    npcs: list[TurnResult] = field(default_factory=list)
+    notes: list[TurnResult] = field(default_factory=list)
+    bonds: list[TurnResult] = field(default_factory=list)
+    place: list[TurnResult] = field(default_factory=list)
+    corrections: list[str] = field(default_factory=list)
+
+
+class Storyteller(GameMaster):
+    """The game master with one call per turn. Same entry points as GameMaster: play, roll, opening."""
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        client: ModelClient,
+        *,
+        campaign_id: str,
+        player_id: str,
+        content: Content = CONTENT,
+        wiki: Wiki | None = None,
+        prompt: str | None = None,
+    ) -> None:
+        super().__init__(conn, client, campaign_id=campaign_id, player_id=player_id, content=content, wiki=wiki,
+                         prompt=prompt if prompt is not None else load_story_prompt())
+
+    # --- a free turn ---
+
+    def _play(self, request_id: str, player_input: str) -> GmResult:
+        text = _check_input(player_input)
+        stored = self._stored(request_id, text)
+        if stored is not None:
+            if stored.narration is None and stored.turn_request_id:  # the outcome's narration failed: fetch it
+                return self._outcome(request_id, text, self._replay_turn(stored.turn_request_id), recorded=True)
+            return self._replay_story(request_id, stored)
+
+        memory = self._memory()
+        built = self._context(text, memory.last_narration)
+        can_roll = self._status().open_roll is None
+        adapter, lines = self._reply_form(roll=can_roll)
+        reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
+        story = _clean(reply.value.text)
+        manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle)}
+        applied = self._apply(request_id, reply.value.changes, check=None, manifest=manifest)
+        ideas = _suggestions(reply.value.ideas)
+
+        turn = None
+        if can_roll and reply.value.roll is not None:
+            action, problem = self._roll_action(reply.value.roll)
+            if action is None:
+                applied.corrections.append(f"Keine Probe: {problem}")
+            else:
+                turn = self._submit_step(request_id, "a", action, self._status().revision, None if applied.steps else manifest)
+                if turn.status == "rejected":
+                    applied.corrections.append(f"Keine Probe: {turn.message}")
+                elif turn.status == "accepted":  # routine (decision 252): no roll, the outcome is told right away
+                    self._record_story(request_id, text, turn.request_id, None, applied, [(action, turn)])
+                    return self._outcome(request_id, text, turn, recorded=True, prefix=story, earlier=applied,
+                                         budget_warning=reply.budget_warning)
+                else:  # awaiting the roll: the code announces it (decision 233)
+                    opened = next(e for e in turn.effects if e.type == "open_roll")
+                    announce = f"\n\nDu setzt an: {opened.reason}. Jetzt entscheidet der Wurf."
+                    story = story[:NARRATION_CHARS - len(announce)] + announce
+        rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if turn and turn.status != "rejected" else []
+        self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
+        return self._result(request_id, story, turn, applied, ideas, reply.budget_warning)
+
+    def _roll(self, request_id: str, value: int) -> GmResult:
+        text = f"wurf {value}"
+        stored = self._stored(request_id, text)
+        if stored is not None and stored.narration is not None:
+            return self._replay_story(request_id, stored)
+        if stored is not None:
+            return self._outcome(request_id, text, self._replay_turn(stored.turn_request_id), recorded=True)
+        status = self._status()
+        probe = status.open_roll.reason if status.open_roll else None
+        against = status.open_roll.npc_roll.npc_id if status.open_roll and status.open_roll.npc_roll else None
+        turn = self._submit_step(request_id, "a", SubmitRoll(value=value), status.revision, None)
+        if turn.status == "rejected":
+            return GmResult(request_id, None, turn)
+        confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS else None
+        return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession)
+
+    def _outcome(
+        self,
+        request_id: str,
+        text: str,
+        turn: TurnResult,
+        *,
+        recorded: bool,
+        prefix: str = "",
+        earlier: _Applied | None = None,
+        probe: str | None = None,
+        confession: str | None = None,
+        budget_warning: bool = False,
+    ) -> GmResult:
+        """The second call: narrate what the code decided about a roll (or routine), with its own changes."""
+        action = stored_action(self.conn, self.campaign_id, turn.request_id)
+        if not recorded:
+            self._record_story(request_id, text, turn.request_id, None, _Applied(), [(action, turn)])
+        memory = self._memory(exclude=request_id)
+        built = self._context(text, memory.last_narration)
+        result = self.describe(action, turn)
+        if probe:
+            result = [f"Roll for: {probe}.", *result]
+        if prefix:
+            result = [f"Already told (the run-up, do not repeat it): {prefix}", *result]
+        if confession:
+            result.append(confession)
+        adapter, lines = self._reply_form(roll=False)
+        task = ["# Task", "Narrate the outcome exactly as the code decided it, and propose its changes.", *lines]
+        try:
+            reply = self.client.request(self._messages(built, memory, text, ["# Result of the code", *result, "", *task]),
+                                        adapter, schema_name="ausgang")
+        except ModelError as error:
+            return GmResult(request_id, None, turn, error=error, more=tuple(r for _, r in (earlier or _Applied()).steps))
+        story = _clean(reply.value.text)
+        narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
+        self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
+        applied = self._apply(request_id, reply.value.changes, check=turn.check, letter="b")
+        self._write(lambda: apply.add_corrections(self.conn, campaign_id=self.campaign_id, request_id=request_id,
+                                                  lines=tuple(applied.corrections)))
+        if earlier is not None:  # the run-up's changes belong to the same turn
+            applied = _Applied(
+                earlier.steps + applied.steps, earlier.npcs + applied.npcs, earlier.notes + applied.notes,
+                earlier.bonds + applied.bonds, earlier.place + applied.place, earlier.corrections + applied.corrections,
+            )
+        return self._result(request_id, narration, turn, applied, _suggestions(reply.value.ideas),
+                            reply.budget_warning or budget_warning)
+
+    # --- opening ---
+
+    def opening(self, request_id: str, rng: random.Random | None = None) -> GmResult:
+        """An opening for a new character (decision 218), in the one-call form: narration, new people, notes, place."""
+        stored = self._stored(request_id, OPENING_INPUT)
+        if stored is not None and stored.narration is not None:
+            return self._replay_story(request_id, stored)
+        seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
+        rng = rng or random.Random()
+        seeds = [t.title for t in seen.things if t.type in OPENING_SEEDS]
+        seed = ", ".join(rng.sample(seeds, min(2, len(seeds)))) or seen.name
+        indoors = " (indoors)" if self.content.locations[seen.location_id].indoors else ""
+        built = self._context(OPENING_INPUT, "")
+        adapter, lines = self._reply_form(roll=False, kinds=(NewPerson, NoteChange, PlaceChange))
+        task = [
+            "# Task: opening",
+            f"The character has just arrived; the game begins. The scene plays exactly here: {seen.name}{indoors},"
+            f" not in front of it and not elsewhere. Open around: {seed}.",
+            "Put the character at once into a situation that asks for a decision now: someone asks, threatens, offers,"
+            " or something happens before their eyes. Do not list options; end with the open situation.",
+            *lines,
+        ]
+        reply = self.client.request(self._messages(built, _Memory(), OPENING_INPUT, task), adapter, schema_name="einstieg")
+        narration = _clean(reply.value.text)
+        applied = self._apply(request_id, reply.value.changes, check=None)
+        self._record_story(request_id, OPENING_INPUT, None, narration, applied, [])
+        return self._result(request_id, narration, None, applied, _suggestions(reply.value.ideas), reply.budget_warning)
+
+    # --- changes ---
+
+    def _apply(
+        self, request_id: str, changes: tuple, *, check: CheckResult | None, manifest: dict | None = None, letter: str = ""
+    ) -> _Applied:
+        """Submits the proposed changes as actions: new people first, then hard changes in their order, then notes,
+        memory and the place. Every refusal or trim of a hard change becomes a correction line."""
+        out = _Applied()
+        failed = check is not None and check.outcome in FAILED
+        succeeded = check is not None and check.outcome in SUCCESS
+        title = self._title_of()
+
+        for number, person in enumerate([c for c in changes if isinstance(c, NewPerson)][:MAX_NPCS], start=1):
+            action = IntroduceNpc(template_id=person.template, name=_clean(person.name)[:60],
+                                  description=_clean(person.description)[:300], wants=_clean(person.wants)[:200],
+                                  fears=_clean(person.fears)[:200])
+            out.npcs += self._soft(f"{request_id}/{letter}p{number}", action)
+
+        here, attitudes = self._here()
+        hard = [c for c in changes if isinstance(c, HARD)]
+        for extra in hard[MAX_HARD:]:
+            out.corrections.append(f"Zu viel auf einmal, nicht geschehen: {_describe(extra)}")
+        for number, change in enumerate(hard[:MAX_HARD], start=1):
+            action, problem = self._hard_action(change, here, failed, title)
+            if action is None:
+                out.corrections.append(f"Nicht geschehen: {problem}")
+                continue
+            try:
+                result = self._submit_step(request_id, f"{letter}x{number}", action, self._status().revision, manifest)
+            except RequestIdConflict:
+                continue  # after a crash another change came under this ID; the stored one stands
+            manifest = None
+            out.steps.append((action, result))
+            if result.status == "rejected":
+                out.corrections.append(f"Nicht geschehen: {self._action_text(action, title)} ({result.message})")
+            elif isinstance(change, Receive):
+                got = sum(e.pennies for e in result.effects if e.type == "take_from_npc")
+                if change.amount and got < change.amount:
+                    out.corrections.append(
+                        f"Gekürzt: {here.get(action.npc_id, action.npc_id)} gibt nur {rules.format_money(got)}"
+                        f" statt {rules.format_money(change.amount)}"
+                    )
+            if result.status == "accepted" and isinstance(action, Move):
+                here, attitudes = self._here()
+
+        gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
+        for number, bond in enumerate([c for c in changes if isinstance(c, BondChange)][:MAX_BONDS], start=1):
+            npc_id = match(bond.who, here)
+            if npc_id is None:
+                continue
+            # Decision 252 (widens 197): talk alone can lift a cool or neutral attitude by one step; above that only a
+            # success or a gift does. Worse is always allowed.
+            better = succeeded or npc_id in gifts or (not failed and attitudes.get(npc_id, 0) <= 0)
+            step = {"better": 1 if better else 0, "worse": -1}.get(bond.attitude, 0)
+            action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step)
+            out.bonds += self._soft(f"{request_id}/{letter}h{number}", action)
+
+        if not failed:  # after a failure the character learns nothing (decision 219)
+            names = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}
+            for number, note in enumerate([c for c in changes if isinstance(c, NoteChange)][:MAX_NOTES], start=1):
+                action = RecordFact(
+                    kind=note.kind, text=_clean(note.text)[:300], subject=_clean(note.subject)[:80] if note.subject else None,
+                    source_npc_id=match(note.source, names),
+                )
+                out.notes += self._soft(f"{request_id}/{letter}n{number}", action)
+        place = next((c for c in changes if isinstance(c, PlaceChange)), None)
+        if place is not None:
+            out.place += self._soft(f"{request_id}/{letter}o1", NotePlace(text=_clean(place.text)[:200]))
+        return out
+
+    def _hard_action(
+        self, change: BaseModel, here: dict[str, str], failed: bool, title
+    ) -> tuple[Action | None, str]:
+        """The action for a hard change, with names matched; or None and why not."""
+        match change:
+            case MoveTo():
+                places = {key: location.name for key, location in self.content.locations.items()}
+                destination = match(change.to, places)
+                if destination is None:
+                    return None, f"gehen nach „{change.to}“ (diesen Ort gibt es nicht)"
+                return Move(destination_id=destination), ""
+            case Joins() | Leaves():
+                npc_id = match(change.who, here)
+                if npc_id is None:
+                    return None, f"„{change.who}“ ist nicht hier"
+                return (JoinNpc if isinstance(change, Joins) else LeaveNpc)(npc_id=npc_id), ""
+            case Pay():
+                return GiveMoney(pennies=change.amount, npc_id=match(change.to, here), reason=_clean(change.reason)[:120]), ""
+            case Receive():
+                if failed:
+                    return None, f"{change.giver} gibt nichts, der Versuch ist gescheitert"
+                npc_id = match(change.giver, here)
+                if npc_id is None:
+                    return None, f"„{change.giver}“ ist nicht hier und gibt nichts"
+                item = _clean(change.item)[:60] if change.what == "item" and change.item and change.item.strip() else None
+                return ReceiveGift(npc_id=npc_id, kind="item" if item else "money", item=item, pennies=change.amount,
+                                   reason=_clean(change.reason)[:120]), ""
+            case HandOver():
+                pack = {item_id: title(item_id) for item_id, quantity in self._status().inventory.items() if quantity}
+                item_id = match(change.item, pack)
+                if item_id is None:
+                    return None, f"„{change.item}“ abgeben (nicht im Gepäck)"
+                return GiveItem(item_id=item_id, quantity=change.quantity, npc_id=match(change.to, here),
+                                reason="laut Erzählung"), ""
+            case GoToSleep():
+                return Sleep(), ""
+        return None, "unbekannte Änderung"
+
+    def _roll_action(self, proposal: RollProposal) -> tuple[Action | None, str]:
+        skill_id = match(proposal.skill, {key: skill.name for key, skill in rules.SKILLS.items()})
+        if skill_id is None:
+            return None, f"den Skill „{proposal.skill}“ gibt es nicht"
+        here, _ = self._here()
+        gain = None
+        if proposal.win != "nothing":
+            source = FUND if (proposal.source or FOUND).strip().casefold() in (FOUND, FUND) else match(proposal.source, here)
+            if source is not None:
+                item = _clean(proposal.item)[:60] if proposal.item and proposal.item.strip() else None
+                gain = Gain(kind="geld" if proposal.win == "money" or not item else "ware", source=source, item=item)
+        reason = _clean(proposal.reason)[:200]
+        against = match(proposal.against, here)
+        if against is not None and skill_id in rules.CONTEST_PAIRS:
+            return Contest(skill_id=skill_id, npc_id=against, duration=proposal.duration, reason=reason, gain=gain,
+                           loss=proposal.loss), ""
+        return AttemptAction(skill_id=skill_id, difficulty=DIFFICULTY_WORDS[proposal.difficulty], duration=proposal.duration,
+                             reason=reason, gain=gain, loss=proposal.loss), ""
+
+    def _soft(self, request_id: str, action: Action) -> list[TurnResult]:
+        try:
+            result = self._submit(request_id, action, self._status().revision, None)
+        except RequestIdConflict:
+            return []
+        return [] if result.status == "rejected" else [result]
+
+    def _here(self) -> tuple[dict[str, str], dict[str, int]]:
+        seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
+        return {n.npc_id: n.name for n in seen.npcs}, {n.npc_id: n.attitude for n in seen.npcs}
+
+    def _title_of(self):
+        world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
+
+        def title(page_id: str) -> str:
+            page = world.pages.get(self.content.page_id(page_id))
+            return page.title if page else self.content.titles.get(page_id, page_id)
+
+        return title
+
+    # --- the reply form and the record ---
+
+    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None):
+        world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
+        templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
+        skills = tuple(skill.name for skill in rules.SKILLS.values())
+        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds)
+        seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
+        people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
+        allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
+        forms = [line for line in CHANGE_FORMS if allowed is None or any(f'"type": "{kind}"' in line for kind in allowed)]
+        lines = [
+            'Answer with {"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
+            + ', "ideas": [{"kind": "action" or "speech", "text": "…"}]}.',
+            "Forms in changes:", *forms,
+            "People here: " + (", ".join(people) or "nobody"),
+        ]
+        if allowed is None or "move" in allowed:
+            lines.append("Places from here: " + (", ".join(e.name for e in seen.exits) or "none"))
+        if templates and (allowed is None or "new_person" in allowed):
+            lines.append("Templates for new_person: " + ", ".join(f"{key} = {name}" for key, name in templates.items()))
+        if roll:
+            lines += [
+                ROLL_FORM,
+                "Skills: " + ", ".join(skills),
+                "difficulty: " + ", ".join(
+                    f"{word} (DC {rules.DIFFICULTIES[key].dc})" for word, key in DIFFICULTY_WORDS.items()
+                ),
+            ]
+        return adapter, lines
+
+    def _record_story(
+        self, request_id: str, text: str, turn_request_id: str | None, narration: str | None, applied: _Applied,
+        rolled: list[tuple[Action, TurnResult]],
+    ) -> None:
+        """The exchange with a chronicle line for every turn (decision 252: talk leaves a trace too)."""
+        steps = [(a, r) for a, r in applied.steps + rolled if r.status != "rejected"]
+        chronicle = self._chronicle_line(steps) if steps else None
+        if chronicle is None and text != OPENING_INPUT:
+            clock = self._status().clock
+            chronicle = f"Tag {clock.day}, {clock.time}: „{text[:100]}“"
+        self._write(lambda: apply.record_exchange(
+            self.conn, campaign_id=self.campaign_id, request_id=request_id, player_id=self.player_id, player_input=text,
+            turn_request_id=turn_request_id, narration=narration, chronicle=chronicle,
+            corrections=tuple(applied.corrections),
+        ))
+
+    def _result(
+        self, request_id: str, narration: str, turn: TurnResult | None, applied: _Applied, ideas: tuple[Idea, ...],
+        budget_warning: bool,
+    ) -> GmResult:
+        return GmResult(
+            request_id, narration, turn, tuple(applied.notes), budget_warning=budget_warning, npcs=tuple(applied.npcs),
+            more=tuple(r for _, r in applied.steps), bonds=tuple(applied.bonds), place=tuple(applied.place), ideas=ideas,
+            corrections=tuple(applied.corrections),
+        )
+
+    def _replay_story(self, request_id: str, stored: _Exchange) -> GmResult:
+        """The same request again: the stored narration and the stored steps, without a model and without effect."""
+        rows = self.conn.execute(
+            "SELECT request_id FROM turn WHERE campaign_id = ? AND substr(request_id, 1, ?) = ? ORDER BY turn_id",
+            (self.campaign_id, len(request_id) + 1, request_id + "/"),
+        ).fetchall()
+        groups: dict[str, list[TurnResult]] = {}
+        for row in rows:
+            step_id = row["request_id"]
+            result = self._submit(step_id, stored_action(self.conn, self.campaign_id, step_id), 0, None)
+            if result.reject_code == "stale_revision":
+                continue
+            kind = step_id[len(request_id) + 1:].removeprefix("b").rstrip("0123456789")
+            groups.setdefault(kind, []).append(result)
+        row = self.conn.execute(
+            "SELECT corrections FROM exchange WHERE campaign_id = ? AND request_id = ?", (self.campaign_id, request_id)
+        ).fetchone()
+        soft = lambda kind: tuple(r for r in groups.get(kind, []) if r.status != "rejected")  # noqa: E731
+        return GmResult(
+            request_id, stored.narration, (groups.get("a") or [None])[-1], soft("n"), replayed=True, npcs=soft("p"),
+            more=tuple(groups.get("x", [])), bonds=soft("h"), place=soft("o"),
+            corrections=tuple(row["corrections"].splitlines()) if row and row["corrections"] else (),
+        )
+
+
+def _suggestions(ideas) -> tuple[Idea, ...]:
+    return _ideas(tuple(Idea(kind="handlung" if i.kind == "action" else "rede", text=i.text) for i in ideas))
+
+
+def _describe(change: BaseModel) -> str:
+    return ", ".join(f"{key} {value}" for key, value in change.model_dump().items() if value not in (None, "", 0))

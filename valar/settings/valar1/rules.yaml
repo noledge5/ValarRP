@@ -1,6 +1,7 @@
 # Rules data of the setting "valar1" (Valar 1, the crystal rush). Loaded by valar/setting.py.
 # Engine maths (dice, DC tiers, progression, time) stays in valar/rules.py. Names are German until R3.
 
+language: German
 attributes:
 - id: STR
   name: Stärke

@@ -31,6 +31,7 @@ from valar.models import (
     GrantAttributePoints,
     LearnKnowledge,
     MarkSkillScene,
+    MoveNpc,
     AddPlaceMemory,
     OpenRoll,
     PayMoney,
@@ -39,6 +40,7 @@ from valar.models import (
     SetBond,
     RemoveItems,
     Rest,
+    SetFollows,
     SetQuestStatus,
     TurnResult,
 )
@@ -219,6 +221,10 @@ def apply_effects(
                 _add_scarcity(conn, campaign_id, effect)
             case AdjustAttribute():
                 _adjust_attribute(conn, campaign_id, player_id, effect)
+            case SetFollows():
+                _npc_update(conn, campaign_id, effect.npc_id, "follows", player_id if effect.follows else None)
+            case MoveNpc():
+                _npc_update(conn, campaign_id, effect.npc_id, "location_id", effect.location_id)
             case _:
                 raise TypeError(f"Kein Anwender für Effekt {type(effect).__name__}")
 
@@ -502,6 +508,15 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
         )
 
 
+def _npc_update(conn: sqlite3.Connection, campaign_id: str, npc_id: str, column: str, value: str | None) -> None:
+    """Companions (decision 252): who an NPC follows, and where it is."""
+    if column not in ("follows", "location_id"):
+        raise ApplyError(f"Spalte {column!r} wird so nicht geschrieben")
+    cursor = conn.execute(f"UPDATE npc SET {column} = ? WHERE campaign_id = ? AND npc_id = ?", (value, campaign_id, npc_id))
+    if cursor.rowcount != 1:
+        raise ApplyError(f"NPC {npc_id!r} existiert nicht")
+
+
 def _add_fact(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: AddFact) -> None:
     conn.execute(
         "INSERT INTO fact (campaign_id, player_id, kind, text, subject, source_npc_id, game_minutes)"
@@ -605,13 +620,30 @@ def record_exchange(
     turn_request_id: str | None,
     narration: str | None,
     chronicle: str | None,
+    corrections: tuple[str, ...] = (),
 ) -> None:
-    """Ein Wechsel mit dem Spielleiter (Schritt 2b): Gedächtnis des Modells, kein harter Zustand."""
+    """Ein Wechsel mit dem Spielleiter (Schritt 2b): Gedächtnis des Modells, kein harter Zustand. `corrections`: what
+    the code refused or trimmed from the model's proposals, one line each (decision 252)."""
     conn.execute(
-        "INSERT INTO exchange (campaign_id, request_id, player_id, player_input, turn_request_id, narration, chronicle)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (campaign_id, request_id, player_id, player_input, turn_request_id, narration, chronicle),
+        "INSERT INTO exchange (campaign_id, request_id, player_id, player_input, turn_request_id, narration, chronicle,"
+        " corrections) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (campaign_id, request_id, player_id, player_input, turn_request_id, narration, chronicle,
+         "\n".join(line.replace("\n", " ").strip() for line in corrections)),
     )
+
+
+def add_corrections(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, lines: tuple[str, ...]) -> None:
+    """Adds correction lines to a stored exchange (decision 252). Memory of the model, not hard state."""
+    if not lines:
+        return
+    text = "\n".join(line.replace("\n", " ").strip() for line in lines)
+    cursor = conn.execute(
+        "UPDATE exchange SET corrections = CASE WHEN corrections = '' THEN ? ELSE corrections || char(10) || ? END"
+        " WHERE campaign_id = ? AND request_id = ?",
+        (text, text, campaign_id, request_id),
+    )
+    if cursor.rowcount != 1:
+        raise ApplyError(f"Wechsel {request_id!r} fehlt")
 
 
 def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, note: str) -> None:

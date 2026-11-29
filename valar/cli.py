@@ -653,10 +653,13 @@ class Session:
         if result.check:
             check = result.check
             ups = f", +{check.skill_points} Skillpunkt" if check.skill_points else ""
-            self.say(
-                f"W20 {check.die} {check.bonus:+d} = {check.total} gegen SG {check.dc}:"
-                f" {OUTCOME_TEXT[check.outcome]}, {check.ticks} Ticks{ups}"
-            )
+            if check.die is None:  # routine, no roll (decision 252)
+                self.say(f"Routine (Bonus {check.bonus:+d} gegen SG {check.dc}): gelingt ohne Wurf")
+            else:
+                self.say(
+                    f"W20 {check.die} {check.bonus:+d} = {check.total} gegen SG {check.dc}:"
+                    f" {OUTCOME_TEXT[check.outcome]}, {check.ticks} Ticks{ups}"
+                )
         for effect in result.effects:
             match effect.type:
                 case "enter_location":
@@ -695,6 +698,11 @@ class Session:
                 case "adjust_attribute":
                     value = self.status().attributes[effect.attribute]
                     self.say(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} steigt um {effect.points} auf {value}.")
+                case "set_follows":  # decision 252
+                    who = self.names().npcs.get(effect.npc_id, effect.npc_id)
+                    self.say(f"Begleitet dich: {who}" if effect.follows else f"Bleibt zurück: {who}")
+                case "remove_items":
+                    self.say(f"Abgegeben: {effect.quantity} {self.title(effect.item_id)}")
         status = self.status()
         self.say(f"Jetzt: Tag {status.clock.day}, {status.clock.time}")
 

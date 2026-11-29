@@ -279,6 +279,8 @@ class PageTemplate:
 # zu 10 Pfennig). Ein kritischer Erfolg bringt Geld doppelt, nie mehr als die Quelle hat; ein Fehlschlag kostet
 # höchstens die Hälfte (Entscheidung 231).
 STAKE_CAP: dict[DifficultyId, int] = dict(_DATA.stake_cap)  # type: ignore[arg-type]
+# A gift without a roll is at most what an average check could win (decision 252, world law "scale").
+GIFT_CAP = STAKE_CAP["DIFF-03"]
 WARE_TEMPLATE = _DATA.ware_template  # Kampagnen-Seite einer Ware aus einem Einsatz
 
 PAGE_TEMPLATES: dict[str, PageTemplate] = {

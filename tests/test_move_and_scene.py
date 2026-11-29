@@ -188,9 +188,10 @@ def test_5e_a_failure_does_not_use_up_the_scene(conn, roll_scenario, die):
 
 
 def test_5f_routine_does_not_use_up_the_scene(conn, roll_scenario):
-    success_in(conn, "req-5a", 0, difficulty="DIFF-01")  # Routine: keine Ticks
+    routine = attempt(conn, "req-5a", 0, difficulty="DIFF-01")  # routine: no roll, no ticks (decision 252)
+    assert routine.status == "accepted" and routine.check.die is None
 
-    opened, result = success_in(conn, "req-5b", 2)
+    opened, result = success_in(conn, "req-5b", 1)
 
     assert (ticks_shown(opened), result.check.ticks) == (2, 2)
 
