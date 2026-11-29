@@ -426,7 +426,7 @@ cast:
   description: "A huge, slow-spoken man in an oilskin coat with a burned beard and a storm-hound at his heels"
   wants: "his beasts treated with respect"
   fears: "the thing in the dark stall getting loose"
-  secret: "The beast in the dark stall was found inside the Old Wing."
+  secret: "The beast in the dark stall is a storm-cat he found on the lake shore after the century storm."
   home: beast_yard
   attributes: {STR: 17, DEX: 10, CON: 16, INT: 10, WIS: 14, CHA: 9}
   skills: {SKILL-206: 75, SKILL-303: 45, SKILL-401: 60, SKILL-404: 55}
@@ -465,6 +465,7 @@ cast:
   description: "A broad, close-cropped boy of seventeen with a crooked nose from an old duel and a voice made for parade grounds"
   wants: "the duelling cup for Ironwind before he leaves"
   fears: "Magister Kaltenbach's disappointment"
+  secret: "He takes charged crystals from the Crystal Vault and sells them in Kesselhaven to pay his family's debts."
   home: ironwind_room
   free: practice_hall
   attributes: {STR: 14, DEX: 12, CON: 13, INT: 10, WIS: 10, CHA: 12}
@@ -781,3 +782,98 @@ timetable:
   end: "17:00"
   location_id: kesselhaven
   weekdays: [6]
+
+# Hidden threads of the first year (decision 262): no quest, no marker, none of them needed. Traces lie at their places
+# and with their people; events happen on their day whether the player is there or not. Day 1 is the arrival.
+threads:
+  stall:
+    title: What breathes in the dark stall
+    truth: "Jost Moorbeck found a young storm-cat, injured, on the lake shore after the century storm. It grows with every storm and is already the size of a calf. The crystal guild cuts heart-crystals from such beasts, so he hides it in the barred dark stall and believes it can be tamed. On the night of the first autumn storm it got out for an hour and killed a crystal hunter."
+    places: [beast_yard]
+    people: [moorbeck]
+    traces:
+      - "Scorch marks and rime on the bars of the dark stall."
+      - "The stall hums and its bars grow warm when a storm builds."
+      - "Moorbeck buys far too much raw meat in Kesselhaven."
+      - "Feel the Weave senses charge in the stall, like a charged crystal."
+    events:
+      - {day: 5, text: "After the storm night a crystal hunter was found dead on the rocks below the Beast Yard, torn open. The warden says he fell in the storm."}
+      - {day: 5, public: false, text: "Moorbeck knows the beast got out that night; he has doubled the bars."}
+      - {day: 17, text: "The crystal guild's inspector came to the castle and asked the warden about finds from the storm."}
+      - {day: 51, text: "In the great autumn storm something broke out of the Beast Yard and killed an older Ironwind student in the Gate Court; the guild took the beast away in the morning."}
+  crystals:
+    title: The missing crystals
+    truth: "Konrad Asmus, the Ironwind prefect, takes small charged crystals from the Crystal Vault and sells them on Saturdays to a trader in Kesselhaven to pay his family's debts. Ida Kessler's smuggled shards are her own matter, but they make her the obvious suspect."
+    places: [crystal_vault]
+    people: [asmus, kessler]
+    traces:
+      - "Asmus near the Crystal Vault late in the evening, always with an excuse."
+      - "Asmus crosses on the Saturday ferry with a heavy bag."
+      - "Asmus burns a letter from home."
+      - "Ida goes stiff when anyone touches her trunk."
+    events:
+      - {day: 10, text: "Magister Weil found charged crystals missing from the Crystal Vault and counts the shelves every evening now."}
+      - {day: 18, text: "The first-years' trunks were searched for the missing crystals. Smuggled shards turned up in Ida Kessler's trunk; she may be sent home, and the guild has been told."}
+      - {day: 31, text: "A crystal trader was found drowned in the harbour of Kesselhaven."}
+      - {day: 31, public: false, text: "The drowned trader was the one who bought from Asmus; the guild cleaned up after itself."}
+  voice:
+    title: Jorin and the voice
+    truth: "Jorin Hagedorn is storm-born and too strong for a first-year. At night he hears a voice from the Old Wing and walks toward it in his sleep; on storm nights he draws charge without meaning to, and the frost-marks on his hands are spreading. He hides it, because the church takes such children to its warded house."
+    places: [farsight_room]
+    people: [hagedorn]
+    traces:
+      - "Gloves always, always cold; his hair stands up when a storm comes."
+      - "Frost flowers on the window above his bed, even on warm days."
+      - "Wet stockings in the morning and Old Wing dust on his soles."
+      - "He asks in the library for books on Still Air."
+    events:
+      - {day: 5, text: "At the storm watch Jorin Hagedorn went white as chalk and left early."}
+      - {day: 11, public: false, text: "Ottilie Grimm found Jorin asleep at the Old Wing door at night and walked him back; she told no one."}
+      - {day: 25, text: "On a storm night Jorin Hagedorn collapsed in the Farsight tower. He lies in the infirmary, and the church's chaplain has asked about him."}
+      - {day: 80, public: false, text: "The voice called Jorin by name. He has found the cellar passage behind Grimm's barrel."}
+  reports:
+    title: Who reports to whom
+    truth: "The church, the crystal guild, the princes and the League fight over the best graduates. Matthis Brandt writes every week to a priest about his classmates. Magister Kaltenbach is paid by Count Albrecht von Dornhagen to report on promising students. Rosamund Eck ran away from a convent school, and the church is looking for her."
+    people: [brandt, kaltenbach, eck]
+    traces:
+      - "Matthis writes letters at night that do not go home."
+      - "The chaplain talks with Matthis alone after mass every Sunday."
+      - "Kaltenbach knows things about students he should not know."
+      - "Rosamund flinches when anyone says convent."
+    events:
+      - {day: 22, text: "After Sunday mass the church's chaplain invited Lene Achterberg to a talk."}
+      - {day: 36, text: "Two men of the church came over on the ferry and asked for Rosamund Eck."}
+  fees:
+    title: Fenna's stories
+    truth: "Fenna Lorch's family is bankrupt and her school fees have not been paid; she tells everyone a different story to hide it."
+    people: [lorch]
+    traces:
+      - "Her stories about her family do not match when two people compare them."
+      - "She never buys anything in Kesselhaven while the others eat sweets."
+      - "Her fine coat is patched inside at the hem."
+    events:
+      - {day: 10, public: false, text: "Fenna borrowed groschen from two older students and bought copied notes."}
+      - {day: 24, text: "The League's scholarship clerk spoke with Fenna Lorch alone; afterwards she was seen crying at the top of the Emberhold tower."}
+      - {day: 45, text: "Fenna Lorch's fees were not paid; she has been told to pack her trunk."}
+  ferry:
+    title: The girl at the ferry
+    truth: "There is no drowned girl. The figure seen in the mist at the landing at night is Mother Holm, rowing across to Kesselhaven with forbidden draughts for the sick."
+    places: [ferry_landing]
+    people: [holm]
+    traces:
+      - "The boat at the landing is wet in the morning after misty nights."
+      - "Mother Holm is tired after misty nights and smells of lake water."
+      - "In Kesselhaven the poor speak well of a herb woman from the castle."
+  old_wing:
+    title: What the Old Wing keeps
+    truth: "In the century storm lightning struck the old wing, and a whole class with three teachers died there; hence the empty frames. Beneath it lies the Eye of the Storm, a crystal holding a remnant of the century storm. The storm-glass draws on it, and the board guards it as a source of power. It is cracking. Rector Raabe holds the only key, Grimm knows a passage from the cellars, and the voice Jorin hears comes from it."
+    places: [old_wing, sealed_stacks]
+    people: [raabe, grimm]
+    traces:
+      - "Empty picture frames behind the grille."
+      - "In the school records one year's names are blacked out."
+      - "A barrel in the cellar that nobody ever moves."
+      - "A chain under the Rector's collar."
+    events:
+      - {day: 5, public: false, text: "On the storm night the Rector went into the Old Wing alone and came out with frost in her hair."}
+      - {day: 100, text: "A ward on the Old Wing failed in the night; the corridor before it is frozen with ice that does not melt."}
