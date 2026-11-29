@@ -286,8 +286,8 @@ class App:
                 status = queries.status(conn, campaign_id=self.campaign_id, player_id=player_id, content=self.content)
                 cards.append(
                     f'<li><a class="figur-karte" href="{e(play_url(player_id))}"><span class="figur-name">{e(name)}</span>'
-                    f"<span>{e(status.location_name)} · Day {status.clock.day}, {e(status.clock.time)}"
-                    f"{' · roll pending' if status.open_roll else ''}</span></a></li>"
+                    f"<span>{e(status.location_name)}, day {status.clock.day}, {e(status.clock.time)}"
+                    f"{'</span><span class=\"offen\">Roll pending' if status.open_roll else ''}</span></a></li>"
                 )
         body = f"""<div class="blatt schmal"><h1>Characters</h1><ul class="figuren">{"".join(cards)}</ul>
 <p><a class="knopf" href="/erschaffen">Create a new character</a></p></div>"""
