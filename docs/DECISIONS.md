@@ -624,3 +624,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      sheet; a browser ends the outer form at the inner one's close, so nothing after the list was sent and the rest
      of the page fell off the paper onto the dark background. The Forget forms now stand outside the sheet, and each
      button reaches its own through the `form` attribute. A test checks that the sheet contains no other form.
+
+287. **One key per character for their own questline** (found in the author's live save: two characters share one
+     game). Under the one key "own" of 285, the outcome of one character's own story (thread_outcome is per game)
+     would have counted for the other's. The note subject is now `own-<player_id>` (`resolve.own_key`); no live save
+     had an own questline yet, so nothing needs moving.
