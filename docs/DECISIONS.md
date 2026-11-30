@@ -528,3 +528,21 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The Notes tab gathers notes whose subject is a hidden thread under "Leads", named by the thread's places and
        people, never its title: a list of what the character found, not of what there is to find (262 stays: no quest
        list). The R7 "threads tab" is this.
+
+281. **The second year** (asked by the author; widens 262, 267 and 279):
+     - Threads belong to a school year (`year`, default 1); an event's day counts within that year. A thread reaches the
+       storyteller only in its year, unless the character has notes on it: then they can follow it on. The feast of
+       every year remembers that year's threads.
+     - Six threads for year two: the girl who burned out (Funck, the post office clerk), what the storm-lens costs
+       (Weil, Marquardt), Casimir's debts (the amulet, the crystal hunters, the Vault), the new chaplain (Hartig,
+       Lene, Matthis), bread on Sundays (Wendel, a warm one), and what the board wants from the Old Wing (Raabe, Grimm).
+       All end before the feast; dark turns come late.
+     - An event can make people leave the school (`leaves`): from that day the timetable moves them "away", the roster
+       lists them as gone ("never place them here"), the People tab says "gone from Sturmfels". A thread the character
+       changed before that day keeps them. Year one: Ida, Fenna, Rosamund, Jorin, and Asmus in the summer; year two:
+       Casimir and Lene.
+     - Titles move with the year: "first-year" reads "second-year" in the second year.
+     - The knowledge budget (2000 tokens, decision 138) was full at every meal: the whole school's lines pushed out the
+       character's notes. In a crowd (more than five here) only the people named in the input or the last narration
+       get their whole line; the others get name, role and attitude. Measured: a meal now uses about 1100 tokens and
+       drops nothing.

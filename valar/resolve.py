@@ -382,12 +382,15 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         if appointment_minute(row["day"], row["start"], content) - APPOINTMENT_EARLY <= now + minutes
         < appointment_minute(row["day"], row["start"], content) + APPOINTMENT_MINUTES
     }
+    changed = dict(conn.execute("SELECT thread, day FROM thread_outcome WHERE campaign_id = ?", (campaign_id,)).fetchall())
+    gone = schedule.departed(content, day, changed)  # decision 281
     moves = []
     for member in content.cast:
         row = rows.get(member.npc_id)
         if row is None or row["follows"] is not None or member.npc_id in moved_along:
             continue
-        target = meeting.get(member.npc_id) or schedule.where(content, member, day, minute)
+        target = schedule.AWAY if member.npc_id in gone else (
+            meeting.get(member.npc_id) or schedule.where(content, member, day, minute))
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
     return moves

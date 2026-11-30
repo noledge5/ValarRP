@@ -297,6 +297,12 @@ class StatusResult(BaseModel):
     family: str = ""  # a key of the content's families (decision 280)
 
 
+def thread_changes(conn: sqlite3.Connection, campaign_id: str) -> dict[str, tuple[int, str]]:
+    """Threads the character changed (decision 267): key -> (game day, outcome)."""
+    return {row[0]: (row[1], row[2]) for row in conn.execute(
+        "SELECT thread, day, text FROM thread_outcome WHERE campaign_id = ?", (campaign_id,))}
+
+
 def look(
     conn: sqlite3.Connection,
     *,
