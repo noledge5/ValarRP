@@ -517,3 +517,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - On the evening of the first year's feast the storyteller gets "the year as the castle remembers it": each
        thread's last public word, or what the character changed (known as far as others saw it). Nothing is shown to
        the player as a list.
+
+280. **Family, people by standing, leads** (R7 of REWORK-ACADEMY.md, the rest of its UI package):
+     - `families` in the content (storm-born, wizarding family, old house, guild child, church ward), each a name and a
+       sentence. Creating a student offers one or "Not said" in the Origin step; stored in `player.family` (schema 23)
+       as soft state: the storyteller gets "Family: …" with the background, the status tab shows it. The Circle is
+       still chosen in play at the Trial (254), not on the form.
+     - The People tab groups people by how they stand with the character, closest first (Close to you, On good terms,
+       Known to you, Wary of you, Against you), and marks who is with the character.
+     - The Notes tab gathers notes whose subject is a hidden thread under "Leads", named by the thread's places and
+       people, never its title: a list of what the character found, not of what there is to find (262 stays: no quest
+       list). The R7 "threads tab" is this.

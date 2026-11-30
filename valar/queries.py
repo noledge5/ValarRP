@@ -294,6 +294,7 @@ class StatusResult(BaseModel):
     calendar: list[str] = []  # school year, term, exams, holidays (decision 266)
     cup_winners: list[tuple[int, str]] = []  # (year, Circle name)
     duel: str | None = None  # "Wendel Pfaff, 1 to 0" while a duel is on (decision 268)
+    family: str = ""  # a key of the content's families (decision 280)
 
 
 def look(
@@ -528,6 +529,7 @@ def status(
         level=rules.level(sum(row["ups"] for row in skills)),
         background=player["background"],
         keepsake=player["keepsake"],
+        family=player["family"],
         skills=[
             SkillView(
                 skill_id=row["skill_id"],

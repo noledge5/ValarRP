@@ -347,6 +347,23 @@ start_kits:
     money_pennies: 250
     items: {sweets: 10, pocket_knife: 1}
     description: "A League family: some money, a pocket knife, and sweets enough to buy a few friends."
+# decision 280: where a new student comes from (soft state; the cast treat them accordingly)
+families:
+  storm_born:
+    name: Storm-born
+    description: "An ordinary family; the gift woke after the century storm. Nobody at home knows what to make of it, and the old houses look down on you."
+  wizarding:
+    name: Wizarding family
+    description: "Your parents draw too. They have opinions about Circles and teachers, and letters from home come with advice."
+  old_house:
+    name: Old house
+    description: "An old dynasty of drawers. The name opens doors, makes enemies, and comes with expectations you did not choose."
+  guild:
+    name: Guild child
+    description: "Your family serves the crystal guild, which paid for your place and expects something back when you graduate."
+  church:
+    name: Church ward
+    description: "Raised in a church house. The church let you go to the academy and keeps an eye on you through the chaplain."
 titles:
   focus_crystal: family focus crystal
   signet_ring: signet ring

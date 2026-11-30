@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -67,6 +67,8 @@ MIGRATIONS: dict[int, str] = {
     21: "CREATE TABLE IF NOT EXISTS duel (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, npc_id TEXT NOT NULL,"
         " wins INTEGER NOT NULL DEFAULT 0 CHECK (wins BETWEEN 0 AND 2),"
         " losses INTEGER NOT NULL DEFAULT 0 CHECK (losses BETWEEN 0 AND 2), PRIMARY KEY (campaign_id, player_id)) STRICT",
+    # decision 280: the family a student comes from
+    22: "ALTER TABLE player ADD COLUMN family TEXT NOT NULL DEFAULT ''",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -104,6 +106,7 @@ CREATE TABLE IF NOT EXISTS player (
     charge_at     INTEGER NOT NULL DEFAULT 0 CHECK (charge_at >= 0),
     burn          INTEGER NOT NULL DEFAULT 0 CHECK (burn BETWEEN 0 AND 6),
     storm_marks   INTEGER NOT NULL DEFAULT 0 CHECK (storm_marks >= 0),
+    family        TEXT NOT NULL DEFAULT '',  -- a key of the content's families, or '' (decision 280)
     PRIMARY KEY (campaign_id, player_id)
 ) STRICT;
 

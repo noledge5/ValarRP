@@ -20,6 +20,8 @@ from valar.turns import stored_result
 STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
 MAX_STORY_EXCHANGES = 200  # ohne Skript: so weit reicht „Ältere Züge“
 # Reiter der Seitenleiste
+# decision 280: the People tab groups by how someone stands with the character
+RELATIONS = {2: "Close to you", 1: "On good terms", 0: "Known to you", -1: "Wary of you", -2: "Against you"}
 TABS = {"status": "Status", "schau": "Look", "karte": "Map", "personen": "People", "notizen": "Notes", "hilfe": "Help"}
 # Harte Folgen: Zeilen der Sitzung, die so beginnen, bekommen ein Etikett; die Zeile selbst bleibt ganz stehen.
 CONSEQUENCE_LABELS = (
@@ -626,6 +628,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         + (f'<h3>Pack</h3><ul class="liste">{pack}</ul>' if pack else "")
         + (f'<h3>Quests</h3><ul class="liste">{quests}</ul>' if quests else "")
         + (f"<h3>Keepsake</h3><p>{e(status.keepsake)}</p>" if status.keepsake else "")
+        + (f"<h3>Family</h3><p>{e(session.content.families[status.family].name)}</p>"
+           if status.family in session.content.families else "")
         + (f"<h3>Background</h3><p>{e(status.background)}</p>" if status.background else "")
     )
 
@@ -757,7 +761,7 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     notes = queries.facts(session.conn, campaign_id=session.campaign_id, player_id=session.player_id)
     cast = {member.npc_id: member for member in session.content.cast}
     circles = session.content.circles
-    items = []
+    groups: dict[int, list[str]] = {}  # decision 280: by how they stand with the character, closest first
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
         where = "here" if npc.location_id == status.location_id else (place.name if place else npc.location_id)
@@ -771,26 +775,52 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
         role = member.title if member and member.title else npc.template_title
         circle = circles[member.circle].name if member and member.circle in circles else ""
         tags = " · ".join(part for part in (role, circle, where, mood) if part)
-        items.append(
+        tags = ("with you · " if npc.follows else "") + tags
+        groups.setdefault(npc.attitude, []).append(
             f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(tags)}</small><br>{e(npc.description)}'
             + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
         )
-    return "<h2>People</h2>" + (
-        f'<ul class="personen">{"".join(items)}</ul>' if items else "<p>You have not met anyone yet.</p>"
+    if not groups:
+        return "<h2>People</h2><p>You have not met anyone yet.</p>"
+    return "<h2>People</h2>" + "".join(
+        f'<h3 class="haltung">{e(RELATIONS.get(attitude, rules.ATTITUDE_NAMES.get(attitude, "")))}</h3>'
+        f'<ul class="personen">{"".join(groups[attitude])}</ul>'
+        for attitude in sorted(groups, reverse=True)
     )
+
+
+def lead_name(content, key: str) -> str:
+    """A thread's notes under its places and people, never its title (decision 280: nothing gives a thread away)."""
+    thread = content.threads[key]
+    names = {member.npc_id: member.name for member in content.cast}
+    parts = [content.locations[p].name for p in thread.places if p in content.locations]
+    parts += [names[p] for p in thread.people if p in names]
+    return " · ".join(parts) or key
 
 
 def render_notes(session: cli.Session) -> str:
     notes = queries.facts(session.conn, campaign_id=session.campaign_id, player_id=session.player_id)
+    threads = session.content.threads
+    leads: dict[str, list[str]] = {}
     items = []
     for number, note in enumerate(notes):
         day, minute = rules.clock(note.game_minutes, session.content.start_minute_of_day)
         kind = "Rumor" if note.kind == "rumor" else "Fact"
-        items.append(
+        line = (
             f'<li{key_attr(f"note-{number}")}><small>Day {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
             f"<br>{e(note.text)}</li>"
         )
-    notes_html = f'<ul class="notizen">{"".join(items)}</ul>' if items else "<p>Nothing noted yet.</p>"
+        if note.subject in threads:  # decision 280: what the character found on one matter, together
+            leads.setdefault(note.subject, []).append(line)
+        else:
+            items.append(line)
+    leads_html = "".join(
+        f'<details class="spur" open><summary>{e(lead_name(session.content, key))} <small>({len(lines)})</small></summary>'
+        f'<ul class="notizen">{"".join(lines)}</ul></details>'
+        for key, lines in leads.items()
+    )
+    notes_html = (f"<h3>Leads</h3>{leads_html}" if leads_html else "") + (
+        f'<ul class="notizen">{"".join(items)}</ul>' if items else ("" if leads_html else "<p>Nothing noted yet.</p>"))
     diary = days.journal(session.conn, session.campaign_id, session.player_id)  # decision 264
     diary_html = "<h2>Diary</h2>" + "".join(
         f'<p class="tagebuch"><small>Day {day}</small><br>{e(text)}</p>' for day, text in diary) if diary else ""
