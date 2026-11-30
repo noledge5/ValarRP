@@ -494,3 +494,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      student already knows, from those the lessons teach (not the library books that no lesson teaches, not the sealed
      stacks). It starts at the learned mastery, like a formula learned in class. Without magic in the setting, no
      choice is shown.
+
+278. **Deleting characters, saved sheets, starting over** (asked by the author):
+     - Each character on the Characters page has Options: save the sheet for later, start over with the same sheet, or
+       delete. Both of the last need a ticked box. Before a character goes, its sheet is saved and the whole save is
+       copied to `backups/deleted-<id>-<save>-<time>.db` (outside the daily rotation; `python -m valar.backup
+       --restore` puts it back).
+     - A character alone in its game takes the whole game with it; in a shared game (the first campaign) only what is its
+       own goes, and the world and the others stay. Its take-back copies are dropped.
+     - Saved sheets ("Saved characters", `figuren.json` in the data folder, at most 50) are settings, not game state.
+       Every new character's sheet is saved as it was sent. A sheet saved from an older character takes its attributes
+       and skills as they are now (the strongest skills as main ones) and the first starting kit; the form says what no
+       longer fits. Using one fills the creation form; the character is made only when it is sent, as a new game (276).

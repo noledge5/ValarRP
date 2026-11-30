@@ -40,6 +40,16 @@ def copies(db_path: Path) -> list[Path]:
     return sorted(folder(Path(db_path)).glob(f"{Path(db_path).stem}-*.db"), reverse=True)
 
 
+def aside(db_path: Path, label: str, now: datetime) -> Path:
+    """A copy of the save outside the daily rotation, before something that cannot be taken back (decision 278)."""
+    db_path = Path(db_path)
+    target = folder(db_path) / f"{label}-{db_path.stem}-{now:%Y-%m-%d-%H%M%S}.db"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(target)) as out:
+        source.backup(out)
+    return target
+
+
 def restore(copy: Path, db_path: Path, now: datetime) -> Path:
     """Puts a backup back as the save. The save it replaces is kept as `replaced-<stem>-<time>.db`."""
     db_path = Path(db_path)

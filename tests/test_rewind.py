@@ -3,7 +3,7 @@
 import json
 import sqlite3
 
-from tests.helpers import CAMPAIGN, chat, location, set_game_minutes
+from tests.helpers import CAMPAIGN, add_player, chat, location, set_game_minutes
 from tests.test_web import (  # noqa: F401 (fixtures)
     PLAYER, SHEET, TO_TOWN, Browser, data_dir, decide, game_db, make_app, tell, test_wiki,
 )
@@ -109,3 +109,39 @@ def test_a_new_character_starts_a_game_of_its_own(game_db, data_dir, test_wiki):
     assert browser.get("/spiel/grete-mueller").code == 200 and browser.get(f"/spiel/{PLAYER}").code == 200
     again = browser.post("/erschaffen", SHEET)  # the same name twice is still refused
     assert again.code == 400 and "already a character" in again.text
+
+
+def test_a_character_can_be_deleted_and_its_sheet_used_again(game_db, data_dir, test_wiki):  # decision 278
+    browser = Browser(make_app(data_dir, test_wiki, FakeTransport(), settings=False))
+    assert browser.post("/erschaffen", SHEET).code in (302, 303)
+    page = browser.get("/").text
+    assert "Options" in page and "Start over with the same sheet" in page
+    assert browser.post("/figur/grete-mueller/loeschen", {"dann": "weg"}).code == 400  # not ticked
+    gone = browser.post("/figur/grete-mueller/loeschen", {"sicher": "1", "dann": "weg"})
+    assert gone.code in (302, 303)
+    conn = fresh(data_dir)
+    assert conn.execute("SELECT COUNT(*) FROM player WHERE player_id = 'grete-mueller'").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM campaign WHERE campaign_id = 'game-grete-mueller'").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM npc WHERE campaign_id = 'game-grete-mueller'").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM player WHERE player_id = ?", (PLAYER,)).fetchone()[0] == 1
+    assert list((data_dir / "backups").glob("deleted-grete-mueller-*.db"))
+    assert browser.get("/spiel/grete-mueller").code == 404
+    form = browser.get("/erschaffen").text
+    assert "Saved characters (1)" in form
+    again = browser.get("/erschaffen", "vorlage=grete-mueller").text
+    assert 'value="Grete Müller"' in again
+    assert browser.post("/erschaffen", SHEET).code in (302, 303)  # the same name is free again
+
+
+def test_deleting_one_of_two_in_a_shared_game_keeps_the_world(game_db, data_dir, test_wiki):  # decision 278
+    add_player(game_db, "zweite")
+    game_db.commit()
+    browser = Browser(make_app(data_dir, test_wiki, FakeTransport(), settings=False))
+    assert browser.post("/figur/does-not-exist/loeschen", {"sicher": "1"}).code == 404
+    saved = browser.post(f"/figur/{PLAYER}/vorlage", {})
+    assert saved.code in (302, 303) and "Sheet saved" in browser.get("/").text
+    restart = browser.post(f"/figur/{PLAYER}/loeschen", {"sicher": "1", "dann": "neu"})
+    assert restart.code in (302, 303) and "vorlage=" in restart.headers.get("Location", "")
+    conn = fresh(data_dir)
+    assert [row[0] for row in conn.execute("SELECT player_id FROM player")] == ["zweite"]
+    assert conn.execute("SELECT COUNT(*) FROM campaign WHERE campaign_id = ?", (CAMPAIGN,)).fetchone()[0] == 1
