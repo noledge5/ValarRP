@@ -104,6 +104,7 @@ ERROR_STEP = {
     "unknown_skill": "skills",
     "skill_locked": "skills",
     "unknown_kit": "ausruestung",
+    "unknown_formula": "herkunft",
 }
 
 e = html.escape
@@ -368,6 +369,23 @@ class App:
         body = self.create_form(form or proposal or Form(), error, step)
         return Response("400 Bad Request" if error else "200 OK", page("Create a character", body, "seite-erschaffen"))
 
+    def formula_choice(self, form: Form) -> str:
+        """Decision 277: one formula the lessons teach, known from home; or none."""
+        offered = character.starting_formulas(self.content)
+        if not offered:
+            return ""
+        chosen = form.get("formel")
+        options = "".join(
+            f'<option value="{e(f)}"{" selected" if f == chosen else ""}>'
+            f"{e(rules.FORMULAS[f].name)} · {e(rules.SKILLS[rules.FORMULAS[f].effect].name)}, {rules.FORMULAS[f].cost} charge</option>"
+            for f in offered
+        )
+        return (
+            '<label class="feld">A formula you already know from home (optional)'
+            f'<select name="formel"><option value="">None: I learn everything here</option>{options}</select></label>'
+            f'<p class="klein">Starts at mastery {rules.MAGIC.learned_mastery}, like a formula learned in class.</p>'
+        )
+
     def create_form(self, form: Form, error: str | None, step: str | None) -> str:
         """Ohne JavaScript ein langes Formular in Abschnitten; das Skript macht daraus Schritte und zählt mit."""
         wiki = self.wiki or default_wiki()
@@ -448,6 +466,7 @@ class App:
 <section class="schritt" id="schritt-ausruestung" data-schritt-name="ausruestung"><h2>Starting kit</h2>
 <div class="kits">{"".join(kits)}</div></section>
 <section class="schritt" id="schritt-herkunft" data-schritt-name="herkunft"><h2>Origin</h2>
+{self.formula_choice(form)}
 <label class="feld">Keepsake of little value
 <input name="gegenstand" maxlength="{character.MAX_KEEPSAKE}" value="{e(form.get("gegenstand"))}" required></label>
 <label class="feld">Background: origin, contacts, enemies (may stay empty)
@@ -1110,6 +1129,7 @@ def sheet_from(form: Form) -> character.CharacterSheet:
         kit_id=form.get("ausruestung"),
         keepsake=character.check_text(form.get("gegenstand"), character.MAX_KEEPSAKE),
         background=character.check_text(form.get("hintergrund"), character.MAX_BACKGROUND, required=False),
+        formula_id=form.get("formel") or None,
     )
 
 
@@ -1137,6 +1157,7 @@ def form_from(sheet: character.CharacterSheet) -> Form:
             "ausruestung": [sheet.kit_id],
             "gegenstand": [sheet.keepsake],
             "hintergrund": [sheet.background],
+            "formel": [sheet.formula_id or ""],
         }
     )
 

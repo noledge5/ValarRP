@@ -489,3 +489,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        stay in the first campaign. The page finds a character's game by its id; names stay unique across games.
      - Taking back (275) copies the whole save, so it also undoes what another character did after that input.
        With one player who plays one character at a time this does not come up; noted for later.
+
+277. **A formula from home** (R7; the open item of decision 255): creating a student offers one optional formula the
+     student already knows, from those the lessons teach (not the library books that no lesson teaches, not the sealed
+     stacks). It starts at the learned mastery, like a formula learned in class. Without magic in the setting, no
+     choice is shown.

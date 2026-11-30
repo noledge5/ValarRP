@@ -47,6 +47,7 @@ class CharacterSheet(BaseModel):
     kit_id: str
     keepsake: _text(1, MAX_KEEPSAKE)  # persönlicher Gegenstand ohne großen Wert, weicher Zustand
     background: _text(0, MAX_BACKGROUND) = ""  # frei erzählt, weicher Zustand
+    formula_id: str | None = None  # decision 277: one first-year formula the student already knows from home
 
     @property
     def player_id(self) -> str:
@@ -64,6 +65,7 @@ CharacterCode = Literal[
     "unknown_skill",
     "skill_locked",
     "unknown_kit",
+    "unknown_formula",
     "no_start_location",
     "unknown_campaign",
     "player_exists",
@@ -189,6 +191,20 @@ def random_sheet(content: Content, rng: random.Random) -> CharacterSheet:
     )
 
 
+def starting_formulas(content: Content) -> list[str]:
+    """The formulas a new student may already know (decision 277): those the lessons teach, none from books or the
+    sealed stacks. Empty in a setting without magic."""
+    if rules.MAGIC is None:
+        return []
+    taught = {formula_id for entry in content.timetable for formula_id in entry.teaches if formula_id in rules.FORMULAS}
+    return sorted(taught, key=lambda f: (rules.FORMULAS[f].effect, rules.FORMULAS[f].name))
+
+
+def check_formula(formula_id: str | None, content: Content) -> None:
+    if formula_id is not None and formula_id not in starting_formulas(content):
+        raise CharacterError("unknown_formula", "A new student can only know one formula the lessons teach.")
+
+
 def check_sheet(sheet: CharacterSheet, content: Content) -> None:
     """Prüft den ganzen Bogen gegen Regeln und Inhalt."""
     if content.start_location_id is None:
@@ -197,3 +213,4 @@ def check_sheet(sheet: CharacterSheet, content: Content) -> None:
     check_attributes(sheet.attributes)
     check_skills(sheet.main_skills, sheet.side_skills)
     check_kit(sheet.kit_id, content)
+    check_formula(sheet.formula_id, content)

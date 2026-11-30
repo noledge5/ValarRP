@@ -221,7 +221,10 @@ def create_character(
             background=sheet.background,
             keepsake=sheet.keepsake,
         )
-        apply_effects(conn, campaign_id, player_id, [AddItems(item_id=i, quantity=q) for i, q in kit.items.items()])
+        effects: list[Effect] = [AddItems(item_id=i, quantity=q) for i, q in kit.items.items()]
+        if sheet.formula_id is not None and rules.MAGIC is not None:  # decision 277: known from home
+            effects.append(AddFormula(formula_id=sheet.formula_id, mastery=rules.MAGIC.learned_mastery))
+        apply_effects(conn, campaign_id, player_id, effects)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")
