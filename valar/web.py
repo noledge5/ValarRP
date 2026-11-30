@@ -296,10 +296,33 @@ class App:
     # --- Figuren ---
 
     def players(self, conn: sqlite3.Connection) -> dict[str, str]:
+        """Every character, each in its own game (decision 276); the first campaign's come first on a clash."""
         rows = conn.execute(
-            "SELECT player_id, name FROM player WHERE campaign_id = ? ORDER BY name", (self.campaign_id,)
+            "SELECT player_id, name FROM player ORDER BY campaign_id != ?, name", (self.campaign_id,)
         )
-        return {row["player_id"]: row["name"] for row in rows}
+        found: dict[str, str] = {}
+        for row in rows:
+            found.setdefault(row["player_id"], row["name"])
+        return dict(sorted(found.items(), key=lambda item: item[1]))
+
+    def _campaign(self, conn: sqlite3.Connection, player_id: str) -> str:
+        """The game this character plays in (decision 276)."""
+        row = conn.execute(
+            "SELECT campaign_id FROM player WHERE player_id = ? ORDER BY campaign_id != ? LIMIT 1",
+            (player_id, self.campaign_id),
+        ).fetchone()
+        if row is None:
+            raise HttpError("404 Not Found", "There is no such character.")
+        return row["campaign_id"]
+
+    def _new_campaign(self, conn: sqlite3.Connection, player_id: str) -> str:
+        """A fresh game for a new character (decision 276): its own clock from the start, the cast in their places."""
+        campaign_id, number = f"game-{player_id}", 1
+        while conn.execute("SELECT 1 FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone():
+            number += 1
+            campaign_id = f"game-{player_id}-{number}"
+        apply.create_campaign(conn, campaign_id, content=self.content)
+        return campaign_id
 
     def index(self) -> Response:
         with closing(self._connect()) as conn:
@@ -308,7 +331,7 @@ class App:
                 return redirect("/erschaffen")
             cards = []
             for player_id, name in players.items():
-                status = queries.status(conn, campaign_id=self.campaign_id, player_id=player_id, content=self.content)
+                status = queries.status(conn, campaign_id=self._campaign(conn, player_id), player_id=player_id, content=self.content)
                 cards.append(
                     f'<li><a class="figur-karte" href="{e(play_url(player_id))}"><span class="figur-name">{e(name)}</span>'
                     f"<span>{e(status.location_name)}, day {status.clock.day}, {e(status.clock.time)}"
@@ -326,7 +349,10 @@ class App:
             try:
                 sheet = sheet_from(form)
                 with self.lock, closing(self._connect()) as conn:
-                    player_id = apply.create_character(conn, self.campaign_id, sheet, self.content)
+                    character.check_sheet(sheet, self.content)  # before a game is made for it
+                    if sheet.player_id in self.players(conn):
+                        raise character.CharacterError("player_exists", f"There is already a character named {sheet.name!r}.")
+                    player_id = apply.create_character(conn, self._new_campaign(conn, sheet.player_id), sheet, self.content)
                 if self.model_settings()[0] is not None:  # gleich mit einem Einstieg (Entscheidung 218)
                     try:
                         self.play(player_id, Form({"request_id": [new_request_id()], "einstieg": ["1"]}))
@@ -440,9 +466,9 @@ class App:
 
     # --- Spielen ---
 
-    def _player(self, conn: sqlite3.Connection, player_id: str) -> None:
-        if player_id not in self.players(conn):
-            raise HttpError("404 Not Found", "There is no such character.")
+    def _player(self, conn: sqlite3.Connection, player_id: str) -> str:
+        """Raises 404 for an unknown character; returns the game it plays in."""
+        return self._campaign(conn, player_id)
 
     def _game_master(
         self, conn: sqlite3.Connection, player_id: str, request_id: str | None = None
@@ -462,7 +488,7 @@ class App:
             call_log=self.journal.calls(player_id=player_id, request_id=request_id),
         )
         master = turn_pipeline.make_game_master(
-            settings.pipeline, conn, client, campaign_id=self.campaign_id, player_id=player_id, content=self.content,
+            settings.pipeline, conn, client, campaign_id=self._campaign(conn, player_id), player_id=player_id, content=self.content,
             wiki=self.wiki,
         )
         return master, None
@@ -475,7 +501,7 @@ class App:
             conn,
             out,
             player_id=player_id,
-            campaign_id=self.campaign_id,
+            campaign_id=self._campaign(conn, player_id),
             content=self.content,
             wiki=self.wiki,
             new_request_id=request_ids(request_id),
@@ -536,9 +562,9 @@ class App:
         with self.lock:
             backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
         with self.lock, closing(self._connect()) as conn:
-            self._player(conn, player_id)
+            campaign_id = self._player(conn, player_id)
             point = None
-            if not opening and not known_request(conn, self.campaign_id, request_id):  # decision 275
+            if not opening and not known_request(conn, campaign_id, request_id):  # decision 275
                 kind = "" if roll else (form.get("art") if form.get("art") in ("rede", "regie") else "handlung")
                 point = rewind.keep(self.db_path, player_id, rewind.Draft(text=text if not roll else "", kind=kind))
             session, problem = self._session(conn, player_id, out, request_id)
@@ -547,12 +573,12 @@ class App:
             try:
                 if not opening:
                     session.handle(line)
-                elif session.game_master is not None and not has_exchanges(conn, self.campaign_id, player_id):
+                elif session.game_master is not None and not has_exchanges(conn, campaign_id, player_id):
                     session.show_game_master(session.game_master.opening)
             except RequestIdConflict:
                 problem = "This form was already sent with a different input. Please reload the page."
             finally:
-                if point is not None and not known_request(conn, self.campaign_id, request_id):
+                if point is not None and not known_request(conn, campaign_id, request_id):
                     rewind.drop(point)  # the input left no turn behind: nothing to take back
             result = session.last_result
             if result is None or not result.replayed:  # erneut gesendet: die Vorschläge von damit bleiben
@@ -623,7 +649,7 @@ class App:
         last = conn.execute(
             "SELECT request_id, player_input, narration FROM exchange WHERE campaign_id = ? AND player_id = ?"
             " ORDER BY exchange_id DESC LIMIT 1",
-            (self.campaign_id, player_id),
+            (self._campaign(conn, player_id), player_id),
         ).fetchone()
         retry = ""
         if with_master and last and last["narration"] is None and REQUEST_ID.match(last["request_id"]):
@@ -702,9 +728,9 @@ class App:
         if not REQUEST_ID.match(form.get("request_id")):
             raise HttpError("400 Bad Request", "Form without a valid request_id. Please reload the page.")
         with self.lock, closing(self._connect()) as conn:
-            self._player(conn, player_id)
+            campaign_id = self._player(conn, player_id)
             try:
-                changed = apply.edit_narration(conn, self.campaign_id, player_id, form.get("zug"), form.get("text"))
+                changed = apply.edit_narration(conn, campaign_id, player_id, form.get("zug"), form.get("text"))
             except ValueError as error:
                 raise HttpError("400 Bad Request", str(error)) from None
         if not changed:
@@ -747,7 +773,7 @@ class App:
             self._player(conn, player_id)
             row = conn.execute(
                 "SELECT player_input, narration FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
-                (self.campaign_id, player_id, turn),
+                (self._campaign(conn, player_id), player_id, turn),
             ).fetchone()
         if row is None:
             raise HttpError("404 Not Found", "There is no such turn.")

@@ -3,9 +3,9 @@
 import json
 import sqlite3
 
-from tests.helpers import chat, location
+from tests.helpers import CAMPAIGN, chat, location, set_game_minutes
 from tests.test_web import (  # noqa: F401 (fixtures)
-    PLAYER, TO_TOWN, Browser, data_dir, decide, game_db, make_app, tell, test_wiki,
+    PLAYER, SHEET, TO_TOWN, Browser, data_dir, decide, game_db, make_app, tell, test_wiki,
 )
 from tests.helpers import FakeTransport
 from valar import rewind, web
@@ -89,3 +89,23 @@ def test_a_note_to_the_game_master_goes_as_the_author_not_the_character(game_db,
     assert "Author's note: Es ist noch Nacht" in json.dumps(transport.requests[0]["body"]["messages"], ensure_ascii=False)
     page = browser.get(f"/spiel/{PLAYER}")
     assert "Note to the game master" in page.text and "Author&#x27;s note:" not in page.text
+
+
+def test_a_new_character_starts_a_game_of_its_own(game_db, data_dir, test_wiki):  # decision 276
+    set_game_minutes(game_db, 5 * 24 * 60)  # the first character is on day 6
+    game_db.commit()
+    browser = Browser(make_app(data_dir, test_wiki, FakeTransport(), settings=False))
+    created = browser.post("/erschaffen", SHEET)
+    assert created.code in (302, 303)
+    conn = fresh(data_dir)
+    games = dict(conn.execute("SELECT player_id, campaign_id FROM player").fetchall())
+    assert games[PLAYER] == CAMPAIGN and games["grete-mueller"] == "game-grete-mueller"
+    minutes = dict(conn.execute("SELECT campaign_id, game_minutes FROM campaign").fetchall())
+    assert minutes[CAMPAIGN] == 5 * 24 * 60 and minutes["game-grete-mueller"] < 24 * 60  # day 1 for the new one
+    people = conn.execute("SELECT COUNT(*) FROM npc WHERE campaign_id = 'game-grete-mueller'").fetchone()[0]
+    assert people == conn.execute("SELECT COUNT(*) FROM npc WHERE campaign_id = ?", (CAMPAIGN,)).fetchone()[0]
+    index = browser.get("/").text
+    assert "day 6" in index and "day 1" in index
+    assert browser.get("/spiel/grete-mueller").code == 200 and browser.get(f"/spiel/{PLAYER}").code == 200
+    again = browser.post("/erschaffen", SHEET)  # the same name twice is still refused
+    assert again.code == 400 and "already a character" in again.text

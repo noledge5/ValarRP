@@ -481,3 +481,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        says nor does it, do not mention it. Measured with Grok 4.7 on a copy of the live save: a note putting Lene
        asleep by the fire was followed in the next reply, without the character acting and without naming the note;
        taking it back restored the clock (06:20 to 06:15) and put the note back in the field.
+
+276. **A new character is a new game** (asked by the author: a new character must start at the beginning, not on the
+     day the others have reached):
+     - The web page creates every new character in a campaign of its own (`game-<player_id>`): its own clock from day 1,
+       the cast where the timetable puts them, the year's threads and calendar from the start. Characters made before
+       stay in the first campaign. The page finds a character's game by its id; names stay unique across games.
+     - Taking back (275) copies the whole save, so it also undoes what another character did after that input.
+       With one player who plays one character at a time this does not come up; noted for later.
