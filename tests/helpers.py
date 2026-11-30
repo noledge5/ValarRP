@@ -198,6 +198,7 @@ def dump_state(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
     tables = [
         row["name"]
         for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+        if not row["name"].startswith("recall")  # the recall index is derived from the tables (decision 283)
     ]
     return {
         table: [tuple(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]

@@ -249,7 +249,8 @@ class Storyteller(GameMaster):
                              " propose no time.")
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         story = _story(reply.value.text)
-        manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle)}
+        manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
+                                       "recalled": len(memory.recalled)}
         applied = self._apply(request_id, reply.value.changes, check=None, manifest=manifest, said=text,
                               appointment=appointment, ending=ending, rolling=can_roll and reply.value.roll is not None)
         ideas = _suggestions(reply.value.ideas)

@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, queries, rules
+from valar import apply, context, days, queries, recall, rules
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -289,6 +289,8 @@ class _Memory:
     days: list[str] = field(default_factory=list)  # summaries of earlier days (decision 264)
     lasting: list[str] = field(default_factory=list)
     last_narration: str = ""
+    first_verbatim: int | None = None  # the oldest exchange in the history, word for word (decision 283)
+    recalled: list[str] = field(default_factory=list)  # older moments the input touches (decision 283)
 
 
 class GameMaster:
@@ -403,7 +405,8 @@ class GameMaster:
                     place=place, ideas=_ideas(choice.ideas), more=paid,
                 )
             action = ACTIONS.validate_python(choice.model_dump())
-            manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle)}
+            manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
+                                           "recalled": len(memory.recalled)}
             turn = self._submit_step(request_id, "a", action, revision, manifest)
             more, skipped = self._submit_more(request_id, turn, [ACTIONS.validate_python(t.model_dump()) for t in then])
         else:
@@ -749,6 +752,7 @@ class GameMaster:
                 entry += "\nCorrections (did not happen): " + " / ".join(row["corrections"].splitlines())
             if verbatim < HISTORY_EXCHANGES and context.estimate_tokens(entry) <= remaining:
                 memory.history.insert(0, entry)
+                memory.first_verbatim = row["exchange_id"]
                 remaining -= context.estimate_tokens(entry)
                 verbatim += 1
                 if not memory.last_narration:
@@ -827,9 +831,16 @@ class GameMaster:
             parts += ["# Earlier days", *(f"- {line}" for line in memory.days), ""]
         if memory.chronicle:
             parts += ["# Chronicle", *(f"- {line}" for line in memory.chronicle), ""]
+        rendered = built.render(actions=False)
+        memory.recalled = [hit.line() for hit in recall.recall(
+            self.conn, self.campaign_id, self.player_id, text, start_minute=self.content.start_minute_of_day,
+            before_exchange=memory.first_verbatim, seen="\n".join([*parts, *memory.history, rendered]))]
+        if memory.recalled:  # decision 283
+            parts += ["# Remembered (older moments the player's words touch; they happened as written)",
+                      *(f"- {line}" for line in memory.recalled), ""]
         if memory.history:
             parts += ["# So far", "\n\n".join(memory.history), ""]
-        parts += [built.render(actions=False), "", "# Player input", text, "", *tail]
+        parts += [rendered, "", "# Player input", text, "", *tail]
         return [{"role": "system", "content": self.prompt}, {"role": "user", "content": "\n".join(parts)}]
 
     def _choices(self, built: context.TurnContext) -> _Choices:
