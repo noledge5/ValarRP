@@ -19,6 +19,8 @@ from valar.models import (
     AddTalk,
     Appoint,
     ChangeThread,
+    LoseNpc,
+    SetNpcGone,
     Duel,
     SetDuel,
     SetThreadOutcome,
@@ -265,6 +267,28 @@ def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id
                      AddTalk(day=day, text=action.text)])
 
 
+def _resolve_lose_npc(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: LoseNpc,
+                      content: Content) -> Resolution:
+    """Someone dies or vanishes (decision 282): only someone here or of a questline the character is on. That a
+    failure came first, the turn checks before it asks."""
+    row = conn.execute("SELECT name, location_id, gone FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                       (campaign_id, action.npc_id)).fetchone()
+    if row is None:
+        return Rejected("unknown_npc", "There is no such person.")
+    if row["gone"] is not None:
+        return Rejected("already_gone", "That person is already gone.")
+    here = _check_player(conn, campaign_id, player_id)
+    on = {r[0] for r in conn.execute("SELECT DISTINCT subject FROM fact WHERE campaign_id = ? AND player_id = ?",
+                                     (campaign_id, player_id))}
+    linked = any(action.npc_id in thread.people for key, thread in content.threads.items() if key in on)
+    if row["location_id"] != (here["location_id"] if here else None) and not linked:
+        return Rejected("not_at_stake", "Only someone here or in a questline the character is on.")
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    said = "is dead" if action.how == "dead" else "has vanished"
+    return Accepted([SetNpcGone(npc_id=action.npc_id, how=action.how, why=action.why),
+                     AddTalk(day=day, text=f"{row['name']} {said}: {action.why}"[:300])])
+
+
 def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
           effects: list[Effect]) -> list[Effect]:
     """The character's deeds others see become talk of the castle (decision 267)."""
@@ -372,7 +396,7 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
     day, minute = rules.clock(now + minutes, content.start_minute_of_day)
     rows = {
         row["npc_id"]: row
-        for row in conn.execute("SELECT npc_id, location_id, follows FROM npc WHERE campaign_id = ?", (campaign_id,))
+        for row in conn.execute("SELECT npc_id, location_id, follows, gone FROM npc WHERE campaign_id = ?", (campaign_id,))
     }
     moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
     meeting = {  # decision 265: whoever has an appointment with the character waits there
@@ -382,15 +406,12 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         if appointment_minute(row["day"], row["start"], content) - APPOINTMENT_EARLY <= now + minutes
         < appointment_minute(row["day"], row["start"], content) + APPOINTMENT_MINUTES
     }
-    changed = dict(conn.execute("SELECT thread, day FROM thread_outcome WHERE campaign_id = ?", (campaign_id,)).fetchall())
-    gone = schedule.departed(content, day, changed)  # decision 281
     moves = []
     for member in content.cast:
         row = rows.get(member.npc_id)
-        if row is None or row["follows"] is not None or member.npc_id in moved_along:
+        if row is None or row["follows"] is not None or row["gone"] is not None or member.npc_id in moved_along:
             continue
-        target = schedule.AWAY if member.npc_id in gone else (
-            meeting.get(member.npc_id) or schedule.where(content, member, day, minute))
+        target = meeting.get(member.npc_id) or schedule.where(content, member, day, minute)
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
     return moves
@@ -467,6 +488,8 @@ def _resolve(
             return _resolve_duel(conn, campaign_id, player_id, action, content)
         case ChangeThread():  # decision 267
             return _resolve_change_thread(conn, campaign_id, player_id, action, content)
+        case LoseNpc():  # decision 282
+            return _resolve_lose_npc(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")

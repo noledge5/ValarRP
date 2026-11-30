@@ -19,6 +19,7 @@ from valar.models import (
     AddTalk,
     SetDuel,
     SetThreadOutcome,
+    SetNpcGone,
     AwardPoints,
     SetAppointment,
     SetDemerits,
@@ -340,6 +341,10 @@ def apply_effects(
             case SetThreadOutcome():  # decision 267
                 conn.execute("INSERT OR REPLACE INTO thread_outcome (campaign_id, thread, day, text) VALUES (?, ?, ?, ?)",
                              (campaign_id, effect.thread, effect.day, effect.text))
+            case SetNpcGone():  # decision 282
+                conn.execute("UPDATE npc SET gone = ?, gone_why = ?, location_id = ?, follows = NULL"
+                             " WHERE campaign_id = ? AND npc_id = ?",
+                             (effect.how, effect.why, schedule.GONE, campaign_id, effect.npc_id))
             case AddTalk():
                 conn.execute("INSERT INTO talk (campaign_id, day, text) VALUES (?, ?, ?)",
                              (campaign_id, effect.day, effect.text))

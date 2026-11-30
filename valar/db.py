@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -69,6 +69,9 @@ MIGRATIONS: dict[int, str] = {
         " losses INTEGER NOT NULL DEFAULT 0 CHECK (losses BETWEEN 0 AND 2), PRIMARY KEY (campaign_id, player_id)) STRICT",
     # decision 280: the family a student comes from
     22: "ALTER TABLE player ADD COLUMN family TEXT NOT NULL DEFAULT ''",
+    # decision 282: someone dies or vanishes after a failure
+    23: "ALTER TABLE npc ADD COLUMN gone TEXT CHECK (gone IN ('dead', 'vanished'));"
+        " ALTER TABLE npc ADD COLUMN gone_why TEXT NOT NULL DEFAULT '' CHECK (length(gone_why) <= 200)",
 }
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
@@ -337,6 +340,8 @@ CREATE TABLE IF NOT EXISTS npc (
     secret        TEXT NOT NULL DEFAULT '',  -- ab der zweiten Begegnung, nur für den Spielleiter (Entscheidung 239)
     money_pennies INTEGER NOT NULL DEFAULT 0 CHECK (money_pennies >= 0),
     follows       TEXT,  -- the player_id this NPC accompanies, else NULL (decision 252)
+    gone          TEXT CHECK (gone IN ('dead', 'vanished')),  -- after a failure on a questline (decision 282)
+    gone_why      TEXT NOT NULL DEFAULT '' CHECK (length(gone_why) <= 200),
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 

@@ -236,18 +236,6 @@ class ScheduleEntry(BaseModel):
         return self
 
 
-class ThreadEvent(BaseModel):
-    """Something a thread does on a game day whether or not the player is there (decision 262). `public`: the castle
-    talks about it; otherwise only who looks at the thread's places and people can come across it."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    day: int = Field(ge=1)  # within the thread's school year (decision 281)
-    text: str = Field(min_length=1, max_length=300)
-    public: bool = True
-    leaves: tuple[str, ...] = ()  # cast who are gone from the school from this day on (decision 281)
-
-
 class FamilyDef(BaseModel):
     """A family a new student can come from (decision 280): soft state the storyteller and the cast go by."""
 
@@ -258,9 +246,10 @@ class FamilyDef(BaseModel):
 
 
 class ThreadDef(BaseModel):
-    """A hidden thread of the school year (decision 262): no quest, no marker. Its traces lie at its places and with its
-    people; the truth is given to the storyteller only once the character has noted two traces; its events happen on
-    their day regardless."""
+    """A questline (decisions 262 and 282): a secret with its backstory, no quest marker, no timeline, no ending. Its
+    traces lie at its places, with its people, and in talk of it (`words`); the truth is given to the storyteller only
+    once the character has noted two traces. Nothing happens by the calendar; what changes, the character changes, and
+    `stakes` say what a failure can cost."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -269,8 +258,9 @@ class ThreadDef(BaseModel):
     places: tuple[str, ...] = ()
     people: tuple[str, ...] = ()
     traces: tuple[str, ...] = Field(min_length=1)
-    events: tuple[ThreadEvent, ...] = ()
-    year: int = Field(default=1, ge=1)  # the school year it belongs to (decision 281)
+    words: tuple[str, ...] = ()  # talk of these brings the questline into the scene (decision 282)
+    stakes: str = Field(default="", max_length=400)  # what a failure can cost: hurt, death, someone lost (282)
+    year: int = Field(default=1, ge=1)  # the school year from which the secret exists (decisions 281, 282)
 
 
 class Content(BaseModel):
@@ -384,12 +374,6 @@ class Content(BaseModel):
             for who in thread.people:
                 if who not in ids:
                     raise ValueError(f"thread {key}: unknown person {who!r}")
-            for event in thread.events:
-                for who in event.leaves:
-                    if who not in ids:
-                        raise ValueError(f"thread {key}: unknown person leaving {who!r}")
-                if self.year is not None and event.day > self.year.days:
-                    raise ValueError(f"thread {key}: day {event.day} is past the end of the school year")
         for entry in self.timetable:
             if entry.location_id not in self.locations:
                 raise ValueError(f"timetable {entry.what}: unknown place {entry.location_id!r}")

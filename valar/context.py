@@ -167,7 +167,7 @@ def build_context(
     said = f"{player_input}\n{narration}".casefold()
     close = set(present) if len(present) <= CROWD else {
         npc.npc_id for npc in seen.npcs if any(part.casefold() in said for part in npc.name.split() if len(part) > 3)}
-    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn)
+    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn, said)
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description else ""
@@ -190,16 +190,23 @@ def build_context(
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
     # The written cast who are not here, one line each, so the model uses them and invents no doubles (254).
+    # Decision 282: names only, so no doubles are invented; who is named gets their line; the dead and vanished apart.
     school_year = schedule.year_of(content, status.clock.day)[0]
-    changed = {key: when for key, (when, _) in queries.thread_changes(conn, campaign_id).items()}
-    gone = schedule.departed(content, status.clock.day, changed)  # decision 281
+    gone = {row[0]: (row[1], row[2]) for row in conn.execute(
+        "SELECT npc_id, gone, gone_why FROM npc WHERE campaign_id = ? AND gone IS NOT NULL", (campaign_id,))}
     away = [m for m in content.cast if m.npc_id not in present and m.npc_id not in gone]
-    if away or gone:
-        roster = "; ".join(f"{m.name} ({_cast_note(m, content, school_year)})" for m in away)
-        left = [m.name for m in content.cast if m.npc_id in gone]
-        if left:
-            roster += ("; " if roster else "") + f"Gone from the school (never place them here): {', '.join(left)}"
-        candidates.append(("schule", "schule", [("full", roster)]))
+    named = [m for m in away if any(part.casefold() in said for part in m.name.split() if len(part) > 3)]
+    parts = [f"{m.name} ({_cast_note(m, content, school_year)})" for m in named]
+    rest = [m.name for m in away if m not in named]
+    if rest:
+        parts.append("Also at school: " + ", ".join(rest))
+    names = {row[0]: row[1] for row in conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (campaign_id,))}
+    for how, label in (("dead", "Dead"), ("vanished", "Vanished, nobody knows where")):
+        who = [f"{names.get(n, n)} ({why})" for n, (h, why) in gone.items() if h == how]
+        if who:
+            parts.append(f"{label}: {'; '.join(who)}")
+    if parts:
+        candidates.append(("schule", "schule", [("full", "; ".join(parts))]))
 
     # 3. Notizen: zuerst die zum Ort, zu anwesenden NPCs und zu Genanntem, dann die neuesten.
     mentioned = _mentioned(world, f"{player_input}\n{narration}")
@@ -256,64 +263,49 @@ def build_context(
 
 
 def _threads(campaign_id: str, content: Content, status: queries.StatusResult, location_id: str, present: set[str],
-             notes: list, conn: sqlite3.Connection | None = None) -> list[tuple[str, str, list[tuple[Level, str]]]]:
-    """The year's hidden threads in this scene (decision 262): only threads whose places or people are here, a trace
-    in passing only when the code's hint falls, the truth only after the character has noted enough traces; public
-    events of the last days as talk of the castle."""
+             notes: list, conn: sqlite3.Connection | None = None, said: str = "",
+             ) -> list[tuple[str, str, list[tuple[Level, str]]]]:
+    """The questlines in this scene (decisions 262 and 282): only those whose places or people are here or whose words
+    are spoken, a trace in passing only when the code's hint falls, the truth only after the character has noted enough
+    traces, the stakes once the character is on it. No timeline: what has changed, the character changed."""
     day, minute = status.clock.day, schedule.minute_of(status.clock.time)
     school_year = schedule.year_of(content, day)[0]
-
-    def when(thread, event) -> int:  # decision 281: an event's day is within its thread's year
-        return schedule.event_day(content, thread.year, event.day)
-    outcomes = {row[0]: (row[1], row[2]) for row in conn.execute(
-        "SELECT thread, day, text FROM thread_outcome WHERE campaign_id = ?", (campaign_id,))} if conn else {}
+    outcomes = queries.thread_changes(conn, campaign_id) if conn else {}
     deeds = [f"Day {row[0]}: {row[1]}" for row in conn.execute(  # decision 267
         "SELECT day, text FROM talk WHERE campaign_id = ? AND day > ? ORDER BY talk_id DESC LIMIT 6",
         (campaign_id, day - RECENT_DAYS))][::-1] if conn else []
     out: list[tuple[str, str, list[tuple[Level, str]]]] = []
-    talk = []
-    for key, thread in content.threads.items():
-        on_it = any(note.subject == key for note in notes)
-        changed = outcomes.get(key)
-        for event in thread.events:
-            if changed is not None and when(thread, event) > changed[0]:  # the character's outcome replaces the script
-                continue
-            if event.public and day - RECENT_DAYS < when(thread, event) <= day:
-                talk.append(f"Day {when(thread, event)}: {event.text}" + (
-                    " (The character was on this before: if their notes show they acted, it went as their actions make"
-                    " likely.)" if on_it else ""))
-    talk += deeds
-    if talk:
-        out.append(("gerede", "gerede", [("full", " ".join(talk))]))
+    if deeds:
+        out.append(("gerede", "gerede", [("full", " ".join(deeds))]))
     remembered = year_remembered(content, day, outcomes)
     if remembered:
         out.append(("gerede", "jahr", [("full", remembered)]))
     hinted = False
     for key, thread in content.threads.items():
-        if location_id not in thread.places and not present & set(thread.people):
+        if thread.year > school_year:  # a secret of a later year does not exist yet (decision 282)
+            continue
+        spoken = any(_said(word, said) for word in thread.words)
+        if location_id not in thread.places and not present & set(thread.people) and not spoken:
             continue
         found = sum(1 for note in notes if note.subject == key)
-        if thread.year != school_year and not found:  # another year's thread: only if the character is on it (281)
-            continue
-        hint = not hinted and hint_falls(campaign_id, key, day, minute)
+        hint = not hinted and not spoken and hint_falls(campaign_id, key, day, minute)
         hinted = hinted or hint
-        parts = [f'{thread.title} (note subject "{key}"). Traces here, for when the character looks, asks, follows or'
+        parts = [f'{thread.title} (note subject "{key}"). Traces, for when the character looks, asks, follows or'
                  f" waits (use these, invent no others): {' '.join(thread.traces)}"]
-        changed = outcomes.get(key)
-        hidden = [event.text for event in thread.events if not event.public and when(thread, event) <= day
-                  and (changed is None or when(thread, event) <= changed[0])]
-        if hidden:
-            parts.append("Has happened, unknown around the school: " + " ".join(hidden))
+        if found >= 1 and thread.stakes:
+            parts.append(f"At stake when the character meddles and fails (a failed roll, being caught): {thread.stakes}"
+                         ' Only after such a failure may someone die or vanish: {"type": "gone", "who": "name", "how":'
+                         ' "dead" or "vanished", "why": "one sentence"}.')
         if found >= TRUTH_AFTER:
             parts.append("The truth, which can come out now if the character pushes (a won roll, a confession, a find):"
                          f" {thread.truth}")
-            if changed is None:
-                parts.append(f'When the character\'s own deed changes how this goes (they report it, stop it, expose'
-                             f' or help someone), add the change {{"type": "thread", "key": "{key}", "outcome": "one'
-                             f' sentence"}}.')
+        changed = outcomes.get(key)
+        if changed is None and found >= TRUTH_AFTER:
+            parts.append(f'When the character\'s own deed changes how this goes (they report it, stop it, expose'
+                         f' or help someone), add the change {{"type": "thread", "key": "{key}", "outcome": "one'
+                         f' sentence"}}.')
         if changed is not None:
-            parts.append(f"The character changed this on day {changed[0]}: {changed[1]} What follows comes from that,"
-                         " not from the script.")
+            parts.append(f"The character changed this on day {changed[0]}: {changed[1]} What follows comes from that.")
         parts.append(f'A trace the character finds becomes a note with subject "{key}".')
         parts.append("This scene may show one trace in passing, in the background, with nobody pointing at it."
                      if hint else "Do not bring it up unless the character does.")
@@ -321,29 +313,25 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
     return out
 
 
+def _said(word: str, text: str) -> bool:
+    """A trigger word as a whole word or phrase in what was said (decision 282)."""
+    return bool(word) and re.search(rf"(?<!\w){re.escape(word.casefold())}(?!\w)", text) is not None
+
+
 def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, str]]) -> str | None:
-    """On the day of the end-of-year feast (decision 279; every year, 281): how each thread of this year ended, as the
-    castle knows it (its last public event), or as the character changed it. For the Rector's speech and the tables."""
+    """On the day of the end-of-year feast (decisions 279, 282): what the character changed this year, as the castle
+    saw it. Nothing scripted: a year in which the character changed nothing is not summed up."""
     if content.year is None or not content.threads or schedule.term_of(content, day) is None:
         return None
     year, day_of_year = schedule.year_of(content, day)
     if day_of_year != content.year.terms[-1].last:
         return None
-    lines = []
-    for key, thread in content.threads.items():
-        if thread.year != year:
-            continue
-        if key in outcomes:
-            lines.append(f"{thread.title}: the character's doing (day {outcomes[key][0]}): {outcomes[key][1]}")
-            continue
-        last = [event for event in thread.events
-                if event.public and schedule.event_day(content, thread.year, event.day) <= day][-1:]
-        if last:
-            lines.append(f"{thread.title}: {last[0].text}")
+    lines = [f"{content.threads[key].title}: {text}" for key, (when, text) in outcomes.items()
+             if key in content.threads and schedule.year_of(content, when)[0] == year]
     if not lines:
         return None
-    return ("Tonight is the end-of-year feast. The year as the castle remembers it, for the speeches and the talk at the"
-            " tables (what the character changed is known only as far as others saw it): " + " ".join(lines))
+    return ("Tonight is the end-of-year feast. What the character changed this year, known as far as others saw it,"
+            " for the speeches and the talk at the tables: " + " ".join(lines))
 
 
 def hint_falls(campaign_id: str, key: str, day: int, minute: int) -> bool:

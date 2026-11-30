@@ -546,3 +546,23 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        character's notes. In a crowd (more than five here) only the people named in the input or the last narration
        get their whole line; the others get name, role and attitude. Measured: a meal now uses about 1100 tokens and
        drops nothing.
+
+282. **An open sandbox: questlines, no timeline** (asked by the author: "the storyteller deciding such things is way too
+     linear"; "an open free-will sandbox with some secrets and backstory"; "no endings; questlines, and by failure
+     people can die or vanish"). Replaces the dated events of 262, the endings of 279 and the leaving of 281:
+     - A thread is a questline: a secret, its backstory (truth), traces, places, people, `words` and `stakes`. No dated
+       events, no endings: nothing happens because a day comes. Secrets wait until someone digs; a later year adds
+       secrets (`year`: from which school year it exists) and takes none away.
+     - A questline enters a scene at its places, with its people, or when its words are spoken (in the input or the last
+       narration). The truth after two traces stays (262); the stakes come once the character has one note on it.
+     - Only the price of a failure: after a failed roll the code decided, the change `{"type": "gone", "who", "how":
+       "dead" or "vanished", "why"}` may take someone here or someone of a questline the character is on. Without a
+       failure it is refused with a correction. The gone (schema 24: `npc.gone`, `gone_why`) leave every scene and
+       timetable, the roster names them as dead or vanished, the castle talks about it, the People tab lists them
+       apart. Vanished people can be found again later (the flexible cast, next).
+     - What the character changed (267) is the only thing the end-of-year feast remembers.
+     - Relevance: the roster of absent people is names only ("Also at school: …"); whoever is named gets their line.
+     - Storyteller rules 17 (a crowd is background; name who is there when the character looks around) and 18 (the
+       world is open; death or loss only through "gone"). Checked with Grok on a lunch scene with 21 people: a look
+       around named who sat where without playing anyone out; asking Wendel about the dark stall brought the
+       questline in, Wendel knew nothing, nothing leaked.

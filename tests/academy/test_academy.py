@@ -129,8 +129,8 @@ def test_the_one_call_turn_runs_the_school_day(conn):
     master.play("r1", "I go up to the feast.")
     assert clock(conn).time == "20:00" and where(conn, "raabe") == "storm_hall"
     prompt = transport.requests[0]["body"]["messages"][1]["content"]
-    assert "Henrike Vossberg (she; Wardstone prefect, seventeen)" in prompt
-    assert "Rector Mechthild Raabe (she; Rector of Sturmfels, teaches History of the Realms)" in prompt
+    assert "Also at school: " in prompt and "Henrike Vossberg" in prompt  # names only (decision 282)
+    assert "Henrike Vossberg (she;" not in prompt and "Rector Mechthild Raabe" in prompt
     assert "\nCircles: Ironwind (Force)" in prompt
 
     chosen = master.play("r2", "I choose Farsight.")

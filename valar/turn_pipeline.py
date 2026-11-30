@@ -25,6 +25,7 @@ from valar.changes import (
     DuelChange,
     MakeAppointment,
     ThreadChange,
+    GoneChange,
     LearnSpell,
     DIFFICULTY_WORDS,
     FOUND,
@@ -73,6 +74,7 @@ from valar.models import (
     SneakMove,
     Appoint,
     ChangeThread,
+    LoseNpc,
     Duel,
     GivePoints,
     LearnFormula,
@@ -139,6 +141,8 @@ CHANGE_FORMS = (
     '- {"type": "appointment", "who": "name" or null, "place": "place name", "day": "today" or "tomorrow" or a weekday,'
     ' "at": "HH:MM", "what": "short"}: only when the character agrees to meet someone at a set time; the code keeps it',
     '- {"type": "thread", "key": "…", "outcome": "one sentence"}: only where a hidden thread in the state says so',
+    '- {"type": "gone", "who": "name", "how": "dead" or "vanished", "why": "one sentence"}: only as the price of a'
+    ' failed roll the code decided, when the failure costs someone their life or they are lost',
     '- {"type": "duel", "with": "name" or null}: a formal duel with someone here begins (both agree, wands out);'
     ' null: the character yields a duel that is on',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
@@ -653,6 +657,15 @@ class Storyteller(GameMaster):
                 if npc_id is None:
                     return None, t("not_here", who=change.with_)
                 return Duel(npc_id=npc_id), ""
+            case GoneChange():  # decision 282: only as the price of a failure
+                if not failed:
+                    return None, t("gone_needs_failure", who=change.who)
+                people = {row[0]: row[1] for row in self.conn.execute(
+                    "SELECT npc_id, name FROM npc WHERE campaign_id = ? AND gone IS NULL", (self.campaign_id,))}
+                npc_id = match(change.who, here) or match(change.who, people)
+                if npc_id is None:
+                    return None, t("not_here", who=change.who)
+                return LoseNpc(npc_id=npc_id, how=change.how, why=_clean(change.why)[:200]), ""
             case ThreadChange():  # decision 267
                 key = match(change.key, {k: thread.title for k, thread in self.content.threads.items()})
                 if key is None:

@@ -21,7 +21,9 @@ STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
 MAX_STORY_EXCHANGES = 200  # ohne Skript: so weit reicht „Ältere Züge“
 # Reiter der Seitenleiste
 # decision 280: the People tab groups by how someone stands with the character
-RELATIONS = {2: "Close to you", 1: "On good terms", 0: "Known to you", -1: "Wary of you", -2: "Against you"}
+RELATIONS = {2: "Close to you", 1: "On good terms", 0: "Known to you", -1: "Wary of you", -2: "Against you",
+             -9: "Dead or vanished"}
+GONE_GROUP = -9  # decision 282
 TABS = {"status": "Status", "schau": "Look", "karte": "Map", "personen": "People", "notizen": "Notes", "hilfe": "Help"}
 # Harte Folgen: Zeilen der Sitzung, die so beginnen, bekommen ein Etikett; die Zeile selbst bleibt ganz stehen.
 CONSEQUENCE_LABELS = (
@@ -764,8 +766,7 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     groups: dict[int, list[str]] = {}  # decision 280: by how they stand with the character, closest first
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
-        where = "here" if npc.location_id == status.location_id else (
-            "gone from Sturmfels" if npc.location_id == schedule.AWAY else place.name if place else npc.location_id)
+        where = "here" if npc.location_id == status.location_id else (place.name if place else npc.location_id)
         about = [
             n.text for n in notes
             if n.source_npc_id == npc.npc_id or (n.subject and n.subject.casefold() in npc.name.casefold())
@@ -778,7 +779,9 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
         circle = circles[member.circle].name if member and member.circle in circles else ""
         tags = " · ".join(part for part in (role, circle, where, mood) if part)
         tags = ("with you · " if npc.follows else "") + tags
-        groups.setdefault(npc.attitude, []).append(
+        if npc.gone:  # decision 282
+            tags = f"{'dead' if npc.gone == 'dead' else 'vanished'} · " + " · ".join(p for p in (role, circle) if p)
+        groups.setdefault(GONE_GROUP if npc.gone else npc.attitude, []).append(
             f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(tags)}</small><br>{e(npc.description)}'
             + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
         )
@@ -787,7 +790,7 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     return "<h2>People</h2>" + "".join(
         f'<h3 class="haltung">{e(RELATIONS.get(attitude, rules.ATTITUDE_NAMES.get(attitude, "")))}</h3>'
         f'<ul class="personen">{"".join(groups[attitude])}</ul>'
-        for attitude in sorted(groups, reverse=True)
+        for attitude in sorted(groups, reverse=True)  # the gone last (GONE_GROUP is lowest)
     )
 
 
