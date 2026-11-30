@@ -19,7 +19,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, queries, rules, schedule
+from valar import apply, queries, resolve, rules, schedule
 from valar.changes import (
     CirclePoints,
     DuelChange,
@@ -368,6 +368,7 @@ class Storyteller(GameMaster):
         stored = self._stored(request_id, OPENING_INPUT)
         if stored is not None and stored.narration is not None:
             return self._replay_story(request_id, stored)
+        self._own_story()  # decision 285: written before the opening, so the first scene can already brush it
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         rng = rng or random.Random()
         seeds = [t.title for t in seen.things if t.type in OPENING_SEEDS]
@@ -682,7 +683,8 @@ class Storyteller(GameMaster):
                     return None, t("not_here", who=change.who)
                 return FindNpc(npc_id=npc_id, why=_clean(change.why)[:200]), ""
             case ThreadChange():  # decision 267
-                key = match(change.key, {k: thread.title for k, thread in self.content.threads.items()})
+                threads = resolve.threads_of(self.conn, self.campaign_id, self.player_id, self.content)  # 285
+                key = match(change.key, {k: thread.title for k, thread in threads.items()})
                 if key is None:
                     return None, t("unknown_change")
                 return ChangeThread(thread=key, text=_clean(change.outcome)[:300]), ""

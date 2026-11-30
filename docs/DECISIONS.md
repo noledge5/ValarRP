@@ -602,3 +602,19 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A vanished person (282) can be found again: change `{"type": "found", "who", "why"}`, only as the win of a roll
        the code decided, else refused with a correction. They are back where the character is, and the castle talks
        about it. The dead stay dead.
+
+285. **The character's own story** (asked by the author: "world knowledge + personal story"). Each character gets
+     one hidden questline of their own, beside the school's (262, 282):
+     - Written once by the model before the opening (or on the next turn of a character without one, so older
+       characters get one too), from family, background, keepsake and Circle, with the world's places and people
+       as ids and the titles (not the truths) of the school's secrets. The prompt asks for something human and
+       particular (a debt, a lie, a hidden letter, someone who knew a parent) and forbids the clichés (prophecy,
+       chosen one, lost heir, dark lord, lost memory).
+     - The code keeps only known places and people; tied to neither, it is not kept. Schema 27: `own_thread` (the
+       questline as JSON, and the number of tries). If the model fails, play goes on; after 3 tries it stops.
+     - From then on it is a questline like any other under the note subject "own": `resolve.threads_of` gives the
+       school's and the character's own to the context, the thread change (267), the price of failure (282) and the
+       Leads in the notes.
+     - Measured with Grok on two characters: both tied the keepsake to a concrete death and a family lie, with
+       traces in the library, at the lake, with written people (Weil, Wendel, Moorbeck, the Rector). Grok left out
+       the title; the code names it from the first trigger word.

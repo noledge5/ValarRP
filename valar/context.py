@@ -15,7 +15,7 @@ import zlib
 
 from valar import queries, rules, schedule
 from valar.content import CONTENT, Content
-from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki
+from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # Tokens für Weltwissen je Zug (Entscheidung 138, Vorschlag)
@@ -167,7 +167,8 @@ def build_context(
     said = f"{player_input}\n{narration}".casefold()
     close = set(present) if len(present) <= CROWD else {
         npc.npc_id for npc in seen.npcs if any(part.casefold() in said for part in npc.name.split() if len(part) > 3)}
-    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn, said)
+    threads = threads_of(conn, campaign_id, player_id, content)  # the school's and the character's own (285)
+    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn, said, threads)
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description else ""
@@ -277,7 +278,7 @@ def build_context(
 
 
 def _threads(campaign_id: str, content: Content, status: queries.StatusResult, location_id: str, present: set[str],
-             notes: list, conn: sqlite3.Connection | None = None, said: str = "",
+             notes: list, conn: sqlite3.Connection | None = None, said: str = "", threads: dict | None = None,
              ) -> list[tuple[str, str, list[tuple[Level, str]]]]:
     """The questlines in this scene (decisions 262 and 282): only those whose places or people are here or whose words
     are spoken, a trace in passing only when the code's hint falls, the truth only after the character has noted enough
@@ -291,11 +292,12 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
     out: list[tuple[str, str, list[tuple[Level, str]]]] = []
     if deeds:
         out.append(("gerede", "gerede", [("full", " ".join(deeds))]))
-    remembered = year_remembered(content, day, outcomes)
+    threads = content.threads if threads is None else threads
+    remembered = year_remembered(content, day, outcomes, threads)
     if remembered:
         out.append(("gerede", "jahr", [("full", remembered)]))
     hinted = False
-    for key, thread in content.threads.items():
+    for key, thread in threads.items():
         if thread.year > school_year:  # a secret of a later year does not exist yet (decision 282)
             continue
         spoken = any(_said(word, said) for word in thread.words)
@@ -332,7 +334,8 @@ def _said(word: str, text: str) -> bool:
     return bool(word) and re.search(rf"(?<!\w){re.escape(word.casefold())}(?!\w)", text) is not None
 
 
-def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, str]]) -> str | None:
+def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, str]],
+                    threads: dict | None = None) -> str | None:
     """On the day of the end-of-year feast (decisions 279, 282): what the character changed this year, as the castle
     saw it. Nothing scripted: a year in which the character changed nothing is not summed up."""
     if content.year is None or not content.threads or schedule.term_of(content, day) is None:
@@ -340,8 +343,9 @@ def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, s
     year, day_of_year = schedule.year_of(content, day)
     if day_of_year != content.year.terms[-1].last:
         return None
-    lines = [f"{content.threads[key].title}: {text}" for key, (when, text) in outcomes.items()
-             if key in content.threads and schedule.year_of(content, when)[0] == year]
+    threads = content.threads if threads is None else threads
+    lines = [f"{threads[key].title}: {text}" for key, (when, text) in outcomes.items()
+             if key in threads and schedule.year_of(content, when)[0] == year]
     if not lines:
         return None
     return ("Tonight is the end-of-year feast. What the character changed this year, known as far as others saw it,"

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -535,6 +535,10 @@ CREATE TRIGGER IF NOT EXISTS recall_day_out AFTER DELETE ON day_summary BEGIN
 END;
 """
 SCHEMA += RECALL
+# decision 285: the character's own questline, written once from family, background and keepsake (JSON of a ThreadDef)
+OWN_THREAD = "CREATE TABLE IF NOT EXISTS own_thread (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, data TEXT, attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0), PRIMARY KEY (campaign_id, player_id), FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT;"
+SCHEMA += OWN_THREAD
+MIGRATIONS[26] = OWN_THREAD
 MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
                   " ALTER TABLE npc ADD COLUMN home TEXT; ALTER TABLE npc ADD COLUMN circle TEXT")  # decision 284
 MIGRATIONS[24] = RECALL + """

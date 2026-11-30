@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import apply, cli, days, gm, journal, queries, rules, schedule
+from valar import apply, cli, days, gm, journal, queries, resolve, rules, schedule
 from valar.models import TurnResult
 from valar.turns import stored_result
 
@@ -794,9 +794,9 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     )
 
 
-def lead_name(content, key: str) -> str:
+def lead_name(content, key: str, threads: dict | None = None) -> str:
     """A thread's notes under its places and people, never its title (decision 280: nothing gives a thread away)."""
-    thread = content.threads[key]
+    thread = (content.threads if threads is None else threads)[key]
     names = {member.npc_id: member.name for member in content.cast}
     parts = [content.locations[p].name for p in thread.places if p in content.locations]
     parts += [names[p] for p in thread.people if p in names]
@@ -805,7 +805,7 @@ def lead_name(content, key: str) -> str:
 
 def render_notes(session: cli.Session) -> str:
     notes = queries.facts(session.conn, campaign_id=session.campaign_id, player_id=session.player_id)
-    threads = session.content.threads
+    threads = resolve.threads_of(session.conn, session.campaign_id, session.player_id, session.content)  # 285
     leads: dict[str, list[str]] = {}
     items = []
     for number, note in enumerate(notes):
@@ -820,7 +820,7 @@ def render_notes(session: cli.Session) -> str:
         else:
             items.append(line)
     leads_html = "".join(
-        f'<details class="spur" open><summary>{e(lead_name(session.content, key))} <small>({len(lines)})</small></summary>'
+        f'<details class="spur" open><summary>{e(lead_name(session.content, key, threads))} <small>({len(lines)})</small></summary>'
         f'<ul class="notizen">{"".join(lines)}</ul></details>'
         for key, lines in leads.items()
     )

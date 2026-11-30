@@ -4,7 +4,9 @@ import sqlite3
 from dataclasses import dataclass
 
 from valar import rules, schedule
-from valar.content import CastMember, Content
+from valar.content import CastMember, Content, ThreadDef
+
+OWN = "own"  # the note subject of the character's own questline (decision 285)
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
@@ -255,10 +257,17 @@ THREAD_TRUTH_AFTER = 2  # notes on a thread before its truth is in reach (decisi
 TALK_POINTS = 20  # a gain or loss of this many Circle points at once is talked about (decision 267)
 
 
+def threads_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> dict:
+    """The school's questlines and the character's own (decision 285), by note subject."""
+    row = conn.execute("SELECT data FROM own_thread WHERE campaign_id = ? AND player_id = ? AND data IS NOT NULL",
+                       (campaign_id, player_id)).fetchone()
+    return dict(content.threads) | ({OWN: ThreadDef.model_validate_json(row[0])} if row else {})
+
+
 def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: ChangeThread,
                            content: Content) -> Resolution:
     """Only a thread the character has found out enough about (decision 267)."""
-    if action.thread not in content.threads:
+    if action.thread not in threads_of(conn, campaign_id, player_id, content):
         return Rejected("unknown_thread", "There is no such thread.")
     found = conn.execute("SELECT COUNT(*) FROM fact WHERE campaign_id = ? AND player_id = ? AND subject = ?",
                          (campaign_id, player_id, action.thread)).fetchone()[0]
@@ -306,7 +315,8 @@ def _resolve_lose_npc(conn: sqlite3.Connection, campaign_id: str, player_id: str
     here = _check_player(conn, campaign_id, player_id)
     on = {r[0] for r in conn.execute("SELECT DISTINCT subject FROM fact WHERE campaign_id = ? AND player_id = ?",
                                      (campaign_id, player_id))}
-    linked = any(action.npc_id in thread.people for key, thread in content.threads.items() if key in on)
+    linked = any(action.npc_id in thread.people
+                 for key, thread in threads_of(conn, campaign_id, player_id, content).items() if key in on)
     if row["location_id"] != (here["location_id"] if here else None) and not linked:
         return Rejected("not_at_stake", "Only someone here or in a questline the character is on.")
     day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)

@@ -203,6 +203,15 @@ def delete_character(conn: sqlite3.Connection, campaign_id: str, player_id: str)
     return not others
 
 
+def keep_own_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, data: str | None) -> None:
+    """The character's own questline (decision 285), or one more failed attempt to write it."""
+    with conn:
+        conn.execute(
+            "INSERT INTO own_thread (campaign_id, player_id, data, attempts) VALUES (?, ?, ?, 1)"
+            " ON CONFLICT (campaign_id, player_id) DO UPDATE SET data = coalesce(excluded.data, data),"
+            " attempts = attempts + 1", (campaign_id, player_id, data))
+
+
 MAX_NARRATION = 2000  # as the CHECK on exchange.narration
 
 
