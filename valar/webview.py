@@ -8,6 +8,7 @@ Verbindung im Lesemodus.
 import html
 import io
 import re
+from types import SimpleNamespace
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -138,6 +139,7 @@ def render_story(
     more, rows = len(rows) > limit, rows[:limit]
     reported = reports.reported([row["request_id"] for row in rows]) if reports else {}
     story, shown = [], False
+    people = speaking_people(session)
     for row in reversed(rows):
         turn = stored_result(session.conn, session.campaign_id, row["turn_request_id"]) if row["turn_request_id"] else None
         if output is not None and row["request_id"] == current:
@@ -150,7 +152,7 @@ def render_story(
         )
         story.append(
             render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
-                            cast=session.content.cast)
+                            cast=people)
         )
         last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # Kapitel nach dem letzten Schritt
         story.append(render_chapter(session, last))
@@ -181,7 +183,7 @@ def render_exchange(
     words = spoken and (spoken.group(1) if spoken.group(1) is not None else spoken.group(2))
     said = f"Rolled: {roll.group(1)}" if roll else (f"“{words}”" if spoken else player_input)
     told = (
-        '<div class="erzaehlung">' + "".join(render_paragraph(p, cast) for p in paragraphs(narration)) + "</div>"
+        '<div class="erzaehlung">' + render_narration(narration, cast) + "</div>"
         if narration else '<p class="klein">(no narration)</p>'
     )
     you = "" if player_input == gm.OPENING_INPUT else f'<p class="du{" rede" if spoken else ""}">{e(said)}</p>'
@@ -271,12 +273,19 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
     return lines
 
 
-# --- Portraits beside spoken lines (decision 271) ---
+# --- Portraits beside spoken lines (decisions 271, 273) ---
 
 PORTRAIT_DIR = Path(__file__).parent / "static" / "bilder"
 PORTRAIT_TYPES = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
 NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "von"}
-SPEECH_OPENS = re.compile(r"(?:^|(?<=[\s(—–-]))[\"“‘'](?=\w)")
+SPEECH_OPENS = re.compile(r"(?:^|(?<=[\s(—–-]))[\"“„‘'«](?=[\w.…])")
+QUOTE_CLOSES = {'"': '"', "“": "”", "„": "“", "‘": "’", "'": "'", "«": "»"}
+SENTENCE_END = re.compile(r"[.!?…]+[)\]]*(?=\s|$)")
+SAY = re.compile(
+    r"^\W*(?:\w+\W+){0,3}?(?:says?|said|asks?|asked|whispers?|whispered|mutters?|muttered|calls?|called|replies|replied|"
+    r"answers?|answered|adds?|added|snaps?|snapped|shouts?|shouted|murmurs?|murmured|hisses|hissed|cries|cried|"
+    r"tells?|told|growls?|growled|sighs?|sighed|begins?|began|goes on|went on)\b"
+)
 
 
 def portrait(npc_id: str) -> Path | None:
@@ -288,33 +297,153 @@ def portrait(npc_id: str) -> Path | None:
     return None
 
 
-def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
-    """Who speaks in a paragraph with a spoken line: the person named nearest to the first quote, before it if any.
+def quotes(text: str) -> list[tuple[int, int]]:
+    """Start and end of every spoken line in a paragraph, quote marks included. An unclosed one runs to the end."""
+    spans, pos = [], 0
+    while (opening := SPEECH_OPENS.search(text, pos)) is not None:
+        close = QUOTE_CLOSES[opening.group()]
+        if close in "'’":  # the same mark is an apostrophe inside words: only one not followed by a letter closes
+            found = re.compile(re.escape(close) + r"(?!\w)").search(text, opening.end())
+            end = found.end() if found else len(text)
+        else:
+            found_at = text.find(close, opening.end())
+            end = found_at + 1 if found_at >= 0 else len(text)
+        spans.append((opening.start(), end))
+        pos = end
+    return spans
 
-    A guess from the text, only for the picture; it decides nothing."""
-    quote = SPEECH_OPENS.search(paragraph)
-    if quote is None:
-        return None
+
+def _masked(text: str, spans: list[tuple[int, int]]) -> str:
+    """The paragraph with the words inside quotes blanked: a name someone says is not the speaker."""
+    chars = list(text)
+    for start, end in spans:
+        chars[start:end] = " " * (end - start)
+    return "".join(chars)
+
+
+def _nearest(masked: str, quote_at: int, cast: Iterable, lo: int, hi: int) -> tuple[str, str] | None:
+    """The person named nearest the quote between lo and hi, before it if any (after counts 1.5 times as far)."""
     best, best_distance = None, None
     for npc in cast:
         names = [n for n in npc.name.split() if n not in NAME_SKIP]
-        for found in re.finditer(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", paragraph):
-            before = found.start() < quote.start()
-            distance = quote.start() - found.end() if before else (found.start() - quote.start()) * 1.5
+        if not names:
+            continue
+        for found in re.finditer(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", masked[lo:hi]):
+            start, end = found.start() + lo, found.end() + lo
+            distance = quote_at - end if end <= quote_at else (start - quote_at) * 1.5
             if best_distance is None or distance < best_distance:
                 best, best_distance = (npc.npc_id, npc.name), distance
     return best
 
 
-def render_paragraph(text: str, cast: Iterable = ()) -> str:
-    who = speaker(text, cast) if cast else None
+def dialogue_parts(text: str, cast: Iterable = (), before: str = "") -> list[tuple[str, str, tuple[str, str] | None]]:
+    """A paragraph cut into prose and spoken parts, in order: ("prose", text, None) or ("speech", text, (id, name)).
+
+    A spoken part is the quote with its lead-in ("Kaltenbach says:") and its tag ("says Lene, and turns."), and the
+    next quote when the tag runs into it. Who speaks is a guess from the text, only for the picture; it decides
+    nothing (decision 273): a name in the part's own words outside the quotes, else in the prose just before, else
+    whoever spoke last in the paragraph, else the nearest name before it; a paragraph that opens with a quote looks at
+    the end of the one `before`. A quote right after another answers it: the person who spoke before the last one.
+    A name only after the quote does not count: no picture is better than the wrong one.
+    Two parts in a row by the same person become one."""
+    cast = list(cast)
+    spans = quotes(text)
+    if not spans:
+        return [("prose", text, None)]
+    blocks: list[list[int]] = []  # [start, end, first quote start]
+    pos = 0
+    for start, end in spans:
+        if blocks and blocks[-1][1] == start:  # the tag of the last quote ran into this one
+            blocks[-1][1] = end
+        else:
+            gap = text[pos:start]
+            last_end = None
+            for last_end in SENTENCE_END.finditer(gap):
+                pass
+            lead = (last_end.end() if last_end else 0) + pos
+            lead += len(text[lead:start]) - len(text[lead:start].lstrip())
+            blocks.append([lead, end, start])
+        pos = blocks[-1][1]
+        tail = text[pos:]
+        stripped = tail.lstrip()
+        spoken = text[start:end].rstrip("\"”“’'»").rstrip()
+        if stripped and (stripped[0].islower() or stripped[0] in ",;:—–-" or spoken[-1:] == "," or SAY.match(stripped)):
+            stop = SENTENCE_END.search(tail)
+            next_quote = SPEECH_OPENS.search(tail)
+            if next_quote and (not stop or next_quote.start() < stop.start()):
+                pos += next_quote.start()
+            elif stop:
+                pos += stop.end()
+            else:
+                pos = len(text)
+            blocks[-1][1] = pos
+    masked = _masked(text, spans)
+    parts: list[tuple[str, str, tuple[str, str] | None]] = []
+    pos = 0
+    speakers: list[tuple[str, str] | None] = []  # who spoke each part so far
+    for start, end, quote_at in blocks:
+        if text[pos:start].strip():
+            parts.append(("prose", text[pos:start].strip(), None))
+        who = None
+        if cast:  # own words, then the prose just before, then whoever spoke last here, then anyone in the paragraph
+            who = _nearest(masked, quote_at, cast, start, end) or _nearest(masked, quote_at, cast, pos, start)
+            answering = not text[pos:start].strip() and text[:start].rstrip()[-1:] in "\"”“’'»"
+            if who is None and speakers and answering:  # a quote right after a quote answers it: the other one
+                who = next((s for s in reversed(speakers) if s != speakers[-1]), None)
+            elif who is None:
+                who = (speakers[-1] if speakers else None) or _nearest(masked, quote_at, cast, 0, quote_at)
+                if who is None and not text[:start].strip() and before:
+                    earlier = _masked(before, quotes(before))
+                    who = _nearest(earlier, len(earlier), cast, 0, len(earlier))
+        speakers.append(who)
+        part = text[start:end].strip()
+        if parts and parts[-1][0] == "speech" and parts[-1][2] == who and not text[pos:start].strip():
+            parts[-1] = ("speech", parts[-1][1] + " " + part, who)
+        else:
+            parts.append(("speech", part, who))
+        pos = end
+    if text[pos:].strip():
+        parts.append(("prose", text[pos:].strip(), None))
+    return parts
+
+
+def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
+    """Who speaks the first spoken line of a paragraph (decision 271), or None without one or without a name."""
+    return next((who for kind, _, who in dialogue_parts(paragraph, cast) if kind == "speech"), None)
+
+
+def render_speech(text: str, who: tuple[str, str] | None) -> str:
+    """A spoken part set apart from the prose: the portrait, the name, the words (decision 273)."""
     if who is None:
-        return f"<p>{emphasis(e(text))}</p>"
-    if portrait(who[0]) is None:  # not painted yet: an empty frame keeps the place
+        picture, name = '<span class="bild leer" aria-hidden="true"></span>', ""
+    elif portrait(who[0]) is None:  # not painted yet: an empty frame keeps the place
         picture = f'<span class="bild leer" title="{e(who[1])}" aria-hidden="true"></span>'
+        name = f'<b class="wer">{e(who[1])}</b>'
     else:
-        picture = f'<img class="bild" src="/bild/{e(who[0])}" alt="{e(who[1])}" title="{e(who[1])}" width="56" height="56">'
-    return f'<p class="spricht">{picture}{emphasis(e(text))}</p>'
+        picture = f'<img class="bild" src="/bild/{e(who[0])}" alt="{e(who[1])}" width="96" height="96">'
+        name = f'<b class="wer">{e(who[1])}</b>'
+    return f'<div class="rede">{picture}<div class="worte">{name}<p class="spricht">{emphasis(e(text))}</p></div></div>'
+
+
+def render_paragraph(text: str, cast: Iterable = (), before: str = "") -> str:
+    return "".join(
+        render_speech(part, who) if kind == "speech" else f"<p>{emphasis(e(part))}</p>"
+        for kind, part, who in dialogue_parts(text, cast, before)
+    )
+
+
+def render_narration(narration: str, cast: Iterable = ()) -> str:
+    """The model's narration, paragraph by paragraph, spoken parts set apart (decision 273)."""
+    cast = list(cast)
+    texts = paragraphs(narration)
+    return "".join(render_paragraph(p, cast, texts[i - 1] if i else "") for i, p in enumerate(texts))
+
+
+def speaking_people(session: cli.Session) -> list:
+    """Everyone who may speak: the cast and the people met in this campaign; a portrait exists only for the cast."""
+    rows = session.conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (session.campaign_id,)).fetchall()
+    known = {member.npc_id for member in session.content.cast}
+    return list(session.content.cast) + [SimpleNamespace(npc_id=r["npc_id"], name=r["name"]) for r in rows if r["npc_id"] not in known]
 
 
 def emphasis(escaped: str) -> str:
