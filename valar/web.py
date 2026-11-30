@@ -407,18 +407,23 @@ class App:
             return redirect(f"/erschaffen?vorlage={quote(player_id, safe='')}")
         return redirect("/?ok=figur_geloescht")
 
-    def saved_characters(self, players: Iterable[str]) -> str:
+    def saved_characters(self, players: Iterable[str]) -> tuple[str, str]:
+        """The saved characters (decision 278) as a list for the sheet, and their Forget forms. The forms stand outside
+        the sheet: a form inside a form closes the sheet early, and the browser sent nothing after it (decision 286)."""
         saved = templates.load(self.data_dir)
         if not saved:
-            return ""
+            return "", ""
         playing = set(players)
+        keys = list(reversed(saved))
         rows = "".join(
-            f'<li><a href="/erschaffen?vorlage={e(quote(key, safe=""))}"><b>{e(fields.get("name", [key])[0])}</b></a>'
+            f'<li><a href="/erschaffen?vorlage={e(quote(key, safe=""))}"><b>{e(saved[key].get("name", [key])[0])}</b></a>'
             + (' <small>(playing now: change the name to start another game)</small>' if key in playing else "")
-            + f'<form method="post" action="/vorlage/{e(quote(key, safe=""))}/vergessen"><button class="leise">Forget</button></form></li>'
-            for key, fields in reversed(saved.items())
+            + f'<button class="leise" form="vergessen-{number}">Forget</button></li>'
+            for number, key in enumerate(keys)
         )
-        return f'<details class="vorlagen"><summary>Saved characters ({len(saved)})</summary><ul>{rows}</ul></details>'
+        forms = "".join(f'<form method="post" action="/vorlage/{e(quote(key, safe=""))}/vergessen" id="vergessen-{number}"'
+                        ' hidden></form>' for number, key in enumerate(keys))
+        return f'<details class="vorlagen"><summary>Saved characters ({len(saved)})</summary><ul>{rows}</ul></details>', forms
 
     def create(self, form: Form | None, *, proposal: Form | None = None, notice: str | None = None) -> Response:
         """Charaktererschaffung (Schritt 1i) als ein Formular. Jede Abweichung: Meldung, nichts angelegt.
@@ -448,7 +453,8 @@ class App:
         with closing(self._connect()) as conn:
             players = self.players(conn)
         shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
-        body = shown + self.create_form(form or proposal or Form(), error, step, self.saved_characters(players))
+        saved, forget_forms = self.saved_characters(players)
+        body = shown + self.create_form(form or proposal or Form(), error, step, saved) + forget_forms
         return Response("400 Bad Request" if error else "200 OK", page("Create a character", body, "seite-erschaffen"))
 
     def family_choice(self, form: Form) -> str:

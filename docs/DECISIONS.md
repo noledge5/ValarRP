@@ -618,3 +618,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured with Grok on two characters: both tied the keepsake to a concrete death and a family lie, with
        traces in the library, at the lake, with written people (Weil, Wendel, Moorbeck, the Rector). Grok left out
        the title; the code names it from the first trigger word.
+
+286. **The creation sheet holds no form inside it** (reported by the author: "create character doesn't work, and a
+     weird dark background makes the text unreadable"). The saved characters of 278 each had a Forget form inside the
+     sheet; a browser ends the outer form at the inner one's close, so nothing after the list was sent and the rest
+     of the page fell off the paper onto the dark background. The Forget forms now stand outside the sheet, and each
+     button reaches its own through the `form` attribute. A test checks that the sheet contains no other form.

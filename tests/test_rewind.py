@@ -128,6 +128,11 @@ def test_a_character_can_be_deleted_and_its_sheet_used_again(game_db, data_dir, 
     assert browser.get("/spiel/grete-mueller").code == 404
     form = browser.get("/erschaffen").text
     assert "Saved characters (1)" in form
+    # decision 286: a form inside the sheet closed it early, and the browser sent nothing after the saved list
+    sheet = form[form.index('<form method="post" action="/erschaffen"'):]
+    sheet = sheet[:sheet.index("</form>")]
+    assert "<form" not in sheet[1:] and 'class="abschicken"' in sheet and 'form="vergessen-0"' in sheet
+    assert 'id="vergessen-0"' in form
     again = browser.get("/erschaffen", "vorlage=grete-mueller").text
     assert 'value="Grete Müller"' in again
     assert browser.post("/erschaffen", SHEET).code in (302, 303)  # the same name is free again
