@@ -255,21 +255,27 @@ function initPlay() {
       return;
     }
     if (!story || calm.matches) return;
-    // the portrait beside a spoken line stays while the text types (decision 271); the end restores the markup
-    const paragraphs = $("p", story).map((p) => [p, p.textContent, p.innerHTML, $(".bild", p)]);
-    for (const [p, , , picture] of paragraphs) p.replaceChildren(...(picture ? [picture] : []));
+    // a spoken part with its portrait appears when the typing reaches it (decision 273); the end restores the markup
+    const paragraphs = $$("p", story).map((p) => [p, p.textContent, p.innerHTML, p.closest(".rede")]);
+    for (const [p, , , block] of paragraphs) {
+      p.replaceChildren();
+      if (block) block.hidden = true;
+    }
     let index = 0;
     let shown = 0;
     const finish = () => {
-      for (const [p, , markup] of paragraphs) p.innerHTML = markup;
+      for (const [p, , markup, block] of paragraphs) {
+        p.innerHTML = markup;
+        if (block) block.hidden = false;
+      }
       reveal = null;
     };
     const step = () => {
       if (reveal !== finish) return;
-      const [p, text, , picture] = paragraphs[index];
+      const [p, text, , block] = paragraphs[index];
+      if (block) block.hidden = false;
       shown = Math.min(text.length, shown + 4);
       p.textContent = text.slice(0, shown);
-      if (picture) p.prepend(picture);
       if (shown >= text.length) {
         index += 1;
         shown = 0;

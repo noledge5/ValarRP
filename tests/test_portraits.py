@@ -32,10 +32,41 @@ def test_the_speaker_is_the_person_named_nearest_the_quote():
 
 def test_a_spoken_line_gets_the_picture_when_there_is_one(pictures):
     html = webview.render_paragraph("Lene grins. 'Eight sharp.'", CAST)
-    assert 'class="spricht"' in html and 'src="/bild/achterberg"' in html and 'alt="Lene Achterberg"' in html
+    assert html.startswith("<p>Lene grins.</p>")  # the prose stays apart from the spoken part (decision 273)
+    assert '<div class="rede">' in html and 'src="/bild/achterberg"' in html and 'alt="Lene Achterberg"' in html
+    assert '<b class="wer">Lene Achterberg</b>' in html
     empty = webview.render_paragraph("Casimir sneers. 'Peasant.'", CAST)  # not painted yet: an empty frame
     assert "<img" not in empty and 'class="bild leer"' in empty
-    assert "<img" not in webview.render_paragraph("Lene walks off.", CAST)
+    assert webview.render_paragraph("Lene walks off.", CAST) == "<p>Lene walks off.</p>"
+
+
+def part(kind, text, npc_id=None):
+    return (kind, text, next(((c.npc_id, c.name) for c in CAST if c.npc_id == npc_id), None))
+
+
+def test_two_people_in_one_paragraph_each_get_their_own_part():  # decision 273
+    parts = webview.dialogue_parts('Lene grins. "Eight sharp." Casimir sneers. "Peasant." The bell rings.', CAST)
+    assert parts == [
+        part("prose", "Lene grins."), part("speech", '"Eight sharp."', "achterberg"),
+        part("prose", "Casimir sneers."), part("speech", '"Peasant."', "dornhagen"), part("prose", "The bell rings."),
+    ]
+
+
+def test_the_tag_stays_with_its_quote_and_the_same_speaker_goes_on():
+    assert webview.dialogue_parts("“Wait,” Lene says. “I'm coming.” She grabs her bag.", CAST) == [
+        part("speech", "“Wait,” Lene says. “I'm coming.”", "achterberg"), part("prose", "She grabs her bag."),
+    ]
+    assert webview.dialogue_parts("Lene leans in and whispers, “Casimir is lying.”", CAST) == [
+        part("speech", "Lene leans in and whispers, “Casimir is lying.”", "achterberg"),  # a name said is not the speaker
+    ]
+
+
+def test_a_quote_right_after_a_quote_answers_it():
+    text = "Kaltenbach taps the board. “Page nine.” Lene raises her hand. “Which book, Magister?” “The red one.”"
+    assert [who for _, _, who in webview.dialogue_parts(text, CAST)][-2:] == [
+        ("achterberg", "Lene Achterberg"), ("kaltenbach", "Magister Ruprecht Kaltenbach"),
+    ]
+    assert webview.dialogue_parts("Lene walks over. “Ready?” “Always.”", CAST)[-1] == part("speech", "“Always.”")
 
 
 def test_the_server_sends_a_picture_by_id_only(game_db, data_dir, test_wiki, pictures):

@@ -440,3 +440,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        opening and two turns: Grok 4.7 took 28 to 71 s a call (one past the 60 s limit, so the chain moved on) and wrote
        speech without quote marks; with low effort 9 to 36 s, with proper quotes. Grok 4.3 took about 7 s, terser.
      - The side drawer ends with links to Characters and Settings: on a phone the top bar is above the whole story.
+273. **Spoken lines set apart, a portrait for each speaker** (replaces the picture rule of 271):
+     - Each quote in the narration becomes its own block between the prose: portrait (96 px, 76 px on a phone), the
+       speaker's name, then the words with their lead-in ("Kaltenbach says:") and tag ("says Lene, and turns."). Two
+       people in one paragraph get two blocks; two quotes in a row by the same person become one.
+     - Who speaks is still a guess from the text, only for the eye: a name in the block outside the quotes, else in the
+       prose just before, else whoever spoke last in the paragraph, else the nearest name before it (or at the end of the
+       paragraph before). A bare quote right after a quote answers it: the other person. A name only after the quote does
+       not count, and names inside quotes never do: no picture is better than the wrong one.
+     - Candidates are the cast and everyone met in the campaign (table `npc`); only the cast has portraits, the others
+       get their name and an empty frame.
+     - The typing reveal shows a block when it reaches it (it called `$` instead of `$$` before and broke).
