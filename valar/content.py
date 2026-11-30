@@ -242,9 +242,10 @@ class ThreadEvent(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    day: int = Field(ge=1)
+    day: int = Field(ge=1)  # within the thread's school year (decision 281)
     text: str = Field(min_length=1, max_length=300)
     public: bool = True
+    leaves: tuple[str, ...] = ()  # cast who are gone from the school from this day on (decision 281)
 
 
 class FamilyDef(BaseModel):
@@ -269,6 +270,7 @@ class ThreadDef(BaseModel):
     people: tuple[str, ...] = ()
     traces: tuple[str, ...] = Field(min_length=1)
     events: tuple[ThreadEvent, ...] = ()
+    year: int = Field(default=1, ge=1)  # the school year it belongs to (decision 281)
 
 
 class Content(BaseModel):
@@ -382,6 +384,12 @@ class Content(BaseModel):
             for who in thread.people:
                 if who not in ids:
                     raise ValueError(f"thread {key}: unknown person {who!r}")
+            for event in thread.events:
+                for who in event.leaves:
+                    if who not in ids:
+                        raise ValueError(f"thread {key}: unknown person leaving {who!r}")
+                if self.year is not None and event.day > self.year.days:
+                    raise ValueError(f"thread {key}: day {event.day} is past the end of the school year")
         for entry in self.timetable:
             if entry.location_id not in self.locations:
                 raise ValueError(f"timetable {entry.what}: unknown place {entry.location_id!r}")

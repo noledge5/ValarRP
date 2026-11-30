@@ -764,7 +764,8 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     groups: dict[int, list[str]] = {}  # decision 280: by how they stand with the character, closest first
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
-        where = "here" if npc.location_id == status.location_id else (place.name if place else npc.location_id)
+        where = "here" if npc.location_id == status.location_id else (
+            "gone from Sturmfels" if npc.location_id == schedule.AWAY else place.name if place else npc.location_id)
         about = [
             n.text for n in notes
             if n.source_npc_id == npc.npc_id or (n.subject and n.subject.casefold() in npc.name.casefold())
@@ -772,7 +773,8 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
         known = "".join(f"<li>{e(text)}</li>" for text in [*npc.memories, *about])
         mood = rules.ATTITUDE_NAMES[npc.attitude]
         member = cast.get(npc.npc_id)  # decision 261: who they are at school, and their Circle
-        role = member.title if member and member.title else npc.template_title
+        role = (schedule.title_in_year(member.title, schedule.year_of(session.content, status.clock.day)[0])
+                if member and member.title else npc.template_title)
         circle = circles[member.circle].name if member and member.circle in circles else ""
         tags = " · ".join(part for part in (role, circle, where, mood) if part)
         tags = ("with you · " if npc.follows else "") + tags

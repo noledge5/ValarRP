@@ -96,7 +96,7 @@ def test_a_thread_at_an_unknown_place_is_refused():
 
 def test_every_thread_comes_to_an_end_before_the_feast_unless_the_character_changes_it(conn):  # decision 279
     feast = CONTENT.year.terms[-1].last
-    late = {key: max((e.day for e in t.events), default=0) for key, t in CONTENT.threads.items()}
+    late = {key: max((e.day for e in t.events if e.public), default=0) for key, t in CONTENT.threads.items()}
     assert all(day < feast for day in late.values())
     assert late["old_wing"] > 250  # the great turn comes late in the year
     setup(conn, "storm_hall", at(feast, 19))
@@ -110,9 +110,9 @@ def test_every_thread_comes_to_an_end_before_the_feast_unless_the_character_chan
     assert "Asmus confessed" in text and "Konrad Asmus was caught" not in text
 
 
-def test_the_year_is_remembered_only_on_the_feast_of_the_first_year(conn):
+def test_the_year_is_remembered_only_on_the_feast(conn):
     feast = CONTENT.year.terms[-1].last
     setup(conn, "storm_hall", at(feast - 1, 19))
     assert "Tonight is the end-of-year feast" not in seen(conn)
-    setup(conn, "storm_hall", at(feast + CONTENT.year.days, 19))
-    assert "Tonight is the end-of-year feast" not in seen(conn)
+    setup(conn, "storm_hall", at(feast + CONTENT.year.days, 19))  # the second year remembers its own (decision 281)
+    assert "Fenna Lorch left" not in seen(conn)

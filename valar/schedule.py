@@ -129,6 +129,32 @@ def agenda(content: Content, day: int, minute: int) -> Agenda | None:
                   curfew(content, minute))
 
 
+AWAY = "away"  # where the cast who have left the school are; no place of the content (decision 281)
+YEAR_NAMES = {2: "second-year", 3: "third-year", 4: "fourth-year", 5: "fifth-year"}
+
+
+def event_day(content: Content, year: int, day: int) -> int:
+    """The game day of a thread's event: `day` within the thread's school year (decision 281)."""
+    return (year - 1) * content.year.days + day if content.year is not None else day
+
+
+def departed(content: Content, day: int, changed: dict[str, int]) -> dict[str, str]:
+    """The cast who have left the school by this game day, with the event that says so. `changed`: the day a thread
+    took the character's outcome; its leavings after that day do not happen (decision 281)."""
+    gone: dict[str, str] = {}
+    for key, thread in content.threads.items():
+        for event in thread.events:
+            when = event_day(content, thread.year, event.day)
+            if event.leaves and when <= day and (key not in changed or when <= changed[key]):
+                gone.update(dict.fromkeys(event.leaves, event.text))
+    return gone
+
+
+def title_in_year(title: str, year: int) -> str:
+    """"first-year, storm-born" in the second year is "second-year, storm-born" (decision 281)."""
+    return title.replace("first-year", YEAR_NAMES.get(year, f"year-{year}")) if year > 1 else title
+
+
 def where(content: Content, member: CastMember, day: int, minute: int) -> str:
     """Where a member of the cast is at this time: their class or meal, else free time, else home."""
     for entry in active(content, day, minute):
