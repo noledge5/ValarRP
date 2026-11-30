@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import cli, days, gm, journal, queries, rules, schedule
+from valar import apply, cli, days, gm, journal, queries, rules, schedule
 from valar.models import TurnResult
 from valar.turns import stored_result
 
@@ -62,6 +62,7 @@ MAX_SUGGESTED_THINGS = 2
 SLEEP_FROM_HOUR, SLEEP_UNTIL_HOUR = 20, 6  # ab dann schlägt die Seite Schlafen vor
 # Eingabe im Modus Rede (Entscheidung 192); older saves hold the German form
 SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
+AUTHOR_NOTE = "Author's note: "  # decision 275: the player as author, out of character
 ROLL_INPUT = re.compile(r"(?:wurf|roll) (\d+)")  # a roll as the session stores it
 
 e = html.escape
@@ -150,9 +151,13 @@ def render_story(
             render_report(url, row["request_id"], reported.get(row["request_id"]), reports.new_request_id())
             if reports else ""
         )
+        edit = (  # decision 275
+            render_edit(url, row["request_id"], row["narration"], reports.new_request_id())
+            if reports and row["narration"] else ""
+        )
         story.append(
             render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
-                            cast=people)
+                            cast=people, edit=edit)
         )
         last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # Kapitel nach dem letzten Schritt
         story.append(render_chapter(session, last))
@@ -175,7 +180,7 @@ def render_story(
 
 def render_exchange(
     player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = "",
-    cast: Iterable = (),
+    cast: Iterable = (), edit: str = "",
 ) -> str:
     """Ein Wechsel im Verlauf: Eingabe, Erzählung des Modells, darunter getrennt die harten Folgen und der Melde-Knopf."""
     roll = ROLL_INPUT.fullmatch(player_input)
@@ -186,8 +191,30 @@ def render_exchange(
         '<div class="erzaehlung">' + render_narration(narration, cast) + "</div>"
         if narration else '<p class="klein">(no narration)</p>'
     )
-    you = "" if player_input == gm.OPENING_INPUT else f'<p class="du{" rede" if spoken else ""}">{e(said)}</p>'
-    return f'<article class="wechsel{" neu" if newest else ""}">{you}{told}{render_consequences(consequences or [])}{report}</article>'
+    note = player_input.startswith(AUTHOR_NOTE)
+    if note:
+        said = player_input.removeprefix(AUTHOR_NOTE)
+    you = (
+        "" if player_input == gm.OPENING_INPUT
+        else f'<p class="du{" rede" if spoken else ""}{" notiz" if note else ""}">'
+        + ('<small>Note to the game master</small> ' if note else "") + f"{e(said)}</p>"
+    )
+    return (
+        f'<article class="wechsel{" neu" if newest else ""}">{you}{told}{render_consequences(consequences or [])}'
+        f'<div class="werkzeug">{edit}{report}</div></article>'
+    )
+
+
+def render_edit(url: str, turn: str, narration: str, request_id: str) -> str:
+    """Rewrite the narration by hand (decision 275): the model reads this version as what happened from now on."""
+    return (
+        '<details class="melden aendern"><summary>Edit</summary>'
+        f'<form method="post" action="{e(url)}/erzaehlung">'
+        f'<input type="hidden" name="request_id" value="{e(request_id)}"><input type="hidden" name="zug" value="{e(turn)}">'
+        f'<textarea name="text" rows="8" maxlength="{apply.MAX_NARRATION}" required aria-label="Story text">{e(narration)}</textarea>'
+        '<p class="klein">Change what happened in words. For changes to time, place or things, take the input back instead.</p>'
+        "<button>Save</button></form></details>"
+    )
 
 
 def render_report(url: str, turn: str, reported: str | None, request_id: str) -> str:
@@ -808,6 +835,11 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
 def speech(text: str) -> str:
     """Rede statt Handlung: so steht die Eingabe für das Modell eindeutig als wörtliche Rede da."""
     return f"I say: “{text}”"
+
+
+def author_note(text: str) -> str:
+    """A note from the player as author (decision 275): prompt rule 16 says the model follows it out of character."""
+    return f"{AUTHOR_NOTE}{text}"
 
 
 def go_prompt(place: str, with_master: bool) -> str:

@@ -172,6 +172,23 @@ def create_campaign_from_content(
     return start.player_id
 
 
+MAX_NARRATION = 2000  # as the CHECK on exchange.narration
+
+
+def edit_narration(conn: sqlite3.Connection, campaign_id: str, player_id: str, request_id: str, text: str) -> bool:
+    """The player rewrites a narration by hand (decision 275): from now on the model reads this version as what
+    happened. Only the story text changes; for changes to the game, the input is taken back. False: no such turn."""
+    text = text.replace("\r\n", "\n").strip()
+    if not 1 <= len(text) <= MAX_NARRATION:
+        raise ValueError(f"The story text needs 1 to {MAX_NARRATION} characters.")
+    with conn:
+        changed = conn.execute(
+            "UPDATE exchange SET narration = ? WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
+            (text, campaign_id, player_id, request_id),
+        ).rowcount
+    return changed == 1
+
+
 def create_character(
     conn: sqlite3.Connection, campaign_id: str, sheet: character.CharacterSheet, content: Content
 ) -> str:

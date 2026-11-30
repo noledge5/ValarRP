@@ -1,0 +1,91 @@
+"""Taking an input back, rewriting the story, notes to the game master (decision 275)."""
+
+import json
+import sqlite3
+
+from tests.helpers import chat, location
+from tests.test_web import (  # noqa: F401 (fixtures)
+    PLAYER, TO_TOWN, Browser, data_dir, decide, game_db, make_app, tell, test_wiki,
+)
+from tests.helpers import FakeTransport
+from valar import rewind, web
+from valar.content import BOOMTOWN, GUILD_HALL
+
+
+def play(browser, text, **extra):
+    page = browser.get(f"/spiel/{PLAYER}")
+    return browser.post(f"/spiel/{PLAYER}", {"request_id": page.request_id(), "eingabe": text, **extra})
+
+
+def fresh(data_dir):
+    conn = sqlite3.connect(data_dir / web.DB_FILE)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def test_taking_back_undoes_the_input_and_puts_the_text_back(game_db, data_dir, test_wiki):
+    transport = FakeTransport(decide(TO_TOWN), tell("Du gehst in die Stadt."))
+    browser = Browser(make_app(data_dir, test_wiki, transport))
+    play(browser, "Ich gehe in die Stadt.")
+    assert location(fresh(data_dir)) == BOOMTOWN
+    page = browser.get(f"/spiel/{PLAYER}")
+    assert "Take back (1)" in page.text
+
+    form = page.text[page.text.index('action="/spiel/' + PLAYER + '/zurueck"'):]
+    token = form[form.index('value="') + 7:form.index('value="') + 7 + 36]
+    back = browser.post(f"/spiel/{PLAYER}/zurueck", {"request_id": token})
+    assert back.code in (302, 303)
+    after = fresh(data_dir)
+    assert location(after) == GUILD_HALL
+    assert after.execute("SELECT COUNT(*) FROM exchange").fetchone()[0] == 0
+    page = browser.get(f"/spiel/{PLAYER}", query="ok=zurueck")
+    assert ">Ich gehe in die Stadt.</textarea>" in page.text and "Taken back." in page.text
+    assert "Take back (" not in page.text  # nothing left to take back
+
+    again = browser.post(f"/spiel/{PLAYER}/zurueck", {"request_id": token})  # a double tap takes back once
+    assert again.code in (302, 303) and rewind.count(data_dir / web.DB_FILE, PLAYER) == 0
+
+
+def test_a_repeated_request_leaves_no_second_copy(game_db, data_dir, test_wiki):
+    transport = FakeTransport(decide(TO_TOWN), tell("Du gehst in die Stadt."))
+    browser = Browser(make_app(data_dir, test_wiki, transport))
+    page = browser.get(f"/spiel/{PLAYER}")
+    form = {"request_id": page.request_id(), "eingabe": "Ich gehe."}
+    browser.post(f"/spiel/{PLAYER}", form)
+    browser.post(f"/spiel/{PLAYER}", form)  # the phone sent it again (decision 274)
+    assert rewind.count(data_dir / web.DB_FILE, PLAYER) == 1
+
+
+def test_an_input_that_leaves_no_turn_leaves_no_copy(game_db, data_dir, test_wiki):
+    browser = Browser(make_app(data_dir, test_wiki, FakeTransport()))
+    play(browser, "!look")  # a command, no turn of the game master
+    assert rewind.count(data_dir / web.DB_FILE, PLAYER) == 0
+
+
+def test_the_story_can_be_rewritten_and_the_model_reads_the_new_version(game_db, data_dir, test_wiki):
+    transport = FakeTransport(decide(TO_TOWN), tell("Ein Wolf springt dich an."), decide(TO_TOWN), tell("Weiter."))
+    browser = Browser(make_app(data_dir, test_wiki, transport))
+    play(browser, "Ich gehe in die Stadt.")
+    turn = fresh(data_dir).execute("SELECT request_id FROM exchange").fetchone()["request_id"]
+    page = browser.get(f"/spiel/{PLAYER}")
+    assert 'action="/spiel/' + PLAYER + '/erzaehlung"' in page.text
+    done = browser.post(f"/spiel/{PLAYER}/erzaehlung",
+                        {"request_id": page.request_id(), "zug": turn, "text": "Ein Hase hoppelt vorbei.\r\n\r\nSonst nichts."})
+    assert done.code in (302, 303)
+    assert fresh(data_dir).execute("SELECT narration FROM exchange").fetchone()["narration"] == "Ein Hase hoppelt vorbei.\n\nSonst nichts."
+    play(browser, "Ich schaue mich um.")
+    sent = json.dumps(transport.requests[-2]["body"]["messages"], ensure_ascii=False)
+    assert "Ein Hase hoppelt vorbei." in sent and "Ein Wolf springt" not in sent
+    bad = browser.post(f"/spiel/{PLAYER}/erzaehlung", {"request_id": page.request_id(), "zug": turn, "text": "  "})
+    assert bad.code == 400
+
+
+def test_a_note_to_the_game_master_goes_as_the_author_not_the_character(game_db, data_dir, test_wiki):
+    transport = FakeTransport(decide(TO_TOWN), tell("Die Nacht bleibt still."))
+    browser = Browser(make_app(data_dir, test_wiki, transport))
+    play(browser, "Es ist noch Nacht, ich bin noch nicht im Bett.", art="regie")
+    stored = fresh(data_dir).execute("SELECT player_input FROM exchange").fetchone()["player_input"]
+    assert stored == "Author's note: Es ist noch Nacht, ich bin noch nicht im Bett."
+    assert "Author's note: Es ist noch Nacht" in json.dumps(transport.requests[0]["body"]["messages"], ensure_ascii=False)
+    page = browser.get(f"/spiel/{PLAYER}")
+    assert "Note to the game master" in page.text and "Author&#x27;s note:" not in page.text
