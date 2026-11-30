@@ -201,3 +201,45 @@ def test_practising_what_the_lesson_teaches_learns_it_and_asking_to_learn_is_eno
     conn.execute("DELETE FROM open_roll")
     master.play("t2", "I learn what Kaltenbach teaches.")
     assert {f.name for f in magic(conn).formulas} == {"Push", "Featherlift"}
+
+
+# --- decision 277: one formula known from home ---
+
+def new_student(conn, formula_id):
+    import random
+
+    from valar import apply, character
+    from valar.content import CONTENT
+
+    sheet = character.random_sheet(CONTENT, random.Random(7)).model_copy(update={"name": "Ada Fenn", "formula_id": formula_id})
+    return apply.create_character(conn, CAMPAIGN, sheet, CONTENT)
+
+
+def test_a_new_student_may_know_one_taught_formula_from_home(conn):
+    from valar import character
+    from valar.content import CONTENT
+
+    taught = character.starting_formulas(CONTENT)
+    assert PUSH in taught and "FORM-124" not in taught  # lessons yes; Flare from the sealed stacks no
+    player_id = new_student(conn, PUSH)
+    known = queries.status(conn, campaign_id=CAMPAIGN, player_id=player_id).magic.formulas
+    assert [(f.name, f.mastery) for f in known] == [("Push", rules.MAGIC.learned_mastery)]
+
+
+def test_a_formula_no_lesson_teaches_is_refused_and_nothing_is_made(conn):
+    import pytest
+
+    from valar.character import CharacterError
+
+    with pytest.raises(CharacterError) as error:
+        new_student(conn, "FORM-124")  # Flare: only the sealed stacks hold it
+    assert error.value.code == "unknown_formula"
+    assert conn.execute("SELECT COUNT(*) FROM player WHERE player_id = 'ada-fenn'").fetchone()[0] == 0
+
+
+def test_the_form_reads_the_formula_or_none():
+    from valar import web
+
+    base = {"name": ["Ada Fenn"], "ausruestung": ["x"], "gegenstand": ["A button"]}
+    assert web.sheet_from(web.Form(base | {"formel": [PUSH]})).formula_id == PUSH
+    assert web.sheet_from(web.Form(base | {"formel": [""]})).formula_id is None
