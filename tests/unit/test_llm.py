@@ -88,3 +88,12 @@ def test_urllib_transport_never_follows_a_redirect(server):
     # Bei einer Weiterleitung ginge der Schlüssel im Kopf an eine andere Adresse; der Client nimmt sie als Fehler.
     response = llm.UrllibTransport().post(f"{server}/weiter", {"Authorization": "Bearer geheim"}, b"{}", 5)
     assert response.status == 302
+
+
+def test_a_stream_that_sends_nothing_gives_up_after_the_first_byte_limit(server):  # decision 274
+    start = time.monotonic()
+    with pytest.raises(llm.TransportError):
+        llm.UrllibTransport().post_stream(f"{server}/langsam", {"Authorization": "x"}, b"{}", 5, first_byte=0.2)
+    assert time.monotonic() - start < 0.9
+    status, lines = llm.UrllibTransport().post_stream(f"{server}/tropfen", {"Authorization": "x"}, b"{}", 5, first_byte=1)
+    assert status == 200 and b"".join(lines).strip() == b"{}"  # trickling text keeps it alive

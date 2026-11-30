@@ -334,6 +334,58 @@ function initPlay() {
     }
   }
 
+  // decision 274: a dropped connection (the phone locked, the network changed) asks again with the same request_id;
+  // the server runs a turn only once and answers a repeat with the stored result.
+  class Dropped extends Error {}
+  const RESEND_WAITS = [2000, 5000, 10000];
+
+  function whenVisible() {
+    if (document.visibilityState === "visible") return Promise.resolve();
+    return new Promise((resolve) => {
+      const wait = () => {
+        if (document.visibilityState !== "visible") return;
+        document.removeEventListener("visibilitychange", wait);
+        resolve();
+      };
+      document.addEventListener("visibilitychange", wait);
+    });
+  }
+
+  function thinking(article, text) {
+    $(".erzaehlung.live", article)?.remove();
+    let line = $(".denkt", article);
+    if (!line) {
+      line = document.createElement("p");
+      line.className = "denkt";
+      article.append(line);
+    }
+    line.textContent = text;
+  }
+
+  async function fetchTurn(form, data, pendingTurn) {
+    const streaming = "ReadableStream" in window && "TextDecoder" in window;  // decision 270
+    const response = await fetch(form.getAttribute("action") + "/zug", {
+      method: "POST",
+      body: data,
+      headers: { Accept: streaming ? "text/event-stream" : "application/json" },
+      credentials: "same-origin",
+    });
+    let answer;
+    try {
+      const type = response.headers.get("Content-Type") || "";
+      answer = streaming && response.ok && type.startsWith("text/event-stream")
+        ? await readTurn(response, pendingTurn)
+        : await response.json();
+    } catch (error) {
+      if (error instanceof TurnError) throw error;
+      if (error instanceof TypeError || error.message === "The answer broke off.") throw new Dropped(error.message);
+      reportProblem("verbindung", `Answer not readable (${response.status})`, { source: form.getAttribute("action") + "/zug" });
+      throw new Error(`Answer not readable (${response.status}).`);
+    }
+    if (!response.ok) throw new Error(answer.fehler || `Error ${response.status}.`);
+    return answer;
+  }
+
   async function send(form, submitter) {
     if (busy) return;
     const data = new URLSearchParams(new FormData(form));
@@ -344,32 +396,27 @@ function initPlay() {
     setBusy(true);
     const pendingTurn = pending(said, form.classList.contains("nachholen"));
     try {
-      const streaming = "ReadableStream" in window && "TextDecoder" in window;  // decision 270
-      const response = await fetch(form.getAttribute("action") + "/zug", {
-        method: "POST",
-        body: data,
-        headers: { Accept: streaming ? "text/event-stream" : "application/json" },
-        credentials: "same-origin",
-      });
       let answer;
-      try {
-        const type = response.headers.get("Content-Type") || "";
-        answer = streaming && response.ok && type.startsWith("text/event-stream")
-          ? await readTurn(response, pendingTurn)
-          : await response.json();
-      } catch (error) {
-        if (error instanceof TurnError) throw error;
-        reportProblem("verbindung", `Answer not readable (${response.status})`, { source: form.getAttribute("action") + "/zug" });
-        throw new Error(`Answer not readable (${response.status}).`);
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          answer = await fetchTurn(form, data, pendingTurn);
+          break;
+        } catch (error) {
+          const dropped = error instanceof TypeError || error instanceof Dropped;
+          if (!dropped || attempt >= RESEND_WAITS.length) throw error;
+          thinking(pendingTurn, "Connection lost. Asking again");
+          await new Promise((resolve) => setTimeout(resolve, RESEND_WAITS[attempt]));
+          await whenVisible();
+          thinking(pendingTurn, "Fetching the narration");
+        }
       }
-      if (!response.ok) throw new Error(answer.fehler || `Error ${response.status}.`);
       setBusy(false);
       apply(answer);
       flushProblems();
     } catch (error) {
       pendingTurn.remove();
       setBusy(false);
-      const offline = error instanceof TypeError;
+      const offline = error instanceof TypeError || error instanceof Dropped;
       if (offline) reportProblem("verbindung", "No connection to the server", { source: form.getAttribute("action") + "/zug" });
       notice((offline ? "No connection to the server." : error.message) + " Sending again takes effect only once.");
     }

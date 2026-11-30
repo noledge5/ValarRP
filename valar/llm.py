@@ -11,6 +11,7 @@ Der Client fasst den Spielstand nie an. Schlüssel kommen nur aus der Umgebung u
 Einstellungen oder Fehlermeldungen. Tests laufen ohne Netz gegen eine Attrappe (`Transport`).
 """
 
+import ipaddress
 import json
 import math
 import os
@@ -47,6 +48,20 @@ MAX_LOGGED_ERROR = 500  # so viel einer Fehlerantwort steht im Protokoll
 MAX_LOGGED_RAW = 2000  # so viel einer Antwort ohne Chat-Format
 CHARS_PER_TOKEN = 4  # Schätzung, wenn ein Anbieter keine Token-Zahlen meldet (wie im Kontextbauer)
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+TAILNET = ipaddress.ip_network("100.64.0.0/10")  # Tailscale addresses (decision 274)
+HOME_SUFFIXES = (".ts.net", ".local", ".lan", ".home.arpa")
+
+
+def home_host(host: str) -> bool:
+    """This machine, the home network or the tailnet: plain http may go there (decision 274), e.g. from the Synology to
+    a local model on the PC. A name without a dot is a machine in the home network."""
+    if host in LOCAL_HOSTS or host.endswith(HOME_SUFFIXES) or ("." not in host and ":" not in host):
+        return True
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return address.is_loopback or address.is_private or address in TAILNET
 
 OutputMode = Literal["json_schema", "json_object", "none"]
 Outcome = Literal["ok", "invalid", "quota", "error"]
@@ -69,15 +84,20 @@ class ProviderSettings(BaseModel):
     output_eur_per_million: float = Field(default=0, ge=0)
     output: OutputMode = "json_schema"  # wie der Anbieter JSON erzwingt
     timeout_s: float = Field(default=60, gt=0, le=300)  # Gemini Flash brauchte im Härtetest bis 32 s je Aufruf
+    # decision 274: a streamed call that sends nothing this long hands over (Gemini hung 60 s a turn in play); a local
+    # model reading a long prompt may need more. Also the longest pause between two pieces of the stream.
+    first_token_s: float = Field(default=20, gt=0, le=300)
+    temperature: float | None = Field(default=None, ge=0, le=2)  # None: the provider's default
+    max_tokens: int | None = Field(default=None, gt=0, le=32_000)
 
     @field_validator("base_url")
     @classmethod
     def _https_only(cls, url: str) -> str:
-        """Schlüssel gehen nur verschlüsselt hinaus; unverschlüsselt nur an den eigenen Rechner (Ollama)."""
+        """Schlüssel gehen nur verschlüsselt hinaus; unverschlüsselt nur ins eigene Netz (decision 274)."""
         parts = urlsplit(url)
-        local = parts.scheme == "http" and parts.hostname in LOCAL_HOSTS
+        local = parts.scheme == "http" and bool(parts.hostname) and home_host(parts.hostname)
         if not (parts.scheme == "https" or local) or not parts.hostname or parts.query or parts.fragment:
-            raise ValueError("Adresse muss https:// sein (http:// nur für localhost), ohne ?-Teil")
+            raise ValueError("Address must be https:// (http:// only in the home network or tailnet), without a ?-part")
         return url.rstrip("/")
 
 
@@ -166,12 +186,13 @@ class UrllibTransport:
     def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> HttpResponse:
         return self._send(urllib.request.Request(url, data=body, headers=dict(headers), method="POST"), timeout)
 
-    def post_stream(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float):
-        """A streamed POST (decision 270): the status and the lines as they come, within the whole timeout."""
+    def post_stream(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float, first_byte: float | None = None):
+        """A streamed POST (decision 270): the status and the lines as they come, within the whole timeout. Nothing for
+        `first_byte` seconds, at the start or between two lines, ends it too (decision 274)."""
         deadline = time.monotonic() + timeout
         request = urllib.request.Request(url, data=body, headers=dict(headers), method="POST")
         try:
-            response = self._opener.open(request, timeout=timeout)  # Adresse in ProviderSettings geprüft
+            response = self._opener.open(request, timeout=min(timeout, first_byte or timeout))  # Adresse geprüft
         except urllib.error.HTTPError as error:
             return error.code, iter([error.read(MAX_RESPONSE_BYTES)])
         except (urllib.error.URLError, TimeoutError, OSError) as error:
@@ -419,6 +440,10 @@ class ModelClient:
         attempt: int = 1,
     ) -> _Answer:
         body: dict = {"model": provider.model, "messages": messages}
+        if provider.temperature is not None:
+            body["temperature"] = provider.temperature
+        if provider.max_tokens is not None:
+            body["max_tokens"] = provider.max_tokens
         if provider.output == "json_schema":
             body["response_format"] = {
                 "type": "json_schema",
@@ -465,7 +490,8 @@ class ModelClient:
         try:
             if stream:
                 status, lines = self.transport.post_stream(
-                    f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), provider.timeout_s
+                    f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), provider.timeout_s,
+                    first_byte=provider.first_token_s,
                 )
                 if status == 200:
                     try:
