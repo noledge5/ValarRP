@@ -119,6 +119,7 @@ class MeetNpc(BaseModel):
     description: str = Field(min_length=1, max_length=300)
     wants: str = Field(default="", max_length=200)  # was er will, je ein Satz (Entscheidung 197)
     fears: str = Field(default="", max_length=200)
+    circle: str | None = None  # a student's Circle, when the story names it (decision 284)
 
 
 class IntroduceNpc(MeetNpc):
@@ -317,6 +318,16 @@ class LoseNpc(BaseModel):
     why: str = Field(min_length=1, max_length=200)
 
 
+class FindNpc(BaseModel):
+    """A vanished person is found again, as the win of a roll (decision 284)."""
+
+    model_config = _STRICT
+
+    type: Literal["find_npc"] = "find_npc"
+    npc_id: str = Field(min_length=1)
+    why: str = Field(min_length=1, max_length=200)
+
+
 class Duel(BaseModel):
     """A duel begins with someone here, or (no npc_id) the character yields (decision 268)."""
 
@@ -418,6 +429,7 @@ Action = Annotated[
     | Appoint
     | ChangeThread
     | LoseNpc
+    | FindNpc
     | Duel
     | SneakMove
     | PassTime,
@@ -526,6 +538,9 @@ class CreateNpc(BaseModel):
     money_pennies: int = Field(ge=0)
     wants: str = ""
     fears: str = ""
+    role: Literal["teacher", "student", "staff"] | None = None  # decision 284
+    home: str | None = None
+    circle: str | None = None
 
 
 class SetBond(BaseModel):
@@ -698,6 +713,16 @@ class SetNpcGone(BaseModel):
     npc_id: str = Field(min_length=1)
     how: Literal["dead", "vanished"]
     why: str = Field(min_length=1, max_length=200)
+
+
+class SetNpcBack(BaseModel):
+    """A vanished person is back, where the character found them (decision 284)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_npc_back"] = "set_npc_back"
+    npc_id: str = Field(min_length=1)
+    location_id: str = Field(min_length=1)
 
 
 class AddTalk(BaseModel):
@@ -977,6 +1002,7 @@ Effect = Annotated[
     | AddMark
     | SetThreadOutcome
     | SetNpcGone
+    | SetNpcBack
     | AddTalk
     | SetDuel,
     Field(discriminator="type"),
@@ -1026,7 +1052,7 @@ RejectCode = Literal[
     "unknown_thread",
     "truth_unknown",
     "duel_on",
-    "no_duel", "not_at_stake", "already_gone",
+    "no_duel", "not_at_stake", "already_gone", "not_vanished",
 ]
 
 

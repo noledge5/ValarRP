@@ -371,6 +371,9 @@ titles:
   sweets: honey sweets
   prayer_beads: prayer beads
   pocket_knife: pocket knife
+# decision 284: people met in play follow the timetable by their template; a villager stays where met
+template_roles: {student: student, older-student: student, teacher: teacher, castle-staff: staff}
+
 circles:
   ironwind:
     circle_id: ironwind

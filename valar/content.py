@@ -293,6 +293,8 @@ class Content(BaseModel):
     year: YearDef | None = None  # decision 266
     threads: dict[str, ThreadDef] = {}  # decision 262
     families: dict[str, FamilyDef] = {}  # decision 280
+    # decision 284: a person met in play becomes cast by their template: the timetable moves them like the written ones
+    template_roles: dict[str, Literal["teacher", "student", "staff"]] = {}
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""

@@ -198,6 +198,20 @@ def build_context(
     named = [m for m in away if any(part.casefold() in said for part in m.name.split() if len(part) > 3)]
     parts = [f"{m.name} ({_cast_note(m, content, school_year)})" for m in named]
     rest = [m.name for m in away if m not in named]
+    # decision 284: the people met in play belong to the world too; those with a role at school are named with the cast
+    written = {m.npc_id for m in content.cast}
+    for row in conn.execute("SELECT npc_id, name, description, role, circle, location_id FROM npc"
+                            " WHERE campaign_id = ? AND gone IS NULL ORDER BY name", (campaign_id,)):
+        if row["npc_id"] in written or row["npc_id"] in present:
+            continue
+        if any(part.casefold() in said for part in row["name"].split() if len(part) > 3):
+            circle = content.circles.get(row["circle"]) if row["circle"] else None
+            where = content.locations.get(row["location_id"])
+            note = (f"{row['role']}{', ' + circle.name if circle else ''}" if row["role"]
+                    else f"met at {where.name if where else row['location_id']}")
+            parts.append(f"{row['name']} ({note}): {row['description']}")
+        elif row["role"]:
+            rest.append(row["name"])
     if rest:
         parts.append("Also at school: " + ", ".join(rest))
     names = {row[0]: row[1] for row in conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (campaign_id,))}

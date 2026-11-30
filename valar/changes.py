@@ -94,6 +94,7 @@ class NewPerson(BaseModel):
     description: str = Field(min_length=1, max_length=300)
     wants: str = Field(min_length=1, max_length=200)
     fears: str = Field(min_length=1, max_length=200)
+    circle: str | None = Field(default=None, max_length=40)  # a student's Circle, if the story names it (284)
 
 
 class BondChange(BaseModel):
@@ -180,6 +181,15 @@ class GoneChange(BaseModel):
     why: str = Field(min_length=1, max_length=200)
 
 
+class FoundChange(BaseModel):
+    """A vanished person is found again, only as the win of a roll (decision 284)."""
+
+    model_config = _STRICT
+    type: Literal["found"] = "found"
+    who: str = Field(min_length=1, max_length=80)
+    why: str = Field(min_length=1, max_length=200)
+
+
 class DuelChange(BaseModel):
     """A formal duel with someone here begins (decision 268); "with": null when the character yields."""
 
@@ -195,9 +205,9 @@ class PlaceChange(BaseModel):
 
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | MakeAppointment | ThreadChange | GoneChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+          | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment, ThreadChange, GoneChange, DuelChange)  # become game turns with consequences
+        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):
