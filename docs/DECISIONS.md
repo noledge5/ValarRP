@@ -451,3 +451,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Candidates are the cast and everyone met in the campaign (table `npc`); only the cast has portraits, the others
        get their name and an empty frame.
      - The typing reveal shows a block when it reaches it (it called `$` instead of `$$` before and broke).
+
+274. **Local models in the home network; a silent provider hands over sooner; the phone asks again** (R6 in part;
+     REWORK-ACADEMY.md 4.2; from the live log of 2026-11-29):
+     - Plain http is allowed for the home network and the tailnet (private addresses, 100.64.0.0/10, names without a
+       dot, `.ts.net`, `.local`, `.lan`), not only localhost: the Synology can call a local model on the PC. Bionic
+       (LM Studio) on port 1234 with `json_schema` is the template in `modelle.example.toml`.
+     - Per provider: `first_token_s` (default 20): a streamed call that sends nothing this long, at the start or between
+       two pieces, hands over to the next provider. Gemini hung the full 60 s 9 times on 2026-11-29; now 20. A local model
+       sets it higher. Also optional `temperature` and `max_tokens`.
+     - The page sends a turn again by itself when the connection drops (2, 5 and 10 s, and only once the page is
+       visible again), with the same request_id: the server runs it once and answers the repeat with the stored
+       result. All 9 browser errors in the log were such drops on the iPhone.
+     - Not yet: the `text+block` format and smaller context profiles for small models. They wait until a local model
+       has been measured in play.

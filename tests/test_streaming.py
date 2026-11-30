@@ -12,7 +12,8 @@ from valar import llm
 class StreamingTransport(FakeTransport):
     """Plays the scripted replies as an event stream, seven characters at a time."""
 
-    def post_stream(self, url, headers, body, timeout):
+    def post_stream(self, url, headers, body, timeout, first_byte=None):
+        self.first_bytes = [*getattr(self, "first_bytes", []), first_byte]
         response = self.post(url, headers, body, timeout)
         if response.status != 200:
             return response.status, iter([response.body])
@@ -56,6 +57,7 @@ def test_the_turn_streams_its_story_then_sends_the_parts(game_db, data_dir, test
     kind, data = seen[-1]
     assert kind == "done" and "Du gehst den Hang hinunter" in json.loads(data)["teile"]["verlauf"]
     assert transport.requests[-1]["body"].get("stream") is True
+    assert transport.first_bytes[-1] == 20  # decision 274: a silent provider hands over after 20 s
 
 
 def test_without_a_stream_the_turn_answers_as_before(game_db, data_dir, test_wiki):

@@ -327,6 +327,30 @@ def test_3_local_models_may_use_http():
     assert provider(base_url="http://localhost:11434/v1/").base_url == "http://localhost:11434/v1"
 
 
+@pytest.mark.parametrize("url", [
+    "http://100.104.50.113:1234/v1", "http://192.168.1.20:1234/v1", "http://10.0.0.5/v1",
+    "http://desktop-cuk8nnh:1234/v1", "http://desktop-cuk8nnh.tailcf9f98.ts.net:1234/v1",
+])
+def test_3_a_model_in_the_home_network_or_tailnet_may_use_http(url):  # decision 274: the Synology calls the PC
+    assert provider(base_url=url).base_url == url
+
+
+@pytest.mark.parametrize("url", ["http://8.8.8.8/v1", "http://100.200.1.1/v1", "http://models.example.com/v1"])
+def test_3_http_to_the_internet_stays_forbidden(url):
+    with pytest.raises(ValidationError):
+        provider(base_url=url)
+
+
+def test_1_temperature_and_length_go_along_when_set(conn, game):  # decision 274
+    settings = llm.ModelSettings(provider=(provider(temperature=0.7, max_tokens=900),))
+    transport = FakeTransport(chat(SLEEP))
+    ask(conn, transport, settings=settings)
+    assert (transport.requests[0]["body"]["temperature"], transport.requests[0]["body"]["max_tokens"]) == (0.7, 900)
+    transport = FakeTransport(chat(SLEEP))
+    ask(conn, transport, settings=llm.ModelSettings(provider=(provider(),)))
+    assert "temperature" not in transport.requests[0]["body"] and "max_tokens" not in transport.requests[0]["body"]
+
+
 # --- 4: Zeitüberschreitung und Netzfehler, erschöpftes Kontingent ---
 
 
