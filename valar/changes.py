@@ -170,6 +170,16 @@ class ThreadChange(BaseModel):
     outcome: str = Field(min_length=1, max_length=300)
 
 
+class GoneChange(BaseModel):
+    """Someone dies or vanishes, only as the price of a failure (decision 282); the code checks that one happened."""
+
+    model_config = _STRICT
+    type: Literal["gone"] = "gone"
+    who: str = Field(min_length=1, max_length=80)
+    how: Literal["dead", "vanished"]
+    why: str = Field(min_length=1, max_length=200)
+
+
 class DuelChange(BaseModel):
     """A formal duel with someone here begins (decision 268); "with": null when the character yields."""
 
@@ -185,9 +195,9 @@ class PlaceChange(BaseModel):
 
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | MakeAppointment | ThreadChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+          | MakeAppointment | ThreadChange | GoneChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment, ThreadChange, DuelChange)  # become game turns with consequences
+        MakeAppointment, ThreadChange, GoneChange, DuelChange)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):

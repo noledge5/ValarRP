@@ -67,24 +67,29 @@ def test_a_trace_in_passing_only_when_the_hint_falls_and_never_for_two_threads(c
     assert 0.15 < falls / (40 * 48) < 0.25  # about one scene in five
 
 
-def test_public_events_are_talk_for_a_week_and_hidden_ones_stay_at_the_thread(conn):
+def test_there_is_no_timeline_nothing_happens_by_the_calendar(conn):  # decision 282
+    assert all(not hasattr(t, "events") for t in CONTENT.threads.values())
     setup(conn, "storm_hall", at(6, 12))
+    assert "Talk of the castle" not in seen(conn)
+    setup(conn, "storm_hall", at(300, 12))
+    assert "Talk of the castle" not in seen(conn)
+
+
+def test_talking_about_a_questline_brings_it_into_the_scene(conn):
+    setup(conn, "library", at(3, 0) + quiet_minute(3, "stall"))
+    assert "What breathes in the dark stall" not in seen(conn)
+    said = context.build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="What is in the dark stall?")
+    assert "What breathes in the dark stall" in said.render()
+    other = context.build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="I stall for time.")
+    assert "What breathes in the dark stall" not in other.render()  # a whole phrase, not a word inside another
+
+
+def test_the_stakes_come_once_the_character_is_on_it(conn):
+    setup(conn, "beast_yard", at(3, 0) + quiet_minute(3, "stall"))
+    assert "At stake when the character meddles and fails" not in seen(conn)
+    turn(conn, "f1", RecordFact(text="The bars of the dark stall are scorched.", subject="stall"))
     text = seen(conn)
-    assert "Day 5: After the storm night a crystal hunter was found dead" in text
-    assert "doubled the bars" not in text  # not public
-    setup(conn, "beast_yard", at(6, 12))
-    assert "Has happened, unknown around the school: Moorbeck knows the beast got out" in seen(conn)
-    setup(conn, "storm_hall", at(13, 12))
-    assert "crystal hunter" not in seen(conn)
-    setup(conn, "storm_hall", at(4, 12))
-    assert "crystal hunter" not in seen(conn)  # not before its day
-
-
-def test_talk_of_a_thread_the_character_followed_leaves_room_for_what_they_did(conn):
-    setup(conn, "beast_yard", at(4, 10))
-    turn(conn, "f1", RecordFact(text="Something lives in the dark stall.", subject="stall"))
-    setup(conn, "storm_hall", at(6, 12))
-    assert "if their notes show they acted, it went as their actions make likely" in seen(conn)
+    assert "At stake when the character meddles and fails" in text and '"type": "gone"' in text
 
 
 def test_a_thread_at_an_unknown_place_is_refused():
@@ -94,25 +99,13 @@ def test_a_thread_at_an_unknown_place_is_refused():
         Content.model_validate(data)
 
 
-def test_every_thread_comes_to_an_end_before_the_feast_unless_the_character_changes_it(conn):  # decision 279
+def test_the_feast_remembers_only_what_the_character_changed(conn):  # decisions 279, 282
     feast = CONTENT.year.terms[-1].last
-    late = {key: max((e.day for e in t.events if e.public), default=0) for key, t in CONTENT.threads.items()}
-    assert all(day < feast for day in late.values())
-    assert late["old_wing"] > 250  # the great turn comes late in the year
     setup(conn, "storm_hall", at(feast, 19))
-    text = seen(conn)
-    assert "Tonight is the end-of-year feast" in text
-    assert "Eye of the Storm cracked" not in text or "board has taken the Old Wing" in text  # the last word of each
-    assert "Fenna Lorch left on the morning ferry" in text and "Konrad Asmus was caught" in text
+    assert "Tonight is the end-of-year feast" not in seen(conn)  # nothing changed, nothing scripted
     conn.execute("INSERT INTO thread_outcome (campaign_id, thread, day, text) VALUES (?, 'crystals', 25, ?)",
                  (CAMPAIGN, "The character showed Magister Weil the Saturday bag; Asmus confessed."))
     text = seen(conn)
-    assert "Asmus confessed" in text and "Konrad Asmus was caught" not in text
-
-
-def test_the_year_is_remembered_only_on_the_feast(conn):
-    feast = CONTENT.year.terms[-1].last
-    setup(conn, "storm_hall", at(feast - 1, 19))
-    assert "Tonight is the end-of-year feast" not in seen(conn)
-    setup(conn, "storm_hall", at(feast + CONTENT.year.days, 19))  # the second year remembers its own (decision 281)
-    assert "Fenna Lorch left" not in seen(conn)
+    assert "Tonight is the end-of-year feast" in text and "Asmus confessed" in text
+    setup(conn, "storm_hall", at(feast + CONTENT.year.days, 19))
+    assert "Asmus confessed" not in seen(conn)  # a year later it is last year's

@@ -883,12 +883,8 @@ threads:
       - "The stall hums and its bars grow warm when a storm builds."
       - "Moorbeck buys far too much raw meat in Kesselhaven."
       - "Feel the Weave senses charge in the stall, like a charged crystal."
-    events:
-      - {day: 5, text: "After the storm night a crystal hunter was found dead on the rocks below the Beast Yard, torn open. The warden says he fell in the storm."}
-      - {day: 5, public: false, text: "Moorbeck knows the beast got out that night; he has doubled the bars."}
-      - {day: 17, text: "The crystal guild's inspector came to the castle and asked the warden about finds from the storm."}
-      - {day: 52, public: false, text: "The guild paid Moorbeck to keep quiet about how long he kept the beast, and cut its heart-crystal the same week."}
-      - {day: 60, text: "The board fined Jost Moorbeck and forbade him the large beasts; the dark stall of the Beast Yard stands open and empty."}
+    words: ["dark stall", "storm-cat"]
+    stakes: "If the stall is opened or the beast provoked and it goes wrong, it breaks out: whoever stands nearest can be mauled or killed, Moorbeck too, and the guild comes for it."
   crystals:
     title: The missing crystals
     truth: "Konrad Asmus, the Ironwind prefect, takes small charged crystals from the Crystal Vault and sells them on Saturdays to a trader in Kesselhaven to pay his family's debts. Ida Kessler's smuggled shards are her own matter, but they make her the obvious suspect."
@@ -899,14 +895,8 @@ threads:
       - "Asmus crosses on the Saturday ferry with a heavy bag."
       - "Asmus burns a letter from home."
       - "Ida goes stiff when anyone touches her trunk."
-    events:
-      - {day: 10, text: "Magister Weil found charged crystals missing from the Crystal Vault and counts the shelves every evening now."}
-      - {day: 18, text: "The first-years' trunks were searched for the missing crystals. Smuggled shards turned up in Ida Kessler's trunk; she may be sent home, and the guild has been told."}
-      - {day: 31, text: "A crystal trader was found drowned in the harbour of Kesselhaven."}
-      - {day: 40, leaves: [kessler], text: "Ida Kessler was sent home on the ferry for the smuggled shards; the board says the matter of the missing crystals is closed."}
-      - {day: 120, public: false, text: "After the winter holidays Asmus takes crystals from the Vault again; a new buyer meets him in Kesselhaven on Saturdays."}
-      - {day: 230, text: "Konrad Asmus was caught in the Crystal Vault at night and lost his prefect's badge; Ironwind lost a hundred points, and he will not come back next year."}
-      - {day: 282, public: false, leaves: [asmus], text: "Konrad Asmus left Sturmfels on the first ferry of the summer and did not look back."}
+    words: ["missing crystals", "Crystal Vault", "Saturday bag"]
+    stakes: "If the character is caught at the Vault or accuses the wrong person, the blame falls on them or on Ida; Asmus's buyers in Kesselhaven silence those who ask too much, and someone can end up in the harbour."
   voice:
     title: Jorin and the voice
     truth: "Jorin Hagedorn is storm-born and too strong for a first-year. At night he hears a voice from the Old Wing and walks toward it in his sleep; on storm nights he draws charge without meaning to, and the frost-marks on his hands are spreading. He hides it, because the church takes such children to its warded house."
@@ -917,13 +907,8 @@ threads:
       - "Frost flowers on the window above his bed, even on warm days."
       - "Wet stockings in the morning and Old Wing dust on his soles."
       - "He asks in the library for books on Still Air."
-    events:
-      - {day: 5, text: "At the storm watch Jorin Hagedorn went white as chalk and left early."}
-      - {day: 11, public: false, text: "Ottilie Grimm found Jorin asleep at the Old Wing door at night and walked him back; she told no one."}
-      - {day: 25, text: "On a storm night Jorin Hagedorn collapsed in the Farsight tower. He lies in the infirmary, and the church's chaplain has asked about him."}
-      - {day: 120, text: "Jorin Hagedorn stayed at the castle over the winter holidays; nobody sent for him."}
-      - {day: 160, public: false, text: "The frost-marks have reached Jorin's elbows. He goes down Grimm's passage most nights, and the voice answers him."}
-      - {day: 245, leaves: [hagedorn], text: "The chaplain came with two wardens of the church's warded house and took Jorin Hagedorn across on the ferry. The Rector did not stop them."}
+    words: ["sleepwalk", "frost-marks", "voice from the Old Wing"]
+    stakes: "If Jorin is followed down the cellar passage and it goes wrong, the voice takes him: he can walk into the Old Wing and vanish, or freeze; a careless word to the chaplain gets him taken to the warded house."
   reports:
     title: Who reports to whom
     truth: "The church, the crystal guild, the princes and the League fight over the best graduates. Matthis Brandt writes every week to a priest about his classmates. Magister Kaltenbach is paid by Count Albrecht von Dornhagen to report on promising students. Rosamund Eck ran away from a convent school, and the church is looking for her."
@@ -933,11 +918,8 @@ threads:
       - "The chaplain talks with Matthis alone after mass every Sunday."
       - "Kaltenbach knows things about students he should not know."
       - "Rosamund flinches when anyone says convent."
-    events:
-      - {day: 22, text: "After Sunday mass the church's chaplain invited Lene Achterberg to a talk."}
-      - {day: 64, leaves: [eck], text: "Rosamund Eck was taken back across the lake by the church's men; the Rector signed the paper."}
-      - {day: 150, public: false, text: "Kaltenbach sent Count von Dornhagen the names of the most promising first-years, with notes on their families and their weak points."}
-      - {day: 272, text: "Matthis Brandt has been promised a place at the church's seminary after his third year; he says it was always his wish."}
+    words: ["reports on students", "convent", "Count von Dornhagen"]
+    stakes: "Exposed carelessly, Matthis loses everything; if the church learns through the character where Rosamund is, its men take her away for good."
   fees:
     title: Fenna's stories
     truth: "Fenna Lorch's family is bankrupt and her school fees have not been paid; she tells everyone a different story to hide it."
@@ -946,10 +928,8 @@ threads:
       - "Her stories about her family do not match when two people compare them."
       - "She never buys anything in Kesselhaven while the others eat sweets."
       - "Her fine coat is patched inside at the hem."
-    events:
-      - {day: 10, public: false, text: "Fenna borrowed groschen from two older students and bought copied notes."}
-      - {day: 24, text: "The League's scholarship clerk spoke with Fenna Lorch alone; afterwards she was seen crying at the top of the Emberhold tower."}
-      - {day: 47, leaves: [lorch], text: "Fenna Lorch left on the morning ferry with her trunk; she told everyone her father had sent a carriage."}
+    words: ["school fees", "bankrupt"]
+    stakes: "If her secret comes out the wrong way, Fenna is sent home in disgrace, and the League collects from whoever helped her."
   ferry:
     title: The girl at the ferry
     truth: "There is no drowned girl. The figure seen in the mist at the landing at night is Mother Holm, rowing across to Kesselhaven with forbidden draughts for the sick."
@@ -959,9 +939,8 @@ threads:
       - "The boat at the landing is wet in the morning after misty nights."
       - "Mother Holm is tired after misty nights and smells of lake water."
       - "In Kesselhaven the poor speak well of a herb woman from the castle."
-    events:
-      - {day: 140, text: "A sick child in Kesselhaven lived through the winter fever; the poor there light candles for a herb woman from the castle."}
-      - {day: 240, public: false, text: "The chaplain has heard of the herb woman and asks questions in Kesselhaven; he has not named Mother Holm yet."}
+    words: ["girl at the ferry", "drowned girl", "mist at the landing"]
+    stakes: "If Mother Holm is followed onto the misty lake and it goes wrong, the boat capsizes, and drowning is real; if the church learns of her draughts, she is taken."
   old_wing:
     title: What the Old Wing keeps
     truth: "In the century storm lightning struck the old wing, and a whole class with three teachers died there; hence the empty frames. Beneath it lies the Eye of the Storm, a crystal holding a remnant of the century storm. The storm-glass draws on it, and the board guards it as a source of power. It is cracking. Rector Raabe holds the only key, Grimm knows a passage from the cellars, and the voice Jorin hears comes from it."
@@ -972,14 +951,9 @@ threads:
       - "In the school records one year's names are blacked out."
       - "A barrel in the cellar that nobody ever moves."
       - "A chain under the Rector's collar."
-    events:
-      - {day: 5, public: false, text: "On the storm night the Rector went into the Old Wing alone and came out with frost in her hair."}
-      - {day: 100, text: "A ward on the Old Wing failed in the night; the corridor before it is frozen with ice that does not melt."}
-      - {day: 150, public: false, text: "The Rector goes into the Old Wing every night now; the frost in her hair no longer melts."}
-      - {day: 210, text: "The storm-glass in the Storm Hall flickered and went dark for an hour at supper; the teachers said it was the weather."}
-      - {day: 262, text: "In the spring storm the Eye of the Storm cracked beneath the Old Wing. Frost ran through the cellars, the storm-glass went dark, and Rector Raabe was carried out of the Old Wing more dead than alive."}
-      - {day: 270, text: "The board has taken the Old Wing from the Rector; men of the guild and the church stand at its grille, and the storm-glass stays dark."}
-  # --- the second year (decision 281): days count within year two; the threads of year one end in year one ---
+    words: ["Eye of the Storm", "blacked-out names", "empty frames"]
+    stakes: "Whoever enters the Old Wing unprepared meets the cold of the Eye: frost-burn, burn-out, death. If the crack is disturbed, the Eye can break, and those nearest die."
+  # --- secrets that exist from the second year on (decisions 281, 282) ---
   inquiry:
     year: 2
     title: The girl who burned out
@@ -991,11 +965,8 @@ threads:
       - "A page is missing from the infirmary's ledger for the year of the fever, cut out close to the spine."
       - "Magistra Funck flinches at the name Ruhland."
       - "A grave in the castle's small cemetery says only 'A. R., fifteen'."
-    events:
-      - {day: 12, text: "A new clerk has taken over the post office in Kesselhaven; he is friendly, curious, and slow with the school's letters."}
-      - {day: 60, public: false, text: "Tobias Ruhland bribed a ferryman to bring him a letter Magistra Funck wrote to the board twelve years ago."}
-      - {day: 150, text: "The board has reopened an old inquiry into a death in Ember Arts twelve years ago; a League lawyer came on the ferry."}
-      - {day: 205, text: "Magistra Funck has lost Emberhold: the board stripped her of the Circle, and she teaches Ember Arts under the eye of a League inspector."}
+    words: ["Ruhland", "burned out in class", "post office clerk"]
+    stakes: "If Funck learns too soon who is asking, the proof disappears, and so can Tobias Ruhland; a wrong accusation turns the board against the character."
   readings:
     year: 2
     title: What the storm-lens costs
@@ -1007,11 +978,8 @@ threads:
       - "Ilse holds a book very close to her face and turns her head to see."
       - "Chalk sums on the tower wall, wiped half away, all ending in the same year."
       - "A man in guild grey waits at the Old Watchtower on Sunday afternoons."
-    events:
-      - {day: 30, public: false, text: "Magister Weil has Ilse Marquardt at the storm-lens every night past curfew."}
-      - {day: 90, text: "Ilse Marquardt walked into the door of the Storm Hall at breakfast; she says she was tired."}
-      - {day: 170, public: false, text: "A guild agent met Weil at the Old Watchtower and offered gold for his readings; he refused, for now."}
-      - {day: 240, text: "Ilse Marquardt is blind in one eye and has left her prefect's badge on Magister Weil's desk. Weil has sold his storm readings to the crystal guild."}
+    words: ["storm-lens", "next great storm"]
+    stakes: "If the character takes Ilse's place at the lens and it goes wrong, the lens burns their own sight; if the guild learns who knows, it buys or silences them."
   amulet:
     year: 2
     title: Casimir's debts
@@ -1023,12 +991,8 @@ threads:
       - "Crystal hunters nod to Casimir on the Saturday ferry as if they knew him."
       - "Casimir sells his silver buttons in Kesselhaven."
       - "A list of the Vault's watch hours in a boy's hand, torn in half, in the Ironwind grate."
-    events:
-      - {day: 15, public: false, text: "Casimir's amulet cracked over the summer; he buys charged shards from the crystal hunters with his allowance."}
-      - {day: 70, text: "A crystal hunter was beaten half to death on the Shoals; the hunters say it was a quarrel over a find."}
-      - {day: 130, public: false, text: "Casimir owes the hunters more than his allowance; they want the Crystal Vault's rota in exchange."}
-      - {day: 205, text: "The Crystal Vault was broken into on a storm night; the thieves came by boat from the Shoals and knew when the watch changed."}
-      - {day: 225, leaves: [dornhagen], text: "Casimir von Dornhagen was taken home by his uncle's men in the night; the castle says he was ill."}
+    words: ["amulet", "crystal hunters", "Vault rota"]
+    stakes: "If the character gets between Casimir and the hunters and it goes wrong, the hunters use knives, and Casimir can be found in the lake."
   chaplain:
     year: 2
     title: The new chaplain
@@ -1040,12 +1004,8 @@ threads:
       - "Matthis carries sealed notes between the chaplain and the Wardstone tower."
       - "The chaplain asks students, kindly, what they dream about on storm nights."
       - "Lene has stopped drawing in class and keeps her hands under the bench."
-    events:
-      - {day: 3, text: "A new chaplain, Sister Benedikta Rau, came over on the first ferry of the year; she smiles at everyone."}
-      - {day: 40, public: false, text: "Sister Benedikta met Brother Hartig in the chapel at night; he came out grey in the face."}
-      - {day: 95, text: "Lene Achterberg was called before the chaplain and came back crying; she will not say why."}
-      - {day: 160, public: false, text: "Brother Hartig gave the chaplain a list of three names. Lene's is the first."}
-      - {day: 215, leaves: [achterberg], text: "Lene Achterberg ran from the castle the night before the church's wardens came for her; her boots were found on the Shingle Shore."}
+    words: ["Sister Benedikta", "warded house", "list of names"]
+    stakes: "If the character confronts the chaplain and fails, their own name goes on the list, and Lene can be taken to the warded house for good."
   bread:
     year: 2
     title: Bread on Sundays
@@ -1056,9 +1016,8 @@ threads:
       - "Flour in the seams of Wendel's sleeves on Sunday mornings."
       - "Grimm's lantern passes the bakehouse stair on Saturday nights and does not stop."
       - "Wendel smells of warm bread and woodsmoke at breakfast and yawns through the sermon."
-    events:
-      - {day: 50, text: "Fresh bread appears outside the Wardstone common room every Sunday morning; nobody admits to it."}
-      - {day: 258, text: "Old Haske, the castle's night baker, died in his sleep. There was no bread on Sunday, and Wendel Pfaff did not come to breakfast."}
+    words: ["bakehouse", "Haske"]
+    stakes: "Little: if Wendel is exposed, Grimm stops looking away and Wendel loses the only nights he sleeps."
   sealed:
     year: 2
     title: What the board wants from the Old Wing
@@ -1070,7 +1029,5 @@ threads:
       - "Grimm's boots are white with frost on mornings after clear nights."
       - "Fresh tracks in the snow on the headland path to the Old Watchtower, two people, one dragging something."
       - "The cellar stair of the Old Watchtower has a new door with an old ward on it."
-    events:
-      - {day: 100, text: "Guild masons have bricked a new gate into the Old Wing corridor; the board holds the only key."}
-      - {day: 140, public: false, text: "Rector Raabe and Ottilie Grimm carried something wrapped in sackcloth to the Old Watchtower in the night."}
-      - {day: 250, text: "The board opened the Old Wing with guild and church men. They found it empty and cold, and Rector Raabe stands before the board's inquiry."}
+    words: ["Watchtower cellar", "guild masons", "sackcloth"]
+    stakes: "If the character leads the guild to the Watchtower or breaks the old ward, what is left of the Eye wakes: frost, and death for whoever is near."

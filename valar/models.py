@@ -306,6 +306,17 @@ class ChangeThread(BaseModel):
     text: str = Field(min_length=1, max_length=300)
 
 
+class LoseNpc(BaseModel):
+    """Someone dies or vanishes as the price of the character's failure (decision 282)."""
+
+    model_config = _STRICT
+
+    type: Literal["lose_npc"] = "lose_npc"
+    npc_id: str = Field(min_length=1)
+    how: Literal["dead", "vanished"]
+    why: str = Field(min_length=1, max_length=200)
+
+
 class Duel(BaseModel):
     """A duel begins with someone here, or (no npc_id) the character yields (decision 268)."""
 
@@ -406,6 +417,7 @@ Action = Annotated[
     | GivePoints
     | Appoint
     | ChangeThread
+    | LoseNpc
     | Duel
     | SneakMove
     | PassTime,
@@ -675,6 +687,17 @@ class SetThreadOutcome(BaseModel):
     thread: str = Field(min_length=1)
     day: int = Field(ge=1)
     text: str = Field(min_length=1, max_length=300)
+
+
+class SetNpcGone(BaseModel):
+    """Someone is dead or vanished (decision 282): out of every scene and every timetable."""
+
+    model_config = _STRICT
+
+    type: Literal["set_npc_gone"] = "set_npc_gone"
+    npc_id: str = Field(min_length=1)
+    how: Literal["dead", "vanished"]
+    why: str = Field(min_length=1, max_length=200)
 
 
 class AddTalk(BaseModel):
@@ -953,6 +976,7 @@ Effect = Annotated[
     | SetDemerits
     | AddMark
     | SetThreadOutcome
+    | SetNpcGone
     | AddTalk
     | SetDuel,
     Field(discriminator="type"),
@@ -1002,7 +1026,7 @@ RejectCode = Literal[
     "unknown_thread",
     "truth_unknown",
     "duel_on",
-    "no_duel",
+    "no_duel", "not_at_stake", "already_gone",
 ]
 
 

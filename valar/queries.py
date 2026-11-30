@@ -72,6 +72,7 @@ class NpcView(BaseModel):
     memories: list[str] = []  # was zwischen beiden geschah, älteste zuerst, höchstens MAX_NPC_MEMORY_SHOWN
     secret: str = ""  # nur für den Spielleiter, nie für die Seite (Entscheidung 239)
     follows: bool = False  # accompanies the asking character (decision 252)
+    gone: str | None = None  # "dead" or "vanished" (decision 282)
 
 
 class FactView(BaseModel):
@@ -412,8 +413,8 @@ def npcs(
     with db.snapshot(conn):
         _campaign(conn, campaign_id)
         rows = conn.execute(
-            "SELECT npc_id, name, template_id, description, location_id, wants, fears FROM npc WHERE campaign_id = ?"
-            " ORDER BY name, npc_id",
+            "SELECT npc_id, name, template_id, description, location_id, wants, fears, gone FROM npc"
+            " WHERE campaign_id = ? ORDER BY name, npc_id",
             (campaign_id,),
         ).fetchall()
         bonds = _bonds(conn, campaign_id, player_id) if player_id else ({}, {})
@@ -448,6 +449,7 @@ def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {}))
         fears=row["fears"],
         secret=row["secret"] if "secret" in row.keys() else "",
         follows=bool(row["follows"]) if "follows" in row.keys() else False,
+        gone=row["gone"] if "gone" in row.keys() else None,
         attitude=attitudes.get(row["npc_id"], 0),
         memories=memories.get(row["npc_id"], []),
     )
