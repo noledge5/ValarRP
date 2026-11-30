@@ -3,8 +3,9 @@
 The game master always sees the last exchanges word for word, the chronicle since the last day summary, the newest
 day summaries and the notes of the scene. Everything older can only come back through here: a full-text search
 (SQLite FTS5, BM25, English stems) over exchanges, notes, memories with people, places, the talk of the castle and
-day summaries, kept current by triggers (db.RECALL). The hits are ranked as in the Generative Agents paper by
-relevance, importance and recency, but importance comes from the code (what kind of record it is), not from a model.
+day summaries, kept current by triggers (db.RECALL), fused with a ranking by meaning when vectors are there
+(vectors.py, decision 288). The hits are ranked by relevance first; the kind of record (importance, from the code) and
+its age only break near ties: measured on a real save, a stronger importance pushed the very scene asked about out.
 
 Secrets never come in through here: the index holds only what the character saw, noted or heard. Questline truths
 reach the prompt only through their exact gates (context._threads).
@@ -13,6 +14,7 @@ reach the prompt only through their exact gates (context._threads).
 import math
 import re
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from valar import rules
@@ -20,6 +22,9 @@ from valar import rules
 RECALL_BUDGET = 350  # tokens of recalled lines in a prompt
 RECALL_MAX = 4
 POOL = 24  # best BM25 hits considered before the ranking
+RRF_K = 60  # Reciprocal Rank Fusion of words and vectors (decision 288)
+VECTOR_WEIGHT = 0.5  # the ranking by meaning counts half (measured, decision 288)
+UNKNOWN_RECENCY = 1.0  # a record without a game time (indexed from an older save) is not pushed back
 SNIPPET_TOKENS = 40  # a long record comes back as a window around the words that matched
 LONG = 300  # characters: longer records come back as a snippet
 MAX_TERMS = 12
@@ -28,7 +33,7 @@ MIN_TERM = 3
 # between them and a person matter most, the talk of the castle least
 IMPORTANCE = {"note": 0.8, "bond": 0.7, "place": 0.6, "day": 0.6, "talk": 0.4, "exchange": 0.3}
 LABELS = {"note": "noted", "bond": "with", "place": "at a place", "day": "that day", "talk": "talk", "exchange": "scene"}
-W_IMPORTANCE, W_RECENCY = 0.4, 0.2
+W_IMPORTANCE, W_RECENCY = 0.03, 0.1  # measured (decision 288): relevance first; 0.4 pushed the asked scene out
 DECAY = 0.99  # per day
 STOPWORDS = frozenset(
     "about above after again against all also and any are because been before being below between both but can"
@@ -65,35 +70,59 @@ def terms(text: str) -> list[str]:
 
 def recall(conn: sqlite3.Connection, campaign_id: str, player_id: str, query: str, *, start_minute: int,
            before_exchange: int | None = None, seen: str = "", budget: int = RECALL_BUDGET,
-           limit: int = RECALL_MAX) -> list[Recalled]:
+           limit: int = RECALL_MAX, vector: Sequence[int] | None = None) -> list[Recalled]:
     """The older records that best match `query`. `before_exchange`: exchanges from this id on are in the prompt
-    word for word already. `seen`: the prompt so far; a record already standing in it is not repeated."""
+    word for word already. `seen`: the prompt so far; a record already standing in it is not repeated. `vector`:
+    recall rowids ranked by meaning (vectors.rank, decision 288), fused with the BM25 ranking by Reciprocal Rank
+    Fusion; without it, words alone."""
     words = terms(query)
-    if not words or limit <= 0:
+    if limit <= 0 or (not words and not vector):
         return []
-    match = " OR ".join('"' + word + '"' for word in words)  # quoted: FTS5 syntax in the input never acts
-    rows = conn.execute(
-        "SELECT rowid, source, minutes, day, text, snippet(recall, 0, '', '', '…', ?) AS cut FROM recall"
-        " WHERE recall MATCH ? AND campaign_id = ? AND player_id IN (?, '') ORDER BY bm25(recall), rowid DESC LIMIT ?",
-        (SNIPPET_TOKENS, match, campaign_id, player_id, POOL),
-    ).fetchall()
+    rows: dict[int, sqlite3.Row] = {}
+    lexical: list[int] = []
+    if words:
+        match = " OR ".join('"' + word + '"' for word in words)  # quoted: FTS5 syntax in the input never acts
+        for row in conn.execute(
+            "SELECT rowid, source, minutes, day, text, snippet(recall, 0, '', '', '…', ?) AS cut FROM recall"
+            " WHERE recall MATCH ? AND campaign_id = ? AND player_id IN (?, '') ORDER BY bm25(recall), rowid DESC"
+            " LIMIT ?", (SNIPPET_TOKENS, match, campaign_id, player_id, POOL)):
+            rows[row["rowid"]] = row
+            lexical.append(row["rowid"])
+    semantic = [rowid for rowid in (vector or ())]
+    missing = [rowid for rowid in semantic if rowid not in rows]
+    if missing:
+        marks = ",".join("?" * len(missing))
+        for row in conn.execute(
+            f"SELECT rowid, source, minutes, day, text, '' AS cut FROM recall WHERE rowid IN ({marks})"
+            " AND campaign_id = ? AND player_id IN (?, '')", (*missing, campaign_id, player_id)):
+            rows[row["rowid"]] = row
+        semantic = [rowid for rowid in semantic if rowid in rows]
+    fused: dict[int, float] = {}
+    for ranking, weight in ((lexical, 1.0), (semantic, VECTOR_WEIGHT)):
+        for position, rowid in enumerate(ranking, start=1):
+            fused[rowid] = fused.get(rowid, 0.0) + weight / (RRF_K + position)
+    order = sorted(fused, key=lambda rowid: (-fused[rowid], -rowid))
     now = conn.execute("SELECT game_minutes FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()
     today = rules.clock(now[0], start_minute)[0] if now else 1
     folded = _fold(seen)
     ranked: list[Recalled] = []
-    for position, row in enumerate(rows):
-        source, ref = row["source"], row["rowid"] // 8
+    for position, rowid in enumerate(order):
+        row = rows[rowid]
+        source, ref = row["source"], rowid // 8
         if source == "exchange" and before_exchange is not None and ref >= before_exchange:
             continue
-        text = row["text"] if len(row["text"]) <= LONG else row["cut"]
-        text = " ".join(text.split())
         whole = row["text"].split("\n", 1)[-1] if source == "exchange" else row["text"]  # an exchange: its story
+        if len(row["text"]) <= LONG:
+            text = row["text"]
+        else:  # a window around the matched words; a hit by meaning alone: the beginning of its story
+            text = row["cut"] or (whole[:LONG].rsplit(" ", 1)[0] + "…")
+        text = " ".join(text.split())
         if _fold(text)[:60] in folded or _fold(whole)[:60] in folded:
             continue
         day = row["day"] if row["day"] is not None else (
             rules.clock(row["minutes"], start_minute)[0] if row["minutes"] is not None else None)
-        recency = DECAY ** max(0, today - day) if day is not None else 0.5
-        relevance = 1 - position / len(rows)
+        recency = DECAY ** max(0, today - day) if day is not None else UNKNOWN_RECENCY
+        relevance = 1 - position / len(order)
         score = relevance + W_IMPORTANCE * IMPORTANCE[source] + W_RECENCY * recency
         ranked.append(Recalled(source, ref, day, text, round(score, 4)))
     ranked.sort(key=lambda r: -r.score)

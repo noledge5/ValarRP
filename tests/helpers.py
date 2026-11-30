@@ -291,6 +291,18 @@ OWN_STORY = {  # a character's own questline as a model writes it (decision 285)
     "stakes": "If the character steals the letter and is caught, they are sent home in disgrace."}
 
 
+def fake_embedding(text: str, synonyms: dict[str, str] | None = None, dims: int = 512) -> list[float]:
+    """A stand-in for an embedding model (decision 288): words, mapped to concepts by `synonyms`, hashed into buckets."""
+    import re
+    import zlib
+
+    vector = [0.0] * dims
+    for word in re.findall(r"\w+", text.casefold()):
+        if len(word) > 2:
+            vector[zlib.crc32((synonyms or {}).get(word, word).encode()) % dims] += 1.0
+    return vector
+
+
 class FakeTransport:
     """Spielt vorbereitete Antworten ab und merkt sich jede Anfrage. Eine Antwort kann auch eine Funktion sein,
     die beim Aufruf etwas tut (z. B. einen fremden Spielzug) und dann die Antwort liefert."""
@@ -302,8 +314,18 @@ class FakeTransport:
         self.diaries: list[dict] = []  # the day-summary requests, apart from `requests`
         self.own: list = []  # replies to the call that writes the character's own questline (decision 285)
         self.owns: list[dict] = []
+        self.synonyms: dict[str, str] = {}  # word -> concept, for the fake embeddings (decision 288)
+        self.embeddings: list[dict] = []  # the embedding requests, apart from `requests`
+        self.embedding_error: int | None = None  # an HTTP status to answer embedding requests with
 
     def post(self, url, headers, body, timeout):
+        if url.endswith("/embeddings"):  # decision 288: a bag of concepts, hashed into 512 dimensions
+            request = json.loads(body)
+            self.embeddings.append(request)
+            if self.embedding_error:
+                return llm.HttpResponse(self.embedding_error, b"{}")
+            data = [{"index": n, "embedding": fake_embedding(text, self.synonyms)} for n, text in enumerate(request["input"])]
+            return llm.HttpResponse(200, json.dumps({"data": data}).encode())
         self.requests.append({"url": url, "headers": dict(headers), "body": json.loads(body), "timeout": timeout})
         if "You keep the diary" in body.decode():  # day summaries have their own replies (decision 264)
             self.diaries.append(self.requests.pop())

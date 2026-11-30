@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, own_story, queries, recall, rules, schedule
+from valar import apply, context, days, own_story, queries, recall, rules, schedule, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -336,6 +336,26 @@ class GameMaster:
             days.summarize(self.conn, self.client, self.campaign_id, self.player_id, day)
         except ModelError:
             pass
+
+    def _vector_hits(self, text: str) -> list[int] | None:
+        """Decision 288: the records closest in meaning to the input, after embedding what is new; None without
+        vectors (no key, an error), and recall goes on with words alone. Asked once per input."""
+        if text == OPENING_INPUT or not text.strip():
+            return None
+        cached = getattr(self, "_vector_cache", None)
+        if cached is not None and cached[0] == text:
+            return cached[1]
+        if not hasattr(self, "_embedder"):
+            self._embedder = vectors.embedder_for(self.client)
+        hits = None
+        if self._embedder is not None:
+            try:
+                vectors.sync(self.conn, self._embedder, self.campaign_id)
+                hits = vectors.rank(self.conn, self._embedder, self.campaign_id, self.player_id, text)
+            except vectors.EmbedError:
+                hits = None
+        self._vector_cache = (text, hits)
+        return hits
 
     def _own_story(self) -> None:
         """Decision 285: the character's own questline, written once; if the model fails, play goes on without it."""
@@ -842,7 +862,8 @@ class GameMaster:
         rendered = built.render(actions=False)
         memory.recalled = [hit.line() for hit in recall.recall(
             self.conn, self.campaign_id, self.player_id, text, start_minute=self.content.start_minute_of_day,
-            before_exchange=memory.first_verbatim, seen="\n".join([*parts, *memory.history, rendered]))]
+            before_exchange=memory.first_verbatim, seen="\n".join([*parts, *memory.history, rendered]),
+            vector=self._vector_hits(text))]
         if memory.recalled:  # decision 283
             parts += ["# Remembered (older moments the player's words touch; they happened as written)",
                       *(f"- {line}" for line in memory.recalled), ""]

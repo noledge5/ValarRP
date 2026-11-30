@@ -1,0 +1,76 @@
+"""Vectors for recall (decision 288): a ranking by meaning beside the words, optional and never in the way."""
+
+import pytest
+
+from tests.helpers import CAMPAIGN, PLAYER, FakeTransport, add_campaign, add_player
+from valar import llm, recall, vectors
+from valar.content import CONTENT
+
+START = CONTENT.start_minute_of_day
+SYNONYMS = {"animal": "beast", "beast": "beast", "cat": "beast", "stables": "stall", "stable": "stall", "stall": "stall"}
+
+
+def embedder(transport):
+    return vectors.Embedder(llm.EmbeddingSettings(base_url="https://frei.example/v1", key_env="FREI_KEY"), "k", transport)
+
+
+def note(conn, text):
+    return conn.execute("INSERT INTO fact (campaign_id, player_id, kind, text, subject, game_minutes)"
+                        " VALUES (?, ?, 'fact', ?, '', 0)", (CAMPAIGN, PLAYER, text)).lastrowid
+
+
+@pytest.fixture
+def world(conn):
+    add_campaign(conn, CAMPAIGN)
+    add_player(conn)
+    note(conn, "Something with claws sleeps behind the bars of the dark stall.")
+    note(conn, "Lene eats her porridge too fast.")
+    return conn
+
+
+def test_meaning_finds_what_the_words_miss(world):
+    transport = FakeTransport()
+    transport.synonyms = SYNONYMS
+    found = embedder(transport)
+    assert vectors.sync(world, found, CAMPAIGN) == 2
+    asked = "Where was that big animal in the stables?"
+    assert recall.recall(world, CAMPAIGN, PLAYER, asked, start_minute=START) == []  # no word in common
+    ranked = vectors.rank(world, found, CAMPAIGN, PLAYER, asked)
+    hits = recall.recall(world, CAMPAIGN, PLAYER, asked, start_minute=START, vector=ranked)
+    assert [h.text for h in hits] == ["Something with claws sleeps behind the bars of the dark stall."]
+
+
+def test_only_what_is_new_is_embedded_and_what_is_gone_or_changed_is_dropped(world):
+    transport = FakeTransport()
+    found = embedder(transport)
+    vectors.sync(world, found, CAMPAIGN)
+    assert vectors.sync(world, found, CAMPAIGN) == 0 and len(transport.embeddings) == 1
+    gone = note(world, "The ferryman owes Bram two silver.")
+    assert vectors.sync(world, found, CAMPAIGN) == 1
+    world.execute("DELETE FROM fact WHERE fact_id = ?", (gone,))
+    vectors.sync(world, found, CAMPAIGN)
+    assert world.execute("SELECT COUNT(*) FROM recall_vec").fetchone()[0] == 2
+    world.execute("UPDATE recall_vec SET crc = 0")  # as if the text had been edited since
+    assert vectors.rank(world, found, CAMPAIGN, PLAYER, "porridge") == []
+    assert world.execute("SELECT COUNT(*) FROM recall_vec").fetchone()[0] < 2  # embedded again next time
+
+
+def test_an_error_means_words_alone(world):
+    transport = FakeTransport()
+    transport.embedding_error = 500
+    with pytest.raises(vectors.EmbedError):
+        vectors.sync(world, embedder(transport), CAMPAIGN)
+    assert recall.recall(world, CAMPAIGN, PLAYER, "porridge", start_minute=START)  # words still find it
+
+
+def test_which_embedder(conn):
+    settings = llm.ModelSettings(provider=(llm.ProviderSettings(name="frei", base_url="https://frei.example/v1",
+                                                                model="m", key_env="FREI_KEY"),))
+    client = llm.ModelClient(settings, llm.Ledger(conn), transport=FakeTransport(), environ={"FREI_KEY": "k"})
+    assert vectors.embedder_for(client) is None  # no OpenRouter, no [embedding]: words alone
+    routed = settings.model_copy(update={"provider": (settings.provider[0].model_copy(
+        update={"base_url": "https://openrouter.ai/api/v1"}),)})
+    client = llm.ModelClient(routed, llm.Ledger(conn), transport=FakeTransport(), environ={"FREI_KEY": "k"})
+    assert vectors.embedder_for(client).settings.model == "openai/text-embedding-3-small"
+    off = routed.model_copy(update={"embedding": llm.EmbeddingSettings(model="")})
+    assert vectors.embedder_for(llm.ModelClient(off, llm.Ledger(conn), environ={"FREI_KEY": "k"})) is None
