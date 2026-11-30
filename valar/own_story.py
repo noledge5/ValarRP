@@ -13,7 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from valar import apply, schedule
 from valar.content import Content, ThreadDef
 from valar.llm import ModelClient, ModelError
-from valar.resolve import OWN as KEY  # the note subject of the character's own questline
 ATTEMPTS = 3
 
 PROMPT = """You write one hidden questline for a text role-playing game at a school of magic: the personal story of the

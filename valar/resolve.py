@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from valar import rules, schedule
 from valar.content import CastMember, Content, ThreadDef
 
-OWN = "own"  # the note subject of the character's own questline (decision 285)
+def own_key(player_id: str) -> str:
+    """The note subject of a character's own questline (decision 285), one per character: in a shared game the
+    outcome of one character's story must not touch another's (decision 287)."""
+    return f"own-{player_id}"
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
@@ -261,7 +264,7 @@ def threads_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, conte
     """The school's questlines and the character's own (decision 285), by note subject."""
     row = conn.execute("SELECT data FROM own_thread WHERE campaign_id = ? AND player_id = ? AND data IS NOT NULL",
                        (campaign_id, player_id)).fetchone()
-    return dict(content.threads) | ({OWN: ThreadDef.model_validate_json(row[0])} if row else {})
+    return dict(content.threads) | ({own_key(player_id): ThreadDef.model_validate_json(row[0])} if row else {})
 
 
 def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: ChangeThread,
