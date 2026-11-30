@@ -92,3 +92,27 @@ def test_a_thread_at_an_unknown_place_is_refused():
     data["threads"] = {"x": {"title": "X", "truth": "t", "places": ["nowhere"], "traces": ["a"]}}
     with pytest.raises(ValueError, match="unknown place"):
         Content.model_validate(data)
+
+
+def test_every_thread_comes_to_an_end_before_the_feast_unless_the_character_changes_it(conn):  # decision 279
+    feast = CONTENT.year.terms[-1].last
+    late = {key: max((e.day for e in t.events), default=0) for key, t in CONTENT.threads.items()}
+    assert all(day < feast for day in late.values())
+    assert late["old_wing"] > 250  # the great turn comes late in the year
+    setup(conn, "storm_hall", at(feast, 19))
+    text = seen(conn)
+    assert "Tonight is the end-of-year feast" in text
+    assert "Eye of the Storm cracked" not in text or "board has taken the Old Wing" in text  # the last word of each
+    assert "Fenna Lorch left on the morning ferry" in text and "Konrad Asmus was caught" in text
+    conn.execute("INSERT INTO thread_outcome (campaign_id, thread, day, text) VALUES (?, 'crystals', 25, ?)",
+                 (CAMPAIGN, "The character showed Magister Weil the Saturday bag; Asmus confessed."))
+    text = seen(conn)
+    assert "Asmus confessed" in text and "Konrad Asmus was caught" not in text
+
+
+def test_the_year_is_remembered_only_on_the_feast_of_the_first_year(conn):
+    feast = CONTENT.year.terms[-1].last
+    setup(conn, "storm_hall", at(feast - 1, 19))
+    assert "Tonight is the end-of-year feast" not in seen(conn)
+    setup(conn, "storm_hall", at(feast + CONTENT.year.days, 19))
+    assert "Tonight is the end-of-year feast" not in seen(conn)

@@ -270,6 +270,9 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
     talk += deeds
     if talk:
         out.append(("gerede", "gerede", [("full", " ".join(talk))]))
+    remembered = year_remembered(content, day, outcomes)
+    if remembered:
+        out.append(("gerede", "jahr", [("full", remembered)]))
     hinted = False
     for key, thread in content.threads.items():
         if location_id not in thread.places and not present & set(thread.people):
@@ -299,6 +302,28 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
                      if hint else "Do not bring it up unless the character does.")
         out.append(("faeden", f"faden:{key}", [("full", " ".join(parts))]))
     return out
+
+
+def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, str]]) -> str | None:
+    """On the day of the end-of-year feast of the first year (decision 279): how each thread of the year ended, as the
+    castle knows it (its last public event), or as the character changed it. For the Rector's speech and the tables."""
+    if content.year is None or not content.threads or schedule.term_of(content, day) is None:
+        return None
+    year, day_of_year = schedule.year_of(content, day)
+    if year != 1 or day_of_year != content.year.terms[-1].last:
+        return None
+    lines = []
+    for key, thread in content.threads.items():
+        if key in outcomes:
+            lines.append(f"{thread.title}: the character's doing (day {outcomes[key][0]}): {outcomes[key][1]}")
+            continue
+        last = [event for event in thread.events if event.public and event.day <= day][-1:]
+        if last:
+            lines.append(f"{thread.title}: {last[0].text}")
+    if not lines:
+        return None
+    return ("Tonight is the end-of-year feast. The year as the castle remembers it, for the speeches and the talk at the"
+            " tables (what the character changed is known only as far as others saw it): " + " ".join(lines))
 
 
 def hint_falls(campaign_id: str, key: str, day: int, minute: int) -> bool:

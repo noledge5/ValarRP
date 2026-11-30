@@ -506,3 +506,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        Every new character's sheet is saved as it was sent. A sheet saved from an older character takes its attributes
        and skills as they are now (the strongest skills as main ones) and the first starting kit; the form says what no
        longer fits. Using one fills the creation form; the character is made only when it is sent, as a new game (276).
+
+279. **The year one threads come to an end** (R8 of REWORK-ACADEMY.md; widens 262 and 267):
+     - Each thread now has events to an ending within the school year, all before the end-of-year feast (day 280):
+       the beast is taken and Moorbeck fined; Ida is sent home and, in the summer term, Asmus caught; Jorin is taken
+       by the church's wardens; Rosamund is taken back and Matthis promised to the seminary; Fenna leaves; the herb
+       woman is helped and then sought; the Eye of the Storm cracks in the spring storm (day 262) and the board takes
+       the Old Wing from the Rector. Without the character, this is how the year goes; with them, the outcome of 267
+       replaces what comes after.
+     - On the evening of the first year's feast the storyteller gets "the year as the castle remembers it": each
+       thread's last public word, or what the character changed (known as far as others saw it). Nothing is shown to
+       the player as a list.

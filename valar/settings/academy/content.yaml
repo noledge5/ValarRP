@@ -870,7 +870,8 @@ threads:
       - {day: 5, text: "After the storm night a crystal hunter was found dead on the rocks below the Beast Yard, torn open. The warden says he fell in the storm."}
       - {day: 5, public: false, text: "Moorbeck knows the beast got out that night; he has doubled the bars."}
       - {day: 17, text: "The crystal guild's inspector came to the castle and asked the warden about finds from the storm."}
-      - {day: 51, text: "In the great autumn storm something broke out of the Beast Yard and killed an older Ironwind student in the Gate Court; the guild took the beast away in the morning."}
+      - {day: 52, public: false, text: "The guild paid Moorbeck to keep quiet about how long he kept the beast, and cut its heart-crystal the same week."}
+      - {day: 60, text: "The board fined Jost Moorbeck and forbade him the large beasts; the dark stall of the Beast Yard stands open and empty."}
   crystals:
     title: The missing crystals
     truth: "Konrad Asmus, the Ironwind prefect, takes small charged crystals from the Crystal Vault and sells them on Saturdays to a trader in Kesselhaven to pay his family's debts. Ida Kessler's smuggled shards are her own matter, but they make her the obvious suspect."
@@ -885,7 +886,9 @@ threads:
       - {day: 10, text: "Magister Weil found charged crystals missing from the Crystal Vault and counts the shelves every evening now."}
       - {day: 18, text: "The first-years' trunks were searched for the missing crystals. Smuggled shards turned up in Ida Kessler's trunk; she may be sent home, and the guild has been told."}
       - {day: 31, text: "A crystal trader was found drowned in the harbour of Kesselhaven."}
-      - {day: 31, public: false, text: "The drowned trader was the one who bought from Asmus; the guild cleaned up after itself."}
+      - {day: 40, text: "Ida Kessler was sent home on the ferry for the smuggled shards; the board says the matter of the missing crystals is closed."}
+      - {day: 120, public: false, text: "After the winter holidays Asmus takes crystals from the Vault again; a new buyer meets him in Kesselhaven on Saturdays."}
+      - {day: 230, text: "Konrad Asmus was caught in the Crystal Vault at night and lost his prefect's badge; Ironwind lost a hundred points, and he will not come back next year."}
   voice:
     title: Jorin and the voice
     truth: "Jorin Hagedorn is storm-born and too strong for a first-year. At night he hears a voice from the Old Wing and walks toward it in his sleep; on storm nights he draws charge without meaning to, and the frost-marks on his hands are spreading. He hides it, because the church takes such children to its warded house."
@@ -900,7 +903,9 @@ threads:
       - {day: 5, text: "At the storm watch Jorin Hagedorn went white as chalk and left early."}
       - {day: 11, public: false, text: "Ottilie Grimm found Jorin asleep at the Old Wing door at night and walked him back; she told no one."}
       - {day: 25, text: "On a storm night Jorin Hagedorn collapsed in the Farsight tower. He lies in the infirmary, and the church's chaplain has asked about him."}
-      - {day: 80, public: false, text: "The voice called Jorin by name. He has found the cellar passage behind Grimm's barrel."}
+      - {day: 120, text: "Jorin Hagedorn stayed at the castle over the winter holidays; nobody sent for him."}
+      - {day: 160, public: false, text: "The frost-marks have reached Jorin's elbows. He goes down Grimm's passage most nights, and the voice answers him."}
+      - {day: 245, text: "The chaplain came with two wardens of the church's warded house and took Jorin Hagedorn across on the ferry. The Rector did not stop them."}
   reports:
     title: Who reports to whom
     truth: "The church, the crystal guild, the princes and the League fight over the best graduates. Matthis Brandt writes every week to a priest about his classmates. Magister Kaltenbach is paid by Count Albrecht von Dornhagen to report on promising students. Rosamund Eck ran away from a convent school, and the church is looking for her."
@@ -912,7 +917,9 @@ threads:
       - "Rosamund flinches when anyone says convent."
     events:
       - {day: 22, text: "After Sunday mass the church's chaplain invited Lene Achterberg to a talk."}
-      - {day: 36, text: "Two men of the church came over on the ferry and asked for Rosamund Eck."}
+      - {day: 64, text: "Rosamund Eck was taken back across the lake by the church's men; the Rector signed the paper."}
+      - {day: 150, public: false, text: "Kaltenbach sent Count von Dornhagen the names of the most promising first-years, with notes on their families and their weak points."}
+      - {day: 272, text: "Matthis Brandt has been promised a place at the church's seminary after his third year; he says it was always his wish."}
   fees:
     title: Fenna's stories
     truth: "Fenna Lorch's family is bankrupt and her school fees have not been paid; she tells everyone a different story to hide it."
@@ -924,7 +931,7 @@ threads:
     events:
       - {day: 10, public: false, text: "Fenna borrowed groschen from two older students and bought copied notes."}
       - {day: 24, text: "The League's scholarship clerk spoke with Fenna Lorch alone; afterwards she was seen crying at the top of the Emberhold tower."}
-      - {day: 45, text: "Fenna Lorch's fees were not paid; she has been told to pack her trunk."}
+      - {day: 47, text: "Fenna Lorch left on the morning ferry with her trunk; she told everyone her father had sent a carriage."}
   ferry:
     title: The girl at the ferry
     truth: "There is no drowned girl. The figure seen in the mist at the landing at night is Mother Holm, rowing across to Kesselhaven with forbidden draughts for the sick."
@@ -934,6 +941,9 @@ threads:
       - "The boat at the landing is wet in the morning after misty nights."
       - "Mother Holm is tired after misty nights and smells of lake water."
       - "In Kesselhaven the poor speak well of a herb woman from the castle."
+    events:
+      - {day: 140, text: "A sick child in Kesselhaven lived through the winter fever; the poor there light candles for a herb woman from the castle."}
+      - {day: 240, public: false, text: "The chaplain has heard of the herb woman and asks questions in Kesselhaven; he has not named Mother Holm yet."}
   old_wing:
     title: What the Old Wing keeps
     truth: "In the century storm lightning struck the old wing, and a whole class with three teachers died there; hence the empty frames. Beneath it lies the Eye of the Storm, a crystal holding a remnant of the century storm. The storm-glass draws on it, and the board guards it as a source of power. It is cracking. Rector Raabe holds the only key, Grimm knows a passage from the cellars, and the voice Jorin hears comes from it."
@@ -947,3 +957,7 @@ threads:
     events:
       - {day: 5, public: false, text: "On the storm night the Rector went into the Old Wing alone and came out with frost in her hair."}
       - {day: 100, text: "A ward on the Old Wing failed in the night; the corridor before it is frozen with ice that does not melt."}
+      - {day: 150, public: false, text: "The Rector goes into the Old Wing every night now; the frost in her hair no longer melts."}
+      - {day: 210, text: "The storm-glass in the Storm Hall flickered and went dark for an hour at supper; the teachers said it was the weather."}
+      - {day: 262, text: "In the spring storm the Eye of the Storm cracked beneath the Old Wing. Frost ran through the cellars, the storm-glass went dark, and Rector Raabe was carried out of the Old Wing more dead than alive."}
+      - {day: 270, text: "The board has taken the Old Wing from the Rector; men of the guild and the church stand at its grille, and the storm-glass stays dark."}
