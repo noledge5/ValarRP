@@ -465,3 +465,19 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        result. All 9 browser errors in the log were such drops on the iPhone.
      - Not yet: the `text+block` format and smaller context profiles for small models. They wait until a local model
        has been measured in play.
+
+275. **Take back, rewrite the story, notes to the game master** (asked by the author: "we go to bed" jumped to the next
+     morning with no way back; a passage the model wrote could not be changed):
+     - **Take back:** before every new input the web server copies the save (`valar/rewind.py`, SQLite backup, the
+       last 20 in `backups/rewind/`). "Take back" puts the copy before the character's last input back: the input and
+       everything it changed are undone, and the text returns to the input field with its kind. Again goes further back.
+       An input that left no turn (a command, a replayed request_id) leaves no copy. This puts an earlier state back
+       as a whole; it is not a game rule, and `apply.py` stays the only writer of turns.
+     - **Rewrite the story:** every turn has "Edit": the player rewrites the narration by hand, and the model reads that
+       version as what happened (history and last narration). Only the text changes; for time, place or things the
+       input is taken back. A day summary already written keeps its wording.
+     - **Note to the game master:** a third kind of input beside Action and Speech. It goes to the model as
+       "Author's note: …", and prompt rule 16 says the player speaks as the author: follow it, the character neither
+       says nor does it, do not mention it. Measured with Grok 4.7 on a copy of the live save: a note putting Lene
+       asleep by the fire was followed in the next reply, without the character acting and without naming the note;
+       taking it back restored the clock (06:20 to 06:15) and put the note back in the field.

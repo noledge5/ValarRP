@@ -226,7 +226,7 @@ def test_1_a_new_character_starts_with_an_opening(data_dir, test_wiki):
     assert "Ein <em>Schürfer</em> packt dich am Ärmel" in play.text
     assert "(Einstieg)" not in play.text and "Tell the opening" not in play.text
     again = browser.post("/spiel/grete-mueller", {"request_id": "web-" + "0" * 32, "einstieg": "1"})
-    assert again.text.count("packt dich am Ärmel") == 1  # nur einmal je Figur
+    assert again.text.count("Ein <em>Schürfer</em> packt dich am Ärmel") == 1  # nur einmal je Figur (the edit box aside)
 
 
 def test_1_test_items_show_their_name_not_their_id(data_dir, test_wiki):

@@ -45,7 +45,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rules, turn_pipeline, webview
+from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rewind, rules, turn_pipeline, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -67,7 +67,12 @@ NOTICES = {
     "modelle": "Model lists loaded.",
 }
 REPO_URL = "https://github.com/noledge5/ValarRP"
-PLAY_NOTICES = {"gemeldet": "Thanks, reported."}
+PLAY_NOTICES = {
+    "gemeldet": "Thanks, reported.",
+    "zurueck": "Taken back. Your input is in the field again: change it and send, or write something else.",
+    "nichts": "There is nothing left to take back.",
+    "geaendert": "The story is changed. The game master goes by your version from now on.",
+}
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self';"
     " manifest-src 'self';"
@@ -163,6 +168,8 @@ class App:
         self.lock = threading.Lock()
         self.pings: dict[str, tuple[datetime, llm.PingResult]] = {}  # letzte Prüfung je Schlüssel, nur im Speicher
         self.ideas: dict[str, tuple[gm.Idea, ...]] = {}  # Vorschläge des letzten Zugs je Figur, nur im Speicher (201)
+        self.drafts: dict[str, rewind.Draft] = {}  # decision 275: a taken-back input, back into the field once
+        self.taken_back: set[str] = set()  # request_ids of take-backs already done: a double tap takes back once
         self.model_lists: dict[str, list[llm.ModelOption]] = {}  # je Anbieter, bis zum Neustart (Entscheidung 236)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.journal = journal.Journal(self.data_dir / journal.JOURNAL_FILE, now=now)  # eigene Datei, kein Spielzustand
@@ -254,13 +261,17 @@ class App:
             return self.export_again(int(again.group(1)))
         if path == "/fehler" and method == "POST":
             return self.client_error(form, environ)
-        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden)?", path)
+        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung)?", path)
         if match:
             player_id, sub = match.group(1), match.group(2)
             if sub == "/verlauf" and method == "GET":
                 return self.older_story(player_id, query.get("vor"))
             if sub == "/melden" and method == "POST":
                 return self.report(player_id, form, as_json=asks_json(environ))
+            if sub == "/zurueck" and method == "POST":  # decision 275
+                return self.take_back(player_id, form)
+            if sub == "/erzaehlung" and method == "POST":  # decision 275
+                return self.edit_story(player_id, form)
             if method == "POST" and sub in (None, "/zug"):
                 if sub == "/zug" and wants_stream(environ):  # decision 270
                     return self.play_streamed(player_id, form, environ.get("wsgi.errors", sys.stderr))
@@ -514,6 +525,8 @@ class App:
         line = gm.OPENING_INPUT if opening else (f"wurf {roll}" if roll else text)
         if text and not roll and form.get("art") == "rede" and not text.startswith("!") and self.model_settings()[0]:
             line = webview.speech(text)  # Rede statt Handlung (Entscheidung 192)
+        if text and not roll and form.get("art") == "regie" and not text.startswith("!") and self.model_settings()[0]:
+            line = webview.author_note(text)  # decision 275: the player as author, out of character
         if not line:
             with closing(self._connect()) as conn:
                 self._player(conn, player_id)
@@ -524,6 +537,10 @@ class App:
             backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
         with self.lock, closing(self._connect()) as conn:
             self._player(conn, player_id)
+            point = None
+            if not opening and not known_request(conn, self.campaign_id, request_id):  # decision 275
+                kind = "" if roll else (form.get("art") if form.get("art") in ("rede", "regie") else "handlung")
+                point = rewind.keep(self.db_path, player_id, rewind.Draft(text=text if not roll else "", kind=kind))
             session, problem = self._session(conn, player_id, out, request_id)
             if on_text is not None and session.game_master is not None:  # decision 270
                 session.game_master.client.on_text = on_text
@@ -534,6 +551,9 @@ class App:
                     session.show_game_master(session.game_master.opening)
             except RequestIdConflict:
                 problem = "This form was already sent with a different input. Please reload the page."
+            finally:
+                if point is not None and not known_request(conn, self.campaign_id, request_id):
+                    rewind.drop(point)  # the input left no turn behind: nothing to take back
             result = session.last_result
             if result is None or not result.replayed:  # erneut gesendet: die Vorschläge von damit bleiben
                 self.ideas[player_id] = result.ideas if result else ()
@@ -619,22 +639,38 @@ class App:
         else:
             ideas = self.ideas.get(player_id, ()) if with_master and keys.load_show_ideas(self.data_dir) else ()
             roll_or_ideas = webview.render_suggestions(session, status, with_master, ideas)
-        placeholder = "What does your character do?" if with_master else "A command, e.g. look (no game master)"
-        limit = f' maxlength="{gm.MAX_INPUT_CHARS - len(webview.speech(""))}"' if with_master else ""
+        draft = self.drafts.pop(player_id, None)  # decision 275: a taken-back input
+        chosen = draft.kind if draft and draft.kind in ("rede", "regie") else "handlung"
+        placeholders = {
+            "handlung": "What does your character do?",
+            "rede": "What does your character say?",
+            "regie": "A note to the game master, out of character",
+        }
+        placeholder = placeholders[chosen] if with_master else "A command, e.g. look (no game master)"
+        limit = f' maxlength="{gm.MAX_INPUT_CHARS - len(webview.author_note(""))}"' if with_master else ""
         kind = (
-            '<div class="art" role="radiogroup" aria-label="Kind of input">'
-            '<label><input type="radio" name="art" value="handlung" checked data-platzhalter="What does your character do?">'
-            "<span>Action</span></label>"
-            '<label><input type="radio" name="art" value="rede" data-platzhalter="What does your character say?">'
-            "<span>Speech</span></label></div>"
+            '<div class="art" role="radiogroup" aria-label="Kind of input">' + "".join(
+                f'<label><input type="radio" name="art" value="{key}"{" checked" if key == chosen else ""}'
+                f' data-platzhalter="{e(placeholders[key])}"><span>{label}</span></label>'
+                for key, label in (("handlung", "Action"), ("rede", "Speech"), ("regie", "Note"))
+            ) + "</div>"
             if with_master else ""
+        )
+        steps_back = rewind.count(self.db_path, player_id)
+        take_back = (
+            f'<details class="melden zurueck"><summary>Take back ({steps_back})</summary>'
+            f'<form method="post" action="{e(url)}/zurueck"><input type="hidden" name="request_id" value="{new_request_id()}">'
+            '<p class="klein">Undo your last input and everything it changed: time, place, money, people and the story.'
+            " Your text comes back into the field. Again takes back the one before.</p>"
+            "<button>Take back the last input</button></form></details>"
+            if steps_back else ""
         )
         unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{roll_or_ideas}
 <form method="post" action="{e(url)}" data-zug class="eingabe">
 <input type="hidden" name="request_id" value="{new_id}">{kind}
-<textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="Input" enterkeyhint="send"></textarea>
+<textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="Input" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
 <button>Send</button>
-</form>"""
+</form>{take_back}"""
         parts = {
             "lage": webview.render_situation(status, url),
             "verlauf": story,
@@ -642,6 +678,38 @@ class App:
             "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
         }
         return parts, status.name
+
+    def take_back(self, player_id: str, form: Form) -> Response:
+        """Puts the game back to before this character's last input (decision 275); the input returns to the field."""
+        request_id = form.get("request_id")
+        if not REQUEST_ID.match(request_id):
+            raise HttpError("400 Bad Request", "Form without a valid request_id. Please reload the page.")
+        with self.lock:
+            with closing(self._connect()) as conn:
+                self._player(conn, player_id)
+            if request_id in self.taken_back:  # sent twice: taken back once
+                return redirect(play_url(player_id) + "?ok=zurueck")
+            draft = rewind.take_back(self.db_path, player_id)
+            self.taken_back.add(request_id)
+            if draft is None:
+                return redirect(play_url(player_id) + "?ok=nichts")
+            self.drafts[player_id] = draft
+            self.ideas[player_id] = ()
+        return redirect(play_url(player_id) + "?ok=zurueck")
+
+    def edit_story(self, player_id: str, form: Form) -> Response:
+        """The player rewrites a narration by hand (decision 275)."""
+        if not REQUEST_ID.match(form.get("request_id")):
+            raise HttpError("400 Bad Request", "Form without a valid request_id. Please reload the page.")
+        with self.lock, closing(self._connect()) as conn:
+            self._player(conn, player_id)
+            try:
+                changed = apply.edit_narration(conn, self.campaign_id, player_id, form.get("zug"), form.get("text"))
+            except ValueError as error:
+                raise HttpError("400 Bad Request", str(error)) from None
+        if not changed:
+            raise HttpError("404 Not Found", "There is no such turn.")
+        return redirect(play_url(player_id) + "?ok=geaendert")
 
     def older_story(self, player_id: str, before: str) -> Response:
         """Ältere Wechsel für das Skript, als fertiges HTML; nur gelesen."""
@@ -1017,6 +1085,13 @@ def sheet_from(form: Form) -> character.CharacterSheet:
         keepsake=character.check_text(form.get("gegenstand"), character.MAX_KEEPSAKE),
         background=character.check_text(form.get("hintergrund"), character.MAX_BACKGROUND, required=False),
     )
+
+
+def known_request(conn: sqlite3.Connection, campaign_id: str, request_id: str) -> bool:
+    """True when this request_id already left a turn: sending it again replays, it changes nothing."""
+    return conn.execute(
+        "SELECT 1 FROM exchange WHERE campaign_id = ? AND request_id = ?", (campaign_id, request_id)
+    ).fetchone() is not None
 
 
 def has_exchanges(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> bool:
