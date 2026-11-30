@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, queries, recall, rules
+from valar import apply, context, days, own_story, queries, recall, rules, schedule
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -318,6 +318,7 @@ class GameMaster:
 
     def play(self, request_id: str, player_input: str) -> GmResult:
         """Ein freier Zug. Fehler in Aufruf A (ModelError) ändern nichts; scheitert B, steht die Aktion."""
+        self._own_story()
         day = self._status().clock.day
         result = self._play(request_id, player_input)
         if not result.replayed and result.narration is not None:  # decision 251: not after a failed narration
@@ -335,6 +336,12 @@ class GameMaster:
             days.summarize(self.conn, self.client, self.campaign_id, self.player_id, day)
         except ModelError:
             pass
+
+    def _own_story(self) -> None:
+        """Decision 285: the character's own questline, written once; if the model fails, play goes on without it."""
+        day = self._status().clock.day
+        year = schedule.year_of(self.content, day)[0] if self.content.year is not None else 1
+        own_story.ensure(self.conn, self.client, self.campaign_id, self.player_id, self.content, year)
 
     def roll(self, request_id: str, value: int) -> GmResult:
         """Der Spieler trägt seinen W20 ein; ohne Aufruf A. Ein abgelehnter Wurf wird nicht erzählt."""

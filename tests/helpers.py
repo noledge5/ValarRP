@@ -282,6 +282,15 @@ def chat(content: str, prompt_tokens: int | None = 100, completion_tokens: int |
     return llm.HttpResponse(200, json.dumps(body).encode())
 
 
+OWN_STORY = {  # a character's own questline as a model writes it (decision 285); test data
+    "title": "The letter that was never sent",
+    "truth": "The character's mother wrote to the Rector once, years ago, asking her to take the child in if anything"
+             " happened; the letter was never sent, and the Rector knows why.",
+    "traces": ["A letter in a familiar hand lies pressed in a library book.", "The Rector pauses at the family name."],
+    "places": ["library", "nowhere"], "people": ["raabe"], "words": ["unsent letter"],
+    "stakes": "If the character steals the letter and is caught, they are sent home in disgrace."}
+
+
 class FakeTransport:
     """Spielt vorbereitete Antworten ab und merkt sich jede Anfrage. Eine Antwort kann auch eine Funktion sein,
     die beim Aufruf etwas tut (z. B. einen fremden Spielzug) und dann die Antwort liefert."""
@@ -291,6 +300,8 @@ class FakeTransport:
         self.requests: list[dict] = []
         self.diary: list = []  # replies to day-summary calls (decision 264); a default one without
         self.diaries: list[dict] = []  # the day-summary requests, apart from `requests`
+        self.own: list = []  # replies to the call that writes the character's own questline (decision 285)
+        self.owns: list[dict] = []
 
     def post(self, url, headers, body, timeout):
         self.requests.append({"url": url, "headers": dict(headers), "body": json.loads(body), "timeout": timeout})
@@ -298,6 +309,12 @@ class FakeTransport:
             self.diaries.append(self.requests.pop())
             reply = self.diary.pop(0) if self.diary else chat(json.dumps(
                 {"text": "The character went through the day at school.", "lasting": []}))
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        if "hidden questline for a text role-playing game" in body.decode():  # decision 285
+            self.owns.append(self.requests.pop())
+            reply = self.own.pop(0) if self.own else chat(json.dumps(OWN_STORY))
             if isinstance(reply, Exception):
                 raise reply
             return reply
