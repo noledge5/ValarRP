@@ -4,7 +4,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from valar import rules, schedule
-from valar.content import Content
+from valar.content import CastMember, Content
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
@@ -21,6 +21,8 @@ from valar.models import (
     ChangeThread,
     LoseNpc,
     SetNpcGone,
+    FindNpc,
+    SetNpcBack,
     Duel,
     SetDuel,
     SetThreadOutcome,
@@ -267,6 +269,30 @@ def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id
                      AddTalk(day=day, text=action.text)])
 
 
+def _circle_named(content: Content, name: str | None) -> str | None:
+    """A Circle by id or name, as the story calls it ("Wardstone", "wardstone", "the Wardstone Circle")."""
+    if not name:
+        return None
+    wanted = name.casefold().replace("the ", "").replace(" circle", "").strip()
+    return next((key for key, circle in content.circles.items() if wanted in (key, circle.name.casefold())), None)
+
+
+def _resolve_find_npc(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: FindNpc,
+                      content: Content) -> Resolution:
+    """A vanished person found again (decision 284), where the character is. The dead stay dead; that a roll was won
+    first, the turn checks before it asks."""
+    row = conn.execute("SELECT name, gone FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                       (campaign_id, action.npc_id)).fetchone()
+    if row is None:
+        return Rejected("unknown_npc", "There is no such person.")
+    if row["gone"] != "vanished":
+        return Rejected("not_vanished", "Only someone who vanished can be found again.")
+    here = _check_player(conn, campaign_id, player_id)
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    return Accepted([SetNpcBack(npc_id=action.npc_id, location_id=here["location_id"]),
+                     AddTalk(day=day, text=f"{row['name']} has been found: {action.why}"[:300])])
+
+
 def _resolve_lose_npc(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: LoseNpc,
                       content: Content) -> Resolution:
     """Someone dies or vanishes (decision 282): only someone here or of a questline the character is on. That a
@@ -387,16 +413,28 @@ def _resolve_appoint(conn: sqlite3.Connection, campaign_id: str, player_id: str,
                                     start=action.start, what=action.what)])
 
 
+def met_cast(content: Content, rows) -> tuple[CastMember, ...]:
+    """The people met in play who have a role at school (decision 284), as cast the timetable can move."""
+    written = {member.npc_id for member in content.cast}
+    return tuple(
+        CastMember.model_construct(  # from the save, checked when it was written; ids of people met carry hyphens
+            npc_id=row["npc_id"], name=row["name"], template=row["template_id"], role=row["role"],
+            description=(row["description"] or row["name"])[:300], circle=row["circle"],
+            home=row["home"] or row["location_id"])
+        for row in rows if row["role"] and row["npc_id"] not in written)
+
+
 def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect]) -> list[MoveNpc]:
     """When time passes, the written cast goes where the timetable puts them (decision 254). Companions stay along."""
     minutes = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
-    if not minutes or not content.cast:
+    if not minutes or not (content.cast or content.template_roles):
         return []
     now = conn.execute("SELECT game_minutes FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()[0]
     day, minute = rules.clock(now + minutes, content.start_minute_of_day)
     rows = {
         row["npc_id"]: row
-        for row in conn.execute("SELECT npc_id, location_id, follows, gone FROM npc WHERE campaign_id = ?", (campaign_id,))
+        for row in conn.execute("SELECT npc_id, template_id, name, description, location_id, follows, gone, role, home,"
+                                " circle FROM npc WHERE campaign_id = ?", (campaign_id,))
     }
     moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
     meeting = {  # decision 265: whoever has an appointment with the character waits there
@@ -407,7 +445,7 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         < appointment_minute(row["day"], row["start"], content) + APPOINTMENT_MINUTES
     }
     moves = []
-    for member in content.cast:
+    for member in content.cast + met_cast(content, rows.values()):
         row = rows.get(member.npc_id)
         if row is None or row["follows"] is not None or row["gone"] is not None or member.npc_id in moved_along:
             continue
@@ -490,6 +528,8 @@ def _resolve(
             return _resolve_change_thread(conn, campaign_id, player_id, action, content)
         case LoseNpc():  # decision 282
             return _resolve_lose_npc(conn, campaign_id, player_id, action, content)
+        case FindNpc():  # decision 284
+            return _resolve_find_npc(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")
@@ -1152,6 +1192,10 @@ def _resolve_meet_npc(
     rng = rules.turn_rng(campaign["seed"], campaign["revision"])
     attributes = {name: rng.randint(*span) for name, span in template.attributes.items()}
     skills = {skill_id: rng.randint(*span) for skill_id, span in template.skills.items()}
+    # decision 284: whoever is met at school becomes cast: the timetable moves them, home is their Circle's common room
+    role = content.template_roles.get(template_page.page_id)
+    circle = _circle_named(content, action.circle) if role == "student" else None
+    home = content.circles[circle].common_room if circle else player["location_id"]
     return Accepted(
         [
             CreateNpc(
@@ -1165,6 +1209,9 @@ def _resolve_meet_npc(
                 money_pennies=rng.randint(*template.money_pennies),
                 wants=action.wants.strip(),
                 fears=action.fears.strip(),
+                role=role,
+                home=home if role else None,
+                circle=circle,
             ),
             # Wer nur in der Erzählung auftritt (introduce_npc), kostet keine eigene Zeit.
             *([AdvanceTime(minutes=content.action_minutes["talk"])] if action.type == "meet_npc" else []),

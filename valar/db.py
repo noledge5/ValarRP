@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -342,6 +342,9 @@ CREATE TABLE IF NOT EXISTS npc (
     follows       TEXT,  -- the player_id this NPC accompanies, else NULL (decision 252)
     gone          TEXT CHECK (gone IN ('dead', 'vanished')),  -- after a failure on a questline (decision 282)
     gone_why      TEXT NOT NULL DEFAULT '' CHECK (length(gone_why) <= 200),
+    role          TEXT CHECK (role IN ('teacher', 'student', 'staff')),  -- met in play, moved by the timetable (284)
+    home          TEXT,  -- where they are at night and in free time (decision 284)
+    circle        TEXT,
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 
@@ -532,6 +535,8 @@ CREATE TRIGGER IF NOT EXISTS recall_day_out AFTER DELETE ON day_summary BEGIN
 END;
 """
 SCHEMA += RECALL
+MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
+                  " ALTER TABLE npc ADD COLUMN home TEXT; ALTER TABLE npc ADD COLUMN circle TEXT")  # decision 284
 MIGRATIONS[24] = RECALL + """
 INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
     SELECT exchange_id * 8 + 1, 'Player: ' || player_input || char(10) || narration, campaign_id, player_id,

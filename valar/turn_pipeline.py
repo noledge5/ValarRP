@@ -26,6 +26,7 @@ from valar.changes import (
     MakeAppointment,
     ThreadChange,
     GoneChange,
+    FoundChange,
     LearnSpell,
     DIFFICULTY_WORDS,
     FOUND,
@@ -75,6 +76,7 @@ from valar.models import (
     Appoint,
     ChangeThread,
     LoseNpc,
+    FindNpc,
     Duel,
     GivePoints,
     LearnFormula,
@@ -143,13 +145,15 @@ CHANGE_FORMS = (
     '- {"type": "thread", "key": "…", "outcome": "one sentence"}: only where a hidden thread in the state says so',
     '- {"type": "gone", "who": "name", "how": "dead" or "vanished", "why": "one sentence"}: only as the price of a'
     ' failed roll the code decided, when the failure costs someone their life or they are lost',
+    '- {"type": "found", "who": "name", "why": "one sentence"}: someone who vanished is found again, only as the win of'
+    ' a roll the code decided',
     '- {"type": "duel", "with": "name" or null}: a formal duel with someone here begins (both agree, wands out);'
     ' null: the character yields a duel that is on',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
     ' null}: how long the turn takes when nothing else takes time; until_next = to the end of the lesson or meal going on'
     ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
     '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one sentence",'
-    ' "wants": "one sentence", "fears": "one sentence"}',
+    ' "wants": "one sentence", "fears": "one sentence", "circle": a student\'s Circle if the story says it, else null}',
     '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}',
     '- {"type": "note", "kind": "fact" or "rumor", "text": "one sentence", "subject": "topic" or null,'
     ' "source": "name" or null}',
@@ -406,7 +410,7 @@ class Storyteller(GameMaster):
         for number, person in enumerate(people[:MAX_NPCS], start=1):
             action = IntroduceNpc(template_id=person.template, name=_clean(person.name)[:60],
                                   description=_clean(person.description)[:300], wants=_clean(person.wants)[:200],
-                                  fears=_clean(person.fears)[:200])
+                                  fears=_clean(person.fears)[:200], circle=person.circle)
             out.npcs += self._soft(f"{request_id}/{letter}p{number}", action)
 
         if appointment is not None:  # decision 258: the code goes there and waits, not the model
@@ -445,6 +449,7 @@ class Storyteller(GameMaster):
             else:
                 hard.append(change)
         self._said = said
+        self._won = succeeded  # decision 284: a vanished person is found only as the win of a roll
         for number, change in enumerate(hard, start=1):
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if action is None:
@@ -667,6 +672,15 @@ class Storyteller(GameMaster):
                 if npc_id is None:
                     return None, t("not_here", who=change.who)
                 return LoseNpc(npc_id=npc_id, how=change.how, why=_clean(change.why)[:200]), ""
+            case FoundChange():  # decision 284: only as the win of a roll
+                if not getattr(self, "_won", False):
+                    return None, t("found_needs_win", who=change.who)
+                lost = {row[0]: row[1] for row in self.conn.execute(
+                    "SELECT npc_id, name FROM npc WHERE campaign_id = ? AND gone = 'vanished'", (self.campaign_id,))}
+                npc_id = match(change.who, lost)
+                if npc_id is None:
+                    return None, t("not_here", who=change.who)
+                return FindNpc(npc_id=npc_id, why=_clean(change.why)[:200]), ""
             case ThreadChange():  # decision 267
                 key = match(change.key, {k: thread.title for k, thread in self.content.threads.items()})
                 if key is None:

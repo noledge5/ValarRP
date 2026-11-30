@@ -20,6 +20,7 @@ from valar.models import (
     SetDuel,
     SetThreadOutcome,
     SetNpcGone,
+    SetNpcBack,
     AwardPoints,
     SetAppointment,
     SetDemerits,
@@ -345,6 +346,9 @@ def apply_effects(
                 conn.execute("UPDATE npc SET gone = ?, gone_why = ?, location_id = ?, follows = NULL"
                              " WHERE campaign_id = ? AND npc_id = ?",
                              (effect.how, effect.why, schedule.GONE, campaign_id, effect.npc_id))
+            case SetNpcBack():  # decision 284
+                conn.execute("UPDATE npc SET gone = NULL, gone_why = '', location_id = ? WHERE campaign_id = ?"
+                             " AND npc_id = ?", (effect.location_id, campaign_id, effect.npc_id))
             case AddTalk():
                 conn.execute("INSERT INTO talk (campaign_id, day, text) VALUES (?, ?, ?)",
                              (campaign_id, effect.day, effect.text))
@@ -653,7 +657,7 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
     values = dict.fromkeys(ATTRIBUTES, DEFAULT_ATTRIBUTE) | effect.attributes
     conn.execute(
         "INSERT INTO npc (campaign_id, npc_id, template_id, name, description, location_id, wants, fears,"
-        " money_pennies) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " money_pennies, role, home, circle) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             campaign_id,
             effect.npc_id,
@@ -664,6 +668,9 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
             effect.wants,
             effect.fears,
             effect.money_pennies,
+            effect.role,
+            effect.home,
+            effect.circle,
         ),
     )
     conn.executemany(

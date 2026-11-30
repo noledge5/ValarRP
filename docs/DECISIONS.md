@@ -589,3 +589,16 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        per older scene (as a player asks; in other words) and counts how often recall finds the scene. The words-only
        search will miss paraphrases; whether that matters in play decides a second, vector ranking fused by RRF
        (search.fuse is ready for it).
+
+284. **A flexible cast** (asked by the author: "a flexible character base"). The written cast (254) stays; people met
+     in play join it:
+     - `template_roles` in the content maps an NPC template to a role at school (academy: student and older-student →
+       student, teacher, castle-staff → staff). A person met with such a template gets role, home and, for a student,
+       the Circle the story names (new_person "circle"; by id or name); home is that Circle's common room, else the
+       place where they were met. The timetable then moves them like the written cast. A template without a role
+       (villager) stays where met. Schema 26: `npc.role`, `home`, `circle`.
+     - The roster (282) names them among "Also at school"; a named person gets their line, someone met outside school
+       too, with where they were met.
+     - A vanished person (282) can be found again: change `{"type": "found", "who", "why"}`, only as the win of a roll
+       the code decided, else refused with a correction. They are back where the character is, and the castle talks
+       about it. The dead stay dead.

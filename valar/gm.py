@@ -29,6 +29,7 @@ from valar.models import (
     Appoint,
     ChangeThread,
     LoseNpc,
+    FindNpc,
     Duel,
     GivePoints,
     LearnFormula,
@@ -1088,6 +1089,8 @@ class GameMaster:
                 return f"duel with {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else "yield the duel"
             case ChangeThread():  # decision 267
                 return f"change how it goes: {action.text}"
+            case FindNpc():  # decision 284
+                return f"find {npcs.get(action.npc_id, action.npc_id)} again: {action.why}"
             case LoseNpc():  # decision 282
                 return f"{npcs.get(action.npc_id, action.npc_id)} {'dies' if action.how == 'dead' else 'vanishes'}: {action.why}"
             case Appoint():  # decision 265
