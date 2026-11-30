@@ -112,7 +112,7 @@ def test_the_check_counts_a_scene_found_by_a_question(conn):
                                                                 model="m", key_env="FREI_KEY"),))
     client = llm.ModelClient(settings, llm.Ledger(conn), transport=transport, environ={"FREI_KEY": "k"})
     found = recall_check.measure(conn, client, CAMPAIGN, PLAYER, n=5)
-    assert found["scenes"] == 1 and found["plain"] == 1 and found["other"] == 0  # words alone miss a paraphrase
+    assert found["scenes"] == 1 and found["words:plain"] == 1 and found["words:other"] == 0  # words miss a paraphrase
 
 
 def test_an_older_save_gets_its_index(db_path):

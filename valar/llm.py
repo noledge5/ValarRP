@@ -114,9 +114,23 @@ class BudgetSettings(BaseModel):
         return self
 
 
+class EmbeddingSettings(BaseModel):
+    """Where recall gets its vectors (decision 288). Without this section, an OpenRouter provider's key is used with
+    EMBEDDING_MODEL; `model = ""` switches vectors off."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    base_url: str = "https://openrouter.ai/api/v1"
+    model: str = "openai/text-embedding-3-small"
+    key_env: str = Field(default="", pattern=r"^([A-Z][A-Z0-9_]*)?$")  # empty: the key of an OpenRouter provider
+    dimensions: int = Field(default=512, ge=64, le=4096)
+    timeout_s: float = Field(default=15, gt=0, le=120)
+
+
 class ModelSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    embedding: EmbeddingSettings | None = None  # decision 288
     budget: BudgetSettings = BudgetSettings()
     # which game master runs the turn (decision 252): the old two calls, or one call with proposed changes
     pipeline: Literal["two_calls", "one_call"] = "one_call"  # default since the measurement of decision 253

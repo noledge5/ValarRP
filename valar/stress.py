@@ -195,6 +195,8 @@ class MeasuringTransport:
         self.calls: list[CallLog] = []
 
     def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> llm.HttpResponse:
+        if url.endswith("/embeddings"):  # recall's vectors (decision 288): not a call of the game master, not counted
+            return self.inner.post(url, headers, body, timeout)
         if "openrouter.ai" in url:
             data = json.loads(body)
             data["provider"] = {"require_parameters": True}

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
-from valar import db, gm, keys, llm, recall
+from valar import db, gm, keys, llm, recall, vectors
 from valar.content import CONTENT
 
 PROMPT = """You help to test the memory of a text role-playing game. Below is one older scene.
@@ -35,7 +35,9 @@ ADAPTER = TypeAdapter(Questions)
 
 
 def measure(conn: sqlite3.Connection, client: llm.ModelClient, campaign_id: str, player_id: str, *, n: int = 30,
-            seed: int = 1, start_minute: int = CONTENT.start_minute_of_day) -> dict:
+            seed: int = 1, start_minute: int = CONTENT.start_minute_of_day,
+            embedders: dict[str, "vectors.Embedder"] | None = None) -> dict:
+    """Hits for words alone, and for words with each embedder's vectors (decision 288), on the same questions."""
     rows = conn.execute(
         "SELECT exchange_id, player_input, narration FROM exchange WHERE campaign_id = ? AND player_id = ?"
         " AND narration IS NOT NULL ORDER BY exchange_id", (campaign_id, player_id)).fetchall()
@@ -43,8 +45,13 @@ def measure(conn: sqlite3.Connection, client: llm.ModelClient, campaign_id: str,
     if not older:
         return {"scenes": 0}
     first_verbatim = rows[-gm.HISTORY_EXCHANGES]["exchange_id"]
+    embedders = embedders or {}
+    for embedder in embedders.values():
+        while vectors.sync(conn, embedder, campaign_id):
+            pass
     sample = random.Random(seed).sample(older, min(n, len(older)))
-    result = {"scenes": 0, "plain": 0, "other": 0, "misses": []}
+    ways = ["words", *embedders]
+    result = {"scenes": 0, **{f"{way}:{kind}": 0 for way in ways for kind in ("plain", "other")}, "misses": []}
     for row in sample:
         scene = f"Player: {row['player_input']}\nGame master: {row['narration']}"
         asked = client.request([{"role": "system", "content": PROMPT}, {"role": "user", "content": scene}], ADAPTER,
@@ -52,13 +59,24 @@ def measure(conn: sqlite3.Connection, client: llm.ModelClient, campaign_id: str,
         result["scenes"] += 1
         for kind in ("plain", "other"):
             question = getattr(asked, kind)
-            hits = recall.recall(conn, campaign_id, player_id, question, start_minute=start_minute,
-                                 before_exchange=first_verbatim)
-            if any(h.source == "exchange" and h.ref == row["exchange_id"] for h in hits):
-                result[kind] += 1
-            else:
-                result["misses"].append((kind, question, row["narration"][:120]))
+            for way in ways:
+                ranked = None if way == "words" else _rank(conn, embedders[way], campaign_id, player_id, question)
+                hits = recall.recall(conn, campaign_id, player_id, question, start_minute=start_minute,
+                                     before_exchange=first_verbatim, vector=ranked)
+                if any(h.source == "exchange" and h.ref == row["exchange_id"] for h in hits):
+                    result[f"{way}:{kind}"] += 1
+                elif way == ways[-1]:
+                    result["misses"].append((kind, question, row["narration"][:120]))
     return result
+
+
+def _rank(conn, embedder, campaign_id: str, player_id: str, question: str) -> list[int] | None:
+    for _ in range(3):  # a timeout now and then (measured); in play it means words alone for that turn
+        try:
+            return vectors.rank(conn, embedder, campaign_id, player_id, question)
+        except vectors.EmbedError:
+            continue
+    return None
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -76,12 +94,16 @@ def main(argv: list[str] | None = None) -> None:
     players = conn.execute("SELECT campaign_id, player_id FROM player" + (" WHERE player_id = ?" if args.player else ""),
                            (args.player,) if args.player else ()).fetchall()
     for campaign_id, player_id in players:
-        found = measure(conn, client, campaign_id, player_id, n=args.n)
+        embedder = vectors.embedder_for(client)
+        found = measure(conn, client, campaign_id, player_id, n=args.n,
+                        embedders={embedder.settings.model: embedder} if embedder else None)
         if not found["scenes"]:
             print(f"{player_id}: too few older scenes")
             continue
-        print(f"{player_id}: {found['scenes']} scenes · as asked {found['plain']}/{found['scenes']}"
-              f" · in other words {found['other']}/{found['scenes']}")
+        scenes = found["scenes"]
+        for way in sorted({key.split(":")[0] for key in found if ":" in key}):
+            print(f"{player_id} · {way}: as asked {found[way + ':plain']}/{scenes} · in other words"
+                  f" {found[way + ':other']}/{scenes}")
         for kind, question, scene in found["misses"]:
             print(f"  missed ({kind}): {question}  →  {scene}")
 

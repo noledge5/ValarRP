@@ -629,3 +629,20 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      game). Under the one key "own" of 285, the outcome of one character's own story (thread_outcome is per game)
      would have counted for the other's. The note subject is now `own-<player_id>` (`resolve.own_key`); no live save
      had an own questline yet, so nothing needs moving.
+
+288. **Recall by meaning, and relevance first** (asked by the author after the measurement of 283: "yes"). Measured on
+     the author's live save (Marak, 30 older scenes, a question as asked and one in other words each, the same
+     questions for every variant): words alone with the importance of 283 found 26 of 60; words alone without it 33;
+     words with vectors 41. Two changes:
+     - Vectors: every recall record gets an embedding (OpenRouter `openai/text-embedding-3-small`, 512 dimensions, by
+       an OpenRouter provider's key unless a `[embedding]` section says otherwise; `model = ""` turns it off), kept
+       in `recall_vec` (schema 28, per record and model, with a checksum of the text). New records are embedded at the
+       start of a turn (at most 256, in batches); vanished ones are swept, edited ones noticed by the checksum. The
+       input is embedded once per turn and compared in plain Python (no numpy; a save holds thousands of records).
+       Hits below a cosine of 0.3 are noise. The vector ranking is fused with BM25 by Reciprocal Rank Fusion (k = 60)
+       at half weight. Any failure (no key, timeout, error) means words alone for that turn.
+     - Relevance first: the code's importance (283) is only a tie-breaker now (0.03, was 0.4: it pushed the very scene
+       asked about behind notes and memories), recency 0.1, and a record without a game time counts as recent.
+     - Compared and not taken: Qwen3 Embedding 8B (35 of 60 at best; 4096 dimensions that must be cut).
+     - `python -m valar.recall_check` compares words alone with words and vectors on the same questions. The stress
+       tool does not count embedding requests as calls of the game master.

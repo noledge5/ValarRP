@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -539,6 +539,13 @@ SCHEMA += RECALL
 OWN_THREAD = "CREATE TABLE IF NOT EXISTS own_thread (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, data TEXT, attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0), PRIMARY KEY (campaign_id, player_id), FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT;"
 SCHEMA += OWN_THREAD
 MIGRATIONS[26] = OWN_THREAD
+# decision 288: a vector per recall record (`record` = rowid in `recall`) and model, normalized float32, with the
+# checksum of the text it was made from
+RECALL_VEC = ("CREATE TABLE IF NOT EXISTS recall_vec (record INTEGER NOT NULL, campaign_id TEXT NOT NULL,"
+              " model TEXT NOT NULL, crc INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY (record, model)) STRICT;"
+              " CREATE INDEX IF NOT EXISTS recall_vec_campaign ON recall_vec (campaign_id, model);")
+SCHEMA += RECALL_VEC
+MIGRATIONS[27] = RECALL_VEC
 MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
                   " ALTER TABLE npc ADD COLUMN home TEXT; ALTER TABLE npc ADD COLUMN circle TEXT")  # decision 284
 MIGRATIONS[24] = RECALL + """
