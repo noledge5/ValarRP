@@ -45,7 +45,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rewind, rules, turn_pipeline, webview
+from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rewind, rules, templates, turn_pipeline, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -64,6 +64,9 @@ NOTICES = {
     "geprueft": "Provider checked.",
     "anzeige": "Display saved.",
     "kette": "Rotation saved.",
+    "figur_geloescht": "The character is deleted. Its sheet stays under Saved characters; a copy of the save is in backups.",
+    "vorlage": "Saved: the sheet is under Saved characters on the creation page.",
+    "vergessen": "The saved character is forgotten.",
     "modelle": "Model lists loaded.",
 }
 REPO_URL = "https://github.com/noledge5/ValarRP"
@@ -236,11 +239,25 @@ class App:
                 raise HttpError("404 Not Found", "No such picture.")
             return Response("200 OK", picture.read_bytes(), webview.PORTRAIT_TYPES[picture.suffix], cache="public, max-age=86400")
         if path == "/" and method == "GET":
-            return self.index()
+            return self.index(notice=NOTICES.get(query.get("ok")))
+        if path == "/erschaffen" and method == "GET" and query.get("vorlage"):  # decision 278
+            saved = templates.load(self.data_dir).get(query.get("vorlage"))
+            if saved is None:
+                raise HttpError("404 Not Found", "There is no such saved character.")
+            return self.create(None, proposal=Form({k: list(v) for k, v in saved.items()}))
+        figure = re.fullmatch(r"/figur/([^/]+)/(loeschen|vorlage)", path)
+        if figure and method == "POST":  # decision 278
+            if figure.group(2) == "vorlage":
+                return self.save_template(figure.group(1))
+            return self.delete_character(figure.group(1), form)
+        forgotten = re.fullmatch(r"/vorlage/([^/]+)/vergessen", path)
+        if forgotten and method == "POST":
+            templates.forget(self.data_dir, forgotten.group(1))
+            return redirect("/erschaffen?ok=vergessen")
         if path == "/erschaffen" and method == "GET" and query.get("zufall"):
             return self.create(None, proposal=form_from(character.random_sheet(self.content, random.Random())))
         if path == "/erschaffen":
-            return self.create(form if method == "POST" else None)
+            return self.create(form if method == "POST" else None, notice=NOTICES.get(query.get("ok")))
         if path == "/einstellungen" and method == "GET":
             return self.settings_page(notice=NOTICES.get(query.get("ok")))
         if path == "/einstellungen/schluessel" and method == "POST":
@@ -325,24 +342,84 @@ class App:
         apply.create_campaign(conn, campaign_id, content=self.content)
         return campaign_id
 
-    def index(self) -> Response:
+    def index(self, notice: str | None = None) -> Response:
+        saved = templates.load(self.data_dir)
         with closing(self._connect()) as conn:
             players = self.players(conn)
             if not players:
-                return redirect("/erschaffen")
+                return redirect("/erschaffen" + ("?ok=figur_geloescht" if notice else ""))
             cards = []
             for player_id, name in players.items():
                 status = queries.status(conn, campaign_id=self._campaign(conn, player_id), player_id=player_id, content=self.content)
                 cards.append(
                     f'<li><a class="figur-karte" href="{e(play_url(player_id))}"><span class="figur-name">{e(name)}</span>'
                     f"<span>{e(status.location_name)}, day {status.clock.day}, {e(status.clock.time)}"
-                    f"{'</span><span class=\"offen\">Roll pending' if status.open_roll else ''}</span></a></li>"
+                    f"{'</span><span class=\"offen\">Roll pending' if status.open_roll else ''}</span></a>"
+                    f"{self.character_tools(player_id, name, player_id in saved)}</li>"
                 )
-        body = f"""<div class="blatt schmal"><h1>Characters</h1><ul class="figuren">{"".join(cards)}</ul>
+        shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
+        body = f"""<div class="blatt schmal"><h1>Characters</h1>{shown}<ul class="figuren">{"".join(cards)}</ul>
 <p><a class="knopf" href="/erschaffen">Create a new character</a></p></div>"""
         return Response("200 OK", page("Characters", body))
 
-    def create(self, form: Form | None, *, proposal: Form | None = None) -> Response:
+    def character_tools(self, player_id: str, name: str, saved: bool) -> str:
+        """Decision 278: keep the sheet for later, start over, or delete."""
+        base = f"/figur/{quote(player_id, safe='')}"
+        keep = (
+            '<span class="klein">Sheet saved</span>' if saved
+            else f'<form method="post" action="{e(base)}/vorlage"><button class="leise">Save the sheet for later</button></form>'
+        )
+        return (
+            f'<details class="figur-mehr"><summary>Options</summary><div class="figur-werkzeug">{keep}'
+            f'<form method="post" action="{e(base)}/loeschen" class="loeschen">'
+            f'<label><input type="checkbox" name="sicher" value="1" required> Yes, end {e(name)}\'s game</label>'
+            '<span class="knoepfe"><button name="dann" value="neu" class="leise">Start over with the same sheet</button>'
+            '<button name="dann" value="weg" class="gefahr">Delete</button></span>'
+            '<small>The sheet is kept under Saved characters, and a copy of the save goes to backups.</small></form>'
+            "</div></details>"
+        )
+
+    def save_template(self, player_id: str) -> Response:
+        with closing(self._connect()) as conn:
+            fields = templates.from_character(
+                conn, self._campaign(conn, player_id), player_id, next(iter(self.content.start_kits), "")
+            )
+        if player_id not in templates.load(self.data_dir):
+            templates.save(self.data_dir, player_id, fields)
+        return redirect("/?ok=vorlage")
+
+    def delete_character(self, player_id: str, form: Form) -> Response:
+        """Decision 278: the sheet is kept as a template, the save copied aside, then the character (and a game of its
+        own) goes. "Start over" opens the creation form with the same sheet."""
+        if form.get("sicher") != "1":
+            raise HttpError("400 Bad Request", "Tick the box to confirm.")
+        with self.lock, closing(self._connect()) as conn:
+            campaign_id = self._campaign(conn, player_id)
+            if player_id not in templates.load(self.data_dir):
+                kit = next(iter(self.content.start_kits), "")
+                templates.save(self.data_dir, player_id, templates.from_character(conn, campaign_id, player_id, kit))
+            backup.aside(self.db_path, f"deleted-{player_id}", self.now())
+            apply.delete_character(conn, campaign_id, player_id)
+        rewind.forget(self.db_path, player_id)
+        self.drafts.pop(player_id, None)
+        if form.get("dann") == "neu":
+            return redirect(f"/erschaffen?vorlage={quote(player_id, safe='')}")
+        return redirect("/?ok=figur_geloescht")
+
+    def saved_characters(self, players: Iterable[str]) -> str:
+        saved = templates.load(self.data_dir)
+        if not saved:
+            return ""
+        playing = set(players)
+        rows = "".join(
+            f'<li><a href="/erschaffen?vorlage={e(quote(key, safe=""))}"><b>{e(fields.get("name", [key])[0])}</b></a>'
+            + (' <small>(playing now: change the name to start another game)</small>' if key in playing else "")
+            + f'<form method="post" action="/vorlage/{e(quote(key, safe=""))}/vergessen"><button class="leise">Forget</button></form></li>'
+            for key, fields in reversed(saved.items())
+        )
+        return f'<details class="vorlagen"><summary>Saved characters ({len(saved)})</summary><ul>{rows}</ul></details>'
+
+    def create(self, form: Form | None, *, proposal: Form | None = None, notice: str | None = None) -> Response:
         """Charaktererschaffung (Schritt 1i) als ein Formular. Jede Abweichung: Meldung, nichts angelegt.
         `proposal` füllt den Bogen vor (Zufallsfigur), angelegt wird erst beim Abschicken."""
         error, step = None, None
@@ -354,6 +431,7 @@ class App:
                     if sheet.player_id in self.players(conn):
                         raise character.CharacterError("player_exists", f"There is already a character named {sheet.name!r}.")
                     player_id = apply.create_character(conn, self._new_campaign(conn, sheet.player_id), sheet, self.content)
+                templates.save(self.data_dir, player_id, form_from(sheet).fields)  # decision 278
                 if self.model_settings()[0] is not None:  # gleich mit einem Einstieg (Entscheidung 218)
                     try:
                         self.play(player_id, Form({"request_id": [new_request_id()], "einstieg": ["1"]}))
@@ -366,7 +444,10 @@ class App:
                 error, step = str(problem), "attribute"
             except ValidationError:
                 error, step = "The sheet is incomplete or has wrong values.", None
-        body = self.create_form(form or proposal or Form(), error, step)
+        with closing(self._connect()) as conn:
+            players = self.players(conn)
+        shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
+        body = shown + self.create_form(form or proposal or Form(), error, step, self.saved_characters(players))
         return Response("400 Bad Request" if error else "200 OK", page("Create a character", body, "seite-erschaffen"))
 
     def formula_choice(self, form: Form) -> str:
@@ -386,7 +467,7 @@ class App:
             f'<p class="klein">Starts at mastery {rules.MAGIC.learned_mastery}, like a formula learned in class.</p>'
         )
 
-    def create_form(self, form: Form, error: str | None, step: str | None) -> str:
+    def create_form(self, form: Form, error: str | None, step: str | None, saved: str = "") -> str:
         """Ohne JavaScript ein langes Formular in Abschnitten; das Skript macht daraus Schritte und zählt mit."""
         wiki = self.wiki or default_wiki()
         values = form_attributes(form)
@@ -450,6 +531,7 @@ class App:
  data-start-schritt="{e(step or "name")}">
 <h1>Create a character</h1>
 <p class="klein"><a href="/erschaffen?zufall=1">Roll a random character</a>: fills the sheet, you can change everything.</p>
+{saved}
 <ol class="schritte">{steps}</ol>
 {problem}
 <section class="schritt" id="schritt-name" data-schritt-name="name"><h2>Name</h2>

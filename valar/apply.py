@@ -172,6 +172,34 @@ def create_campaign_from_content(
     return start.player_id
 
 
+def delete_character(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> bool:
+    """Removes a character (decision 278). Alone in its game, the whole game goes; in a shared game only what is the
+    character's own (the world and the others stay). Returns True when the whole game went. The caller keeps a copy."""
+    others = conn.execute(
+        "SELECT COUNT(*) FROM player WHERE campaign_id = ? AND player_id != ?", (campaign_id, player_id)
+    ).fetchone()[0]
+    tables = [
+        (name, {row[1] for row in conn.execute(f"PRAGMA table_info({name})")})
+        for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    ]
+    conn.execute("PRAGMA foreign_keys = OFF")  # deleted together; checked below
+    try:
+        with conn:
+            for name, columns in tables:
+                if "campaign_id" not in columns:
+                    continue
+                if not others:
+                    conn.execute(f"DELETE FROM {name} WHERE campaign_id = ?", (campaign_id,))
+                elif "player_id" in columns:
+                    conn.execute(f"DELETE FROM {name} WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id))
+            broken = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if broken:
+                raise ApplyError(f"deleting {player_id!r} would leave {len(broken)} broken references")
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+    return not others
+
+
 MAX_NARRATION = 2000  # as the CHECK on exchange.narration
 
 

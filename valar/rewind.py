@@ -77,6 +77,13 @@ def take_back(db_path: Path, player_id: str) -> Draft | None:
     return None
 
 
+def forget(db_path: Path, player_id: str) -> None:
+    """Drops the copies of a deleted character's inputs (decision 278)."""
+    for copy in _copies(db_path):
+        if _about(copy).get("player_id") == player_id:
+            drop(copy)
+
+
 def _copies(db_path: Path) -> list[Path]:
     """The copies of this save, newest first."""
     return sorted(folder(Path(db_path)).glob("*.db"), reverse=True)
