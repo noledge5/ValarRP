@@ -48,6 +48,7 @@ class CharacterSheet(BaseModel):
     keepsake: _text(1, MAX_KEEPSAKE)  # persönlicher Gegenstand ohne großen Wert, weicher Zustand
     background: _text(0, MAX_BACKGROUND) = ""  # frei erzählt, weicher Zustand
     formula_id: str | None = None  # decision 277: one first-year formula the student already knows from home
+    family_id: str | None = None  # decision 280: where the student comes from
 
     @property
     def player_id(self) -> str:
@@ -66,6 +67,7 @@ CharacterCode = Literal[
     "skill_locked",
     "unknown_kit",
     "unknown_formula",
+    "unknown_family",
     "no_start_location",
     "unknown_campaign",
     "player_exists",
@@ -205,6 +207,11 @@ def check_formula(formula_id: str | None, content: Content) -> None:
         raise CharacterError("unknown_formula", "A new student can only know one formula the lessons teach.")
 
 
+def check_family(family_id: str | None, content: Content) -> None:
+    if family_id is not None and family_id not in content.families:
+        raise CharacterError("unknown_family", "There is no such family to come from.")
+
+
 def check_sheet(sheet: CharacterSheet, content: Content) -> None:
     """Prüft den ganzen Bogen gegen Regeln und Inhalt."""
     if content.start_location_id is None:
@@ -214,3 +221,4 @@ def check_sheet(sheet: CharacterSheet, content: Content) -> None:
     check_skills(sheet.main_skills, sheet.side_skills)
     check_kit(sheet.kit_id, content)
     check_formula(sheet.formula_id, content)
+    check_family(sheet.family_id, content)

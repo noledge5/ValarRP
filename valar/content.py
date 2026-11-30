@@ -247,6 +247,15 @@ class ThreadEvent(BaseModel):
     public: bool = True
 
 
+class FamilyDef(BaseModel):
+    """A family a new student can come from (decision 280): soft state the storyteller and the cast go by."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(min_length=1, max_length=300)
+
+
 class ThreadDef(BaseModel):
     """A hidden thread of the school year (decision 262): no quest, no marker. Its traces lie at its places and with its
     people; the truth is given to the storyteller only once the character has noted two traces; its events happen on
@@ -291,6 +300,7 @@ class Content(BaseModel):
     detention: DetentionDef | None = None  # decision 265
     year: YearDef | None = None  # decision 266
     threads: dict[str, ThreadDef] = {}  # decision 262
+    families: dict[str, FamilyDef] = {}  # decision 280
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""

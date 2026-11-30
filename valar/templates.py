@@ -64,7 +64,7 @@ def from_character(conn: sqlite3.Connection, campaign_id: str, player_id: str, k
     are as they are now (they may have grown past what a new sheet allows: the form says so); the strongest skills
     become the main ones. The starting kit is not stored, so the first one is proposed."""
     player = conn.execute(
-        "SELECT name, keepsake, background FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
+        "SELECT name, keepsake, background, family FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     ).fetchone()
     attributes = dict(conn.execute(
         "SELECT attribute_id, value FROM player_attribute WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
@@ -86,4 +86,5 @@ def from_character(conn: sqlite3.Connection, campaign_id: str, player_id: str, k
         "gegenstand": [player["keepsake"] or ""],
         "hintergrund": [player["background"] or ""],
         "formel": formulas,
+        "familie": [player["family"] or ""],
     }

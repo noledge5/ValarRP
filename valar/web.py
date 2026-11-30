@@ -108,6 +108,7 @@ ERROR_STEP = {
     "skill_locked": "skills",
     "unknown_kit": "ausruestung",
     "unknown_formula": "herkunft",
+    "unknown_family": "herkunft",
 }
 
 e = html.escape
@@ -450,6 +451,19 @@ class App:
         body = shown + self.create_form(form or proposal or Form(), error, step, self.saved_characters(players))
         return Response("400 Bad Request" if error else "200 OK", page("Create a character", body, "seite-erschaffen"))
 
+    def family_choice(self, form: Form) -> str:
+        """Decision 280: where the student comes from; or not said."""
+        if not self.content.families:
+            return ""
+        chosen = form.get("familie")
+        options = "".join(
+            f'<label class="familie"><input type="radio" name="familie" value="{e(key)}"{" checked" if key == chosen else ""}>'
+            f"<span><b>{e(family.name)}</b> {e(family.description)}</span></label>"
+            for key, family in self.content.families.items()
+        )
+        none = f'<label class="familie"><input type="radio" name="familie" value=""{"" if chosen else " checked"}><span><b>Not said</b></span></label>'
+        return f'<fieldset class="familien"><legend>Family</legend>{options}{none}</fieldset>'
+
     def formula_choice(self, form: Form) -> str:
         """Decision 277: one formula the lessons teach, known from home; or none."""
         offered = character.starting_formulas(self.content)
@@ -548,6 +562,7 @@ class App:
 <section class="schritt" id="schritt-ausruestung" data-schritt-name="ausruestung"><h2>Starting kit</h2>
 <div class="kits">{"".join(kits)}</div></section>
 <section class="schritt" id="schritt-herkunft" data-schritt-name="herkunft"><h2>Origin</h2>
+{self.family_choice(form)}
 {self.formula_choice(form)}
 <label class="feld">Keepsake of little value
 <input name="gegenstand" maxlength="{character.MAX_KEEPSAKE}" value="{e(form.get("gegenstand"))}" required></label>
@@ -1212,6 +1227,7 @@ def sheet_from(form: Form) -> character.CharacterSheet:
         keepsake=character.check_text(form.get("gegenstand"), character.MAX_KEEPSAKE),
         background=character.check_text(form.get("hintergrund"), character.MAX_BACKGROUND, required=False),
         formula_id=form.get("formel") or None,
+        family_id=form.get("familie") or None,
     )
 
 
@@ -1240,6 +1256,7 @@ def form_from(sheet: character.CharacterSheet) -> Form:
             "gegenstand": [sheet.keepsake],
             "hintergrund": [sheet.background],
             "formel": [sheet.formula_id or ""],
+            "familie": [sheet.family_id or ""],
         }
     )
 

@@ -109,6 +109,7 @@ def create_player(
     skills: Mapping[str, int] | None = None,
     background: str = "",
     keepsake: str = "",
+    family: str = "",
 ) -> None:
     """Legt eine Spielfigur an. Nicht genannte Attribute stehen auf 10, nicht genannte Skills auf 0.
 
@@ -121,11 +122,11 @@ def create_player(
     if unknown:
         raise ValueError(f"Unbekannte Skills: {sorted(unknown)}")
     conn.execute(
-        "INSERT INTO player (campaign_id, player_id, name, location_id, money_pennies, background, keepsake,"
-        " arrived_at, awake_since) VALUES (?, ?, ?, ?, ?, ?, ?,"
+        "INSERT INTO player (campaign_id, player_id, name, location_id, money_pennies, background, keepsake, family,"
+        " arrived_at, awake_since) VALUES (?, ?, ?, ?, ?, ?, ?, ?,"
         " (SELECT game_minutes FROM campaign WHERE campaign_id = ?),"
         " (SELECT game_minutes FROM campaign WHERE campaign_id = ?))",
-        (campaign_id, player_id, name, location_id, money_pennies, background, keepsake, campaign_id, campaign_id),
+        (campaign_id, player_id, name, location_id, money_pennies, background, keepsake, family, campaign_id, campaign_id),
     )
     values = dict.fromkeys(ATTRIBUTES, DEFAULT_ATTRIBUTE) | dict(attributes or {})
     conn.executemany(
@@ -248,6 +249,7 @@ def create_character(
             skills=character.check_skills(sheet.main_skills, sheet.side_skills),
             background=sheet.background,
             keepsake=sheet.keepsake,
+            family=sheet.family_id or "",
         )
         effects: list[Effect] = [AddItems(item_id=i, quantity=q) for i, q in kit.items.items()]
         if sheet.formula_id is not None and rules.MAGIC is not None:  # decision 277: known from home

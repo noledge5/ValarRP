@@ -149,8 +149,10 @@ def build_context(
         candidates.append(("ort", place.page_id, _levels(place, known(place), full=True)))
 
     # Hintergrund und persönlicher Gegenstand der Figur (weicher Zustand aus der Erschaffung, Entscheidung 151).
-    if status.background or status.keepsake:
-        parts = [f"Background: {status.background}"] if status.background else []
+    family = content.families.get(status.family)  # decision 280
+    if status.background or status.keepsake or family:
+        parts = [f"Family: {family.name}. {family.description}"] if family else []
+        parts += [f"Background: {status.background}"] if status.background else []
         parts += [f"Keepsake: {status.keepsake}"] if status.keepsake else []
         candidates.append(("figur", "figur", [("full", " ".join(parts))]))
 
