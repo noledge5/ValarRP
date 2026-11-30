@@ -566,3 +566,26 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        world is open; death or loss only through "gone"). Checked with Grok on a lunch scene with 21 people: a look
        around named who sat where without playing anyone out; asking Wendel about the dark stall brought the
        questline in, Wendel knew nothing, nothing leaked.
+
+283. **Recall: older moments, found again by the player's words** (asked by the author: "an impeccable management of
+     data and smart vector or normal database calls"). Researched first: hybrid retrieval (FTS5 BM25 plus vectors, fused
+     with Reciprocal Rank Fusion), the Generative Agents score (relevance, importance, recency), SillyTavern's keyword
+     and vector lore, the memory products Mem0, Zep and Letta (vendor benchmarks that contradict each other; a plain
+     grep baseline beat one of them). Chosen:
+     - Three layers. A, core: state, scene, people here, as before. B, exact: places, people, questline gates and
+       words (262, 282); secrets come only this way. C, recall (new): fills what is left of the prompt.
+     - The index `recall` (FTS5, porter stems) lives in the save, over exchanges, notes, memories with people, place
+       memories, talk and day summaries. Triggers on those tables keep it (insert, edited story, take back, delete);
+       it is derived data, not game state, so apply.py still writes only the tables. rowid = source rowid * 8 + kind.
+       Schema 25 creates it and fills it from what a save already holds.
+     - Each turn the player's input (filler words dropped, FTS5 syntax quoted away) finds up to 24 hits; they are ranked
+       relevance (BM25 rank) + 0.4 importance + 0.2 recency (0.99 per day). Importance is the code's, by kind: note
+       0.8, memory with a person 0.7, place and day 0.6, talk 0.4, a scene 0.3. Exchanges still word for word in the
+       prompt and records already standing in it are skipped; at most 4 lines, 350 tokens, under "# Remembered".
+       Private records stay with their character; talk and places are for everyone.
+     - Not taken: a knowledge graph extracted by a model (our tables are the graph, and checked), a model managing
+       its own memory with tool calls (contradicts "the code decides", costs calls).
+     - Vectors only if measured: `python -m valar.recall_check <save> --models <toml>` asks a model for two questions
+       per older scene (as a player asks; in other words) and counts how often recall finds the scene. The words-only
+       search will miss paraphrases; whether that matters in play decides a second, vector ranking fused by RRF
+       (search.fuse is ready for it).

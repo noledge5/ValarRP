@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -467,6 +467,87 @@ CREATE TABLE IF NOT EXISTS turn (
         OR (status = 'rejected' AND revision_after = revision_before)),
     CHECK (check_json IS NULL OR status = 'accepted')
 ) STRICT;
+"""
+
+# decision 283: the recall index and its triggers; part of every new save, and how older saves get it
+RECALL = """
+-- Recall (decision 283): a full-text index over what the character lived through, kept by triggers, so it never
+-- drifts from the tables it reads (rewinds, deletions, edited narrations). Derived data, not game state.
+-- rowid = source rowid * 8 + source code: 1 exchange, 2 note, 3 memory with a person, 4 place, 5 talk, 6 day.
+CREATE VIRTUAL TABLE IF NOT EXISTS recall USING fts5(
+    text, campaign_id UNINDEXED, player_id UNINDEXED, source UNINDEXED, minutes UNINDEXED, day UNINDEXED,
+    tokenize = 'porter unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER IF NOT EXISTS recall_exchange_in AFTER INSERT ON exchange WHEN new.narration IS NOT NULL BEGIN
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.exchange_id * 8 + 1,
+        'Player: ' || new.player_input || char(10) || new.narration, new.campaign_id, new.player_id, 'exchange',
+        (SELECT game_minutes FROM campaign WHERE campaign_id = new.campaign_id), NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_exchange_up AFTER UPDATE OF narration, player_input ON exchange BEGIN
+    DELETE FROM recall WHERE rowid = old.exchange_id * 8 + 1;
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) SELECT new.exchange_id * 8 + 1,
+        'Player: ' || new.player_input || char(10) || new.narration, new.campaign_id, new.player_id, 'exchange',
+        (SELECT game_minutes FROM campaign WHERE campaign_id = new.campaign_id), NULL WHERE new.narration IS NOT NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS recall_exchange_out AFTER DELETE ON exchange BEGIN
+    DELETE FROM recall WHERE rowid = old.exchange_id * 8 + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS recall_fact_in AFTER INSERT ON fact BEGIN
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.fact_id * 8 + 2,
+        new.text, new.campaign_id, new.player_id, 'note', new.game_minutes, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_fact_out AFTER DELETE ON fact BEGIN
+    DELETE FROM recall WHERE rowid = old.fact_id * 8 + 2;
+END;
+CREATE TRIGGER IF NOT EXISTS recall_bond_in AFTER INSERT ON npc_memory BEGIN
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.memory_id * 8 + 3,
+        coalesce((SELECT name FROM npc WHERE campaign_id = new.campaign_id AND npc_id = new.npc_id), new.npc_id)
+        || ': ' || new.text, new.campaign_id, new.player_id, 'bond', new.game_minutes, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_bond_out AFTER DELETE ON npc_memory BEGIN
+    DELETE FROM recall WHERE rowid = old.memory_id * 8 + 3;
+END;
+CREATE TRIGGER IF NOT EXISTS recall_place_in AFTER INSERT ON place_memory BEGIN
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.memory_id * 8 + 4,
+        new.text, new.campaign_id, '', 'place', new.game_minutes, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_place_out AFTER DELETE ON place_memory BEGIN
+    DELETE FROM recall WHERE rowid = old.memory_id * 8 + 4;
+END;
+CREATE TRIGGER IF NOT EXISTS recall_talk_in AFTER INSERT ON talk BEGIN
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.talk_id * 8 + 5,
+        new.text, new.campaign_id, '', 'talk', NULL, new.day);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_talk_out AFTER DELETE ON talk BEGIN
+    DELETE FROM recall WHERE rowid = old.talk_id * 8 + 5;
+END;
+CREATE TRIGGER IF NOT EXISTS recall_day_in AFTER INSERT ON day_summary BEGIN
+    DELETE FROM recall WHERE source = 'day' AND rowid / 8 NOT IN (SELECT rowid FROM day_summary);
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.rowid * 8 + 6,
+        new.text || CASE WHEN new.lasting = '' THEN '' ELSE char(10) || new.lasting END, new.campaign_id,
+        new.player_id, 'day', NULL, new.day);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_day_out AFTER DELETE ON day_summary BEGIN
+    DELETE FROM recall WHERE rowid = old.rowid * 8 + 6;
+END;
+"""
+SCHEMA += RECALL
+MIGRATIONS[24] = RECALL + """
+INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
+    SELECT exchange_id * 8 + 1, 'Player: ' || player_input || char(10) || narration, campaign_id, player_id,
+        'exchange', NULL, NULL FROM exchange WHERE narration IS NOT NULL;
+INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
+    SELECT fact_id * 8 + 2, text, campaign_id, player_id, 'note', game_minutes, NULL FROM fact;
+INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
+    SELECT m.memory_id * 8 + 3, coalesce(n.name, m.npc_id) || ': ' || m.text, m.campaign_id, m.player_id, 'bond',
+        m.game_minutes, NULL FROM npc_memory m LEFT JOIN npc n ON n.campaign_id = m.campaign_id AND n.npc_id = m.npc_id;
+INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
+    SELECT memory_id * 8 + 4, text, campaign_id, '', 'place', game_minutes, NULL FROM place_memory;
+INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
+    SELECT talk_id * 8 + 5, text, campaign_id, '', 'talk', NULL, day FROM talk;
+INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
+    SELECT rowid * 8 + 6, text || CASE WHEN lasting = '' THEN '' ELSE char(10) || lasting END, campaign_id,
+        player_id, 'day', NULL, day FROM day_summary;
 """
 
 
