@@ -613,6 +613,9 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append(("punkte", "Attribute points in the pool", str(status.attribute_points)))
     if status.duel:  # decision 268
         fields.append(("duel", "Duel", status.duel))
+    for n, debt in enumerate(status.debts):  # decision 297
+        late = f", {debt.overdue} day{'s' if debt.overdue != 1 else ''} overdue" if debt.overdue else ""
+        fields.append((f"debt-{n}", "Debt", f"{rules.format_money(debt.owed)} to {debt.name}, due day {debt.due_day}{late}"))
     if status.demerits and session.content.detention is not None:  # decision 265
         fields.append(("demerits", "Demerits", f"{status.demerits} of {session.content.detention.demerits}"
                                                 " (then detention)"))

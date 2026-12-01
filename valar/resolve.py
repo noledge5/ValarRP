@@ -1,5 +1,6 @@
 """Resolver: lesen den Zustand und geben Effekte zurück. Sie schreiben nie."""
 
+import json
 import sqlite3
 from dataclasses import dataclass
 
@@ -27,6 +28,9 @@ from valar.models import (
     CloseNight,
     AddWord,
     MarkSpread,
+    BorrowMoney,
+    AddDebt,
+    ReduceDebt,
     OpenPlace,
     AddFact,
     AddItems,
@@ -580,7 +584,9 @@ def _resolve(
         case SpreadWord():  # decision 295
             return _resolve_spread_word(conn, campaign_id, player_id, action, content)
         case CloseNight():
-            return Accepted([MarkSpread(upto_deed=action.upto_deed)])
+            return Accepted([MarkSpread(upto_deed=action.upto_deed, pressed=action.pressed)])
+        case BorrowMoney():  # decision 297
+            return _resolve_borrow(conn, campaign_id, player_id, action, content)
         case _:
             raise TypeError(f"No resolver for action {type(action).__name__}")
 
@@ -1369,12 +1375,13 @@ def _day_changes(
         return []
 
     rows = conn.execute(
-        "SELECT p.player_id, p.hunger, COALESCE(i.quantity, 0) AS rations FROM player p"
+        "SELECT p.player_id, p.hunger, p.family, COALESCE(i.quantity, 0) AS rations FROM player p"
         " LEFT JOIN inventory i ON i.campaign_id = p.campaign_id AND i.player_id = p.player_id AND i.item_id = ?"
         " WHERE p.campaign_id = ? ORDER BY p.player_id",
         (rules.RATION, campaign_id),
     ).fetchall()
     hunger = {row["player_id"]: row["hunger"] for row in rows}
+    family = {row["player_id"]: row["family"] for row in rows}
     rations = {row["player_id"]: row["rations"] for row in rows}
     if player_id in rations:
         rations[player_id] += sum(e.quantity for e in effects if isinstance(e, AddItems) and e.item_id == rules.RATION)
@@ -1389,7 +1396,10 @@ def _day_changes(
                 rations[who] += 1  # nothing is eaten from the pack
             rations[who] -= int(ate)
             hunger[who] = rules.hunger_after_midnight(hunger[who], ate)
-            players.append(PlayerDay(player_id=who, ate=ate, hunger=hunger[who]))
+            # decision 297: money from home at the start of the week, as the family can spare it
+            home = content.families.get(family[who] or "")
+            allowance = home.allowance_pennies if home and content.weekdays and schedule.weekday(content, day) == 1 else 0
+            players.append(PlayerDay(player_id=who, ate=ate, hunger=hunger[who], allowance=allowance))
         roll = rules.weather_roll(campaign["seed"], day)
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
@@ -1523,7 +1533,64 @@ def _resolve_give_money(conn: sqlite3.Connection, campaign_id: str, player_id: s
             return Rejected("wrong_location", "This NPC is not here.")
     if action.pennies > player["money_pennies"]:
         return Rejected("not_enough_money", f"The character does not have that much money ({rules.format_money(player['money_pennies'])}).")
-    return Accepted([PayMoney(pennies=action.pennies, npc_id=action.npc_id)])
+    effects: list[Effect] = [PayMoney(pennies=action.pennies, npc_id=action.npc_id)]
+    if action.npc_id is not None and conn.execute(  # decision 297: paying a lender pays the debt down
+            "SELECT 1 FROM debt WHERE campaign_id = ? AND player_id = ? AND npc_id = ? AND owed > 0",
+            (campaign_id, player_id, action.npc_id)).fetchone() is not None:
+        effects.append(ReduceDebt(npc_id=action.npc_id, pennies=action.pennies))
+    return Accepted(effects)
+
+
+MAX_DEBT_DAYS = 120  # a loan is due within this many days (decision 297)
+MAX_INTEREST = 3  # at most this many times what was lent is owed
+SAME_LOAN_MINUTES = 60  # the same sum from the same lender within this is the loan already made
+
+
+RECENT_TURNS = 12  # the turns a loan looks back on for money already handed over
+
+
+def _handed_over(conn: sqlite3.Connection, campaign_id: str, player_id: str, npc_id: str, now: int) -> int:
+    """Money this person handed the character in the last turns that no recent debt to them covers (decision 297)."""
+    taken = 0
+    for action, effects in conn.execute("SELECT action_json, effects_json FROM turn WHERE campaign_id = ? AND player_id = ?"
+                                        " AND status = 'accepted' ORDER BY turn_id DESC LIMIT ?",
+                                        (campaign_id, player_id, RECENT_TURNS)):
+        if json.loads(action).get("type") == "borrow_money":
+            continue  # a loan's own money is its debt
+        taken += sum(e.get("pennies", 0) for e in json.loads(effects)
+                     if e.get("type") == "take_from_npc" and e.get("npc_id") == npc_id)
+    # loans already made on money handed over before them (paid) cover it
+    lent = conn.execute("SELECT COALESCE(SUM(lent), 0) FROM debt WHERE campaign_id = ? AND player_id = ? AND npc_id = ?"
+                        " AND game_minutes >= ?", (campaign_id, player_id, npc_id, now - SAME_LOAN_MINUTES)).fetchone()[0]
+    return max(0, taken - lent)
+
+
+def _resolve_borrow(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: BorrowMoney,
+                    content: Content) -> Resolution:
+    """A loan from a person here who has the money (decision 297): it moves from their purse, and they remember it."""
+    npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+    if isinstance(npc, Rejected):
+        return npc
+    if not action.paid and action.pennies > npc["money_pennies"]:
+        return Rejected("bad_loan", f"{npc['name']} does not have that much to lend.")
+    today, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    if not today < action.due_day <= today + MAX_DEBT_DAYS:
+        return Rejected("bad_loan", "A loan is due on a day ahead.")
+    now = _game_minutes(conn, campaign_id)
+    unowed = _handed_over(conn, campaign_id, player_id, action.npc_id, now)
+    if not action.paid and unowed > 0:  # measured: the stake paid, and the loan on the next input paid again
+        action = action.model_copy(update={"paid": True, "pennies": unowed,
+                                           "owed": max(unowed, action.owed * unowed // action.pennies)})
+    if conn.execute("SELECT 1 FROM debt WHERE campaign_id = ? AND player_id = ? AND npc_id = ? AND lent = ?"
+                    " AND game_minutes >= ?", (campaign_id, player_id, action.npc_id, action.pennies,
+                                               now - SAME_LOAN_MINUTES)).fetchone() is not None:
+        return Rejected("bad_loan", "That loan is made already.")  # measured: the promise after it proposed it again
+    owed = min(max(action.owed, action.pennies), action.pennies * MAX_INTEREST)
+    moved: list[Effect] = [] if action.paid else [AddMoney(pennies=action.pennies),
+                                                   TakeFromNpc(npc_id=action.npc_id, pennies=action.pennies)]
+    return Accepted([*moved,
+                     AddDebt(npc_id=action.npc_id, lent=action.pennies, owed=owed, due_day=action.due_day,
+                             terms=" ".join(action.terms.split()), at=_game_minutes(conn, campaign_id))])
 
 
 def _npc_here(conn: sqlite3.Connection, campaign_id: str, player_id: str, npc_id: str) -> sqlite3.Row | Rejected:

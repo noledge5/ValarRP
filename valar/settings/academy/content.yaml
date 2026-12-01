@@ -352,18 +352,23 @@ families:
   storm_born:
     name: Storm-born
     description: "An ordinary family; the gift woke after the century storm. Nobody at home knows what to make of it, and the old houses look down on you."
+    allowance_pennies: 10  # a week, from home (decision 297)
   wizarding:
     name: Wizarding family
     description: "Your parents draw too. They have opinions about Circles and teachers, and letters from home come with advice."
+    allowance_pennies: 30  # a week, from home (decision 297)
   old_house:
     name: Old house
     description: "An old dynasty of drawers. The name opens doors, makes enemies, and comes with expectations you did not choose."
+    allowance_pennies: 100  # a week, from home (decision 297)
   guild:
     name: Guild child
     description: "Your family serves the crystal guild, which paid for your place and expects something back when you graduate."
+    allowance_pennies: 40  # a week, from home (decision 297)
   church:
     name: Church ward
     description: "Raised in a church house. The church let you go to the academy and keeps an eye on you through the chaplain."
+    allowance_pennies: 0  # a week, from home (decision 297)
 titles:
   focus_crystal: family focus crystal
   signet_ring: signet ring

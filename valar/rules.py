@@ -6,6 +6,7 @@ contest pairs, currency, weather, names, character creation) come from the setti
 
 import math
 import random
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -223,6 +224,26 @@ def compass(origin: Point, target: Point) -> str | None:
 
 # Stückelung der Währung, größte zuerst, gespeichert wird in der kleinsten (Valar 1: Gulden, Groschen, Pfennig).
 CURRENCY: tuple[tuple[str, int], ...] = tuple((d.name, d.value) for d in _DATA.currency)
+
+
+def parse_money(value: int | str) -> int:
+    """Money as it is said (decision 297): "3 Groschen", "1 Gulden 5 Groschen", "3 groschen and 4 pfennig"; a bare
+    number is the smallest coin. Raises ValueError when nothing in it is money."""
+    if isinstance(value, bool):
+        raise ValueError("not money")
+    if isinstance(value, int):
+        return value
+    text = value.strip().casefold()
+    if re.fullmatch(r"\d+", text):
+        return int(text)
+    total, found = 0, False
+    for count, word in re.findall(r"(\d+)\s*([a-zäöüß]+)", text):
+        coin = next((v for name, v in CURRENCY if word.startswith(name.casefold()[:4])), None)
+        if coin is not None:
+            total, found = total + int(count) * coin, True
+    if not found:
+        raise ValueError(f"not money: {value!r}")
+    return total
 
 
 def format_money(pennies: int) -> str:

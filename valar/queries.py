@@ -326,6 +326,30 @@ def expectations(content: Content, game_minutes: int, location_id: str, circle_i
     return sorted(out, key=lambda x: (not x.now, x.starts))
 
 
+class DebtView(BaseModel):
+    """What the character still owes a person (decision 297)."""
+
+    model_config = _FROZEN
+
+    debt_id: int
+    npc_id: str
+    name: str
+    lent: int
+    owed: int
+    due_day: int
+    terms: str
+    overdue: int  # days past the due day, 0 if not yet due
+
+
+def debts_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: int) -> list[DebtView]:
+    return [DebtView(debt_id=row[0], npc_id=row[1], name=row[2] or row[1], lent=row[3], owed=row[4], due_day=row[5],
+                     terms=row[6], overdue=max(0, day - row[5]))
+            for row in conn.execute(
+                "SELECT d.debt_id, d.npc_id, n.name, d.lent, d.owed, d.due_day, d.terms FROM debt d LEFT JOIN npc n"
+                " ON n.campaign_id = d.campaign_id AND n.npc_id = d.npc_id WHERE d.campaign_id = ? AND d.player_id = ?"
+                " AND d.owed > 0 ORDER BY d.due_day, d.debt_id", (campaign_id, player_id))]
+
+
 class StatusResult(BaseModel):
     model_config = _FROZEN
 
@@ -360,6 +384,7 @@ class StatusResult(BaseModel):
     family: str = ""  # a key of the content's families (decision 280)
     gender: str = ""  # set at creation (decision 293)
     expected: list[Expectation] = []  # what is expected of the character now or soon (decision 296)
+    debts: list[DebtView] = []  # open, soonest due first (decision 297)
 
 
 def thread_changes(conn: sqlite3.Connection, campaign_id: str) -> dict[str, tuple[int, str]]:
@@ -648,6 +673,7 @@ def status(
         agenda=agenda_lines(content, game_minutes) + [_appointment_line(a, content) for a in appointments],
         appointments=appointments,
         expected=expectations(content, game_minutes, player["location_id"], player["circle"], appointments),
+        debts=debts_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0]),
         demerits=player["demerits"],
         grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
         calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),

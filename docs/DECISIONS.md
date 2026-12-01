@@ -822,3 +822,30 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - **Ideas off by default.** The model's ideas show only when the player turns them on in the settings; look
        around and the ways stay.
      - The new styles are in `static/panel.css`.
+
+297. **Money and debt** (step 7 of decision 292).
+     - **Money from home by family.** Each family sends a weekly allowance on the first day of the week (storm-born
+       1 Groschen, wizarding 3, old house 1 Gulden, the guild's stipend 4, the church nothing); the start purse stays
+       with the kit. Money never appears from nowhere (prompt rule 8): home, work paid by whoever employs, selling,
+       gambling or theft (the roll's stake, decision 231), and it goes out on what things cost.
+     - **A debt is owed to a person.** "borrow" (lender here, amount, what is owed back, when, terms): the lender must
+       have the money; it moves from their purse; at most three times the sum is owed; it is due within 120 days. The
+       debt (`debt`) shows in the Status tab, to the storyteller as what the character owes, and on the lender's line
+       ("they remember it and collect it in their own way"). Paying a lender pays the oldest debt down.
+     - **Late debts move in the night.** A debt past its day is a live reason for the night (decision 295): the lender
+       may talk, change their state or have someone in charge summon the character; each debt once, after that their
+       state carries it.
+     - **A loan pays out once.** A receive beside a loan, a receive beside a roll's stake from the same person, the
+       same loan proposed again within the hour, and money the lender handed over in the last turns without a debt
+       all count as the one loan (measured on the bench: three payouts for one debt, and a second loan on the promise
+       after it).
+     - **Money as it is said.** Amounts in pay, receive and borrow are written with the coin ("3 Groschen"); a bare
+       number is the smallest coin (measured: "amount": 3 meant three Groschen and was read as three Pfennig, also
+       with a line saying amounts are in Pfennig).
+     - The new-person form ignores fields it does not know and cuts over-long edges instead of failing the reply
+       (measured: "gender_note" failed a turn twice).
+     - Schema 34: `debt`.
+     - Bench, OpenUncensored: new scene "borrow" (ask Casimir for three Groschen at supper): 3 of 3 after the fixes;
+       Casimir lent at a Groschen's interest "and he knows where you sleep", lent five Pfennig of what was loose, or
+       refused without a pledge. Whole bench 11 of 11 scenes (leave failed once on the gender_note reply before the
+       fix, then 2 of 2).
