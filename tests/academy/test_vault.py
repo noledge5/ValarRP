@@ -148,8 +148,16 @@ def test_the_vault_is_served_over_webdav(tmp_path):
 
     app = web.App(tmp_path, with_vault=True)
 
+    class Connection(io.BytesIO):
+        """Like the plain server's socket: past the body it waits for more instead of ending."""
+
+        def read(self, size=-1):
+            if self.tell() >= len(self.getvalue()):
+                raise AssertionError("read past the body: a real connection would hang here")
+            return super().read(size)
+
     def call(method, path, body=b""):
-        environ = {"REQUEST_METHOD": method, "PATH_INFO": path, "wsgi.input": io.BytesIO(body),
+        environ = {"REQUEST_METHOD": method, "PATH_INFO": path, "wsgi.input": Connection(body),
                    "CONTENT_LENGTH": str(len(body)), "HTTP_HOST": "localhost"}
         setup_testing_defaults(environ)
         environ["HTTP_HOST"] = "localhost"
