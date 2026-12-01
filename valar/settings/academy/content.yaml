@@ -556,6 +556,7 @@ cast:
   template: older-student
   role: staff
   title: "Wardstone prefect, twenty-one"
+  circle: wardstone  # their Circle hears what they hear (decision 295)
   description: "A tall, freckled young woman of twenty-one with a prefect's badge polished to a shine and a notebook full of names"
   wants: "to become Head Student next year"
   fears: "being laughed at by the Ironwind men"
@@ -572,6 +573,7 @@ cast:
   template: older-student
   role: staff
   title: "Ironwind prefect, twenty-one, captain of the duelling team"
+  circle: ironwind  # their Circle hears what they hear (decision 295)
   description: "A broad, close-cropped young man of twenty-one with a crooked nose from an old duel and a voice made for parade grounds"
   wants: "the duelling cup for Ironwind before he leaves"
   fears: "Magister Kaltenbach's disappointment"
@@ -589,6 +591,7 @@ cast:
   template: older-student
   role: staff
   title: "Emberhold prefect, twenty"
+  circle: emberhold  # their Circle hears what they hear (decision 295)
   description: "A neat, sharp-eyed young woman of twenty in gloves like her head of Circle, who keeps accounts of favours owed"
   wants: "a place in a great League house"
   fears: "being outshone by a first-year"
@@ -605,6 +608,7 @@ cast:
   template: older-student
   role: staff
   title: "Wellspring prefect, twenty-one"
+  circle: wellspring  # their Circle hears what they hear (decision 295)
   description: "A lanky, soft-spoken young man of twenty-one with herb-stained cuffs who spends his free hours in the infirmary"
   wants: "to become a healer in Kesselhaven"
   fears: "the sight of a burned-out mage"
@@ -621,6 +625,7 @@ cast:
   template: older-student
   role: staff
   title: "Farsight prefect, twenty-one"
+  circle: farsight  # their Circle hears what they hear (decision 295)
   description: "A pale, composed young woman of twenty-one who wears crystal spectacles since the storm-glass flared in her face"
   wants: "to read the century storm with Magister Weil"
   fears: "losing what is left of her sight"

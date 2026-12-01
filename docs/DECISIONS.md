@@ -778,3 +778,28 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Schema 32: `body_condition`, `deed`, `npc.state`, `npc.state_at`.
      - Bench, OpenUncensored: 9 of 9 (outcast 1 of 3 runs neutral, 2 of 2 reruns warmer). The punch scene now also
        checks that Wendel carries a mark and that the deed was seen.
+
+295. **The night and reputation** (step 5 of decision 292).
+     - **The night.** When a new day begins (after the day summary), the world takes one turn for what spreads on its
+       own: one model call, only when the character has deeds nobody has carried on yet. Nothing else is run; people are
+       caught up when met (decision 294). A failed night costs nothing: the deeds wait for the next one.
+     - **Word travels through people who could plausibly have talked.** The model says who of the witnesses talks, to
+       whom and what is said, in their own version. The code decides what is plausible: only a witness talks; to a
+       person, their Circle, or the whole school only after a deed four or more saw (otherwise it stays in the
+       teller's Circle); at most four tellings a night. What is said is kept as reputation (`word`), held by a
+       person, a Circle or the school.
+     - **Reputation shapes how people meet the character.** A person's line shows the last two things they heard said
+       of the character, from what they hold, their Circle's or the school's (not what they told themselves); what
+       the school says is shown to the storyteller as such, "they may not know".
+     - **The college acts.** Someone in charge (a teacher, a prefect, staff) may summon the character for the next day,
+       kept as an appointment; witnesses whose night changed get a current state.
+     - **Points floor.** Whoever takes Circle points for what the character did thinks worse of them, even when the
+       storyteller proposes the same (measured: Kaltenbach laughed, took five and stayed neutral). And nobody gives
+       points for misconduct, however much they admire the nerve of it (measured: an Ironwind prefect gave Wardstone
+       five for soup over Casimir's head).
+     - The five prefects have their Circle in the content: their Circle hears what they hear.
+     - Schema 33: `word`.
+     - Bench, OpenUncensored: new scene "word" (soup over Casimir at supper, then sleep): 4 of 4, also on two reruns;
+       word went round as "Pity they cannot aim" in Ironwind and "She poured her supper over Casimir's head in front of
+       the Rector" to the school, and Casimir "is already choosing how and when to make her pay". Whole bench 10 of 10
+       scenes after reruns (insolent and hit_first missed once each before the points floor; 2 of 2 after).

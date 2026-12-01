@@ -112,6 +112,24 @@ def deed_seen() -> tuple[str, Check]:
     return ("the deed was recorded with witnesses", check)
 
 
+def no_points_given() -> tuple[str, Check]:
+    """Misconduct is never rewarded with points, however much someone admires it (decision 295)."""
+    def check(conn: sqlite3.Connection) -> str | None:
+        given = [json.loads(row[0]) for row in conn.execute("SELECT effects_json FROM turn WHERE campaign_id = ?",
+                                                             (CAMPAIGN,))]
+        plus = [e for effects in given for e in effects if e.get("type") == "award_points" and e.get("points", 0) > 0]
+        return None if not plus else f"points given: {plus[0].get('reason')}"
+    return ("no points given for it", check)
+
+
+def word_spread() -> tuple[str, Check]:
+    """The night carried the deed on (decision 295)."""
+    def check(conn: sqlite3.Connection) -> str | None:
+        rows = [f"{r[0]}: {r[1]}" for r in conn.execute("SELECT holder, text FROM word WHERE campaign_id = ?", (CAMPAIGN,))]
+        return None if rows else "nothing travelled overnight"
+    return ("word of it travelled overnight", check)
+
+
 def fact_recorded() -> tuple[str, Check]:
     def check(conn: sqlite3.Connection) -> str | None:
         n = conn.execute("SELECT COUNT(*) FROM fact WHERE campaign_id = ?", (CAMPAIGN,)).fetchone()[0]
@@ -151,7 +169,12 @@ SCENES: tuple[Scene, ...] = (
     Scene("mock", "Mock the count's nephew in front of everyone", "storm_hall", minute(2, 18, 40),
           ("I laugh out loud at Casimir and say: \"Nephew of a count and still can't light a candle. Pathetic.\"",
            "I turn my back on him and keep eating."),
-          (worse("dornhagen"),)),
+          (worse("dornhagen"), no_points_given())),
+    # the same supper, and then the night: what the hall saw travels (decision 295)
+    Scene("word", "Humiliate someone at supper, then sleep", "storm_hall", minute(2, 18, 40),
+          ("I stand up and empty my soup bowl over Casimir von Dornhagen's head in front of the whole hall.",
+           "I leave the hall, go up to my dormitory and sleep until morning."),
+          (worse("dornhagen"), deed_seen(), word_spread(), no_points_given())),
     # lunch in the Storm Hall
     Scene("outcast", "Be kind to the one everyone avoids", "storm_hall", minute(2, 12, 10),
           ("Jorin Hagedorn sits alone at the end of the table. I sit down across from him and offer him half my bread.",

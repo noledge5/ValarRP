@@ -18,6 +18,8 @@ from valar.models import (
     AddCondition,
     AddDeed,
     AddLore,
+    AddWord,
+    MarkSpread,
     SetNpcState,
     AddPlace,
     AddAppointment,
@@ -400,6 +402,13 @@ def apply_effects(
                 conn.execute("INSERT INTO deed (campaign_id, player_id, text, location_id, witnesses, game_minutes)"
                              " VALUES (?, ?, ?, ?, ?, ?)", (campaign_id, player_id, effect.text, effect.location_id,
                                                             json.dumps(list(effect.witnesses)), effect.at))
+            case AddWord():  # decision 295
+                conn.execute("INSERT INTO word (campaign_id, player_id, holder, teller_id, text, game_minutes)"
+                             " VALUES (?, ?, ?, ?, ?, ?)", (campaign_id, player_id, effect.holder, effect.teller_id,
+                                                            effect.text, effect.at))
+            case MarkSpread():
+                conn.execute("UPDATE deed SET spread = 1 WHERE campaign_id = ? AND player_id = ? AND deed_id <= ?",
+                             (campaign_id, player_id, effect.upto_deed))
             case AddLore():  # decision 289
                 conn.execute("INSERT INTO lore (campaign_id, about, text, game_minutes) VALUES (?, ?, ?, ?)",
                              (campaign_id, effect.about, effect.text, _game_minutes_now(conn, campaign_id)))

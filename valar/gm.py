@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, own_story, places, queries, recall, rules, schedule, vectors
+from valar import apply, context, days, night, own_story, places, queries, recall, rules, schedule, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -345,6 +345,21 @@ class GameMaster:
             days.summarize(self.conn, self.client, self.campaign_id, self.player_id, day)
         except ModelError:
             pass
+        self._night()
+
+    def _night(self) -> None:
+        """Decision 295: the world takes one turn for what spreads on its own. A failed night costs nothing: the deeds
+        stay unspread and the next night carries them."""
+        today = self._status().clock.day
+        try:
+            actions = night.ask(self.conn, self.client, self.campaign_id, self.player_id, self.content, today)
+        except ModelError:
+            return
+        for number, action in enumerate(actions or [], start=1):
+            try:
+                self._submit(f"night-{self.player_id}-{today}-{action.type}-{number}", action, self._status().revision, None)
+            except RequestIdConflict:
+                continue
 
     def _vector_hits(self, text: str) -> list[int] | None:
         """Decision 288: the records closest in meaning to the input, after embedding what is new; None without

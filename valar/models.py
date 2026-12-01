@@ -215,6 +215,27 @@ class NoteDeed(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class SpreadWord(BaseModel):
+    """The night (decision 295): what is now said of the character, held by a person, a Circle ("circle:<id>") or
+    the whole school ("school"); `teller_id` is the witness who talked."""
+
+    model_config = _STRICT
+
+    type: Literal["spread_word"] = "spread_word"
+    holder: str = Field(min_length=1, max_length=80)
+    teller_id: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=200)
+
+
+class CloseNight(BaseModel):
+    """The night has carried on the character's deeds up to this one (decision 295)."""
+
+    model_config = _STRICT
+
+    type: Literal["close_night"] = "close_night"
+    upto_deed: int = Field(ge=1)
+
+
 class KeepLore(BaseModel):
     """A small truth of the world the story set down (decision 289): a custom, a feature of a place, a rule of the
     house. Kept for the whole game and found again when its subject comes up."""
@@ -502,7 +523,9 @@ Action = Annotated[
     | KeepLore
     | NoteCondition
     | NoteState
-    | NoteDeed,
+    | NoteDeed
+    | SpreadWord
+    | CloseNight,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -688,6 +711,27 @@ class AddDeed(BaseModel):
     location_id: str = Field(min_length=1)
     witnesses: tuple[str, ...] = ()
     at: int = Field(ge=0)
+
+
+class AddWord(BaseModel):
+    """Reputation (decision 295)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_word"] = "add_word"
+    holder: str = Field(min_length=1)
+    teller_id: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    at: int = Field(ge=0)
+
+
+class MarkSpread(BaseModel):
+    """Deeds up to this one have been carried on (decision 295)."""
+
+    model_config = _STRICT
+
+    type: Literal["mark_spread"] = "mark_spread"
+    upto_deed: int = Field(ge=1)
 
 
 class AddLore(BaseModel):
@@ -1139,7 +1183,9 @@ Effect = Annotated[
     | AddLore
     | AddCondition
     | SetNpcState
-    | AddDeed,
+    | AddDeed
+    | AddWord
+    | MarkSpread,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -1190,6 +1236,7 @@ RejectCode = Literal[
     "no_duel", "not_at_stake", "already_gone", "not_vanished",
     "no_room", "place_known", "locked", "lore_known",  # decision 289
     "npc_not_here", "condition_known",  # decision 294
+    "unknown_holder",  # decision 295
 ]
 
 
