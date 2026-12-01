@@ -899,3 +899,61 @@ def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str
     )
     if cursor.rowcount != 1:
         raise ApplyError(f"Wechsel {request_id!r} hat schon eine Erzählung oder fehlt")
+
+
+# --- the vault (decision 291): the author's edits between sessions, checked by vault.py ---
+
+
+def _vault_write(conn: sqlite3.Connection, statements: list[tuple[str, tuple]]) -> None:
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for sql, values in statements:
+            conn.execute(sql, values)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
+def vault_cast(conn: sqlite3.Connection, campaign_id: str, changes: list[tuple]) -> None:
+    """The written cast as the author edited it: (npc_id, name, description, wants, fears, secret)."""
+    _vault_write(conn, [("UPDATE npc SET name = ?, description = ?, wants = ?, fears = ?, secret = ?"
+                         " WHERE campaign_id = ? AND npc_id = ?", (*change[1:], campaign_id, change[0]))
+                        for change in changes])
+
+
+VAULT_NPC_FIELDS = ("name", "description", "wants", "fears", "secret", "role", "circle", "home", "location_id")
+
+
+def vault_npc(conn: sqlite3.Connection, campaign_id: str, npc_id: str, **fields) -> None:
+    """A person met in play as the author edited them."""
+    fields = {key: value for key, value in fields.items() if key in VAULT_NPC_FIELDS}
+    if fields:
+        sets = ", ".join(f"{key} = ?" for key in fields)
+        _vault_write(conn, [(f"UPDATE npc SET {sets} WHERE campaign_id = ? AND npc_id = ?",
+                             (*fields.values(), campaign_id, npc_id))])
+
+
+def vault_place(conn: sqlite3.Connection, campaign_id: str, location_id: str, name: str, description: str) -> None:
+    _vault_write(conn, [("UPDATE grown_place SET name = ?, description = ? WHERE campaign_id = ? AND location_id = ?",
+                         (name, description, campaign_id, location_id))])
+
+
+def vault_lore(conn: sqlite3.Connection, campaign_id: str, keep: dict[int, tuple[str, str]],
+               new: list[tuple[str, str]]) -> None:
+    """Lore as the author left it: lines kept (changed or not) by id, new lines; every other line is forgotten."""
+    rows = {row[0]: (row[1], row[2]) for row in conn.execute(
+        "SELECT lore_id, about, text FROM lore WHERE campaign_id = ?", (campaign_id,))}
+    now = _game_minutes_now(conn, campaign_id)
+    statements = [("DELETE FROM lore WHERE lore_id = ?", (lore_id,)) for lore_id in rows if lore_id not in keep]
+    statements += [("UPDATE lore SET about = ?, text = ? WHERE lore_id = ?", (*keep[lore_id], lore_id))
+                   for lore_id in rows if lore_id in keep and keep[lore_id] != rows[lore_id]]
+    statements += [("INSERT INTO lore (campaign_id, about, text, game_minutes) VALUES (?, ?, ?, ?)",
+                    (campaign_id, about, text, now)) for about, text in new]
+    if statements:
+        _vault_write(conn, statements)
+
+
+def vault_own_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, data: str) -> None:
+    _vault_write(conn, [("UPDATE own_thread SET data = ? WHERE campaign_id = ? AND player_id = ?",
+                         (data, campaign_id, player_id))])
