@@ -646,3 +646,33 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Compared and not taken: Qwen3 Embedding 8B (35 of 60 at best; 4096 dimensions that must be cut).
      - `python -m valar.recall_check` compares words alone with words and vectors on the same questions. The stress
        tool does not count embedding requests as calls of the game master.
+
+289. **The world grows in play; big truths stay written** (asked by the author after playing: "llm is still too
+     restrictive ... new places have to be possible to be imagined by the llm. Toilet in common room: sure ... world
+     knowledge, lorebook, place and so on need to be growable and flexible while maintaining world truth in big
+     things"). Measured in the live save: "I go to the toilet" in the Ironwind common room was refused twice ("there is
+     no such place"), "I wait" at the Opening Feast was refused for two characters, and a person met earlier who was
+     elsewhere drew a correction on a plain walk.
+     - Places grow: a move may name a small place that is not in the list but that a place like that plainly has, with
+       one sentence of what it is like (`new_place`) and the listed place it lies off (`near`, else here). The code
+       keeps it (`grown_place`, schema 29) as a place off that written place, two minutes away, and from then on it is
+       part of the game's content (`places.grown`: the written content plus the grown places, rebuilt when one is
+       added). The big world stays as written: a grown place hangs off a written place only, never off another grown
+       one; none is made off a locked place the character has not opened; a move into one from outside meets the lock
+       of the place it hangs off; within a written place and the places off it there is no curfew patrol, and one off
+       the character's own common room counts as home. At most 12 per place and 240 per game; the name of a place that
+       is there already is refused, and the next move by that name goes there. Without `new_place` an unknown name
+       is still no place.
+     - Lore: a small truth the text set down (a custom, a feature of a place, a rule of the house) is kept as `lore`
+       (about, text). Lore about the place, the written place it is off, or a person here stands in the prompt as "Set
+       down earlier (true)"; the rest comes back through recall (grown places and lore are indexed, codes 0 and 7).
+       The same sentence is kept once.
+     - The prompt: rule 5 no longer says only places from the context. It names what is fixed (the written places and
+       how they connect, locks, the people of the school, history, the hidden threads) and lets the story imagine what
+       a place plainly has; never a big place, a way past a lock, or anything that answers a hidden thread.
+     - Waiting: an event is still not skipped by the model on its own (254), but the player may wait it out in their
+       own words ("wait", "until", "end", "skip"), to its end; not before the character has a Circle.
+     - Joining: someone met before who is elsewhere does not join and draws no correction.
+     - Measured with Grok on a copy of the live save: "I go to the toilet" in the Ironwind common room grew "Ironwind
+       Latrine" off it and went there, no correction (twice); "a quiet corner of the common room to read in" kept a
+       window seat as lore and grew no place.

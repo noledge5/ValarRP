@@ -161,6 +161,29 @@ class NotePlace(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class OpenPlace(BaseModel):
+    """A small place the story imagined, off a written place (decision 289): `near` names it, None for where the
+    character stands. It hangs off that place, a short way away, and from then on is part of the world."""
+
+    model_config = _STRICT
+
+    type: Literal["open_place"] = "open_place"
+    name: str = Field(min_length=2, max_length=60)
+    description: str = Field(min_length=1, max_length=200)
+    near: str | None = None
+
+
+class KeepLore(BaseModel):
+    """A small truth of the world the story set down (decision 289): a custom, a feature of a place, a rule of the
+    house. Kept for the whole game and found again when its subject comes up."""
+
+    model_config = _STRICT
+
+    type: Literal["keep_lore"] = "keep_lore"
+    about: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=200)
+
+
 class Talk(BaseModel):
     """Mit einem bekannten NPC am selben Ort reden. Was gesagt wird, erzählt das Modell."""
 
@@ -432,7 +455,9 @@ Action = Annotated[
     | FindNpc
     | Duel
     | SneakMove
-    | PassTime,
+    | PassTime
+    | OpenPlace
+    | KeepLore,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -568,6 +593,28 @@ class AddPlaceMemory(BaseModel):
     type: Literal["add_place_memory"] = "add_place_memory"
     location_id: str = Field(min_length=1)
     text: str = Field(min_length=1, max_length=200)
+
+
+class AddPlace(BaseModel):
+    """A place grown in play (decision 289)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_place"] = "add_place"
+    location_id: str = Field(min_length=1)
+    parent_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+
+
+class AddLore(BaseModel):
+    """A line of lore (decision 289)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_lore"] = "add_lore"
+    about: str = Field(min_length=1)
+    text: str = Field(min_length=1)
 
 
 class AddFact(BaseModel):
@@ -1004,7 +1051,9 @@ Effect = Annotated[
     | SetNpcGone
     | SetNpcBack
     | AddTalk
-    | SetDuel,
+    | SetDuel
+    | AddPlace
+    | AddLore,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -1053,6 +1102,7 @@ RejectCode = Literal[
     "truth_unknown",
     "duel_on",
     "no_duel", "not_at_stake", "already_gone", "not_vanished",
+    "no_room", "place_known", "locked", "lore_known",  # decision 289
 ]
 
 

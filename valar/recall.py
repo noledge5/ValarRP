@@ -31,8 +31,9 @@ MAX_TERMS = 12
 MIN_TERM = 3
 # what kind of record it is says how much it matters (decision 283): the character's own notes and what passed
 # between them and a person matter most, the talk of the castle least
-IMPORTANCE = {"note": 0.8, "bond": 0.7, "place": 0.6, "day": 0.6, "talk": 0.4, "exchange": 0.3}
-LABELS = {"note": "noted", "bond": "with", "place": "at a place", "day": "that day", "talk": "talk", "exchange": "scene"}
+IMPORTANCE = {"note": 0.8, "bond": 0.7, "place": 0.6, "lore": 0.6, "day": 0.6, "talk": 0.4, "exchange": 0.3}
+LABELS = {"note": "noted", "bond": "with", "place": "at a place", "lore": "known", "day": "that day", "talk": "talk",
+          "exchange": "scene"}
 W_IMPORTANCE, W_RECENCY = 0.03, 0.1  # measured (decision 288): relevance first; 0.4 pushed the asked scene out
 DECAY = 0.99  # per day
 STOPWORDS = frozenset(
@@ -48,7 +49,7 @@ STOPWORDS = frozenset(
 
 @dataclass(frozen=True)
 class Recalled:
-    source: str  # exchange, note, bond, place, talk, day
+    source: str  # exchange, note, bond, place, lore (decision 289), talk, day
     ref: int  # the rowid of the record in its own table
     day: int | None
     text: str

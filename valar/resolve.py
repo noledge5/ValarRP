@@ -3,7 +3,7 @@
 import sqlite3
 from dataclasses import dataclass
 
-from valar import rules, schedule
+from valar import places, rules, schedule
 from valar.content import CastMember, Content, ThreadDef
 
 def own_key(player_id: str) -> str:
@@ -14,6 +14,10 @@ from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
     Action,
+    AddLore,
+    AddPlace,
+    KeepLore,
+    OpenPlace,
     AddFact,
     AddItems,
     AddMoney,
@@ -553,6 +557,10 @@ def _resolve(
             return _resolve_give_item(conn, campaign_id, player_id, action)
         case KeepSecret():
             return _resolve_keep_secret(conn, campaign_id, action)
+        case OpenPlace():  # decision 289
+            return _resolve_open_place(conn, campaign_id, player_id, action, content)
+        case KeepLore():  # decision 289
+            return _resolve_keep_lore(conn, campaign_id, player_id, action)
         case _:
             raise TypeError(f"No resolver for action {type(action).__name__}")
 
@@ -801,26 +809,32 @@ def _guarded_move(
     player = _check_player(conn, campaign_id, player_id)
     circle_id = conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
                              (campaign_id, player_id)).fetchone()["circle"]
-    target = content.locations[destination]
-    lock = target.lock if target.lock is not None and conn.execute(
-        "SELECT 1 FROM unlocked WHERE campaign_id = ? AND location_id = ?", (campaign_id, destination)
+    # decision 289: a place grown in play lies behind the written place it hangs off; within one written place and
+    # the places off it there is neither a lock nor a corridor to cross
+    within = content.anchor(player["location_id"]) == content.anchor(destination)
+    gate = destination if within else content.anchor(destination)
+    target = content.locations[gate]
+    lock = target.lock if target.lock is not None and not within and conn.execute(
+        "SELECT 1 FROM unlocked WHERE campaign_id = ? AND location_id = ?", (campaign_id, gate)
     ).fetchone() is None else None
     now = _game_minutes(conn, campaign_id)
     _, minute = rules.clock(now, content.start_minute_of_day)
     circle = content.circles.get(circle_id or "")
     patrol = content.patrol if (content.patrol is not None and circle is not None and schedule.curfew(content, minute)
-                                and destination != circle.common_room and not unseen) else None
+                                and content.anchor(destination) != circle.common_room and not within
+                                and not unseen) else None
     if lock is None and patrol is None:
         return None
     enter = EnterLocation(location_id=destination, arrived_at=arrived_at)
     if lock is not None:
         skill_id = max(lock.skills, key=lambda s: player_bonus(conn, campaign_id, player, s))
         difficulty, reason = lock.difficulty, f"Get past {lock.text}"
-        won: tuple = (Unlock(location_id=destination), enter)
+        won: tuple = (Unlock(location_id=gate), enter)
         label = f"you get into {target.name}, and the way stays open"
     else:
         skill_id, difficulty = patrol.skill, patrol.difficulty
-        reason, won, label = f"Slip through the dark corridors to {target.name} after curfew", (enter,), f"you reach {target.name} unseen"
+        place = content.locations[destination].name
+        reason, won, label = f"Slip through the dark corridors to {place} after curfew", (enter,), f"you reach {place} unseen"
     stakes = [Stake(outcomes=SUCCEEDED, effects=won, label=label)]
     if patrol is not None:
         caught = (EnterLocation(location_id=circle.common_room, arrived_at=arrived_at),
@@ -1592,6 +1606,44 @@ def encounters(conn: sqlite3.Connection, campaign_id: str, npc_id: str) -> int:
         " OR EXISTS (SELECT 1 FROM json_each(turn.effects_json) WHERE json_extract(value, '$.npc_id') = ?))",
         (campaign_id, npc_id, npc_id),
     ).fetchone()[0]
+
+
+def _resolve_open_place(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: OpenPlace,
+                        content: Content) -> Resolution:
+    """A place the story imagined (decision 289): off a written place, never off another grown one, never behind a
+    lock the character has not opened, and with a name no place has yet. Takes no time; the move there does."""
+    player = _check_player(conn, campaign_id, player_id)
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    here = content.anchor(player["location_id"])
+    parent = here if action.near is None else content.anchor(action.near)
+    if parent not in content.locations:
+        return Rejected("unknown_location", "There is no such place.")
+    name = " ".join(action.name.split())
+    if any(slug(location.name) == slug(name) for location in content.locations.values()):
+        return Rejected("place_known", "That place is there already.")
+    lock = content.locations[parent].lock
+    if parent != here and lock is not None and conn.execute(
+            "SELECT 1 FROM unlocked WHERE campaign_id = ? AND location_id = ?", (campaign_id, parent)).fetchone() is None:
+        return Rejected("locked", "It lies behind a lock.")
+    off = sum(1 for location in content.locations.values() if location.grown and location.parent_id == parent)
+    if off >= places.MAX_PER_PLACE or sum(1 for location in content.locations.values() if location.grown) >= places.MAX_GROWN:
+        return Rejected("no_room", "There is no room for another place there.")
+    return Accepted([AddPlace(location_id=places.new_id(name, content.locations), parent_id=parent, name=name,
+                              description=" ".join(action.description.split()))])
+
+
+def _resolve_keep_lore(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: KeepLore) -> Resolution:
+    """A line of lore (decision 289), once: the same sentence again is not kept twice."""
+    if _check_player(conn, campaign_id, player_id) is None:
+        return Rejected("unknown_player", "There is no such character.")
+    text = " ".join(action.text.split())
+    rows = conn.execute("SELECT text FROM lore WHERE campaign_id = ?", (campaign_id,)).fetchall()
+    if any(slug(row[0]) == slug(text) for row in rows):
+        return Rejected("lore_known", "That is known already.")
+    if len(rows) >= places.MAX_LORE:
+        return Rejected("no_room", "Enough is known.")
+    return Accepted([AddLore(about=" ".join(action.about.split()), text=text)])
 
 
 def _resolve_note_place(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NotePlace) -> Resolution:

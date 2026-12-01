@@ -39,6 +39,7 @@ from valar.changes import (
     HandOver,
     Joins,
     Leaves,
+    LoreChange,
     MoveTo,
     NewPerson,
     NoteChange,
@@ -72,6 +73,8 @@ from valar.gm import (
 )
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    KeepLore,
+    OpenPlace,
     SneakMove,
     Appoint,
     ChangeThread,
@@ -125,11 +128,17 @@ APPOINTMENT_ALIASES = {"supper": ("dinner",)}
 NOT_ATTENDING = r"(?:before|after|skip|skips|skipped|skipping|miss|missed|missing|cut|cutting|instead\s+of|without|than)"
 SPEECH = re.compile(r"[\"“”„«»][^\"“”„«»]*[\"“”„«»]")
 FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # measured: a secret in Chinese (258)
+# decision 289: the player's own words to wait through an event ("I wait", "until the feast ends")
+WAIT_WORDS = re.compile(r"\b(?:wait|waits|waiting|until|till|ends?|finish|finishes|skip|rest of|sit through)\b",
+                        re.IGNORECASE)
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|my room|sleeping quarters|common room)\b", re.IGNORECASE)
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
 ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
 CHANGE_FORMS = (
-    '- {"type": "move", "to": "place name"}',
+    '- {"type": "move", "to": "place name", "new_place": null, "near": null}: to a place of the list; for a small'
+    ' place that is not in the list but that a place like that plainly has (a latrine, a washroom, a stair, an alcove,'
+    ' a store room, a balcony, a yard), "to" is its new name, "new_place" one sentence of what it is like, "near" the'
+    ' listed place it lies off (null: here). The code keeps it as part of the world',
     '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone comes along or stays behind',
     '- {"type": "pay", "amount": 10, "to": "name" or null, "reason": "short"}',
     '- {"type": "receive", "giver": "name", "what": "money" or "item", "item": "thing" or null, "amount": 0,'
@@ -158,7 +167,11 @@ CHANGE_FORMS = (
     '- {"type": "note", "kind": "fact" or "rumor", "text": "one sentence", "subject": "topic" or null,'
     ' "source": "name" or null}',
     '- {"type": "place", "text": "one sentence"}',
+    '- {"type": "lore", "about": "the place, person, Circle or thing", "text": "one sentence"}: a small truth of the'
+    ' world your text just set down that should stay true later (a custom, a feature of a place, a rule of the house);'
+    ' never a secret, never what the character learned (that is note), never what a new_place already says',
 )
+MAX_LORE = 2  # lines of lore per call (decision 289)
 ROLL_FORM = (
     'roll: null, or {"skill": "skill name", "difficulty": "average", "against": "name" or null, "reason": "short, in the'
     ' language of the story",'
@@ -453,6 +466,17 @@ class Storyteller(GameMaster):
         self._won = succeeded  # decision 284: a vanished person is found only as the win of a roll
         for number, change in enumerate(hard, start=1):
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
+            if isinstance(action, OpenPlace):  # decision 289: the place grows first, then the move goes there
+                try:
+                    grew = self._submit_step(request_id, f"{letter}x{number}g", action, self._status().revision, manifest)
+                except RequestIdConflict:
+                    continue
+                manifest = None
+                added = next((e.location_id for e in grew.effects if e.type == "add_place"), None)
+                if grew.status != "accepted" or added is None:
+                    out.corrections.append(t("not_happened", what=f"{t('no_place', to=action.name)} ({grew.message})"))
+                    continue
+                action = SneakMove(destination_id=added) if getattr(self, "_unseen", False) else Move(destination_id=added)
             if action is None:
                 if problem:  # no problem: nothing was meant (a placeholder name, leaving without following)
                     out.corrections.append(t("not_happened", what=problem))
@@ -569,6 +593,9 @@ class Storyteller(GameMaster):
         place = next((c for c in changes if isinstance(c, PlaceChange)), None)
         if place is not None:
             out.place += self._soft(f"{request_id}/{letter}o1", NotePlace(text=_clean(place.text)[:200]))
+        for number, lore in enumerate([c for c in changes if isinstance(c, LoreChange)][:MAX_LORE], start=1):
+            self._soft(f"{request_id}/{letter}k{number}", KeepLore(about=_clean(lore.about)[:80],
+                                                                   text=_clean(lore.text)[:200]))  # decision 289
         unique = list(dict.fromkeys(out.corrections))
         out.corrections = unique[:MAX_CORRECTIONS] + (
             [t("more", count=len(unique) - MAX_CORRECTIONS)] if len(unique) > MAX_CORRECTIONS else [])
@@ -589,6 +616,12 @@ class Storyteller(GameMaster):
                     circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
                                                (self.campaign_id, self.player_id)).fetchone()["circle"]
                     destination = self.content.circles[circle].common_room if circle in self.content.circles else None
+                if destination is None and change.new_place and change.new_place.strip() and not placeholder(change.to):
+                    # decision 289: a small place the story imagined grows off a written place
+                    written = {key: location.name for key, location in self.content.locations.items() if not location.grown}
+                    near = match(change.near, written) if change.near else None
+                    return OpenPlace(name=_clean(change.to)[:60], description=_clean(change.new_place)[:200],
+                                     near=near), ""
                 if destination is None:
                     return None, t("no_place", to=change.to)
                 if failed and destination in self._locked():  # the lock held: no second roll at once (measured, 258)
@@ -602,6 +635,10 @@ class Storyteller(GameMaster):
                 npc_id = match(change.who, here)
                 if npc_id is None:  # someone of the written cast comes by the timetable anyway (measured, 254)
                     cast = {member.npc_id: member.name for member in self.content.cast}
+                    # decision 289: nor does anyone met before who is elsewhere (measured: "Bertram Quell" on the way to
+                    # the common room)
+                    cast |= {row[0]: row[1] for row in self.conn.execute(
+                        "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
                     return None, "" if match(change.who, cast) else t("not_here", who=change.who)
                 follows = self.conn.execute("SELECT follows FROM npc WHERE campaign_id = ? AND npc_id = ?",
                                             (self.campaign_id, npc_id)).fetchone()["follows"] == self.player_id
@@ -920,7 +957,7 @@ class Storyteller(GameMaster):
                 return None, t("wait_past", at=at or "?")
             event = next((e for e in (found.now if found else ()) if e.location_id == status.location_id
                           and e.kind == "event"), None)
-            if event is not None:
+            if event is not None and not self._may_wait():
                 return None, t("wait_busy", what=event.what)
             return PassTime(minutes=target - minute), ""
         if found is None or found.next is None:
@@ -929,6 +966,8 @@ class Storyteller(GameMaster):
         if busy is not None and arrived:  # just came in: the scene is played, not sat through (measured at supper)
             return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""
         if busy is not None and busy.kind != "event":  # sit through the lesson or meal (measured: "after the lesson")
+            return PassTime(minutes=max(1, schedule.minute_of(busy.end) - minute)), ""
+        if busy is not None and self._may_wait():  # decision 289: the player waits it out, to its end
             return PassTime(minutes=max(1, schedule.minute_of(busy.end) - minute)), ""
         if busy is not None:  # an event is played, not skipped (measured: the Trial skipped to breakfast)
             return None, t("wait_busy", what=busy.what)
@@ -942,6 +981,16 @@ class Storyteller(GameMaster):
                 return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""
             return None, t("wait_overnight", what=found.next.what)
         return PassTime(minutes=max(1, schedule.minute_of(found.next.start) - minute)), ""
+
+    def _may_wait(self) -> bool:
+        """Decision 289: an event is played, not skipped by the model on its own (measured, 254), but the player may
+        wait it out in their own words (measured: "I wait" at the feast was refused, twice). Not before the character
+        has a Circle, where the setting has the Trial."""
+        if not WAIT_WORDS.search(getattr(self, "_said", "") or ""):
+            return False
+        circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                                   (self.campaign_id, self.player_id)).fetchone()["circle"]
+        return circle is not None or not self.content.circles
 
     def _roll_action(self, proposal: RollProposal, said: str = "") -> tuple[Action | None, str]:
         skill_id = match(proposal.skill, {key: skill.name for key, skill in rules.SKILLS.items()})
@@ -1028,7 +1077,10 @@ class Storyteller(GameMaster):
                          " they do not have it): "
                          + (", ".join(f"{q} {title(item)}" for item, q in pack.items() if q) or "empty"))
         if (allowed is None or "move" in allowed) and rules.MULTI_HOP_MOVES:  # any place, the code finds the way (254)
-            lines.append("Places: " + ", ".join(l.name for k, l in self.content.locations.items() if k != seen.location_id))
+            content = self.content
+            anchor = content.anchor(seen.location_id)  # decision 289: grown places only of the place one is at
+            lines.append("Places: " + ", ".join(l.name for k, l in content.locations.items() if k != seen.location_id
+                                                and (not l.grown or l.parent_id == anchor)))
         elif allowed is None or "move" in allowed:
             lines.append("Places from here: " + (", ".join(e.name for e in seen.exits) or "none"))
         locked = self._locked() if allowed is None or "move" in allowed else {}

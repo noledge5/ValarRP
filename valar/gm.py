@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, own_story, queries, recall, rules, schedule, vectors
+from valar import apply, context, days, own_story, places, queries, recall, rules, schedule, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -313,6 +313,15 @@ class GameMaster:
         self.content = content
         self.wiki = wiki
         self.prompt = prompt if prompt is not None else load_prompt()
+
+    @property
+    def content(self) -> Content:
+        """The content as it holds in this game: the written places and those grown in play (decision 289)."""
+        return places.grown(self.conn, self.campaign_id, self._content)
+
+    @content.setter
+    def content(self, value: Content) -> None:
+        self._content = value
 
     # --- Einstieg ---
 

@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TextIO
 
-from valar import apply, character, context, db, gm, llm, queries, rules, turn_pipeline
+from valar import apply, character, context, db, gm, llm, places, queries, rules, turn_pipeline
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.models import (
@@ -387,6 +387,15 @@ class Session:
         self.new_request_id = new_request_id
         self.player_id = player_id
         self.revision = self.status().revision
+
+    @property
+    def content(self) -> Content:
+        """The written content with the places grown in this game (decision 289)."""
+        return places.grown(self.conn, self.campaign_id, self._content)
+
+    @content.setter
+    def content(self, value: Content) -> None:
+        self._content = value
 
     def say(self, text: str = "") -> None:
         print(text, file=self.out)
