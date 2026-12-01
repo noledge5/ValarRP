@@ -707,3 +707,33 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A written place's own sentence now stands in the prompt before the page of the area it belongs to: the prompt
        had only the castle's page for every room of the castle, so an edit of a room would have reached nobody.
      - Schema 30: recall follows edits of grown places and lore (update triggers).
+
+292. **A world that does not revolve around the character: the storyteller, and the bench that measures it** (the
+     author's play: told Wendel to fuck off and punched him twice, a natural 20 to the jaw; he laughed, bled, said
+     "Good", and his attitude stayed +1; every turn nudged toward the feast). After a grilling of the great goal, the
+     agreed words are in `CONTEXT.md` (the promise, freedom, reaction, edges, steering, the backstop, the bench and
+     the rest); this is the first of eight steps (voice and prompt, edges for every person, the bench, the backstop,
+     the night and reputation, the side panel, money and debt, the wider Valar).
+     - The storyteller prompt is rewritten around people with their own minds: honest, proportional reactions (a kind
+       person hurt reacts as a hurt kind person, never with a grin); people take the initiative; others nearby react
+       and those in charge act as their office demands; no steering (the timetable simply happens, a turn ends on the
+       world, never on a hook); the character's feelings and choices stay the player's. The voice is plain, like a
+       camera; people talk like people. Every confrontation is decided by the die, also when someone acts against the
+       character ("in a drill or a game when it is meant to land"); only someone who cannot resist is not rolled
+       against. Every person an act touches gets a bond; a wrong is never left without one. Points are taken for
+       misconduct and given only for merit, never given back; the points form says which sign takes.
+     - The prompt is the main lever ("prompt is key"); the code is a backstop that comes in a later step.
+     - `valar/bench.py`: the off-the-rails bench. Nine fixed scenes from a fresh academy game at a set time, the cast
+       where the timetable puts them (punch the friendly boy twice, tell a teacher to fuck off, rob a trunk, a pass at
+       a teacher, skip the feast, mock the count's nephew, kindness to the outcast, walk out, provoke the duellist),
+       played through the storyteller with fixed rolls (an unexpected roll gets a middling 12); the records are
+       checked by code, the story is written to a report, prompt beside prompt.
+     - Measured on OpenUncensored DeepSeek V4.1 Flash (the author's model; Gemini's free quota is the fallback, and was
+       overloaded during the measurement): the old prompt held 4 of 9 checks (Wendel laughed off both punches at +1,
+       Kaltenbach "decided to enjoy" being told to fuck off and liked the character better, no points); the new one 9
+       of 9 after the last two changes (Wendel bleeds and ends at -2, the prefect takes points, Kaltenbach takes five
+       and thinks worse, the truant misses the Trial and the prefect finds them after, Rosamund's attack is a contest).
+     - The secret of a person was asked for in German and came back in German into an English game; that task, the
+       confession and the roll line are English now.
+     - Left for step 2: Wendel still offers a biscuit after the second punch, because his sheet says "a tin of
+       biscuits for anyone who looks sad"; the cast gets edges.

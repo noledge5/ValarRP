@@ -154,7 +154,7 @@ def test_1_a_check_is_announced_and_the_player_rolls(conn, scene, test_wiki):
     assert len(transport.requests) == 3  # der Wurf braucht nur Aufruf B
     assert rolled.turn.check.outcome == "success"
     told = user_message(transport, 2)
-    assert "Probe zu: Tür aufbrechen. Erzähle Anlauf und Ausgang zusammen." in told
+    assert "Roll for: Tür aufbrechen. Tell the run-up and the outcome together." in told
     assert "Roll: d20 15 +0 = 15 against DC 12: success" in told
     assert exchange(conn, "r3")["chronicle"] == "Day 1, 09:00: roll entered: 15 → success"
     assert conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 1  # die Notiz kommt nach dem Wurf
@@ -642,7 +642,7 @@ def test_from_the_second_encounter_a_npc_gets_one_secret_only_the_master_sees(co
     master(conn, test_wiki, transport).play("r1", "Ich frage Hanne nach ihrer Kohle.")
 
     assert transport.requests[2]["body"]["response_format"]["json_schema"]["name"] == "geheimnis"
-    assert "Will: " in user_message(transport, 2) and "Erfinde sein Geheimnis" in user_message(transport, 2)
+    assert "Wants: " in user_message(transport, 2) and "Invent their secret" in user_message(transport, 2)
     assert conn.execute("SELECT secret FROM npc").fetchone()[0] == "Sie hat ihren Mann im Meiler verbrannt."
     told = master(conn, test_wiki, FakeTransport())._context("", "").render()
     assert "Keeps a secret; you do not know what it is." in told and "Meiler" not in told  # sonst gestand er
@@ -661,7 +661,7 @@ def test_a_won_contest_makes_the_npc_confess_his_secret(conn, scene, test_wiki):
     game_master.play("r1", "Ich setze ihr zu, bis sie redet.")
     game_master.roll("r2", 20)
 
-    assert "Hanne Ruß gesteht jetzt das Geheimnis: Sie hat ihren Mann im Meiler verbrannt." in user_message(transport, 1)
+    assert "Hanne Ruß now gives away the secret: Sie hat ihren Mann im Meiler verbrannt." in user_message(transport, 1)
     assert [r[0] for r in conn.execute("SELECT text FROM fact")] == ["Sie hat ihren Mann im Meiler verbrannt."]
     told = master(conn, test_wiki, FakeTransport())._context("", "").render()
     assert "Secret the character knows: Sie hat ihren Mann im Meiler verbrannt." in told
