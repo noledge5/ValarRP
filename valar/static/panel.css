@@ -1,0 +1,19 @@
+/* Decision 296: the roll dialog and the side note of what is expected. */
+dialog.wurf-dialog{position:static;inset:auto;margin:0 0 .8rem;padding:0;border:0;background:none;color:inherit;max-width:none;width:auto}
+dialog.wurf-dialog .wurf{margin:0}
+dialog.wurf-dialog:modal{position:fixed;inset:0;margin:auto;width:min(32rem,calc(100vw - 2rem));height:fit-content;
+  border:1px solid currentColor;border-radius:.6rem;background:var(--papier,#fbf8f1);padding:0;box-shadow:0 .6rem 2rem rgba(0,0,0,.35)}
+dialog.wurf-dialog::backdrop{background:rgba(20,16,10,.45)}
+.wurf-dialog .wurf{display:block;padding:1rem 1.1rem}
+.wurf-dialog .wurf-feld{margin:.8rem 0 0}
+.wurf-dialog .wurf-feld input{width:5rem}
+.wurf-dialog .wurf-spaeter{margin-top:.6rem;font-size:.9rem;background:none;border:0;text-decoration:underline;padding:0;cursor:pointer;color:inherit}
+dialog.wurf-dialog:not(:modal) .wurf-spaeter{display:none}
+.erwartet{margin:0 0 .6rem;font-family:var(--sans,system-ui);font-size:.92rem}
+.erwartet ul{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
+.erwartet li{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.35rem .6rem;
+  border-left:3px solid currentColor;background:rgba(127,127,127,.08);border-radius:.25rem}
+.erwartet li.jetzt{border-left-color:var(--rot,#a33)}
+.erwartet li small{opacity:.75}
+.erwartet form{margin:0}
+.erwartet button{font-size:.85rem;padding:.2rem .6rem;white-space:nowrap}

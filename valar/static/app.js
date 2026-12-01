@@ -133,6 +133,27 @@ function initPlay() {
     return $("textarea[name=eingabe]", parts.unten);
   }
 
+  // Decision 296: an open check comes up as a dialog for the analog d20. Escape or "Read the story first" leaves it
+  // in place under the story instead of closing it; the roll still waits.
+  function openRoll() {
+    const dialog = $("dialog[data-wurf]", parts.unten);
+    if (!dialog || typeof dialog.showModal !== "function") return;
+    const inline = () => {
+      dialog.close();
+      dialog.show();
+    };
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      inline();
+    });
+    $("[data-wurf-spaeter]", dialog)?.addEventListener("click", inline);
+    if (dialog.open && !dialog.matches(":modal")) {
+      dialog.close();
+      dialog.showModal();
+    }
+    $("[name=wurf]", dialog)?.focus();
+  }
+
   // Handlung oder Rede: Die Wahl bleibt über die Züge stehen; der Platzhalter sagt, was gemeint ist.
   let mode = "handlung";
 
@@ -314,8 +335,8 @@ function initPlay() {
     showTab(tab);
     revealNewest();
     toBottom();
-    const field = $(".wurf button[name=wurf]", parts.unten) || input();
-    if (field && window.matchMedia("(hover: hover)").matches) field.focus({ preventScroll: true });
+    if ($("dialog[data-wurf]", parts.unten)) openRoll();
+    else if (input() && window.matchMedia("(hover: hover)").matches) input().focus({ preventScroll: true });
   }
 
   // Ältere Züge oben anfügen; die Stelle, die man liest, bleibt stehen.
@@ -537,6 +558,7 @@ function initPlay() {
   });
 
   showTab(tab);
+  openRoll();
   if (location.hash === "#seite" && narrow.matches) openSide(true);
   else if (narrow.matches) toBottom(true);
 }

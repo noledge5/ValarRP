@@ -20,9 +20,8 @@ from valar.turns import stored_result
 STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
 MAX_STORY_EXCHANGES = 200  # ohne Skript: so weit reicht „Ältere Züge“
 # Reiter der Seitenleiste
-# decision 280: the People tab groups by how someone stands with the character
-RELATIONS = {2: "Close to you", 1: "On good terms", 0: "Known to you", -1: "Wary of you", -2: "Against you",
-             -9: "Dead or vanished"}
+# decision 296 (replaces 280's grouping): attitudes are hidden; the People tab groups by where someone is
+PLACES_OF_PEOPLE = {1: "Here", 0: "Elsewhere", -9: "Dead or vanished"}
 GONE_GROUP = -9  # decision 282
 TABS = {"status": "Status", "schau": "Look", "karte": "Map", "personen": "People", "notizen": "Notes", "hilfe": "Help"}
 # Harte Folgen: Zeilen der Sitzung, die so beginnen, bekommen ein Etikett; die Zeile selbst bleibt ganz stehen.
@@ -280,7 +279,7 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
             roll = next((effect for effect in step.effects if effect.type == "open_roll"), None)
             if roll is not None:
                 name = rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id
-                lines.append(f"Check called: {name}, DC {roll.dc}. Reason: {roll.reason}")
+                lines.append(f"Check called: {name}. Reason: {roll.reason}")  # decision 296: no DC shown
             continue
         out, session.out = session.out, io.StringIO()
         try:
@@ -488,11 +487,25 @@ def steps_after(session: cli.Session, request_id: str) -> list[TurnResult]:
     return [result for result in results if result is not None]
 
 
+HIDDEN_NUMBERS = (  # decision 296: difficulty, bonuses and attitudes stay hidden; the die and the outcome show
+    (re.compile(r"^d20 (\d+) [+\-−]\d+ = -?\d+ against DC \d+:"), r"d20 \1:"),
+    (re.compile(r"^Routine \(bonus [+\-−]?\d+ against DC \d+\)"), "Routine"),
+    (re.compile(r"^Opposed roll: (.+?) rolls \d+.*$"), r"Opposed roll: \1 rolls against you."),
+    (re.compile(r" \(attitude: [^)]*\)$"), ""),
+)
+
+
+def hide_numbers(line: str) -> str:
+    for pattern, replacement in HIDDEN_NUMBERS:
+        line = pattern.sub(replacement, line)
+    return line
+
+
 def render_consequences(lines: list[str]) -> str:
     if not lines:
         return ""
     items = []
-    for line in lines:
+    for line in map(hide_numbers, lines):
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ""
         items.append(f"<li{bad}>" + (f"<b>{label}</b> " if label else "") + f"{e(line)}</li>")
@@ -503,29 +516,43 @@ def render_consequences(lines: list[str]) -> str:
 
 
 def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_id: str) -> str:
-    """Würfelfeld bei offener Probe: Skill, SG und Grund stehen vor dem Wurf da (Entscheidung 10)."""
+    """The open check as a dialog (decision 296): what is tried, why and what is at stake; the player rolls their own
+    d20 and types the number. Difficulty, bonus and the other side's total stay hidden; the die decides."""
     name = rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id
     against = ""
     if roll.npc_roll:
-        npc = roll.npc_roll
         who = {n.npc_id: n.name for n in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki)}
-        against = (
-            f'<p class="klein">Opposed roll: {e(who.get(npc.npc_id, npc.npc_id))} rolls {npc.die} {npc.bonus:+d} = {npc.total};'
-            " that is the DC, you win a tie.</p>"
-        )
-    ticks = f"{roll.ticks_on_success} ticks on success" if roll.ticks_on_success else "no ticks"
+        against = f'<p class="klein">{e(who.get(roll.npc_roll.npc_id, roll.npc_roll.npc_id))} rolls against you.</p>'
     stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # Entscheidung 231
     return (
+        '<dialog class="wurf-dialog" open data-wurf aria-labelledby="wurf-titel">'
         f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
-        f"<p class=\"probe-titel\">Open check: <strong>{e(name)}</strong>, DC {roll.dc}, bonus {roll.bonus:+d},"
-        f" need {max(roll.dc - roll.bonus, 1)}+</p>"
-        f'<p class="grund">Reason: {e(roll.reason)}</p>{stakes}{against}<p class="klein">{ticks}, takes {roll.minutes} min</p></div>'
+        f'<p class="probe-titel" id="wurf-titel">Roll: <strong>{e(name)}</strong></p>'
+        f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}</div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
-        # decision 252: one tap per number instead of typing (244: the die stays analog)
-        '<fieldset class="wuerfel"><legend>Your d20</legend>'
-        + "".join(f'<button type="submit" name="wurf" value="{n}">{n}</button>' for n in range(1, 21))
-        + "</fieldset></form>"
+        '<p class="wurf-feld"><label>Your d20 <input type="number" name="wurf" min="1" max="20" required'
+        ' inputmode="numeric" autocomplete="off" autofocus></label><button>Roll</button></p>'
+        '<button type="button" class="wurf-spaeter nur-js" data-wurf-spaeter>Read the story first</button>'
+        "</form></dialog>"
     )
+
+
+def render_expected(status: queries.StatusResult, url: str, new_id: str, with_master: bool) -> str:
+    """The side note of what is expected now or soon (decision 296), with a way to go there at once. Ignoring it is
+    a choice the world answers; the story never urges."""
+    if not status.expected:
+        return ""
+    rows = []
+    for n, x in enumerate(status.expected):
+        go = "" if x.here else (
+            f'<form method="post" action="{e(url)}" data-zug class="geh-jetzt">'
+            f'<input type="hidden" name="request_id" value="{new_id}">'
+            f'<input type="hidden" name="eingabe" value="{e(go_prompt(x.place, with_master))}">'
+            "<button>Go now</button></form>")
+        where = "you are there" if x.here else x.place
+        rows.append(f'<li{key_attr(f"erwartet-{n}")} class="{"jetzt" if x.now else "bald"}">'
+                    f"<span><b>{e(x.when)}</b> {e(x.what)} <small>({e(where)})</small></span>{go}</li>")
+    return f'<aside class="erwartet" aria-label="Expected of you"><ul>{"".join(rows)}</ul></aside>'
 
 
 def render_suggestions(
@@ -772,25 +799,25 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
             if n.source_npc_id == npc.npc_id or (n.subject and n.subject.casefold() in npc.name.casefold())
         ]
         known = "".join(f"<li>{e(text)}</li>" for text in [*npc.memories, *about])
-        mood = rules.ATTITUDE_NAMES[npc.attitude]
         member = cast.get(npc.npc_id)  # decision 261: who they are at school, and their Circle
         role = (schedule.title_in_year(member.title, schedule.year_of(session.content, status.clock.day)[0])
                 if member and member.title else npc.template_title)
         circle = circles[member.circle].name if member and member.circle in circles else ""
-        tags = " · ".join(part for part in (role, circle, where, mood) if part)
+        tags = " · ".join(part for part in (role, circle, where) if part)  # decision 296: attitudes stay hidden
         tags = ("with you · " if npc.follows else "") + tags
         if npc.gone:  # decision 282
             tags = f"{'dead' if npc.gone == 'dead' else 'vanished'} · " + " · ".join(p for p in (role, circle) if p)
-        groups.setdefault(GONE_GROUP if npc.gone else npc.attitude, []).append(
+        group = GONE_GROUP if npc.gone else (1 if npc.location_id == status.location_id else 0)
+        groups.setdefault(group, []).append(
             f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(tags)}</small><br>{e(npc.description)}'
             + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
         )
     if not groups:
         return "<h2>People</h2><p>You have not met anyone yet.</p>"
     return "<h2>People</h2>" + "".join(
-        f'<h3 class="haltung">{e(RELATIONS.get(attitude, rules.ATTITUDE_NAMES.get(attitude, "")))}</h3>'
-        f'<ul class="personen">{"".join(groups[attitude])}</ul>'
-        for attitude in sorted(groups, reverse=True)  # the gone last (GONE_GROUP is lowest)
+        f'<h3 class="haltung">{e(PLACES_OF_PEOPLE.get(group, ""))}</h3>'
+        f'<ul class="personen">{"".join(groups[group])}</ul>'
+        for group in sorted(groups, reverse=True)  # here, elsewhere, the gone last (GONE_GROUP is lowest)
     )
 
 

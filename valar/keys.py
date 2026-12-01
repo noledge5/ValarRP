@@ -99,11 +99,11 @@ def save_budget(data_dir: str | Path, budget: llm.BudgetSettings) -> None:
     _replace(Path(data_dir) / BUDGET_FILE, budget.model_dump_json())
 
 def load_show_ideas(data_dir: str | Path) -> bool:
-    """Ob die Seite Vorschläge des Modells zeigt; ohne oder mit kaputter Datei ja."""
+    """Whether the page shows the model's ideas; off unless the player turned them on (decision 296)."""
     try:
-        return json.loads((Path(data_dir) / DISPLAY_FILE).read_text(encoding="utf-8")).get("ideas") is not False
+        return json.loads((Path(data_dir) / DISPLAY_FILE).read_text(encoding="utf-8")).get("ideas") is True
     except (OSError, ValueError, AttributeError):
-        return True
+        return False
 
 
 def save_show_ideas(data_dir: str | Path, show: bool) -> None:

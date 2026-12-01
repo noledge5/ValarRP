@@ -803,3 +803,22 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        word went round as "Pity they cannot aim" in Ironwind and "She poured her supper over Casimir's head in front of
        the Rector" to the school, and Casimir "is already choosing how and when to make her pay". Whole bench 10 of 10
        scenes after reruns (insolent and hit_first missed once each before the points floor; 2 of 2 after).
+
+296. **The side note of what is expected, the roll dialog, hidden numbers, ideas off** (step 6 of decision 292).
+     - **Expected of you.** Above the input, outside the story, a short note lists what the timetable or an
+       appointment expects of the character now or within two hours (a lesson, a meal, an event, an appointment, a
+       summons) and the curfew within the hour, each with "Go now" (it sends "I go to …" as an input). Where the
+       character already is, it says so and has no button. Ignoring it is a choice the world answers; the story never
+       urges (prompt rule 4). It is hidden while a roll waits.
+     - **The roll as a dialog.** An open check comes up as a dialog: what is tried, why, what is at stake and who rolls
+       against the character; the player rolls their own d20 and types the number (decision 244: the die stays
+       analog). Escape or "Read the story first" leaves it under the story; the roll still waits. Without the script
+       it is the same form in the page.
+     - **Hidden numbers.** Difficulty, bonus, "need N+" and the other side's total are no longer shown before or after
+       the roll ("d20 15: success"); attitudes are not shown on the People tab, which groups people by where they are
+       (here, elsewhere, dead or vanished; replaces decision 280's grouping), nor in the consequences. The player reads
+       people from the story. The character's own sheet (skills, malus) stays visible. The terminal client is
+       unchanged.
+     - **Ideas off by default.** The model's ideas show only when the player turns them on in the settings; look
+       around and the ways stay.
+     - The new styles are in `static/panel.css`.
