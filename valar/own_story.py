@@ -65,7 +65,8 @@ def messages(conn: sqlite3.Connection, campaign_id: str, player_id: str, content
     lines += [f"Background: {player['background']}"] if player["background"] else []
     lines += [f"Keepsake: {player['keepsake']}"] if player["keepsake"] else []
     lines += [f"Circle: {circle.name}"] if circle else []
-    lines += ["", "Places (id: name):", *(f"- {key}: {place.name}" for key, place in content.locations.items())]
+    lines += ["", "Places (id: name):", *(f"- {key}: {place.name}" for key, place in content.locations.items()
+                                            if not place.grown)]
     lines += ["", "People (id: name, role):",
               *(f"- {m.npc_id}: {m.name}, {m.title or m.role}" for m in content.cast)]
     lines += ["", "The school's own secrets already exist; write none of these again: "
@@ -76,7 +77,7 @@ def messages(conn: sqlite3.Connection, campaign_id: str, player_id: str, content
 def check(written: OwnThread, content: Content, year: int = 1) -> ThreadDef | None:
     """The questline as the code keeps it: only places and people of this world; None when nothing ties it to it."""
     cast = {member.npc_id for member in content.cast}
-    places = tuple(p for p in written.places if p in content.locations)
+    places = tuple(p for p in written.places if p in content.locations and not content.locations[p].grown)
     people = tuple(p for p in written.people if p in cast)
     words = tuple(w.strip() for w in written.words if 3 <= len(w.strip()) <= 40)
     if not places and not people:

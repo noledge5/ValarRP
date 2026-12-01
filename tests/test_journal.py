@@ -580,7 +580,7 @@ def test_8_the_journal_is_its_own_file_and_the_game_keeps_its_schema(game_db, da
     report(browser, exchange_ids(game_db)[0])
     client_error(browser)
 
-    assert game_db.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 28  # schema 28 (decision 288)
+    assert game_db.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 29  # schema 29 (decision 289)
     assert {r[0] for r in game_db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables
     with sqlite3.connect(data_dir / journal.JOURNAL_FILE) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == journal.SCHEMA_VERSION

@@ -5,7 +5,7 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import db, rules, schedule, search
+from valar import db, places, rules, schedule, search
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
@@ -313,6 +313,7 @@ def look(
     wiki: Wiki | None = None,
 ) -> LookResult:
     """Was die Spielfigur an ihrem Ort sieht. Ohne `wiki` gilt das Welt-Wiki."""
+    content = places.grown(conn, campaign_id, content)  # decision 289
     base = wiki or default_wiki()
     with db.snapshot(conn):
         wiki = campaign_wiki(conn, campaign_id, base)
@@ -385,6 +386,7 @@ def examine(
 ) -> ExamineResult:
     """Betrachten ohne Probe: was jeder sieht und was die Figur schon weiß (Entscheidung 64).
     Nur Seiten, die zum Ort der Figur gehören. Mehr erfährt sie über die Aktion `examine`."""
+    content = places.grown(conn, campaign_id, content)  # decision 289
     base = wiki or default_wiki()
     with db.snapshot(conn):
         _campaign(conn, campaign_id)
@@ -492,6 +494,7 @@ def status(
     conn: sqlite3.Connection, *, campaign_id: str, player_id: str, content: Content = CONTENT
 ) -> StatusResult:
     """Zustand der Spielfigur samt Uhr, Revision und offener Probe."""
+    content = places.grown(conn, campaign_id, content)  # decision 289
     with db.snapshot(conn):
         game_minutes, revision = _campaign(conn, campaign_id)
         seed = conn.execute("SELECT seed FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()["seed"]

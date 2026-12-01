@@ -13,7 +13,7 @@ from typing import Literal
 
 import zlib
 
-from valar import queries, rules, schedule
+from valar import places, queries, rules, schedule
 from valar.content import CONTENT, Content
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
@@ -130,6 +130,7 @@ def build_context(
     budget: int = WORLD_BUDGET,
 ) -> TurnContext:
     """Baut den Kontext eines Zugs. `player_input` und `narration` (die letzte Erzählung) lösen genannte Seiten aus."""
+    content = places.grown(conn, campaign_id, content)  # decision 289
     world = campaign_wiki(conn, campaign_id, wiki or default_wiki())
     status = queries.status(conn, campaign_id=campaign_id, player_id=player_id, content=content)
     seen = queries.look(conn, campaign_id=campaign_id, player_id=player_id, content=content, wiki=wiki)
@@ -143,6 +144,12 @@ def build_context(
 
     candidates: list[tuple[str, str, list[tuple[Level, str]]]] = []
 
+    # decision 289: a place grown in play is its own sentence, off the written place whose page follows
+    location = content.locations.get(seen.location_id)
+    if location is not None and location.grown:
+        parent = content.locations[location.parent_id].name
+        candidates.append(("ort", f"grown:{location.location_id}", [("full", f"{location.name} (off {parent}):"
+                                                                              f" {location.description}")]))
     # 1. Ort: die Seite des Orts ganz, mit dem, was die Figur über ihn weiß.
     place = _place_page(world, content, seen.location_id)
     if place is not None:
@@ -159,6 +166,13 @@ def build_context(
     # Orts-Gedächtnis: was Ergebnisse hier verändert haben, als Wahrheit (Entscheidung 198).
     if seen.place_memory:
         candidates.append(("geschehen", "ort-gedaechtnis", [("full", " ".join(seen.place_memory))]))
+    # decision 289: lore the story set down about this place, the written place it is off, or the people here
+    anchor = content.locations.get(content.anchor(seen.location_id))
+    lore = places.lore_about(conn, campaign_id, [seen.name, anchor.name if anchor else None,
+                                                 *(npc.name for npc in seen.npcs)])
+    if lore:
+        candidates.append(("geschehen", "lore", [("full", "Set down earlier (true): " + " ".join(
+            line if line.endswith((".", "!", "?")) else line + "." for line in lore))]))
 
     # 2. Anwesende NPCs, mit dem Satz ihrer Vorlage, was sie wollen und fürchten, Haltung und Gedächtnis (197).
     present = {npc.npc_id: npc for npc in seen.npcs}

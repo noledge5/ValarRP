@@ -14,6 +14,8 @@ from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
+    AddLore,
+    AddPlace,
     AddAppointment,
     AddMark,
     AddTalk,
@@ -374,6 +376,14 @@ def apply_effects(
             case Unlock():
                 conn.execute("INSERT OR IGNORE INTO unlocked (campaign_id, location_id) VALUES (?, ?)",
                              (campaign_id, effect.location_id))
+            case AddPlace():  # decision 289
+                conn.execute("INSERT INTO grown_place (campaign_id, location_id, parent_id, name, description,"
+                             " game_minutes) VALUES (?, ?, ?, ?, ?, ?)",
+                             (campaign_id, effect.location_id, effect.parent_id, effect.name, effect.description,
+                              _game_minutes_now(conn, campaign_id)))
+            case AddLore():  # decision 289
+                conn.execute("INSERT INTO lore (campaign_id, about, text, game_minutes) VALUES (?, ?, ?, ?)",
+                             (campaign_id, effect.about, effect.text, _game_minutes_now(conn, campaign_id)))
             case SetCharge():
                 _player_update(conn, campaign_id, player_id, "charge = ?, charge_at = ?", (effect.charge, effect.at))
             case SetBurn():

@@ -9,9 +9,11 @@ import sqlite3
 
 from valar import queries, rules
 from valar.content import CONTENT, Content
+from valar.places import grown
 
 
 def check(conn: sqlite3.Connection, campaign_id: str, content: Content = CONTENT) -> list[str]:
+    content = grown(conn, campaign_id, content)  # decision 289
     problems: list[str] = []
     places = set(content.locations)
     campaign = conn.execute("SELECT game_minutes FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()

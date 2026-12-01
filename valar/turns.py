@@ -4,7 +4,7 @@ import json
 import sqlite3
 from typing import NamedTuple
 
-from valar import apply, db
+from valar import apply, db, places
 from valar.content import CONTENT, Content
 from valar.models import ACTIONS, EFFECTS, Action, CheckResult, TurnResult
 from valar.resolve import Accepted, AwaitingRoll, Rejected, resolve
@@ -52,7 +52,8 @@ def submit_turn(
         raise ValueError("request_id darf nicht leer sein")
     action_json = action.model_dump_json()
 
-    conn.execute("BEGIN IMMEDIATE")  # Schreibsperre gleich zu Beginn: Prüfen und Anwenden sind unteilbar
+    conn.execute("BEGIN IMMEDIATE")
+    content = places.grown(conn, campaign_id, content)  # decision 289: the places grown in this game, read in the lock  # Schreibsperre gleich zu Beginn: Prüfen und Anwenden sind unteilbar
     try:
         result = _submit(
             conn,

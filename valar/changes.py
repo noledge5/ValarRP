@@ -41,6 +41,10 @@ class MoveTo(BaseModel):
     model_config = _STRICT
     type: Literal["move"] = "move"
     to: str = Field(min_length=1, max_length=80)
+    # decision 289: a small place not in the list, imagined by the story: what it is like, and the written place it
+    # lies off (None: where the character is)
+    new_place: str | None = Field(default=None, max_length=200)
+    near: str | None = Field(default=None, max_length=80)
 
 
 class Joins(BaseModel):
@@ -204,8 +208,17 @@ class PlaceChange(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class LoreChange(BaseModel):
+    """A small truth of the world the text just set down (decision 289)."""
+
+    model_config = _STRICT
+    type: Literal["lore"] = "lore"
+    about: str = Field(min_length=1, max_length=80)
+    text: str = Field(min_length=1, max_length=200)
+
+
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange)
+          | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
         MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange)  # become game turns with consequences
 

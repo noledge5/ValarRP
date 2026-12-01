@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -476,7 +476,8 @@ CREATE TABLE IF NOT EXISTS turn (
 RECALL = """
 -- Recall (decision 283): a full-text index over what the character lived through, kept by triggers, so it never
 -- drifts from the tables it reads (rewinds, deletions, edited narrations). Derived data, not game state.
--- rowid = source rowid * 8 + source code: 1 exchange, 2 note, 3 memory with a person, 4 place, 5 talk, 6 day.
+-- rowid = source rowid * 8 + source code: 1 exchange, 2 note, 3 memory with a person, 4 place, 5 talk, 6 day,
+-- 0 a place grown in play and 7 lore (decision 289, db.GROWN).
 CREATE VIRTUAL TABLE IF NOT EXISTS recall USING fts5(
     text, campaign_id UNINDEXED, player_id UNINDEXED, source UNINDEXED, minutes UNINDEXED, day UNINDEXED,
     tokenize = 'porter unicode61 remove_diacritics 2'
@@ -546,6 +547,35 @@ RECALL_VEC = ("CREATE TABLE IF NOT EXISTS recall_vec (record INTEGER NOT NULL, c
               " CREATE INDEX IF NOT EXISTS recall_vec_campaign ON recall_vec (campaign_id, model);")
 SCHEMA += RECALL_VEC
 MIGRATIONS[27] = RECALL_VEC
+# decision 289: the world grows in play. Places the story imagined, each off a written place (`parent_id`), and lore:
+# small truths of the world the story set down. Both are found again through recall (codes 0 and 7).
+GROWN = """
+CREATE TABLE IF NOT EXISTS grown_place (
+    campaign_id TEXT NOT NULL, location_id TEXT NOT NULL, parent_id TEXT NOT NULL, name TEXT NOT NULL,
+    description TEXT NOT NULL, game_minutes INTEGER NOT NULL, PRIMARY KEY (campaign_id, location_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS lore (
+    lore_id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL, about TEXT NOT NULL, text TEXT NOT NULL,
+    game_minutes INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS lore_campaign ON lore (campaign_id);
+CREATE TRIGGER IF NOT EXISTS recall_grown_in AFTER INSERT ON grown_place BEGIN
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.rowid * 8,
+        new.name || ': ' || new.description, new.campaign_id, '', 'lore', new.game_minutes, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_grown_out AFTER DELETE ON grown_place BEGIN
+    DELETE FROM recall WHERE rowid = old.rowid * 8;
+END;
+CREATE TRIGGER IF NOT EXISTS recall_lore_in AFTER INSERT ON lore BEGIN
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.lore_id * 8 + 7,
+        new.about || ': ' || new.text, new.campaign_id, '', 'lore', new.game_minutes, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_lore_out AFTER DELETE ON lore BEGIN
+    DELETE FROM recall WHERE rowid = old.lore_id * 8 + 7;
+END;
+"""
+SCHEMA += GROWN
+MIGRATIONS[28] = GROWN
 MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
                   " ALTER TABLE npc ADD COLUMN home TEXT; ALTER TABLE npc ADD COLUMN circle TEXT")  # decision 284
 MIGRATIONS[24] = RECALL + """

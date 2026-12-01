@@ -120,6 +120,7 @@ class LocationDef(BaseModel):
     indoors: bool = False  # drinnen wächst und lebt nichts zum Sammeln (Entscheidung 216)
     wiki: str | None = None
     lock: LockDef | None = None  # decision 256
+    grown: bool = False  # imagined in play, off its written place `parent_id` (decision 289, places.py)
 
     @property
     def point(self) -> Point:
@@ -451,6 +452,14 @@ class Content(BaseModel):
                     best[neighbour] = minutes + step
                     todo.append((minutes + step, neighbour))
         return None
+
+    def anchor(self, location_id: str) -> str:
+        """The written place a place grown in play hangs off (decision 289); a written place is its own anchor."""
+        location = self.locations.get(location_id)
+        while location is not None and location.grown and location.parent_id in self.locations:
+            location_id = location.parent_id
+            location = self.locations[location_id]
+        return location_id
 
     def exits(self, origin: str) -> list[tuple[str, int]]:
         """Alle von `origin` aus erreichbaren Orte mit Reisezeit, in der Reihenfolge des Inhalts."""
