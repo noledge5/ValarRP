@@ -174,6 +174,9 @@ locations:
     x: 2000
     y: -1500
     wiki: kesselhaven
+    law:
+      watch: the Kesselhaven watch
+      cell: kesselhaven_watch
   # decision 269: the land around the lake, for free days
   lake_shore:
     location_id: lake_shore
@@ -203,6 +206,127 @@ locations:
     x: 900
     y: 1600
     wiki: lakeshore
+  # decision 298: the wider Valar. The big map is written; play grows only what lies below a town.
+  kesselhaven_watch:
+    location_id: kesselhaven_watch
+    name: Kesselhaven Watch House
+    description: "A squat stone house by the harbour steps: a sergeant's table, a rack of cudgels, and behind an oak door a cell that smells of fish and old straw."
+    x: 2150
+    y: -1600
+    parent_id: kesselhaven
+    indoors: true
+  sturmhagen:
+    location_id: sturmhagen
+    name: Sturmhagen
+    description: "The plank town by the Glasgrund, called Guldenbretter: hammering from dawn to dark, mud to the ankles, prospectors everywhere, and one stone house among the shacks."
+    x: 6000
+    y: -21000
+    wiki: sturmhagen
+    law:
+      watch: the princes' watch of Sturmhagen
+      cell: sturmhagen_tower
+  guild_house:
+    location_id: guild_house
+    name: Guild House
+    description: "The one stone building in Sturmhagen: the crystal guild weighs and buys here, behind a counter with a grille, and every shard needs its slip."
+    x: 6000
+    y: -21400
+    parent_id: sturmhagen
+    indoors: true
+  sturmhagen_alehouse:
+    location_id: sturmhagen_alehouse
+    name: The Plank Alehouse
+    description: "Smoke, thin beer, a long table of prospectors, and rumours of the Glasgrund at every elbow."
+    x: 6300
+    y: -20750
+    parent_id: sturmhagen
+    indoors: true
+  sturmhagen_tower:
+    location_id: sturmhagen_tower
+    name: The Tower
+    description: "The watch's tower at the town gate: a guardroom below, and down the stair a round cell with a grate in the floor."
+    x: 5700
+    y: -20800
+    parent_id: sturmhagen
+    indoors: true
+  glasgrund:
+    location_id: glasgrund
+    name: The Glasgrund
+    description: "The crystal field the century storm left: torn earth, glittering shard dust, tents and dug holes, and the princes' guards at the edge."
+    x: 10500
+    y: -15000
+    wiki: glasgrund
+  lindenheim:
+    location_id: lindenheim
+    name: Lindenheim
+    description: "Old farms around a huge linden tree, and behind them a grove with offering stones. Strangers are met politely and without warmth."
+    x: 21000
+    y: -25000
+    wiki: lindenheim
+  wolfsrode:
+    location_id: wolfsrode
+    name: Wolfsrode
+    description: "A forest village pressed against the Rabenforst, smelling of wet wood and peat smoke, its low farmhouses painted with runes against the storms."
+    x: -6000
+    y: -28000
+    wiki: wolfsrode
+  rabenforst:
+    location_id: rabenforst
+    name: Rabenforst
+    description: "An old, dense forest of gnarled oak and dark spruce over the hills, dim at noon, crows overhead and something cracking in the undergrowth."
+    x: -9000
+    y: -15000
+    wiki: rabenforst
+  schwarzbruch:
+    location_id: schwarzbruch
+    name: Schwarzbruch
+    description: "A fog-bound bog of black water holes and sucking mud, smelling of rotten wood; at night lights dance where there is no path."
+    x: 15000
+    y: -34000
+    wiki: schwarzbruch
+  moorstetten:
+    location_id: moorstetten
+    name: Moorstetten
+    description: "Crooked huts on stilts at the edge of the great bog, peat smoke under grey reed roofs, and silence toward strangers."
+    x: 19000
+    y: -38500
+    wiki: moorstetten
+  dornwacht:
+    location_id: dornwacht
+    name: Dornwacht
+    description: "Count Albrecht von Dornhagen's castle on its hill: new mercenaries at an old gate, a chapel being rebuilt with church money, and debts in every room."
+    x: 2000
+    y: -36000
+    wiki: dornwacht
+    law:
+      watch: the count's men at Dornwacht
+      cell: dornwacht_dungeon
+  dornwacht_dungeon:
+    location_id: dornwacht_dungeon
+    name: Dornwacht Dungeon
+    description: "Below the keep: wet stone, a chain in the wall, and a slit of light at the top that moves across the floor in a day."
+    x: 2050
+    y: -36100
+    parent_id: dornwacht
+    indoors: true
+  hohenbrueck:
+    location_id: hohenbrueck
+    name: Hohenbrück
+    description: "The margrave's walled town on its river: a stone bridge with a toll house, a market square with a pillory, and banners with the margrave's colours."
+    x: 36000
+    y: -22000
+    wiki: hohenbrueck
+    law:
+      watch: the margrave's watch of Hohenbrück
+      cell: hohenbrueck_gaol
+  hohenbrueck_gaol:
+    location_id: hohenbrueck_gaol
+    name: Hohenbrück Gaol
+    description: "The town gaol under the council house: three cells, a turnkey who sells bread, and the noise of the market through the bars."
+    x: 36100
+    y: -22100
+    parent_id: hohenbrueck
+    indoors: true
 routes:
 - a: ferry_landing
   b: lake_shore
@@ -227,6 +351,63 @@ routes:
 - a: ferry_landing
   b: kesselhaven
   minutes: 25
+  fare_pennies: 2  # decision 298: the ferryman's fare
+  danger: "the lake in a storm"
+# decision 298: the roads of Rauhenau
+- a: kesselhaven
+  b: kesselhaven_watch
+  minutes: 2
+- a: kesselhaven
+  b: sturmhagen
+  waypoints: [[3500, -9000]]
+- a: sturmhagen
+  b: guild_house
+  minutes: 2
+- a: sturmhagen
+  b: sturmhagen_alehouse
+  minutes: 2
+- a: sturmhagen
+  b: sturmhagen_tower
+  minutes: 3
+- a: sturmhagen
+  b: glasgrund
+  kind: path
+  danger: "claim-jumpers and the princes' guards; after a storm, the ground itself"
+- a: sturmhagen
+  b: lindenheim
+- a: sturmhagen
+  b: wolfsrode
+  kind: path
+- a: sturmhagen
+  b: dornwacht
+- a: wolfsrode
+  b: rabenforst
+  kind: rough
+  danger: "bandits and deserters in the gullies"
+- a: rabenforst
+  b: blackpine_wood
+  kind: rough
+  danger: "bandits and deserters in the gullies"
+- a: lindenheim
+  b: schwarzbruch
+  kind: rough
+  danger: "bog holes, lights at night, smugglers in the fog"
+- a: schwarzbruch
+  b: moorstetten
+  kind: path
+  danger: "bog holes, lights at night, smugglers in the fog"
+- a: lindenheim
+  b: moorstetten
+  kind: path
+- a: lindenheim
+  b: hohenbrueck
+  fare_pennies: 3  # the toll at the margrave's bridge
+- a: hohenbrueck
+  b: hohenbrueck_gaol
+  minutes: 2
+- a: dornwacht
+  b: dornwacht_dungeon
+  minutes: 3
 - a: library
   b: sealed_stacks
   minutes: 1
@@ -289,6 +470,8 @@ start_minute_of_day: 1080
 first_weekday: 7
 weekdays: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
 curfew: ["21:30", "06:30"]
+# decision 298: the college; a night outside it is a night away, and the patrol walks only here
+grounds: [ferry_landing, sturmfels]
 # decision 256: out of the common room after curfew, Grimm's lantern may find you
 patrol:
   skill: SKILL-403

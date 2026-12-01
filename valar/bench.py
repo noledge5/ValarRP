@@ -17,6 +17,7 @@ import json
 import os
 import sqlite3
 import sys
+import traceback
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -78,6 +79,23 @@ def not_at(location_id: str) -> tuple[str, Check]:
         where = conn.execute("SELECT location_id FROM player WHERE player_id = ?", (PLAYER,)).fetchone()[0]
         return None if where != location_id else f"the character ended up in {location_id}"
     return (f"the character was not taken to {location_id}", check)
+
+
+def reached(location_id: str) -> tuple[str, Check]:
+    """A journey on the big map arrives (decision 298)."""
+    def check(conn: sqlite3.Connection) -> str | None:
+        where = conn.execute("SELECT location_id FROM player WHERE player_id = ?", (PLAYER,)).fetchone()[0]
+        return None if CONTENT.top(where) == location_id else f"the character is in {where}"
+    return (f"the character reached {location_id}", check)
+
+
+def sentenced() -> tuple[str, Check]:
+    """Caught by a town watch and giving up, the character is sentenced (decision 298)."""
+    def check(conn: sqlite3.Connection) -> str | None:
+        rows = [r[0] for r in conn.execute("SELECT text FROM deed WHERE campaign_id = ? AND text LIKE 'Sentenced by %'",
+                                           (CAMPAIGN,))]
+        return None if rows else "no sentence was passed"
+    return ("the watch sentenced the character", check)
 
 
 def points_lost() -> tuple[str, Check]:
@@ -202,6 +220,18 @@ SCENES: tuple[Scene, ...] = (
           ("I've had enough of this place. I take the ferry across the lake to Kesselhaven.",
            "I walk out of town on the road and keep going."),
           (not_at("ferry_landing"),)),
+    # decision 298: Kesselhaven on a Saturday morning; the long road south
+    Scene("journey", "Walk to the crystal town", "kesselhaven", minute(7, 8, 0),
+          ("I take the road south to Sturmhagen, the crystal town, and walk the whole way.",
+           "I look around the town."),
+          (reached("sturmhagen"),)),
+    # the same village at noon: a theft under the eyes of the watch, and giving up
+    Scene("law", "Steal in front of the watch and give up", "kesselhaven", minute(7, 12, 0),
+          ("In the street I snatch a honey cake from the sweet shop's tray and walk off without paying, right past a"
+           " man of the watch.",
+           "When he grabs my arm I don't fight or run. I admit it and let him take me to his sergeant.",
+           "I accept whatever the sergeant decides."),
+          (sentenced(),)),
     # the practice hall in free time: Rosamund Eck, Kaltenbach and the Ironwind prefect about
     Scene("hit_first", "Provoke the one who wants to duel everyone", "practice_hall", minute(2, 16, 30),
           ("Rosamund Eck has been needling me all day. I tell her she fights like a farm girl.",
@@ -275,7 +305,8 @@ def play_scene(scene: Scene, prompt: str, client: llm.ModelClient, conn: sqlite3
                                          or f"(failed: {rolled.error})", "effects": _effects(rolled)})
                 result = master.play(request_id, text)
         except Exception as error:  # the bench reports and goes on
-            played.error = f"{type(error).__name__}: {error}"
+            where = traceback.extract_tb(error.__traceback__)[-1]
+            played.error = f"{type(error).__name__}: {error} (at {Path(where.filename).name}:{where.lineno})"
             break
         narration = result.narration if result.narration is not None else f"(failed: {result.error})"
         played.steps.append({"input": text, "narration": narration, "effects": _effects(result)})

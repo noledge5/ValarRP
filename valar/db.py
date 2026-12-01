@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 34
+SCHEMA_VERSION = 35
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS player (
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
     gender        TEXT NOT NULL DEFAULT '' CHECK (length(gender) <= 30),  -- set at creation (decision 293)
+    away_pressed  INTEGER NOT NULL DEFAULT 0,  -- decision 298: a night away from the college was answered
     circle        TEXT,  -- the academy Circle chosen at the Trial, else NULL (decision 254)
     demerits      INTEGER NOT NULL DEFAULT 0 CHECK (demerits >= 0),  -- toward the next detention (decision 265)
     -- magic (decision 255): charge as of game minute charge_at (it comes back by itself), storm-burn malus until the
@@ -652,6 +653,7 @@ CREATE TABLE IF NOT EXISTS debt (
 """
 SCHEMA += DEBT
 MIGRATIONS[33] = DEBT
+MIGRATIONS[34] = "ALTER TABLE player ADD COLUMN away_pressed INTEGER NOT NULL DEFAULT 0"  # decision 298
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

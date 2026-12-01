@@ -125,6 +125,7 @@ def test_an_older_save_gets_its_index(db_path):
     for column in ("role", "home", "circle", "edges", "state", "state_at"):  # schema 26 comes after (284), 31 (293), 32 (294)
         conn.execute(f"ALTER TABLE npc DROP COLUMN {column}")
     conn.execute("ALTER TABLE player DROP COLUMN gender")
+    conn.execute("ALTER TABLE player DROP COLUMN away_pressed")
     conn.executescript("DROP TABLE body_condition; DROP TABLE deed;")
     note(conn, "The lantern of the north gate is cracked.")
     exchange(conn, "r1", "I ask about the gate.", "The north gate stays shut after dark.")

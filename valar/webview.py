@@ -16,6 +16,7 @@ from pathlib import Path
 from valar import apply, cli, days, gm, journal, queries, resolve, rules, schedule
 from valar.models import TurnResult
 from valar.turns import stored_result
+from valar.wiki import default_wiki
 
 STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
 MAX_STORY_EXCHANGES = 200  # ohne Skript: so weit reicht „Ältere Züge“
@@ -748,7 +749,21 @@ def render_map(session: cli.Session, with_master: bool) -> str:
         if content.locations[target].parent_id is None:
             reachable[target] = go_prompt(exit_.name, with_master)
     places = [loc for loc in content.locations.values() if loc.parent_id is None]
-    points = [(loc.x, loc.y) for loc in places] + [p for route in content.routes for p in content.route_points(route)]
+    # decision 298: the map shows the region the character is in; the roads out of it are named below it
+    book = session.wiki or default_wiki()
+
+    def region(location_id: str) -> str | None:
+        page = book.pages.get(content.locations[location_id].wiki or "")
+        return page.game.region if page is not None else None
+
+    mine = region(here)
+    inside = {loc.location_id for loc in places if mine is None or region(loc.location_id) == mine}
+    places = [loc for loc in places if loc.location_id in inside]
+    shown = [route for route in content.routes if route.a in inside and route.b in inside]
+    out = [(route.a, route.b) if route.a in inside else (route.b, route.a) for route in content.routes
+           if (route.a in inside) != (route.b in inside) and not content.locations[route.a].parent_id
+           and not content.locations[route.b].parent_id]
+    points = [(loc.x, loc.y) for loc in places] + [p for route in shown for p in content.route_points(route)]
     min_x, max_x = min(x for x, _ in points), max(x for x, _ in points)
     min_y, max_y = min(y for _, y in points), max(y for _, y in points)
     span = max(max_x - min_x, max_y - min_y, 1000)
@@ -760,7 +775,7 @@ def render_map(session: cli.Session, with_master: bool) -> str:
         return f"{x - min_x + pad_x},{max_y - y + pad_y}"  # Norden oben
 
     lines = []
-    for route in content.routes:
+    for route in shown:
         a, b = content.locations[route.a], content.locations[route.b]
         if a.parent_id or b.parent_id:
             continue
@@ -783,7 +798,11 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     return (
         f'<h2>Map</h2>{svg}<p class="klein">North is up. Red: you; ringed: reachable from here.'
         f'{" Tap a place to fill the input field." if reachable else ""}</p>'
-        f'<p class="etikett">Ways from {e(seen.name)}:</p>{render_exits(seen, with_master)}'
+        + (f'<p class="klein">Roads out: ' + ", ".join(
+            f"from {e(content.locations[a].name)} to {e(content.locations[b].name)}"
+            + (f" ({e(book.pages[region(b)].title)})" if region(b) in book.pages else "") for a, b in out) + "</p>"
+           if out else "")
+        + f'<p class="etikett">Ways from {e(seen.name)}:</p>{render_exits(seen, with_master)}'
     )
 
 

@@ -89,6 +89,15 @@ class DetentionDef(BaseModel):
     demerits: int = Field(default=3, gt=0)
 
 
+class LawDef(BaseModel):
+    """The law of a town (decision 298): its watch, and the cell it locks people in (a place inside the town)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    watch: str = Field(min_length=1)  # "the Kesselhaven watch"
+    cell: str = Field(min_length=1)
+
+
 class PatrolDef(BaseModel):
     """The curfew patrol (decision 256): a move during curfew that does not end in the character's common room opens a
     roll on `skill`; a failure is caught: Circle points lost and back to the common room."""
@@ -121,6 +130,7 @@ class LocationDef(BaseModel):
     wiki: str | None = None
     lock: LockDef | None = None  # decision 256
     grown: bool = False  # imagined in play, off its written place `parent_id` (decision 289, places.py)
+    law: LawDef | None = None  # decision 298: a town whose watch keeps the law
 
     @property
     def point(self) -> Point:
@@ -141,6 +151,9 @@ class Route(BaseModel):
     kind: RouteKind = "road"
     waypoints: tuple[tuple[Coordinate, Coordinate], ...] = ()
     minutes: int | None = Field(default=None, gt=0)
+    # decision 298: what crossing costs (the ferry) and what may happen on the way (told to the storyteller)
+    fare_pennies: int = Field(default=0, ge=0)
+    danger: str | None = Field(default=None, max_length=120)
 
 
 class PlayerTemplate(BaseModel):
@@ -307,6 +320,8 @@ class Content(BaseModel):
     families: dict[str, FamilyDef] = {}  # decision 280
     # decision 284: a person met in play becomes cast by their template: the timetable moves them like the written ones
     template_roles: dict[str, Literal["teacher", "student", "staff"]] = {}
+    # decision 298: the written places that are the college; a night spent outside them is a night away
+    grounds: tuple[str, ...] = ()
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""
@@ -406,6 +421,11 @@ class Content(BaseModel):
             if location.lock is not None:
                 if set(location.lock.skills) - set(rules.SKILLS) or location.lock.difficulty not in rules.DIFFICULTIES:
                     raise ValueError(f"lock of {location.location_id}: unknown skill or difficulty")
+        for location in self.locations.values():  # decision 298
+            if location.law is not None and location.law.cell not in self.locations:
+                raise ValueError(f"law of {location.location_id}: unknown cell {location.law.cell!r}")
+        if set(self.grounds) - set(self.locations):
+            raise ValueError("grounds: unknown place")
         if self.patrol is not None and (self.patrol.skill not in rules.SKILLS
                                         or self.patrol.difficulty not in rules.DIFFICULTIES):
             raise ValueError("patrol: unknown skill or difficulty")
@@ -463,6 +483,55 @@ class Content(BaseModel):
                     best[neighbour] = minutes + step
                     todo.append((minutes + step, neighbour))
         return None
+
+    def path(self, origin: str, destination: str) -> list[Route] | None:
+        """The routes of the quickest way (decision 298), [] when already there, None when unreachable."""
+        best: dict[str, tuple[int, list[Route]]] = {origin: (0, [])}
+        todo = [(0, origin)]
+        while todo:
+            todo.sort()
+            minutes, here = todo.pop(0)
+            if here == destination:
+                return best[here][1]
+            if minutes > best[here][0]:
+                continue
+            for route in self.routes:
+                if here not in (route.a, route.b):
+                    continue
+                neighbour, step = (route.b if here == route.a else route.a), self.route_time(route)
+                if minutes + step < best.get(neighbour, (1 << 60,))[0]:
+                    best[neighbour] = (minutes + step, [*best[here][1], route])
+                    todo.append((minutes + step, neighbour))
+        return None
+
+    def fare(self, origin: str, destination: str) -> int:
+        """What the way costs to cross (decision 298): the ferry and the like, on the direct route or the quickest way."""
+        direct = self.route_between(origin, destination)
+        routes = [direct] if direct is not None else (self.path(origin, destination) or [])
+        return sum(route.fare_pennies for route in routes)
+
+    def top(self, location_id: str) -> str:
+        """The place on the big map a place lies in (a town for its inn, the castle for its library)."""
+        seen = set()
+        while location_id in self.locations and self.locations[location_id].parent_id and location_id not in seen:
+            seen.add(location_id)
+            location_id = self.locations[location_id].parent_id
+        return location_id
+
+    def law_at(self, location_id: str) -> "LawDef | None":
+        """The law that holds where the character is (decision 298): the watch of the town around them, or None."""
+        seen = set()
+        while location_id in self.locations and location_id not in seen:
+            seen.add(location_id)
+            location = self.locations[location_id]
+            if location.law is not None:
+                return location.law
+            location_id = location.parent_id or ""
+        return None
+
+    def away(self, location_id: str) -> bool:
+        """Outside the college (decision 298); False in a setting without grounds."""
+        return bool(self.grounds) and self.top(location_id) not in self.grounds
 
     def anchor(self, location_id: str) -> str:
         """The written place a place grown in play hangs off (decision 289); a written place is its own anchor."""

@@ -342,7 +342,7 @@ def build_context(
             used.add(key)
 
     return TurnContext(
-        state=_state(status, seen),
+        state=_state(status, seen, content),
         items=tuple(items),
         dropped=tuple(dropped),
         actions=_actions(status, seen),
@@ -501,7 +501,48 @@ def _mentioned(world: Wiki, text: str) -> list[Page]:
     return [page for _, _, page in sorted(found)]
 
 
-def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
+MAX_AFIELD = 16  # decision 298: the far places named in the state (the whole written map, nearest first)
+
+
+def span(minutes: int) -> str:
+    """A travel time as people say it: "25 min", "4 h 35 min"."""
+    if minutes < 120:
+        return f"{minutes} min"
+    return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
+
+
+def _way(e: queries.Exit) -> str:
+    extra = [span(e.minutes)] + ([rules.format_money(e.fare_pennies)] if e.fare_pennies else [])
+    return f"{e.name} ({', '.join(extra)}" + (f"; {e.danger})" if e.danger else ")")
+
+
+def _wider(seen: queries.LookResult, content: Content) -> list[str]:
+    """Decision 298: the law where the character is, being away from the college, and the big map beyond the ways."""
+    lines = []
+    law = content.law_at(seen.location_id)
+    if law is not None:
+        lines.append(f"Law here: {law.watch} (a fine, the stocks, the cell). Caught by the watch (a roll lost or given"
+                     " up), the character is sentenced.")
+    elif content.away(seen.location_id):
+        lines.append("Law here: no watch; whoever is wronged settles it themselves.")
+    if content.away(seen.location_id):
+        lines.append("Away from the college: missed classes count as absence, and a night away is noticed.")
+    here = content.top(seen.location_id)
+    near = {e.location_id for e in seen.exits} | {here}
+    far = []
+    for location_id, location in content.locations.items():
+        if location.parent_id or location.grown or location_id in near:
+            continue
+        minutes = content.path_minutes(here, location_id)
+        if minutes is not None:
+            far.append((minutes, location.name))
+    if far:
+        lines.append("Further afield (on foot, by the roads): " + ", ".join(
+            f"{name} ({span(minutes)})" for minutes, name in sorted(far)[:MAX_AFIELD]))
+    return lines
+
+
+def _state(status: queries.StatusResult, seen: queries.LookResult, content: Content = CONTENT) -> str:
     """Der Zustand der Figur als kurzer, fester Block (Entscheidung 141)."""
     c = status.condition
     hunger = "" if rules.MEALS_PROVIDED else f" · Hunger: {c.hunger_name}"
@@ -541,7 +582,8 @@ def _state(status: queries.StatusResult, seen: queries.LookResult) -> str:
     if active:
         lines.append("Quests: " + ", ".join(active))
     if seen.exits:
-        lines.append("Ways: " + ", ".join(f"{e.name} ({e.minutes} min)" for e in seen.exits))
+        lines.append("Ways: " + ", ".join(_way(e) for e in seen.exits))
+    lines += _wider(seen, content)
     if status.open_roll:
         roll = status.open_roll
         lines.append(

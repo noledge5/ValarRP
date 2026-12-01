@@ -41,6 +41,7 @@ from valar.changes import (
     Leaves,
     LoreChange,
     BorrowChange,
+    SentenceChange,
     ConditionChange,
     DeedChange,
     StateChange,
@@ -77,6 +78,7 @@ from valar.gm import (
 )
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    Sentence,
     KeepLore,
     BorrowMoney,
     NoteCondition,
@@ -156,6 +158,9 @@ CHANGE_FORMS = (
     '- {"type": "borrow", "lender": "name here", "amount": "5 Groschen", "owed": "6 Groschen", "due": "in a week" or "day 12" or a'
     ' weekday, "terms": "short (what happens if it is late, what was pledged)"}: a loan the lender agreed to; owed is'
     ' what must come back. The loan is the money: no receive beside it, and a roll for whether they lend wins nothing',
+    '- {"type": "sentence", "penalty": "fine" or "stocks" or "cell", "amount": "1 Groschen", "hours": 4, "reason":'
+    ' "short"}: only where the state names the law here, after the watch has caught the character (a roll lost, or'
+    ' they gave themselves up) and the sergeant has spoken; amount for a fine, hours for the stocks or the cell',
     '- {"type": "receive", "giver": "name", "what": "money" or "item", "item": "thing" or null, "amount": "0",'
     ' "reason": "short"}: a person here gives something; amount is an upper bound, "0" lets the code decide',
     '- {"type": "hand_over", "item": "thing from the pack", "quantity": 1, "to": "name" or null}',
@@ -212,7 +217,8 @@ ROLL_FORM = (
     'roll: null, or {"skill": "skill name", "difficulty": "average", "against": "name" or null, "reason": "short, in the'
     ' language of the story",'
     ' "duration": "moment" or "hour" or "half_day", "win": "nothing" or "money" or "item", "item": "thing" or null,'
-    ' "source": "name" or "found" or null, "loss": false}'
+    ' "source": "name" or "found" or null, "worth": "what the money or thing to be won is worth, with the coin'
+    ' (a cake \'2 Pfennig\', a purse \'3 Groschen\')" or "0", "loss": false}'
 )
 FORMULA_FIELD = ' (with magic also "formula": "formula name" or null)'
 
@@ -745,6 +751,9 @@ class Storyteller(GameMaster):
                                        due_day=max(due, today + 1), terms=_clean(change.terms)[:120], paid=True), ""
                 return BorrowMoney(npc_id=lender, pennies=change.amount, owed=owed,
                                    due_day=max(due, today + 1), terms=_clean(change.terms)[:120]), ""
+            case SentenceChange():  # decision 298
+                return Sentence(penalty=change.penalty, pennies=change.amount, hours=change.hours,
+                                reason=_clean(change.reason)[:120]), ""
             case Pay():
                 return GiveMoney(pennies=change.amount, npc_id=match(change.to, here), reason=_clean(change.reason)[:120]), ""
             case Receive():
@@ -1111,7 +1120,8 @@ class Storyteller(GameMaster):
             source = FUND if (proposal.source or FOUND).strip().casefold() in (FOUND, FUND) else match(proposal.source, here)
             if source is not None:
                 item = _clean(proposal.item)[:60] if proposal.item and proposal.item.strip() else None
-                gain = Gain(kind="geld" if proposal.win == "money" or not item else "ware", source=source, item=item)
+                gain = Gain(kind="geld" if proposal.win == "money" or not item else "ware", source=source, item=item,
+                            pennies=proposal.worth)
         reason = _clean(proposal.reason)[:200]
         against = match(proposal.against, here)
         if against is not None and skill_id in rules.CONTEST_PAIRS and not rules.effect_skill(skill_id):

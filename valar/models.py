@@ -236,6 +236,20 @@ class CloseNight(BaseModel):
     type: Literal["close_night"] = "close_night"
     upto_deed: int = Field(ge=0)
     pressed: tuple[int, ...] = ()
+    away: bool | None = None  # decision 298: a night away was answered (True) or the character is back (False)
+
+
+class Sentence(BaseModel):
+    """The watch of the town the character is in sentences them (decision 298): a fine, the stocks or the cell. The
+    code clamps it; a fine that cannot be paid is sat out in the cell."""
+
+    model_config = _STRICT
+
+    type: Literal["sentence"] = "sentence"
+    penalty: Literal["fine", "stocks", "cell"]
+    pennies: int = Field(default=0, ge=0, le=1_000_000)
+    hours: int = Field(default=0, ge=0, le=10_000)
+    reason: str = Field(min_length=1, max_length=120)
 
 
 class BorrowMoney(BaseModel):
@@ -542,7 +556,8 @@ Action = Annotated[
     | NoteDeed
     | SpreadWord
     | CloseNight
-    | BorrowMoney,
+    | BorrowMoney
+    | Sentence,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -750,6 +765,7 @@ class MarkSpread(BaseModel):
     type: Literal["mark_spread"] = "mark_spread"
     upto_deed: int = Field(ge=0)
     pressed: tuple[int, ...] = ()
+    away: bool | None = None  # decision 298
 
 
 class AddDebt(BaseModel):
@@ -1283,6 +1299,9 @@ RejectCode = Literal[
     "npc_not_here", "condition_known",  # decision 294
     "unknown_holder",  # decision 295
     "bad_loan",  # decision 297
+    "no_fare",  # decision 298
+    "no_law",
+    "sentenced_already",
 ]
 
 

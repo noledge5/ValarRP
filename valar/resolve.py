@@ -118,6 +118,7 @@ from valar.models import (
     SetSecret,
     Stake,
     TakeFromNpc,
+    Sentence,
 )
 from valar.wiki import GameFields, ItemDef, Occurrence, Page, Wiki, default_wiki, slug, with_pages
 
@@ -584,9 +585,11 @@ def _resolve(
         case SpreadWord():  # decision 295
             return _resolve_spread_word(conn, campaign_id, player_id, action, content)
         case CloseNight():
-            return Accepted([MarkSpread(upto_deed=action.upto_deed, pressed=action.pressed)])
+            return Accepted([MarkSpread(upto_deed=action.upto_deed, pressed=action.pressed, away=action.away)])
         case BorrowMoney():  # decision 297
             return _resolve_borrow(conn, campaign_id, player_id, action, content)
+        case Sentence():  # decision 298
+            return _resolve_sentence(conn, campaign_id, player_id, action, content)
         case _:
             raise TypeError(f"No resolver for action {type(action).__name__}")
 
@@ -669,6 +672,13 @@ def _resolve_move(
                             unseen=unseen)
     if guarded is not None:  # a lock or the curfew patrol stands between (decision 256)
         return guarded
+    # decision 298: the ferry and the toll are paid on the way; without the money the way is closed
+    fare = content.fare(player["location_id"], action.destination_id)
+    money = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
+                         (campaign_id, player_id)).fetchone()[0]
+    if fare > money:
+        return Rejected("no_fare", f"The way costs {rules.format_money(fare)} (ferry or toll); the character has"
+                                   f" {rules.format_money(money)}.")
     # Companions come along (decision 252).
     companions = conn.execute(
         "SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? AND location_id = ? ORDER BY npc_id",
@@ -676,6 +686,7 @@ def _resolve_move(
     ).fetchall()
     return Accepted(
         [
+            *([PayMoney(pennies=fare)] if fare else []),
             AdvanceTime(minutes=minutes),
             EnterLocation(location_id=action.destination_id, arrived_at=arrived_at),
             *(MoveNpc(npc_id=row["npc_id"], location_id=action.destination_id) for row in companions),
@@ -848,7 +859,9 @@ def _guarded_move(
     circle = content.circles.get(circle_id or "")
     patrol = content.patrol if (content.patrol is not None and circle is not None and schedule.curfew(content, minute)
                                 and content.anchor(destination) != circle.common_room and not within
-                                and not unseen) else None
+                                and not unseen
+                                # decision 298: the patrol walks the college, not the towns
+                                and not (content.away(player["location_id"]) and content.away(destination))) else None
     if lock is None and patrol is None:
         return None
     enter = EnterLocation(location_id=destination, arrived_at=arrived_at)
@@ -1544,6 +1557,60 @@ def _resolve_give_money(conn: sqlite3.Connection, campaign_id: str, player_id: s
 MAX_DEBT_DAYS = 120  # a loan is due within this many days (decision 297)
 MAX_INTEREST = 3  # at most this many times what was lent is owed
 SAME_LOAN_MINUTES = 60  # the same sum from the same lender within this is the loan already made
+
+
+MAX_FINE = 200  # decision 298: two Gulden, twenty days' wages
+MAX_STOCKS_HOURS = 12
+MAX_CELL_HOURS = 7 * 24
+CELL_HOURS_PER_GROSCHEN = 24  # a fine that cannot be paid is sat out, a day for every Groschen short
+SENTENCE_GUARD_MINUTES = 60
+
+
+def _resolve_sentence(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Sentence,
+                      content: Content) -> Resolution:
+    """The town watch sentences the character (decision 298). Only where a watch keeps the law; the code sets the
+    bounds, takes the fine, keeps the time and the cell, and the deed is seen by those here."""
+    player = _check_player(conn, campaign_id, player_id)
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    law = content.law_at(player["location_id"])
+    if law is None:
+        return Rejected("no_law", "No watch keeps the law here; whoever is wronged settles it themselves.")
+    now = _game_minutes(conn, campaign_id)
+    if conn.execute("SELECT 1 FROM deed WHERE campaign_id = ? AND player_id = ? AND text LIKE 'Sentenced by %'"
+                    " AND game_minutes >= ?", (campaign_id, player_id, now - SENTENCE_GUARD_MINUTES)).fetchone():
+        return Rejected("sentenced_already", "The sentence is passed already.")
+    money = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
+                         (campaign_id, player_id)).fetchone()[0]
+    effects: list[Effect] = []
+    hours, cell = 0, action.penalty == "cell"
+    if action.penalty == "fine":
+        fine = min(max(action.pennies, 1), MAX_FINE)
+        paid = min(fine, money)
+        if paid:
+            effects.append(PayMoney(pennies=paid))
+        short = fine - paid
+        if short:
+            hours, cell = min(MAX_CELL_HOURS, -(-short // 10) * CELL_HOURS_PER_GROSCHEN), True
+        said = f"fined {rules.format_money(fine)}" + (f", and {hours} hours in the cell for the {rules.format_money(short)}"
+                                                      f" that could not be paid" if short else "")
+    elif action.penalty == "stocks":
+        hours = min(max(action.hours, 1), MAX_STOCKS_HOURS)
+        said = f"put in the stocks for {hours} hours"
+    else:
+        hours = min(max(action.hours, 1), MAX_CELL_HOURS)
+        said = f"locked in the cell for {hours} hours"
+    witnesses = tuple(row[0] for row in conn.execute(
+        "SELECT npc_id FROM npc WHERE campaign_id = ? AND location_id = ? AND gone IS NULL ORDER BY npc_id",
+        (campaign_id, player["location_id"])))
+    town = content.locations[content.top(player["location_id"])].name
+    effects.append(AddDeed(text=f"Sentenced by {law.watch} in {town}: {said}, for {' '.join(action.reason.split())}",
+                           location_id=player["location_id"], witnesses=witnesses, at=now))
+    if hours:
+        effects.append(AdvanceTime(minutes=hours * 60))
+        if cell:  # released from the cell when the time is served
+            effects.append(EnterLocation(location_id=law.cell, arrived_at=now + hours * 60))
+    return Accepted(effects)
 
 
 RECENT_TURNS = 12  # the turns a loan looks back on for money already handed over
