@@ -227,6 +227,7 @@ class App:
                 start_response("400 Bad Request", [("Content-Type", "text/plain")])
                 return [b"Unknown host name."]
             environ.setdefault("SCRIPT_NAME", "")
+            environ["wsgi.input"] = _Body(environ.get("wsgi.input"), environ.get("CONTENT_LENGTH"))
             return self.dav(environ, start_response)
         wants_json = (environ.get("PATH_INFO") or "").endswith(("/zug", "/fehler")) or asks_json(environ)
         try:
@@ -1477,6 +1478,36 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">Characters</a><a href="/einstellungen">Settings</a></nav>
 {body}</body></html>"""
+
+
+class _Body:
+    """The request body, ending where Content-Length says (decision 291). wsgidav reads an upload until the stream
+    ends; the plain server's stream is the open connection, so a PUT waited forever for more."""
+
+    def __init__(self, stream, length) -> None:
+        self.stream = stream
+        try:
+            self.left = max(0, int(length or 0))
+        except ValueError:
+            self.left = 0
+
+    def read(self, size: int = -1) -> bytes:
+        if self.stream is None or self.left <= 0:
+            return b""
+        size = self.left if size is None or size < 0 else min(size, self.left)
+        data = self.stream.read(size)
+        self.left -= len(data)
+        if not data:
+            self.left = 0
+        return data
+
+    def readline(self, size: int = -1) -> bytes:
+        if self.stream is None or self.left <= 0:
+            return b""
+        size = self.left if size is None or size < 0 else min(size, self.left)
+        data = self.stream.readline(size)
+        self.left -= len(data)
+        return data
 
 
 def vault_dav(root: Path):
