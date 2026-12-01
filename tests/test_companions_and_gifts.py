@@ -117,6 +117,7 @@ def test_a_schema_13_save_gets_companions_and_corrections(tmp_path):
                        " DROP TABLE duel; ALTER TABLE player DROP COLUMN family;"
                        " ALTER TABLE npc DROP COLUMN gone; ALTER TABLE npc DROP COLUMN gone_why;"
                        " ALTER TABLE npc DROP COLUMN role; ALTER TABLE npc DROP COLUMN home; ALTER TABLE npc DROP COLUMN circle;"
+                       " ALTER TABLE npc DROP COLUMN edges; ALTER TABLE player DROP COLUMN gender;"
                        " PRAGMA user_version = 13;")
 
     db.init_schema(conn)

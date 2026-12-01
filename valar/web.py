@@ -606,6 +606,9 @@ class App:
 <section class="schritt" id="schritt-herkunft" data-schritt-name="herkunft"><h2>Origin</h2>
 {self.family_choice(form)}
 {self.formula_choice(form)}
+<label class="feld">Gender
+<input name="geschlecht" maxlength="{character.MAX_GENDER}" list="geschlechter" value="{e(form.get("geschlecht"))}" required>
+<datalist id="geschlechter"><option value="woman"><option value="man"></datalist></label>
 <label class="feld">Keepsake of little value
 <input name="gegenstand" maxlength="{character.MAX_KEEPSAKE}" value="{e(form.get("gegenstand"))}" required></label>
 <label class="feld">Background: origin, contacts, enemies (may stay empty)
@@ -1275,6 +1278,7 @@ def sheet_from(form: Form) -> character.CharacterSheet:
         background=character.check_text(form.get("hintergrund"), character.MAX_BACKGROUND, required=False),
         formula_id=form.get("formel") or None,
         family_id=form.get("familie") or None,
+        gender=character.check_text(form.get("geschlecht"), character.MAX_GENDER, required=False),
     )
 
 
@@ -1304,6 +1308,7 @@ def form_from(sheet: character.CharacterSheet) -> Form:
             "hintergrund": [sheet.background],
             "formel": [sheet.formula_id or ""],
             "familie": [sheet.family_id or ""],
+            "geschlecht": [sheet.gender],
         }
     )
 

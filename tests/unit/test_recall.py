@@ -122,8 +122,9 @@ def test_an_older_save_gets_its_index(db_path):
     for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'recall_%'").fetchall():
         conn.execute(f"DROP TRIGGER {name}")
     conn.execute("DROP TABLE recall")
-    for column in ("role", "home", "circle"):  # schema 26 comes after (decision 284)
+    for column in ("role", "home", "circle", "edges"):  # schema 26 comes after (decision 284), 31 too (292)
         conn.execute(f"ALTER TABLE npc DROP COLUMN {column}")
+    conn.execute("ALTER TABLE player DROP COLUMN gender")
     note(conn, "The lantern of the north gate is cracked.")
     exchange(conn, "r1", "I ask about the gate.", "The north gate stays shut after dark.")
     conn.execute("PRAGMA user_version = 24")

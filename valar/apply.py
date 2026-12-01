@@ -9,7 +9,7 @@ import sqlite3
 from collections.abc import Mapping
 
 from valar import character, rules, schedule
-from valar.content import CONTENT, Content
+from valar.content import CONTENT, Content, edges_text
 from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
@@ -90,6 +90,7 @@ def create_campaign(
                 npc_id=member.npc_id, template_id=member.template, name=member.name, description=member.description,
                 location_id=schedule.where(content, member, day, minute), attributes=member.attributes,
                 skills=member.skills, money_pennies=member.money_pennies, wants=member.wants, fears=member.fears,
+                edges=edges_text("", member.temperament, member.lines, member.pull),  # decision 292
             ))
             if member.secret:
                 _set_secret(conn, campaign_id, SetSecret(npc_id=member.npc_id, text=member.secret))
@@ -114,6 +115,7 @@ def create_player(
     background: str = "",
     keepsake: str = "",
     family: str = "",
+    gender: str = "",
 ) -> None:
     """Legt eine Spielfigur an. Nicht genannte Attribute stehen auf 10, nicht genannte Skills auf 0.
 
@@ -127,10 +129,11 @@ def create_player(
         raise ValueError(f"Unbekannte Skills: {sorted(unknown)}")
     conn.execute(
         "INSERT INTO player (campaign_id, player_id, name, location_id, money_pennies, background, keepsake, family,"
-        " arrived_at, awake_since) VALUES (?, ?, ?, ?, ?, ?, ?, ?,"
+        " gender, arrived_at, awake_since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,"
         " (SELECT game_minutes FROM campaign WHERE campaign_id = ?),"
         " (SELECT game_minutes FROM campaign WHERE campaign_id = ?))",
-        (campaign_id, player_id, name, location_id, money_pennies, background, keepsake, family, campaign_id, campaign_id),
+        (campaign_id, player_id, name, location_id, money_pennies, background, keepsake, family, gender, campaign_id,
+         campaign_id),
     )
     values = dict.fromkeys(ATTRIBUTES, DEFAULT_ATTRIBUTE) | dict(attributes or {})
     conn.executemany(
@@ -263,6 +266,7 @@ def create_character(
             background=sheet.background,
             keepsake=sheet.keepsake,
             family=sheet.family_id or "",
+            gender=sheet.gender,
         )
         effects: list[Effect] = [AddItems(item_id=i, quantity=q) for i, q in kit.items.items()]
         if sheet.formula_id is not None and rules.MAGIC is not None:  # decision 277: known from home
@@ -676,7 +680,7 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
     values = dict.fromkeys(ATTRIBUTES, DEFAULT_ATTRIBUTE) | effect.attributes
     conn.execute(
         "INSERT INTO npc (campaign_id, npc_id, template_id, name, description, location_id, wants, fears,"
-        " money_pennies, role, home, circle) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " money_pennies, role, home, circle, edges) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             campaign_id,
             effect.npc_id,
@@ -690,6 +694,7 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
             effect.role,
             effect.home,
             effect.circle,
+            effect.edges,
         ),
     )
     conn.executemany(

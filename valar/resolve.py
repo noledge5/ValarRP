@@ -4,7 +4,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from valar import places, rules, schedule
-from valar.content import CastMember, Content, ThreadDef
+from valar.content import CastMember, Content, ThreadDef, edges_text
 
 def own_key(player_id: str) -> str:
     """The note subject of a character's own questline (decision 285), one per character: in a shared game the
@@ -1239,6 +1239,7 @@ def _resolve_meet_npc(
                 role=role,
                 home=home if role else None,
                 circle=circle,
+                edges=edges_text(action.gender, action.temperament, action.lines, action.pull),
             ),
             # Wer nur in der Erzählung auftritt (introduce_npc), kostet keine eigene Zeit.
             *([AdvanceTime(minutes=content.action_minutes["talk"])] if action.type == "meet_npc" else []),
