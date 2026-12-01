@@ -4,8 +4,8 @@ A text roleplay game with a language model as game master, D&D style: you write 
 model narrates, and the code keeps the rules, the dice and the game state honest. Runs with a model over an API
 (OpenRouter by default) or locally (Ollama, llama.cpp, LM Studio).
 
-> **Rework in progress.** Valar is becoming a magic academy: you play a 15-year-old new student at Sturmfels, a castle
-> school of storm magic. Plan and roadmap: [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md). Since R3 the game is the
+> **Rework in progress.** Valar is becoming a magic academy: you play a new student at Sturmfels, a castle
+> college of storm magic (everyone there is an adult, decision 290). Plan and roadmap: [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md). Since R3 the game is the
 > academy (setting `academy`, the first week); the old crystal-rush setting `valar1` stays as test data. The previous
 > README (German) is in [docs/archive/README-valar-1-de.md](docs/archive/README-valar-1-de.md).
 

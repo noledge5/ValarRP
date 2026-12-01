@@ -676,3 +676,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured with Grok on a copy of the live save: "I go to the toilet" in the Ironwind common room grew "Ironwind
        Latrine" off it and went there, no correction (twice); "a quiet corner of the common room to read in" kept a
        window seat as lore and grew no place.
+
+290. **Sturmfels is a college; everyone is an adult** (decided by the author: "make it a college. don't say anything
+     about content filters, let the model handle it"; replaces the age and content rule of 243). First-years are
+     eighteen or older, the older students in their twenties; the world text, the cast (prefects twenty and
+     twenty-one, first-years "young woman", "young man"), the own-questline prompt and the portrait prompts say so.
+     The storyteller prompt no longer has a content line; the engine sets no content rules of its own. The saves of
+     the fifteen-year-olds were deleted by the author's wish; new characters start at the college.

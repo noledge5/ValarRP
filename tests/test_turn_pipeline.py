@@ -260,7 +260,8 @@ def test_the_prompt_names_the_language_and_the_world(conn, scene, test_wiki):
     transport = FakeTransport(story())
     teller(conn, test_wiki, transport).play("r1", "Ich warte.")
     system = transport.requests[0]["body"]["messages"][0]["content"]
-    assert "in German" in system and "crystal rush" in system and "No sexual content" in system
+    assert "in German" in system and "crystal rush" in system
+    assert "sexual" not in system  # decision 290: no content rules in the engine
 
 
 # --- switch and display ---

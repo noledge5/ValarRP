@@ -30,7 +30,7 @@ player's character, grown from their family, background and keepsake.
 - "words": 2 to 4 short phrases the player might say that touch it (a name, the keepsake, a place outside school), not
   words of everyday school life.
 - "stakes": what it costs when the character meddles and fails, at most 300 characters; it may cost a life.
-- The students are 15; nothing sexual. Violence and death may be written plainly.
+- The students are adults (first-years eighteen or older).
 Answer as JSON: {"title": "...", "truth": "...", "traces": ["..."], "places": ["id"], "people": ["id"],
 "words": ["..."], "stakes": "..."}"""
 
