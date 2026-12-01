@@ -73,7 +73,11 @@ class NpcView(BaseModel):
     secret: str = ""  # nur für den Spielleiter, nie für die Seite (Entscheidung 239)
     follows: bool = False  # accompanies the asking character (decision 252)
     gone: str | None = None  # "dead" or "vanished" (decision 282)
-    edges: str = ""  # temperament, lines, pull: only for the storyteller (decision 292)
+    edges: str = ""  # temperament, lines, pull: only for the storyteller (decision 293)
+    state: str = ""  # where they stand now (decision 294)
+    state_at: int | None = None
+    body: list[str] = []  # what their body carries now: "split lip", "broken nose (serious)" (decision 294)
+    last_met: int | None = None  # game minute of the last memory between them and the asking character
 
 
 class FactView(BaseModel):
@@ -297,7 +301,7 @@ class StatusResult(BaseModel):
     cup_winners: list[tuple[int, str]] = []  # (year, Circle name)
     duel: str | None = None  # "Wendel Pfaff, 1 to 0" while a duel is on (decision 268)
     family: str = ""  # a key of the content's families (decision 280)
-    gender: str = ""  # set at creation (decision 292)
+    gender: str = ""  # set at creation (decision 293)
 
 
 def thread_changes(conn: sqlite3.Connection, campaign_id: str) -> dict[str, tuple[int, str]]:
@@ -342,12 +346,16 @@ def look(
             for page, frequency in (around.occurring if around else ())
         ]
         npcs = conn.execute(
-            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, edges,"
+            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, edges, state, state_at,"
             " follows = ? AS follows FROM npc WHERE campaign_id = ? AND location_id = ?"
             " ORDER BY name, npc_id",
             (player_id, campaign_id, location_id),
         ).fetchall()
         bonds = _bonds(conn, campaign_id, player_id)
+        bodies = npc_bodies(conn, campaign_id, game_minutes)  # decision 294
+        last_met = {row[0]: row[1] for row in conn.execute(
+            "SELECT npc_id, MAX(game_minutes) FROM npc_memory WHERE campaign_id = ? AND player_id = ? GROUP BY npc_id",
+            (campaign_id, player_id))}
         place_memory = [row["text"] for row in conn.execute(
             "SELECT text FROM place_memory WHERE campaign_id = ? AND location_id = ? ORDER BY memory_id DESC LIMIT ?",
             (campaign_id, location_id, rules.MAX_PLACE_MEMORY_SHOWN),
@@ -372,7 +380,8 @@ def look(
         if place and place.game.ruled_by else None,
         known_here=known_here,
         things=things,
-        npcs=[_npc_view(row, wiki, bonds) for row in npcs],
+        npcs=[_npc_view(row, wiki, bonds).model_copy(update={"body": bodies.get(row["npc_id"], []),
+                                                             "last_met": last_met.get(row["npc_id"])}) for row in npcs],
         place_memory=place_memory,
     )
 
@@ -425,6 +434,22 @@ def npcs(
     return [_npc_view(row, base, bonds) for row in rows]
 
 
+def npc_bodies(conn: sqlite3.Connection, campaign_id: str, now: int) -> dict[str, list[str]]:
+    """What each person's body carries now (decision 294): npc_id -> ["split lip", "broken nose (serious)"]."""
+    out: dict[str, list[str]] = {}
+    for row in conn.execute("SELECT npc_id, text, serious FROM body_condition WHERE campaign_id = ? AND npc_id IS NOT NULL"
+                            " AND since <= ? AND until > ? ORDER BY condition_id", (campaign_id, now, now)):
+        out.setdefault(row[0], []).append(row[1] + (" (serious)" if row[2] else ""))
+    return out
+
+
+def player_body(conn: sqlite3.Connection, campaign_id: str, player_id: str, now: int) -> list[str]:
+    """What the character's body carries now (decision 294), with how long it has been there."""
+    return [row[0] + (" (serious)" if row[1] else "") for row in conn.execute(
+        "SELECT text, serious FROM body_condition WHERE campaign_id = ? AND player_id = ? AND npc_id IS NULL"
+        " AND since <= ? AND until > ? ORDER BY condition_id", (campaign_id, player_id, now, now))]
+
+
 def _bonds(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> tuple[dict[str, int], dict[str, list[str]]]:
     """Haltung und die letzten Zeilen Gedächtnis aller NPCs zu einer Figur (Entscheidung 197)."""
     attitudes = {row["npc_id"]: row["attitude"] for row in conn.execute(
@@ -455,6 +480,8 @@ def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {}))
         follows=bool(row["follows"]) if "follows" in row.keys() else False,
         gone=row["gone"] if "gone" in row.keys() else None,
         edges=row["edges"] if "edges" in row.keys() else "",
+        state=row["state"] if "state" in row.keys() else "",
+        state_at=row["state_at"] if "state_at" in row.keys() else None,
         attitude=attitudes.get(row["npc_id"], 0),
         memories=memories.get(row["npc_id"], []),
     )

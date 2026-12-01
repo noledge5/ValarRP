@@ -4,6 +4,7 @@ Die Funktionen laufen in einer Transaktion, die der Aufrufer geöffnet hat:
 `turns.submit_turn` für Spielzüge, beim Aufbau einer Kampagne der Aufrufer selbst.
 """
 
+import json
 import secrets
 import sqlite3
 from collections.abc import Mapping
@@ -14,7 +15,10 @@ from valar.setting import SETTING
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
+    AddCondition,
+    AddDeed,
     AddLore,
+    SetNpcState,
     AddPlace,
     AddAppointment,
     AddMark,
@@ -90,7 +94,7 @@ def create_campaign(
                 npc_id=member.npc_id, template_id=member.template, name=member.name, description=member.description,
                 location_id=schedule.where(content, member, day, minute), attributes=member.attributes,
                 skills=member.skills, money_pennies=member.money_pennies, wants=member.wants, fears=member.fears,
-                edges=edges_text("", member.temperament, member.lines, member.pull),  # decision 292
+                edges=edges_text("", member.temperament, member.lines, member.pull),  # decision 293
             ))
             if member.secret:
                 _set_secret(conn, campaign_id, SetSecret(npc_id=member.npc_id, text=member.secret))
@@ -385,6 +389,17 @@ def apply_effects(
                              " game_minutes) VALUES (?, ?, ?, ?, ?, ?)",
                              (campaign_id, effect.location_id, effect.parent_id, effect.name, effect.description,
                               _game_minutes_now(conn, campaign_id)))
+            case AddCondition():  # decision 294
+                conn.execute("INSERT INTO body_condition (campaign_id, npc_id, player_id, kind, text, serious, since, until)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (campaign_id, effect.npc_id, player_id, effect.kind,
+                                                                  effect.text, int(effect.serious), effect.since, effect.until))
+            case SetNpcState():
+                conn.execute("UPDATE npc SET state = ?, state_at = ? WHERE campaign_id = ? AND npc_id = ?",
+                             (effect.text[:200], effect.at, campaign_id, effect.npc_id))
+            case AddDeed():
+                conn.execute("INSERT INTO deed (campaign_id, player_id, text, location_id, witnesses, game_minutes)"
+                             " VALUES (?, ?, ?, ?, ?, ?)", (campaign_id, player_id, effect.text, effect.location_id,
+                                                            json.dumps(list(effect.witnesses)), effect.at))
             case AddLore():  # decision 289
                 conn.execute("INSERT INTO lore (campaign_id, about, text, game_minutes) VALUES (?, ?, ?, ?)",
                              (campaign_id, effect.about, effect.text, _game_minutes_now(conn, campaign_id)))

@@ -40,6 +40,9 @@ from valar.changes import (
     Joins,
     Leaves,
     LoreChange,
+    ConditionChange,
+    DeedChange,
+    StateChange,
     MoveTo,
     NewPerson,
     NoteChange,
@@ -74,6 +77,9 @@ from valar.gm import (
 from valar.llm import ModelClient, ModelError
 from valar.models import (
     KeepLore,
+    NoteCondition,
+    NoteDeed,
+    NoteState,
     OpenPlace,
     SneakMove,
     Appoint,
@@ -172,11 +178,27 @@ CHANGE_FORMS = (
     '- {"type": "note", "kind": "fact" or "rumor", "text": "one sentence", "subject": "topic" or null,'
     ' "source": "name" or null}',
     '- {"type": "place", "text": "one sentence"}',
+    '- {"type": "condition", "who": "name" or "the character", "kind": "injury" or "illness" or "drink" or "exhaustion"'
+    ' or "other", "text": "short (split lip, broken nose, drunk, fever)", "serious": false, "hours": 48,'
+    ' "by_character": true if the character did it}: what a body carries for a while; it lasts, others see it, and'
+    ' a serious one weighs on the character\'s rolls',
+    '- {"type": "state", "who": "name", "now": "one sentence"}: where a person stands now (what they are doing, their'
+    ' mood, what is unfinished), when it changed or when you tell how they moved on since the character last saw them',
+    '- {"type": "deed", "text": "one sentence"}: what the character just did that others would talk about (violence, a'
+    ' theft seen, a public humiliation, a kindness in public); those here saw it',
     '- {"type": "lore", "about": "the place, person, Circle or thing", "text": "one sentence"}: a small truth of the'
     ' world your text just set down that should stay true later (a custom, a feature of a place, a rule of the house);'
     ' never a secret, never what the character learned (that is note), never what a new_place already says',
 )
 MAX_LORE = 2  # lines of lore per call (decision 289)
+MAX_CONDITIONS, MAX_STATES, MAX_DEEDS = 3, 3, 2  # decision 294
+
+
+def _means_character(who: str, name: str) -> bool:
+    """"the character", "me", "you" or the character's own name (decision 294)."""
+    said = " ".join(who.casefold().split())
+    return said in ("the character", "character", "me", "you", "i", "player") or said == name.casefold() \
+        or said in name.casefold().split()
 ROLL_FORM = (
     'roll: null, or {"skill": "skill name", "difficulty": "average", "against": "name" or null, "reason": "short, in the'
     ' language of the story",'
@@ -580,6 +602,7 @@ class Storyteller(GameMaster):
                 out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
 
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
+        worsened: set[str] = set()
         for number, bond in enumerate([c for c in changes if isinstance(c, BondChange)][:MAX_BONDS], start=1):
             npc_id = match(bond.who, here)
             if npc_id is None:
@@ -589,7 +612,33 @@ class Storyteller(GameMaster):
             better = succeeded or npc_id in gifts or (not failed and attitudes.get(npc_id, 0) <= 0)
             step = {"better": 1 if better else 0, "worse": -1}.get(bond.attitude, 0)
             action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step)
-            out.bonds += self._soft(f"{request_id}/{letter}h{number}", action)
+            kept = self._soft(f"{request_id}/{letter}h{number}", action)
+            out.bonds += kept
+            if kept and step < 0:
+                worsened.add(npc_id)
+
+        # decision 294: what bodies carry; whoever the character injures thinks worse of them, said or not (the backstop)
+        hurt: dict[str, str] = {}
+        for number, change in enumerate([c for c in changes if isinstance(c, ConditionChange)][:MAX_CONDITIONS], start=1):
+            npc_id = None if _means_character(change.who, self._status().name) else match(change.who, here)
+            if npc_id is None and not _means_character(change.who, self._status().name):
+                continue
+            action = NoteCondition(npc_id=npc_id, kind=change.kind, text=_clean(change.text)[:120],
+                                   serious=change.serious, hours=change.hours, by_character=change.by_character)
+            if self._soft(f"{request_id}/{letter}c{number}", action) and npc_id and change.by_character \
+                    and change.kind == "injury":
+                hurt.setdefault(npc_id, action.text)
+        for number, (npc_id, wound) in enumerate(sorted(hurt.items()), start=1):
+            if npc_id not in worsened:
+                out.bonds += self._soft(f"{request_id}/{letter}f{number}",
+                                        RememberNpc(npc_id=npc_id, text=f"Hurt by the character: {wound}"[:200], step=-1))
+        known = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}
+        for number, change in enumerate([c for c in changes if isinstance(c, StateChange)][:MAX_STATES], start=1):
+            npc_id = match(change.who, known)
+            if npc_id is not None:
+                self._soft(f"{request_id}/{letter}z{number}", NoteState(npc_id=npc_id, text=_clean(change.now)[:200]))
+        for number, change in enumerate([c for c in changes if isinstance(c, DeedChange)][:MAX_DEEDS], start=1):
+            self._soft(f"{request_id}/{letter}d{number}", NoteDeed(text=_clean(change.text)[:200]))
 
         if not failed:  # after a failure the character learns nothing (decision 219)
             names = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}

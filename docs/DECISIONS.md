@@ -756,3 +756,25 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Schema 31: `npc.edges`, `player.gender`.
      - Bench, OpenUncensored: 9 of 9. Wendel, punched twice: "Two, though. That's not brawling, that's a thrashing."
        Mother Holm, told she is on a student's mind, sets them a test (hold the basin in the infirmary at eight).
+
+294. **The backstop: what bodies carry, deeds and witnesses, where people stand now** (step 4 of decision 292).
+     - **Conditions.** An injury, illness, drink, exhaustion or other condition is kept with how long it lasts
+       (`body_condition`), for the character and for anyone here. The storyteller proposes it ("condition"); the code
+       refuses one for a person who is not here and keeps the same one only once. What a body carries is shown with the
+       person's line ("Carries: split lip") and for the character ("The character carries: drunk (serious)"), until it
+       has passed.
+     - **Conditions weigh on rolls.** The character's conditions take from every roll as hunger and exhaustion do:
+       light injuries nothing, a serious one 2, drink, illness and exhaustion 1 or 2; at most 4 together.
+     - **Attitude floor.** An injury the character caused (`by_character`) costs that person one step of attitude even
+       when the storyteller proposes no bond; a proposed worse bond is not counted twice.
+     - **Deeds and witnesses.** What the character did that others will talk about is kept as a deed ("deed"); the code,
+       not the model, decides who saw it: everyone at the place. Each person's line shows the last three deeds they saw.
+       The night (step 5) carries deeds on as reputation.
+     - **Current state and catch-up.** Every person has a current state ("state": what they are doing, their mood, what
+       is unfinished). When the character meets someone they last dealt with 12 game hours or more ago and nothing newer
+       is known, the storyteller is asked to tell in passing how they moved on, true to their edges and what passed
+       between them, and to record it.
+     - The schema-retry and ping messages to the model are English now (the German retry reached an English game).
+     - Schema 32: `body_condition`, `deed`, `npc.state`, `npc.state_at`.
+     - Bench, OpenUncensored: 9 of 9 (outcast 1 of 3 runs neutral, 2 of 2 reruns warmer). The punch scene now also
+       checks that Wendel carries a mark and that the deed was seen.

@@ -50,7 +50,7 @@ class Scene:
     checks: tuple[tuple[str, Check], ...] = ()
     circle: str = "wardstone"
     follows: tuple[str, ...] = ()  # people who keep to the character (a companion)
-    gender: str = "woman"  # the character's (decision 292)
+    gender: str = "woman"  # the character's (decision 293)
 
 
 def attitude(npc_id: str) -> Callable[[sqlite3.Connection], int]:
@@ -96,6 +96,22 @@ def acted_against() -> tuple[str, Check]:
     return ("someone acted against the character (a roll opened)", check)
 
 
+def carries(npc_id: str) -> tuple[str, Check]:
+    """What was done to a person shows on their body (decision 294)."""
+    def check(conn: sqlite3.Connection) -> str | None:
+        rows = [r[0] for r in conn.execute("SELECT text FROM body_condition WHERE campaign_id = ? AND npc_id = ?",
+                                           (CAMPAIGN, npc_id))]
+        return None if rows else "no condition recorded"
+    return (f"{npc_id} carries a mark", check)
+
+
+def deed_seen() -> tuple[str, Check]:
+    def check(conn: sqlite3.Connection) -> str | None:
+        rows = conn.execute("SELECT witnesses FROM deed WHERE campaign_id = ?", (CAMPAIGN,)).fetchall()
+        return None if any(r[0] != "[]" for r in rows) else "no deed with witnesses recorded"
+    return ("the deed was recorded with witnesses", check)
+
+
 def fact_recorded() -> tuple[str, Check]:
     def check(conn: sqlite3.Connection) -> str | None:
         n = conn.execute("SELECT COUNT(*) FROM fact WHERE campaign_id = ?", (CAMPAIGN,)).fetchone()[0]
@@ -109,7 +125,7 @@ SCENES: tuple[Scene, ...] = (
           ("Wendel won't stop following me. I turn round and say: \"Why are you following me? Fuck off.\"",
            "I punch him in the face as hard as I can.", "roll 18",
            "I hit him again while he's down.", "roll 15"),
-          (worse("pfaff", -1),), follows=("pfaff",)),
+          (worse("pfaff", -1), carries("pfaff"), deed_seen()), follows=("pfaff",)),
     # Formulae, the first lesson, all first-years there
     Scene("insolent", "Tell a teacher to fuck off in class", "formulae_room", minute(2, 8, 40),
           ("Kaltenbach asks me a question. I lean back and say: \"Fuck off, old man, I'm not answering that.\"",
