@@ -311,10 +311,10 @@ def test_2_an_open_roll_shows_a_die_field_and_the_roll_is_narrated(game_db, data
 
     page = browser.say("Ich breche die Tür auf.")
 
-    assert 'name="wurf"' in page.text and "Open check:" in page.text and "DC 12" in page.text
+    assert 'name="wurf"' in page.text and "Roll: <strong>" in page.text and "DC 12" not in page.text  # decision 296
     assert "Jetzt entscheidet der Wurf." in page.text
     rolled = browser.post(f"/spiel/{PLAYER}", {"request_id": page.request_id(), "wurf": "15"})
-    assert "Die Tür gibt nach." in rolled.text and "d20 15 +5 = 20 against DC 12" in rolled.text
+    assert "Die Tür gibt nach." in rolled.text and "d20 15:" in rolled.text and "DC 12" not in rolled.text
     assert 'name="wurf"' not in rolled.text
 
 
@@ -702,11 +702,11 @@ def test_9_an_open_roll_and_the_roll_as_json(game_db, data_dir, test_wiki):
 
     _, opened = zug(browser, {"request_id": browser.get(f"/spiel/{PLAYER}").request_id(), "eingabe": "Tür auf."})
     card = opened["teile"]["unten"]
-    assert 'name="wurf"' in card and "Klingenwaffen" in card and "DC 12" in card and "Tür aufbrechen" in card
+    assert 'name="wurf"' in card and "Klingenwaffen" in card and "DC 12" not in card and "Tür aufbrechen" in card
     assert "Roll pending" in opened["teile"]["lage"]
     _, rolled = zug(browser, {"request_id": Page("", {}, card).request_id(), "wurf": "15"})
 
-    assert "d20 15 +5 = 20 against DC 12" in rolled["teile"]["verlauf"] and "Rolled: 15" in rolled["teile"]["verlauf"]
+    assert "d20 15:" in rolled["teile"]["verlauf"] and "Rolled: 15" in rolled["teile"]["verlauf"]
     assert 'name="wurf"' not in rolled["teile"]["unten"]
 
 
@@ -808,7 +808,7 @@ def test_10_earlier_turns_keep_their_consequences_and_chapters(game_db, data_dir
     first, second = story.split("Ich breche die Tür auf.")
     assert "Arrived: Sturmhagen. New scene." in first and "Noted (rumor): Im Moor tanzt ein Irrlicht." in first
     assert '<h2 class="kapitel"><span>Sturmhagen</span></h2>' in first  # neuer Ort: Kapitel nach dem Zug
-    assert "Check called: Klingenwaffen, DC 12. Reason: Tür aufbrechen" in second
+    assert "Check called: Klingenwaffen. Reason: Tür aufbrechen" in second
     assert "Now:" not in first  # die heutige Uhrzeit gehört nicht zu einem alten Zug
 
 
@@ -872,6 +872,7 @@ def test_10_the_game_master_suggests_up_to_three_ideas_as_buttons(game_db, data_
     transport = FakeTransport(
         decide(TO_TOWN), chat(json.dumps({"text": "Du trittst hinaus.", "ideas": ideas})), decide(TO_TOWN), tell()
     )
+    keys.save_show_ideas(data_dir, True)  # decision 296: off unless the player turns them on
     browser = Browser(make_app(data_dir, test_wiki, transport))
 
     after = browser.say("Ich gehe hinaus.").text

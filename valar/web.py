@@ -91,6 +91,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 STATIC = {
     "/stil.css": ("stil.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/panel.css": ("panel.css", "text/css; charset=utf-8"),  # decision 296
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))}
 FONT_CACHE = "public, max-age=604800"
@@ -857,7 +858,8 @@ class App:
             "<button>Take back the last input</button></form></details>"
             if steps_back else ""
         )
-        unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{roll_or_ideas}
+        expected = "" if status.open_roll else webview.render_expected(status, url, new_id, with_master)  # 296
+        unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{expected}{roll_or_ideas}
 <form method="post" action="{e(url)}" data-zug class="eingabe">
 <input type="hidden" name="request_id" value="{new_id}">{kind}
 <textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="Input" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
@@ -1480,7 +1482,7 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><script src="/app.js" defer></script></head>
+<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">Characters</a><a href="/einstellungen">Settings</a></nav>
 {body}</body></html>"""
 

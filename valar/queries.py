@@ -269,6 +269,63 @@ def grades_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: i
     return sorted(out, key=lambda g: g.subject)
 
 
+class Expectation(BaseModel):
+    """What the timetable or an appointment expects of the character now or soon (decision 296), outside the story."""
+
+    model_config = _FROZEN
+
+    what: str
+    place: str
+    location_id: str
+    when: str  # "now", "in 25 min", "at 10:30"
+    now: bool
+    here: bool  # the character is there already
+    starts: int = 0  # minute of the day, for the order
+
+
+EXPECT_AHEAD = 120  # minutes ahead the side note looks (decision 296)
+
+
+def expectations(content: Content, game_minutes: int, location_id: str, circle_id: str | None,
+                 appointments: list["AppointmentView"]) -> list[Expectation]:
+    """Lessons, meals and events now or within EXPECT_AHEAD, appointments as soon, and the curfew (decision 296)."""
+    day, minute = rules.clock(game_minutes, content.start_minute_of_day)
+    out: list[Expectation] = []
+
+    def when(start: int, end: int | None) -> tuple[str, bool]:
+        if start <= minute and (end is None or minute < end):
+            return ("now" if start == minute else f"now, since {start // 60:02d}:{start % 60:02d}"), True
+        ahead = start - minute
+        return (f"in {ahead} min" if ahead < 60 else f"at {start // 60:02d}:{start % 60:02d}"), False
+
+    for entry in schedule.on_day(content, day) if content.timetable else []:
+        start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
+        if end <= minute or start - minute > EXPECT_AHEAD or entry.location_id not in content.locations:
+            continue
+        label, now = when(start, end)
+        out.append(Expectation(what=entry.what, place=content.locations[entry.location_id].name,
+                               location_id=entry.location_id, when=label, now=now,
+                               here=entry.location_id == location_id, starts=start))
+    names = {loc.name: key for key, loc in content.locations.items()}
+    for a in appointments:
+        start = schedule.minute_of(a.time)
+        if a.place not in names or not (a.now or (a.day == day and 0 < start - minute <= EXPECT_AHEAD)):
+            continue
+        label, _ = when(start, None)
+        out.append(Expectation(what=a.what + (f" with {a.who}" if a.who else ""), place=a.place,
+                               location_id=names[a.place], when="now" if a.now else label, now=a.now,
+                               here=names[a.place] == location_id, starts=start))
+    if content.curfew is not None and circle_id in content.circles:
+        start = schedule.minute_of(content.curfew[0])
+        room = content.circles[circle_id].common_room
+        on = schedule.curfew(content, minute)
+        if (on or 0 < start - minute <= 60) and room in content.locations:
+            label = "now" if on else f"in {start - minute} min"
+            out.append(Expectation(what="Curfew: be in your common room", place=content.locations[room].name,
+                                   location_id=room, when=label, now=on, here=room == location_id, starts=start))
+    return sorted(out, key=lambda x: (not x.now, x.starts))
+
+
 class StatusResult(BaseModel):
     model_config = _FROZEN
 
@@ -302,6 +359,7 @@ class StatusResult(BaseModel):
     duel: str | None = None  # "Wendel Pfaff, 1 to 0" while a duel is on (decision 268)
     family: str = ""  # a key of the content's families (decision 280)
     gender: str = ""  # set at creation (decision 293)
+    expected: list[Expectation] = []  # what is expected of the character now or soon (decision 296)
 
 
 def thread_changes(conn: sqlite3.Connection, campaign_id: str) -> dict[str, tuple[int, str]]:
@@ -589,6 +647,7 @@ def status(
         circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
         agenda=agenda_lines(content, game_minutes) + [_appointment_line(a, content) for a in appointments],
         appointments=appointments,
+        expected=expectations(content, game_minutes, player["location_id"], player["circle"], appointments),
         demerits=player["demerits"],
         grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
         calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),
