@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -576,6 +576,21 @@ END;
 """
 SCHEMA += GROWN
 MIGRATIONS[28] = GROWN
+# decision 291: the author edits grown places and lore in the vault; recall follows
+GROWN_EDITS = """
+CREATE TRIGGER IF NOT EXISTS recall_grown_up AFTER UPDATE OF name, description ON grown_place BEGIN
+    DELETE FROM recall WHERE rowid = old.rowid * 8;
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.rowid * 8,
+        new.name || ': ' || new.description, new.campaign_id, '', 'lore', new.game_minutes, NULL);
+END;
+CREATE TRIGGER IF NOT EXISTS recall_lore_up AFTER UPDATE OF about, text ON lore BEGIN
+    DELETE FROM recall WHERE rowid = old.lore_id * 8 + 7;
+    INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day) VALUES (new.lore_id * 8 + 7,
+        new.about || ': ' || new.text, new.campaign_id, '', 'lore', new.game_minutes, NULL);
+END;
+"""
+SCHEMA += GROWN_EDITS
+MIGRATIONS[29] = GROWN_EDITS
 MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
                   " ALTER TABLE npc ADD COLUMN home TEXT; ALTER TABLE npc ADD COLUMN circle TEXT")  # decision 284
 MIGRATIONS[24] = RECALL + """

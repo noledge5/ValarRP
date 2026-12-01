@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 ARG VALAR_VERSION=""
 ARG VALAR_BUILT=""
 ENV VALAR_VERSION=$VALAR_VERSION VALAR_BUILT=$VALAR_BUILT
-RUN pip install --no-cache-dir "pydantic>=2.7,<3" "pyyaml>=6,<7"
+RUN pip install --no-cache-dir "pydantic>=2.7,<3" "pyyaml>=6,<7" "wsgidav>=4.3,<5"
 
 WORKDIR /app
 COPY valar/ valar/

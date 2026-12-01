@@ -683,3 +683,27 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      twenty-one, first-years "young woman", "young man"), the own-questline prompt and the portrait prompts say so.
      The storyteller prompt no longer has a content line; the engine sets no content rules of its own. The saves of
      the fifteen-year-olds were deleted by the author's wish; new characters start at the college.
+
+291. **The vault: the world as Obsidian notes, fed by play, tended between sessions** (asked by the author: "attach an
+     obsidian vault to the world knowledge so i can better tend to it between sessions ... the vault should be fed
+     live by play, and reachable through my tailscale devices ... written world is editable there and secrets
+     flagged somehow so i can avoid to open them"). `valar/vault.py`, the folder `daten/vault`:
+     - The written world as notes: places, the cast, the Circles, the world text, the wiki pages. The repo seeds them;
+       from then on the vault is the written world. A note the author has not touched follows the repo when the repo
+       changes it; an edited one stays. The game reads the notes when they change (at most once a second) and lays
+       them over the content: names (the file name), descriptions (the text), titles, wishes and fears, Circle and
+       home, thread truths, traces, words and stakes, the world text of the prompt, the wiki. Ids, map, routes and
+       timetable stay in the repo. Edits that do not hold together (an unknown place, a broken wiki page) are listed
+       in `_Problems.md`, and the written version counts until they are fixed.
+     - Play feeds `Games/<character>/` after every turn: people met, places grown, lore (one line each, with its id
+       hidden in an Obsidian comment), bonds and the journal. At the start of the next turn the game takes the author's
+       edits, noticed by a checksum of what it last wrote (`vault-index.json`): changed people and places, lore lines
+       changed, deleted or added, a new person (a note with a template) or a new place (a note with `near`: a link
+       to a written place). New people and places go through the same resolvers as the model's (decision 289).
+     - Secrets apart: thread truths, people's secrets and the character's own story live under `Secrets/`, tagged
+       spoiler, and link to nothing, so no backlink or graph shows them; Obsidian can exclude the folder.
+     - Reach: the game serves the vault over WebDAV at `/vault/` on its own port (wsgidav), for Obsidian with the
+       Remotely Save plugin on every device of the Tailscale network; no login, like the game (decision 183).
+     - A written place's own sentence now stands in the prompt before the page of the area it belongs to: the prompt
+       had only the castle's page for every room of the castle, so an edit of a room would have reached nobody.
+     - Schema 30: recall follows edits of grown places and lore (update triggers).

@@ -144,12 +144,15 @@ def build_context(
 
     candidates: list[tuple[str, str, list[tuple[Level, str]]]] = []
 
-    # decision 289: a place grown in play is its own sentence, off the written place whose page follows
+    # decision 289: a place grown in play is its own sentence, off the written place whose page follows; decision 291:
+    # a written place too (its page is often the whole castle's), so what the author writes of it reaches the story
     location = content.locations.get(seen.location_id)
     if location is not None and location.grown:
         parent = content.locations[location.parent_id].name
         candidates.append(("ort", f"grown:{location.location_id}", [("full", f"{location.name} (off {parent}):"
                                                                               f" {location.description}")]))
+    elif location is not None:
+        candidates.append(("ort", f"place:{location.location_id}", [("full", f"{location.name}: {location.description}")]))
     # 1. Ort: die Seite des Orts ganz, mit dem, was die Figur über ihn weiß.
     place = _place_page(world, content, seen.location_id)
     if place is not None:

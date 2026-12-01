@@ -82,6 +82,7 @@ def test_1_same_state_same_context_in_fixed_order(conn, scene, test_wiki):
 
     assert first == again
     assert keys(first) == [
+        ("ort", "place:guild_hall", "full"),  # decision 291: the place's own sentence, before its page
         ("ort", "testdorf", "full"),
         ("genannt", "sumpfkraut", "full"),
         ("vorkommen", "wolf", "summary"),
@@ -176,8 +177,8 @@ def test_3_words_only_count_whole(conn, scene, test_wiki):
 def test_4_one_sentence_is_the_default_full_text_only_for_place_and_topic(conn, scene, test_wiki):
     built = build(conn, test_wiki)
     levels = {item.key: item.level for item in built.items}
-    assert levels["testdorf"] == "full"
-    assert {level for key, level in levels.items() if key != "testdorf"} == {"summary"}
+    assert levels["testdorf"] == "full" and levels["place:guild_hall"] == "full"  # decision 291
+    assert {level for key, level in levels.items() if key not in ("testdorf", "place:guild_hall")} == {"summary"}
 
 
 # --- 5: Nachschlagen ---

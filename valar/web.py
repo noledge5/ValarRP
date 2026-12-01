@@ -45,7 +45,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rewind, rules, templates, turn_pipeline, webview
+from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rewind, rules, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -158,7 +158,10 @@ class App:
         transport: llm.Transport | None = None,  # Tests: Attrappe statt Netz
         environ: Mapping[str, str] = os.environ,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        with_vault: bool = False,  # decision 291: the world as notes in daten/vault, served over WebDAV
     ) -> None:
+        self.vault: vault.Vault | None = None
+        self.dav = None
         self.data_dir = Path(data_dir)
         self.db_path = self.data_dir / DB_FILE
         self.settings_path = Path(settings_path) if settings_path else self.data_dir / SETTINGS_FILE
@@ -189,10 +192,42 @@ class App:
             if not conn.execute("SELECT 1 FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone():
                 apply.create_campaign(conn, campaign_id)
         backup.daily(self.db_path, self.now())  # decision 263
+        self.vault = vault.Vault(self.data_dir, content, SETTING.wiki_dir, SETTING.world) if with_vault else None
+        self.dav = vault_dav(self.vault.root) if self.vault is not None else None
+
+    @property
+    def content(self) -> Content:
+        """The written content, with the author's edits from the vault when there is one (decision 291)."""
+        return self.vault.world()[0] if self.vault is not None else self._content
+
+    @content.setter
+    def content(self, value: Content) -> None:
+        self._content = value
+
+    @property
+    def wiki(self) -> Wiki | None:
+        if self.vault is not None:
+            return self.vault.world()[2] or self._wiki
+        return self._wiki
+
+    @wiki.setter
+    def wiki(self, value: Wiki | None) -> None:
+        self._wiki = value
+
+    def sync_vault(self, conn: sqlite3.Connection, campaign_id: str) -> None:
+        if self.vault is not None:
+            self.vault.sync(conn, campaign_id, self.content)
 
     # --- WSGI ---
 
     def __call__(self, environ: dict, start_response: Callable) -> list[bytes]:
+        path = environ.get("PATH_INFO") or ""
+        if self.dav is not None and (path == "/vault" or path.startswith("/vault/")):  # decision 291
+            if self._host(environ) not in self.hosts:
+                start_response("400 Bad Request", [("Content-Type", "text/plain")])
+                return [b"Unknown host name."]
+            environ.setdefault("SCRIPT_NAME", "")
+            return self.dav(environ, start_response)
         wants_json = (environ.get("PATH_INFO") or "").endswith(("/zug", "/fehler")) or asks_json(environ)
         try:
             response = self.handle(environ)
@@ -609,9 +644,12 @@ class App:
             now=self.now,
             call_log=self.journal.calls(player_id=player_id, request_id=request_id),
         )
+        extra = {}
+        if self.vault is not None and settings.pipeline == "one_call":  # the world text as the author keeps it (291)
+            extra["prompt"] = turn_pipeline.load_story_prompt(world=self.vault.world()[1])
         master = turn_pipeline.make_game_master(
             settings.pipeline, conn, client, campaign_id=self._campaign(conn, player_id), player_id=player_id, content=self.content,
-            wiki=self.wiki,
+            wiki=self.wiki, **extra,
         )
         return master, None
 
@@ -685,6 +723,7 @@ class App:
             backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
         with self.lock, closing(self._connect()) as conn:
             campaign_id = self._player(conn, player_id)
+            self.sync_vault(conn, campaign_id)  # decision 291: the author's edits first
             point = None
             if not opening and not known_request(conn, campaign_id, request_id):  # decision 275
                 kind = "" if roll else (form.get("art") if form.get("art") in ("rede", "regie") else "handlung")
@@ -702,6 +741,7 @@ class App:
             finally:
                 if point is not None and not known_request(conn, campaign_id, request_id):
                     rewind.drop(point)  # the input left no turn behind: nothing to take back
+            self.sync_vault(conn, campaign_id)  # decision 291: what the turn changed, into the notes
             result = session.last_result
             if result is None or not result.replayed:  # erneut gesendet: die Vorschläge von damit bleiben
                 self.ideas[player_id] = result.ideas if result else ()
@@ -1439,6 +1479,25 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 {body}</body></html>"""
 
 
+def vault_dav(root: Path):
+    """The vault over WebDAV at /vault/ (decision 291), for Obsidian on every device in the Tailscale network; no
+    login, like the game itself (decision 183: never open it to the internet)."""
+    from wsgidav.wsgidav_app import WsgiDAVApp  # only the server needs it
+
+    return WsgiDAVApp({
+        "provider_mapping": {"/vault": str(root)},
+        "simple_dc": {"user_mapping": {"*": True}},
+        "http_authenticator": {"domain_controller": None, "accept_basic": True, "accept_digest": False,
+                               "default_to_digest": False},
+        "cors": {"allow_origin": "*"},
+        "dir_browser": {"enable": True},
+        "lock_storage": True,
+        "property_manager": True,
+        "verbose": 1,
+        "logging": {"enable": False},
+    })
+
+
 class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
     daemon_threads = True
 
@@ -1455,7 +1514,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--modell", metavar="TOML", help="model settings (default: DATEN/modelle.toml)")
     args = parser.parse_args(argv)
-    app = App(args.daten, hosts=args.hosts.split(","), settings_path=args.modell)
+    app = App(args.daten, hosts=args.hosts.split(","), settings_path=args.modell, with_vault=True)
     with make_server(args.adresse, args.port, app, server_class=ThreadingWSGIServer) as server:
         print(f"ValarRP runs on http://{args.adresse}:{args.port}/ · allowed hosts: {', '.join(sorted(app.hosts))}", flush=True)
         try:

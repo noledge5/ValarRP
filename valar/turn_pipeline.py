@@ -186,9 +186,11 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
     return (Storyteller if pipeline == "one_call" else GameMaster)(conn, client, **kwargs)
 
 
-def load_story_prompt(path: Path = PROMPT_PATH) -> str:
+def load_story_prompt(path: Path = PROMPT_PATH, world: str | None = None) -> str:
+    """The storyteller's prompt; `world`: the world text as the author keeps it in the vault (decision 291)."""
     text = path.read_text(encoding="utf-8").strip()
-    return text.replace("{world}", SETTING.world or "-").replace("{language}", SETTING.rules.language)
+    return text.replace("{world}", (world if world is not None else SETTING.world) or "-").replace(
+        "{language}", SETTING.rules.language)
 
 
 @dataclass
