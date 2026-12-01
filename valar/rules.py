@@ -367,6 +367,16 @@ def weather_of_day(seed: int, day: int) -> Weather:
     return CALM if day <= 1 else weather(weather_roll(seed, day))
 
 
+# decision 294: what the body carries weighs on every roll: (light, serious) per kind; all together at most BODY_MALUS_MAX
+BODY_MALUS = {"injury": (0, 2), "illness": (1, 2), "drink": (1, 2), "exhaustion": (1, 2), "other": (0, 1)}
+BODY_MALUS_MAX = 4
+
+
+def body_malus(conditions: list[tuple[str, bool]]) -> int:
+    """The malus of the character's conditions, as a positive number: (kind, serious) pairs."""
+    return min(BODY_MALUS_MAX, sum(BODY_MALUS.get(kind, (0, 1))[int(serious)] for kind, serious in conditions))
+
+
 def check_malus(skill_id: str, hunger: int, exhaustion_stage: int, today: Weather) -> int:
     """Malus beim Öffnen einer Probe: Hunger und Erschöpfung zählen zusammen, dazu das Wetter."""
     malus = CONDITION_MALUS[hunger] + CONDITION_MALUS[exhaustion_stage] + today.checks

@@ -622,7 +622,7 @@ def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
 
 PING_TIMEOUT_S = 10  # Modellliste
 PING_CALL_TIMEOUT_S = 20  # Mini-Aufruf: ein überlastetes Modell braucht länger, die Seite soll nicht ewig warten
-PING_MESSAGES = [{"role": "user", "content": "Antworte nur mit: OK"}]
+PING_MESSAGES = [{"role": "user", "content": "Reply only with: OK"}]
 PING_MAX_TOKENS = 5
 
 
@@ -852,7 +852,8 @@ def _problems(error: ValidationError) -> str:
 
 def _correction(error: ValidationError) -> str:
     """Der Hinweis für den einen Wiederholungsversuch: was am JSON nicht passte, ohne die Eingabe zu wiederholen."""
-    return f"Die Antwort passt nicht zum Schema ({_problems(error)}). Antworte nur mit gültigem JSON nach dem Schema."
+    # decision 294: in English like every instruction (the game is English, decision 292)
+    return f"The reply does not fit the schema ({_problems(error)}). Reply only with valid JSON that fits the schema."
 
 
 def _error_body(response: HttpResponse) -> str | None:

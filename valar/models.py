@@ -120,7 +120,7 @@ class MeetNpc(BaseModel):
     wants: str = Field(default="", max_length=200)  # was er will, je ein Satz (Entscheidung 197)
     fears: str = Field(default="", max_length=200)
     circle: str | None = None  # a student's Circle, when the story names it (decision 284)
-    # decision 292: nobody is born nice by default; a person grown in play has edges like the written ones
+    # decision 293: nobody is born nice by default; a person grown in play has edges like the written ones
     gender: str = Field(default="", max_length=20)
     temperament: str = Field(default="", max_length=200)
     lines: str = Field(default="", max_length=200)
@@ -176,6 +176,43 @@ class OpenPlace(BaseModel):
     name: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=1, max_length=200)
     near: str | None = None
+
+
+ConditionKind = Literal["injury", "illness", "drink", "exhaustion", "other"]
+
+
+class NoteCondition(BaseModel):
+    """What a body carries for a while (decision 294): an injury, an illness, drink, exhaustion. For the character
+    (npc_id None) or a person here; `by_character`: the character did it, and the person thinks worse of them."""
+
+    model_config = _STRICT
+
+    type: Literal["note_condition"] = "note_condition"
+    npc_id: str | None = None
+    kind: ConditionKind
+    text: str = Field(min_length=1, max_length=120)
+    serious: bool = False
+    hours: int = Field(ge=1, le=24 * 60)
+    by_character: bool = False
+
+
+class NoteState(BaseModel):
+    """Where a person stands now (decision 294): what they are doing, their mood, what is unfinished."""
+
+    model_config = _STRICT
+
+    type: Literal["note_state"] = "note_state"
+    npc_id: str = Field(min_length=1)
+    text: str = Field(min_length=1, max_length=200)
+
+
+class NoteDeed(BaseModel):
+    """Something the character did that others would talk about (decision 294); those here saw it."""
+
+    model_config = _STRICT
+
+    type: Literal["note_deed"] = "note_deed"
+    text: str = Field(min_length=1, max_length=200)
 
 
 class KeepLore(BaseModel):
@@ -462,7 +499,10 @@ Action = Annotated[
     | SneakMove
     | PassTime
     | OpenPlace
-    | KeepLore,
+    | KeepLore
+    | NoteCondition
+    | NoteState
+    | NoteDeed,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -571,7 +611,7 @@ class CreateNpc(BaseModel):
     role: Literal["teacher", "student", "staff"] | None = None  # decision 284
     home: str | None = None
     circle: str | None = None
-    edges: str = Field(default="", max_length=600)  # decision 292
+    edges: str = Field(default="", max_length=600)  # decision 293
 
 
 class SetBond(BaseModel):
@@ -611,6 +651,43 @@ class AddPlace(BaseModel):
     parent_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
+
+
+class AddCondition(BaseModel):
+    """A condition (decision 294): `npc_id` None is the character."""
+
+    model_config = _STRICT
+
+    type: Literal["add_condition"] = "add_condition"
+    npc_id: str | None = None
+    kind: ConditionKind
+    text: str = Field(min_length=1)
+    serious: bool = False
+    since: int = Field(ge=0)
+    until: int = Field(ge=0)
+
+
+class SetNpcState(BaseModel):
+    """A person's current state (decision 294)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_npc_state"] = "set_npc_state"
+    npc_id: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    at: int = Field(ge=0)
+
+
+class AddDeed(BaseModel):
+    """A deed of the character and who saw it (decision 294)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_deed"] = "add_deed"
+    text: str = Field(min_length=1)
+    location_id: str = Field(min_length=1)
+    witnesses: tuple[str, ...] = ()
+    at: int = Field(ge=0)
 
 
 class AddLore(BaseModel):
@@ -1059,7 +1136,10 @@ Effect = Annotated[
     | AddTalk
     | SetDuel
     | AddPlace
-    | AddLore,
+    | AddLore
+    | AddCondition
+    | SetNpcState
+    | AddDeed,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -1109,6 +1189,7 @@ RejectCode = Literal[
     "duel_on",
     "no_duel", "not_at_stake", "already_gone", "not_vanished",
     "no_room", "place_known", "locked", "lore_known",  # decision 289
+    "npc_not_here", "condition_known",  # decision 294
 ]
 
 

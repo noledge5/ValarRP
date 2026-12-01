@@ -14,9 +14,15 @@ from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
     Action,
+    AddCondition,
+    AddDeed,
     AddLore,
+    SetNpcState,
     AddPlace,
     KeepLore,
+    NoteCondition,
+    NoteDeed,
+    NoteState,
     OpenPlace,
     AddFact,
     AddItems,
@@ -561,6 +567,12 @@ def _resolve(
             return _resolve_open_place(conn, campaign_id, player_id, action, content)
         case KeepLore():  # decision 289
             return _resolve_keep_lore(conn, campaign_id, player_id, action)
+        case NoteCondition():  # decision 294
+            return _resolve_note_condition(conn, campaign_id, player_id, action)
+        case NoteState():
+            return _resolve_note_state(conn, campaign_id, player_id, action)
+        case NoteDeed():
+            return _resolve_note_deed(conn, campaign_id, player_id, action)
         case _:
             raise TypeError(f"No resolver for action {type(action).__name__}")
 
@@ -952,6 +964,13 @@ def _check_player(conn: sqlite3.Connection, campaign_id: str, player_id: str) ->
     ).fetchone()
 
 
+def body_conditions(conn: sqlite3.Connection, campaign_id: str, player_id: str, now: int) -> list[tuple[str, bool]]:
+    """The character's conditions that hold now (decision 294): (kind, serious)."""
+    return [(row[0], bool(row[1])) for row in conn.execute(
+        "SELECT kind, serious FROM body_condition WHERE campaign_id = ? AND player_id = ? AND npc_id IS NULL"
+        " AND since <= ? AND until > ?", (campaign_id, player_id, now, now))]
+
+
 def player_bonus(conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row, skill_id: str) -> int:
     """Bonus der Spielfigur in einem Skill (MECH-01 ohne Wurf), mit Skillwert 0 ohne eigene Zeile."""
     row = conn.execute(
@@ -986,6 +1005,7 @@ def _open_roll(
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
     malus = rules.check_malus(skill_id, player["hunger"], stage, _weather_today(conn, campaign_id, content))
     malus -= player["burn"]  # storm-burn weighs on every check until the next sleep (decision 255)
+    malus -= rules.body_malus(body_conditions(conn, campaign_id, player["player_id"], now))  # decision 294
     bonus = player_bonus(conn, campaign_id, player, skill_id) + malus + extra_bonus
     # Es zählt die Szene beim Öffnen (Entscheidung 58).
     scene = rules.scene_start(player["arrived_at"], now, content.start_minute_of_day)
@@ -1645,6 +1665,50 @@ def _resolve_keep_lore(conn: sqlite3.Connection, campaign_id: str, player_id: st
     if len(rows) >= places.MAX_LORE:
         return Rejected("no_room", "Enough is known.")
     return Accepted([AddLore(about=" ".join(action.about.split()), text=text)])
+
+
+def _resolve_note_condition(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NoteCondition) -> Resolution:
+    """A condition for the character or a person here (decision 294). The same condition twice at once is kept once."""
+    player = _check_player(conn, campaign_id, player_id)
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    if action.npc_id is not None:
+        npc = conn.execute("SELECT location_id, gone FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                           (campaign_id, action.npc_id)).fetchone()
+        if npc is None or npc["gone"] is not None:
+            return Rejected("unknown_npc", "There is no such person.")
+        if npc["location_id"] != player["location_id"]:
+            return Rejected("npc_not_here", "That person is not here.")
+    now = _game_minutes(conn, campaign_id)
+    text = " ".join(action.text.split())
+    same = conn.execute("SELECT 1 FROM body_condition WHERE campaign_id = ? AND npc_id IS ? AND player_id = ?"
+                        " AND until > ? AND lower(text) = lower(?)", (campaign_id, action.npc_id, player_id, now, text))
+    if same.fetchone() is not None:
+        return Rejected("condition_known", "That is known already.")
+    return Accepted([AddCondition(npc_id=action.npc_id, kind=action.kind, text=text, serious=action.serious, since=now,
+                                  until=now + action.hours * 60)])
+
+
+def _resolve_note_state(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NoteState) -> Resolution:
+    """Where a person stands now (decision 294); anyone known, here or not (a catch-up tells of them)."""
+    if _check_player(conn, campaign_id, player_id) is None:
+        return Rejected("unknown_player", "There is no such character.")
+    npc = conn.execute("SELECT gone FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
+    if npc is None or npc["gone"] is not None:
+        return Rejected("unknown_npc", "There is no such person.")
+    return Accepted([SetNpcState(npc_id=action.npc_id, text=" ".join(action.text.split()), at=_game_minutes(conn, campaign_id))])
+
+
+def _resolve_note_deed(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NoteDeed) -> Resolution:
+    """A deed of the character (decision 294): those here saw it, as the code knows who is here."""
+    player = _check_player(conn, campaign_id, player_id)
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    witnesses = tuple(row[0] for row in conn.execute(
+        "SELECT npc_id FROM npc WHERE campaign_id = ? AND location_id = ? AND gone IS NULL ORDER BY npc_id",
+        (campaign_id, player["location_id"])))
+    return Accepted([AddDeed(text=" ".join(action.text.split()), location_id=player["location_id"], witnesses=witnesses,
+                             at=_game_minutes(conn, campaign_id))])
 
 
 def _resolve_note_place(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NotePlace) -> Resolution:

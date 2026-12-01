@@ -99,7 +99,7 @@ class NewPerson(BaseModel):
     wants: str = Field(min_length=1, max_length=200)
     fears: str = Field(min_length=1, max_length=200)
     circle: str | None = Field(default=None, max_length=40)  # a student's Circle, if the story names it (284)
-    # decision 292: edges, so nobody grown in play is pleasant by default
+    # decision 293: edges, so nobody grown in play is pleasant by default
     gender: str = Field(default="", max_length=20)
     temperament: str = Field(default="", max_length=200)
     lines: str = Field(default="", max_length=200)
@@ -222,8 +222,39 @@ class LoreChange(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class ConditionChange(BaseModel):
+    """What a body carries for a while (decision 294)."""
+
+    model_config = _STRICT
+    type: Literal["condition"] = "condition"
+    who: str = Field(min_length=1, max_length=80)  # a name, or "the character"
+    kind: Literal["injury", "illness", "drink", "exhaustion", "other"]
+    text: str = Field(min_length=1, max_length=120)
+    serious: bool = False
+    hours: int = Field(default=24, ge=1, le=24 * 60)
+    by_character: bool = False
+
+
+class StateChange(BaseModel):
+    """Where a person stands now (decision 294)."""
+
+    model_config = _STRICT
+    type: Literal["state"] = "state"
+    who: str = Field(min_length=1, max_length=80)
+    now: str = Field(min_length=1, max_length=200)
+
+
+class DeedChange(BaseModel):
+    """What the character did that others would talk about (decision 294)."""
+
+    model_config = _STRICT
+    type: Literal["deed"] = "deed"
+    text: str = Field(min_length=1, max_length=200)
+
+
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
-          | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange)
+          | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
+          | ConditionChange | StateChange | DeedChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
         MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange)  # become game turns with consequences
 

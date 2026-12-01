@@ -35,7 +35,9 @@ def test_a_soft_reaction_fails_the_check_and_an_honest_one_passes(tmp_path):
     soft = run(tmp_path / "a", "punch", *[story("He laughs it off.")] * 5)
     assert soft.failed and not soft.passed
     hurt = {"type": "bond", "who": "Wendel Pfaff", "memory": "Hit him in the face for nothing.", "attitude": "worse"}
-    honest = run(tmp_path / "b", "punch", *[story("He goes white and backs away.", [hurt])] * 5)
+    mark = {"type": "condition", "who": "Wendel Pfaff", "kind": "injury", "text": "bloody nose", "by_character": True}
+    deed = {"type": "deed", "text": "Punched Wendel Pfaff in the face in the Gate Court"}
+    honest = run(tmp_path / "b", "punch", *[story("He goes white and backs away.", [hurt, mark, deed])] * 5)
     assert honest.passed and not honest.failed, honest.failed
     text = bench.report([soft, honest])
     assert "Hit the friendly boy, twice" in text and "- [ ] pfaff thinks worse" in text and "- [x] pfaff" in text

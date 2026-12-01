@@ -5,6 +5,7 @@ Budget. Gleicher Spielstand und gleiche Eingabe ergeben denselben Kontext. Wisse
 kennt, stehen nie darin. Der Kontextbauer liest nur.
 """
 
+import json
 import math
 import re
 import sqlite3
@@ -27,6 +28,8 @@ SUMMARY_CHARS = 240  # Ersatz, wenn eine Seite keine `description` hat
 HINT_EVERY = 5
 TRUTH_AFTER = THREAD_TRUTH_AFTER
 RECENT_DAYS = 7
+CATCH_UP_MINUTES = 12 * 60  # apart this long: the storyteller tells how a person moved on (decision 294)
+MAX_SEEN_DEEDS = 3  # what a person saw the character do, newest first (decision 294)
 CROWD = 5  # more people here than this: a thread's person counts only when named
 
 Level = Literal["full", "summary"]
@@ -161,7 +164,7 @@ def build_context(
     # Hintergrund und persönlicher Gegenstand der Figur (weicher Zustand aus der Erschaffung, Entscheidung 151).
     family = content.families.get(status.family)  # decision 280
     if status.background or status.keepsake or family or status.gender:
-        parts = [f"The character is a {status.gender}."] if status.gender else []  # decision 292
+        parts = [f"The character is a {status.gender}."] if status.gender else []  # decision 293
         parts += [f"Family: {family.name}. {family.description}"] if family else []
         parts += [f"Background: {status.background}"] if status.background else []
         parts += [f"Keepsake: {status.keepsake}"] if status.keepsake else []
@@ -177,6 +180,14 @@ def build_context(
     if lore:
         candidates.append(("geschehen", "lore", [("full", "Set down earlier (true): " + " ".join(
             line if line.endswith((".", "!", "?")) else line + "." for line in lore))]))
+
+    # decision 294: what the character's body carries now
+    status_minutes = status.clock.game_minutes
+    carries = queries.player_body(conn, campaign_id, player_id, status_minutes)
+    if carries:
+        candidates.append(("figur", "body", [("full", "The character carries: " + ", ".join(carries)
+                                               + ". It shows, and it weighs on rolls.")]))
+    seen_deeds = deeds_seen(conn, campaign_id, player_id)
 
     # 2. Anwesende NPCs, mit dem Satz ihrer Vorlage, was sie wollen und fürchten, Haltung und Gedächtnis (197).
     present = {npc.npc_id: npc for npc in seen.npcs}
@@ -205,10 +216,21 @@ def build_context(
         if npc.npc_id not in close:  # decision 281: in a crowd only the named get their whole line
             candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", f"{npc.name} ({role}).{bond}")]))
             continue
-        # decision 292: how they meet what is done to them; a game begun before the edges takes them from the cast
+        # decision 293: how they meet what is done to them; a game begun before the edges takes them from the cast
         written = edges_text("", member.temperament, member.lines, member.pull) if member and not npc.edges else ""
         edges = f" {npc.edges or written}" if npc.edges or written else ""
-        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{bond}{past}{secret}"
+        # decision 294: what their body carries, where they stand now, and a catch-up after time apart
+        body = f" Carries: {', '.join(npc.body)}." if npc.body else ""
+        now_line = f" Now: {npc.state}" if npc.state else ""
+        apart = (status_minutes - npc.last_met) if npc.last_met is not None else None
+        if apart is not None and apart >= CATCH_UP_MINUTES and (npc.state_at is None or npc.state_at <= npc.last_met):
+            catch_up = (f" Last with the character {_ago(apart)}: tell in passing how they moved on since, true to their"
+                        " edges and what passed between them, and record it with state.")
+        else:
+            catch_up = ""
+        saw = seen_deeds.get(npc.npc_id, [])
+        witnessed = f" Saw the character: {' '.join(saw)}" if saw else ""
+        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{body}{now_line}{bond}{past}{witnessed}{catch_up}{secret}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
     # The written cast who are not here, one line each, so the model uses them and invents no doubles (254).
@@ -396,6 +418,26 @@ def _summary(page: Page) -> str:
         return f"{page.title}: {page.description}"
     text = " ".join(flat_text(page.body).split())
     return f"{page.title}: {text[:SUMMARY_CHARS].rstrip()}{'…' if len(text) > SUMMARY_CHARS else ''}"
+
+
+def _ago(minutes: int) -> str:
+    """"two days ago", "a few hours ago" (decision 294)."""
+    days = minutes // (24 * 60)
+    if days >= 2:
+        return f"{days} days ago"
+    return "a day ago" if days == 1 else "half a day ago"
+
+
+def deeds_seen(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> dict[str, list[str]]:
+    """What each person saw the character do (decision 294): npc_id -> deeds, oldest first, at most MAX_SEEN_DEEDS."""
+    out: dict[str, list[str]] = {}
+    for text, witnesses in conn.execute("SELECT text, witnesses FROM deed WHERE campaign_id = ? AND player_id = ?"
+                                        " ORDER BY deed_id DESC", (campaign_id, player_id)):
+        line = text if text.endswith((".", "!", "?")) else text + "."
+        for npc_id in json.loads(witnesses):
+            if len(out.setdefault(npc_id, [])) < MAX_SEEN_DEEDS:
+                out[npc_id].insert(0, line)
+    return out
 
 
 def _levels(page: Page, known: list[str], *, full: bool = False) -> list[tuple[Level, str]]:

@@ -1,4 +1,4 @@
-"""Edges for every person and the character's gender (decision 292)."""
+"""Edges for every person and the character's gender (decision 293)."""
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.helpers import FakeTransport
@@ -15,7 +15,7 @@ def alone_with(conn, *npc_ids):
     conn.execute("UPDATE player SET location_id = 'library'")
     conn.execute("UPDATE npc SET location_id = 'storm_hall'")
     for npc_id in npc_ids:
-        conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = ?", (npc_id,))
+        conn.execute("UPDATE npc SET location_id = 'library', follows = ? WHERE npc_id = ?", (PLAYER, npc_id))
 
 
 def test_every_written_person_has_edges():

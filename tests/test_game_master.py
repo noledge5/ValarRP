@@ -214,7 +214,7 @@ def test_2_an_action_outside_the_offer_is_an_invalid_answer(conn, scene, test_wi
     transport = FakeTransport(decide(bad), decide({"type": "sleep"}), tell())
     result = master(conn, test_wiki, transport).play("r1", "Ich tu was.")
     assert result.turn.effects[-1].type == "rest" and len(transport.requests) == 3
-    assert "passt nicht zum Schema" in transport.requests[1]["body"]["messages"][-1]["content"]
+    assert "does not fit the schema" in transport.requests[1]["body"]["messages"][-1]["content"]
 
 
 def test_2_the_narration_cannot_carry_hard_values(conn, scene, test_wiki):

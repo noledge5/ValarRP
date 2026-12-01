@@ -172,7 +172,7 @@ def test_1_an_invalid_answer_gets_exactly_one_retry(conn, game, bad):
     assert (reply.value, reply.attempts) == (Sleep(), 2)
     retry = transport.requests[1]["body"]["messages"]
     assert retry[:2] == MESSAGES and retry[2] == {"role": "assistant", "content": bad}
-    assert retry[3]["role"] == "user" and "passt nicht zum Schema" in retry[3]["content"]
+    assert retry[3]["role"] == "user" and "does not fit the schema" in retry[3]["content"]
     assert [c[-1] for c in calls(conn)] == ["invalid", "ok"]
 
 

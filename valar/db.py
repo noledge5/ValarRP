@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 32
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS player (
     awake_since   INTEGER NOT NULL DEFAULT 0 CHECK (awake_since >= 0),
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
-    gender        TEXT NOT NULL DEFAULT '' CHECK (length(gender) <= 30),  -- set at creation (decision 292)
+    gender        TEXT NOT NULL DEFAULT '' CHECK (length(gender) <= 30),  -- set at creation (decision 293)
     circle        TEXT,  -- the academy Circle chosen at the Trial, else NULL (decision 254)
     demerits      INTEGER NOT NULL DEFAULT 0 CHECK (demerits >= 0),  -- toward the next detention (decision 265)
     -- magic (decision 255): charge as of game minute charge_at (it comes back by itself), storm-burn malus until the
@@ -346,7 +346,9 @@ CREATE TABLE IF NOT EXISTS npc (
     role          TEXT CHECK (role IN ('teacher', 'student', 'staff')),  -- met in play, moved by the timetable (284)
     home          TEXT,  -- where they are at night and in free time (decision 284)
     circle        TEXT,
-    edges         TEXT NOT NULL DEFAULT '' CHECK (length(edges) <= 600),  -- temperament, lines, pull (decision 292)
+    edges         TEXT NOT NULL DEFAULT '' CHECK (length(edges) <= 600),  -- temperament, lines, pull (decision 293)
+    state         TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200),  -- where they stand now (decision 294)
+    state_at      INTEGER,  -- game minute of the state
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 
@@ -593,7 +595,35 @@ END;
 """
 SCHEMA += GROWN_EDITS
 MIGRATIONS[29] = GROWN_EDITS
-# decision 292: the edges of a person, and the character's gender
+# decision 294: what bodies carry, what the character did and who saw it
+BODIES = """
+CREATE TABLE IF NOT EXISTS body_condition (
+    condition_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id  TEXT NOT NULL REFERENCES campaign (campaign_id),
+    npc_id       TEXT,  -- NULL: the character
+    player_id    TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('injury', 'illness', 'drink', 'exhaustion', 'other')),
+    text         TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 120),
+    serious      INTEGER NOT NULL DEFAULT 0 CHECK (serious IN (0, 1)),
+    since        INTEGER NOT NULL CHECK (since >= 0),
+    until        INTEGER NOT NULL CHECK (until >= since)
+) STRICT;
+CREATE INDEX IF NOT EXISTS body_condition_until ON body_condition (campaign_id, until);
+CREATE TABLE IF NOT EXISTS deed (
+    deed_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id  TEXT NOT NULL REFERENCES campaign (campaign_id),
+    player_id    TEXT NOT NULL,
+    text         TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 200),
+    location_id  TEXT NOT NULL,
+    witnesses    TEXT NOT NULL DEFAULT '[]',  -- npc_ids of those who saw it, JSON
+    game_minutes INTEGER NOT NULL CHECK (game_minutes >= 0),
+    spread       INTEGER NOT NULL DEFAULT 0 CHECK (spread IN (0, 1))  -- the night has carried it on (step 5)
+) STRICT;
+"""
+SCHEMA += BODIES
+MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
+    " ALTER TABLE npc ADD COLUMN state_at INTEGER"
+# decision 293: the edges of a person, and the character's gender
 MIGRATIONS[30] = ("ALTER TABLE npc ADD COLUMN edges TEXT NOT NULL DEFAULT '' CHECK (length(edges) <= 600);"
                   " ALTER TABLE player ADD COLUMN gender TEXT NOT NULL DEFAULT '' CHECK (length(gender) <= 30)")
 MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
