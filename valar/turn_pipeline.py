@@ -147,8 +147,9 @@ CHANGE_FORMS = (
     '- {"type": "sleep"}',
     '- {"type": "circle", "name": "Circle name"}: only when the player chooses their Circle at the Trial',
     '- {"type": "learn", "formula": "formula name"}: the character learns a formula that is taught here now',
-    '- {"type": "points", "by": "teacher or prefect here", "amount": 5 or -10, "reason": "short"}: Circle points for'
-    ' what the character did, given or taken by someone here who may (at most 20; the text names the same number)',
+    '- {"type": "points", "by": "teacher or prefect here", "amount": -5, "reason": "short"}: Circle points for what the'
+    ' character did, taken or given by someone here who may; amount below 0 takes points (-5: "five from Wardstone",'
+    ' "five more off"), above 0 gives them, only for merit (at most 20 either way; the text names the same number)',
     '- {"type": "appointment", "who": "name" or null, "place": "place name", "day": "today" or "tomorrow" or a weekday,'
     ' "at": "HH:MM", "what": "short"}: only when the character agrees to meet someone at a set time; the code keeps it',
     '- {"type": "thread", "key": "…", "outcome": "one sentence"}: only where a hidden thread in the state says so',
@@ -163,7 +164,8 @@ CHANGE_FORMS = (
     ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
     '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one sentence",'
     ' "wants": "one sentence", "fears": "one sentence", "circle": a student\'s Circle if the story says it, else null}',
-    '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}',
+    '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}: for each'
+    ' person the character\'s act touched; hurt, insulted, robbed, mocked or frightened is "worse"',
     '- {"type": "note", "kind": "fact" or "rumor", "text": "one sentence", "subject": "topic" or null,'
     ' "source": "name" or null}',
     '- {"type": "place", "text": "one sentence"}',

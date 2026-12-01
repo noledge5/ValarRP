@@ -1,0 +1,130 @@
+# ValarRP: language of the game
+
+A glossary of what the game is meant to be and the words we use for it. No implementation here: how things are built
+lives in `docs/DECISIONS.md`.
+
+## The promise
+
+**The promise**: A world that does not revolve around the player. People with their own minds react to what the
+character does, honestly and in proportion, and remember it, so that every choice has weight: the kind as much as
+the cruel. The world should feel like a simulation, not a guarded role-playing game.
+_Avoid_: story, adventure path, campaign arc (the game has no script).
+
+**Freedom**: The character may go anywhere and try anything. Freedom is the freedom to *try*; it never promises that
+an attempt works, is welcome or is forgiven.
+_Avoid_: "allowed", "permitted" (the game permits every attempt).
+
+**Reaction**: What the world does back: help, attraction, opposition, violence, penalties, gossip, indifference. A
+reaction is realistic when it fits the person and the act, is in proportion, and lasts.
+_Avoid_: "response" (a model output), "consequence" when only the immediate answer is meant.
+
+**Simulation** (as a feel): The world goes on by its own logic whether or not the player looks; people act on their
+own reasons, not to serve the scene or please the player.
+_Avoid_: "guardrails" for world logic (a guardrail stops the player; world logic answers them).
+
+**Tone**: Grounded and morally grey, like the whole of Valar: bright and dark sides, good and bad people
+everywhere. Adult life with its real things (ambition, money and class, sex and jealousy, drink, cruelty, abuse of
+power, debt, cheating). Kindness is real but earned and particular, never the default; violence is ugly and costly.
+_Avoid_: grimdark (not everyone is a monster), cosy (nobody is there to make the player feel good).
+
+## The world
+
+**The big map**: Regions, towns, roads and powers of Valar, as written. It is the truth; play never adds to it.
+
+**Grown places**: Everything below town level (a washroom, an inn, a farm, a ruin by the road, a bandit camp) may be
+imagined in play and is kept from then on.
+
+**Roaming**: All of Valar is reachable. Travel costs real time, money and risk; leaving the college counts as
+absence, and the college answers it.
+
+**Memory of play**: Everything set down in play (people met, places grown, lore, what was done and seen) is kept and
+recalled when it matters. The bigger and freer the world, the more the game rests on it.
+
+**Conditions**: What the body carries for a while, with a cause, a duration and an effect: injuries, exhaustion,
+hunger, drink and drugs, illness. They heal or pass in time, others can see them, and they hold for every person,
+not only the character. Shown as the character feels them, never as numbers.
+
+**Money and debt**: Money is counted to the penny and never appears from nowhere. It comes from family, work,
+selling, gambling or theft; how tight it is follows the character's family and choices. A debt is owed to a person
+(a student, a usurer, the college), who remembers it and collects it in their own way.
+
+## People
+
+**Temperament**: How a person meets what is done to them: fights back, holds a grudge, reports it, flees, crumbles,
+shrugs it off. Kindness is a temperament, not a debt to the player: a kind person hurt reacts as a hurt kind person.
+_Avoid_: "personality" for the sheet's flavour text.
+
+**Edges**: What a person's sheet must say besides flavour, wishes and fears: their temperament, their lines (what
+they will not stand for, and what they will do anyway) and their pull (what draws them to someone, what puts them
+off). A person without edges is filled in as pleasant; every person has them, written or grown in play.
+
+**Gender**: Every person has one, the character included (set at creation and kept as a fact); who a person is
+drawn to is part of their pull. Valar outside the college is a period society with hard expectations of men and
+women (church, guilds, villages); inside the college the gift counts for more, though not with everyone.
+
+**Attitude**: How a person feels about the character, as it stands now. It moves with what the character does and
+does not snap back on its own.
+
+**Initiative**: People start things on their own, for their own reasons: threats, theft, seduction, betrayal,
+violence. They do not wait for the character and do not need the scene to be about them.
+
+**The character's own**: What the world never decides: what the character feels, says, chooses or how they take
+what is done to them. The world may act *on* the character; the text then stops and the next move is the player's.
+
+**Harm**: What is done to a body lasts until it heals. Harm whose outcome is uncertain goes through a roll; death or
+maiming of the character only after a failed roll.
+
+**Reputation**: What people say about the character, as opposed to what each person remembers. It travels through
+people who could plausibly have talked, not to everyone at once, and it shapes how strangers meet the character.
+
+**The college as institution**: Answers like an institution, in steps: points, detention, a talk with the head of
+Circle, probation, expulsion. It never fights back like a person.
+
+**Expulsion**: Possible after grave or repeated acts and after warnings. It ends life at the college, not the game:
+the character goes on outside, and the world goes on with them.
+
+**The law**: Outside the college, the watch of the lake towns: fines, the stocks, a cell.
+
+## Time away
+
+**Current state**: Each person and place keeps where it stands now: where they are, what they are doing, their mood,
+what they know, what is unfinished. It is the truth until play changes it.
+
+**Catch-up**: When a person or place comes back into play after time away, the storyteller tells how they moved on
+in between, within what their state, their edges and the time passed allow; the result becomes their current state.
+The world does not run while nobody looks; it is caught up when someone does.
+
+**The night**: While the character sleeps, the world takes one turn for what spreads on its own: big events,
+witnesses talking, reputation travelling, the college acting. Only what has a live reason to move, moves.
+_Avoid_: "tick" for every person (people are caught up when met, not run every night).
+
+**Steering**: Pulling the player toward an intended scene through the story (a person urging "come on", a turn
+ending on a hook). The storyteller never steers: people urge only what they themselves want right now, and every
+turn ends on the world, not on a hook.
+
+**Expectations**: Outside the story, a side note shows the timetable and what is expected of the character now
+("Feast in the Great Hall in 30 minutes"), with a way to go there at once. Ignoring it is a choice; when the time
+comes, the character is late or misses it, and the world answers that.
+
+## Who decides
+
+**The storyteller**: The language model. It plays the people and chooses the shape of each reaction. A strong
+direction keeps it realistic: harsh, cold, neglectful or violent where the person and the act call for it.
+
+**The off-the-rails bench**: Fixed scenarios from the author's own play (violence, insolence, theft, seduction,
+truancy, the law, walking away, kindness to the outcast, being attacked first), run against every prompt or model
+change before it ships. Each is judged on feel by the author and on records by the game. The author's real play stays
+the final test.
+
+**Voice**: Plain and unsentimental, like a camera: it tells what happens and never judges or softens it. People
+talk like people (short, unfinished, evasive, sometimes silent) and show what they feel instead of explaining it.
+Short turns; longer only at a new place or a big moment. Violence, sex, cruelty and kindness are told as much as the
+moment calls for, no more, no less.
+
+**Play language**: English, for the story as for the instructions and the written world, held strictly for every
+turn. (The author would prefer German, but chose English because models follow and write it best; no translation
+layer.)
+
+**The backstop**: What the game itself holds so that a reaction cannot be forgotten or softened away: attitudes,
+injuries, who saw what. It sets minimums, not scripts; it catches the storyteller when it slips, it does not replace it.
+_Avoid_: "rules engine" for people (the game never writes a person's lines).

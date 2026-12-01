@@ -5,6 +5,8 @@ Text roleplay game with a language model as game master; game state in SQLite. P
 **Rework in progress** (branch `rework/akademie`): Valar becomes a magic academy. Plan and roadmap (packages R0 to
 R8): [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md).
 
+- The great goal and the words for it: `CONTEXT.md` (decision 292). Prompt changes are measured on the
+  off-the-rails bench (`python -m valar.bench`) before they ship.
 - Read before any work: `README.md`, `docs/DECISIONS.md` (decisions from 241 on, plus what still applies from
   Valar 1), `docs/REWORK-ACADEMY.md`. Decisions 1 to 240 are archived in German in
   `docs/archive/DECISIONS-valar-1-de.md`; code comments cite them by number.

@@ -389,11 +389,12 @@ class GameMaster:
         npc = next((n for n in seen.npcs if not n.secret and encounters(self.conn, self.campaign_id, n.npc_id) >= SECRET_FROM), None)
         if npc is None:
             return
-        past = f" Bisher zwischen ihm und der Figur: {' '.join(npc.memories)}" if npc.memories else ""
+        # decision 292: in English like every instruction (in German, the secret came back in German into an English game)
+        past = f" So far between them and the character: {' '.join(npc.memories)}" if npc.memories else ""
         task = (
-            f"# Aufgabe Geheimnis\n{npc.name} ({npc.template_title}) in {seen.name}: {npc.description}. Will: {npc.wants}"
-            f" Fürchtet: {npc.fears}{past}\nErfinde sein Geheimnis: ein Satz, den er niemandem verrät, passend zu dem, was"
-            " er will und fürchtet, und zur Welt; keine neuen Orte. Antworte mit {\"secret\": \"ein Satz\"}"
+            f"# Task secret\n{npc.name} ({npc.template_title}) in {seen.name}: {npc.description}. Wants: {npc.wants}"
+            f" Fears: {npc.fears}{past}\nInvent their secret: one sentence, in English, that they tell nobody, fitting"
+            " what they want and fear and the world; no new places. Answer with {\"secret\": \"one sentence\"}"
         )
         try:  # der Zug steht schon; ein Fehler hier darf ihn nie kaputt machen
             reply = self.client.request([{"role": "system", "content": self.prompt}, {"role": "user", "content": task}],
@@ -484,7 +485,7 @@ class GameMaster:
             self._submit(f"{request_id}/s1", note, self._status().revision, None)
         except RequestIdConflict:
             pass
-        return f"{row['name']} gesteht jetzt das Geheimnis: {row['secret']} Erzähle, wie es herauskommt."
+        return f"{row['name']} now gives away the secret: {row['secret']} Tell how it comes out."
 
     # --- Aufruf B ---
 
@@ -518,7 +519,7 @@ class GameMaster:
         built = self._context(text, memory.last_narration)
         result = self.describe(action, turn, more=more, skipped=skipped)
         if isinstance(action, SubmitRoll) and probe:
-            result = [f"Probe zu: {probe}. Erzähle Anlauf und Ausgang zusammen.", *result]
+            result = [f"Roll for: {probe}. Tell the run-up and the outcome together.", *result]
         result += [confession] if confession else []
         messages = self._messages_b(built, memory, text, result)
         try:
