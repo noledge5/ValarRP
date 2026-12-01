@@ -201,6 +201,10 @@ class CastMember(BaseModel):
     wants: str = ""
     fears: str = ""
     secret: str = Field(default="", max_length=200)
+    # decision 292: the edges of a person, what the sheet says besides flavour, wishes and fears
+    temperament: str = Field(default="", max_length=200)  # how they meet what is done to them
+    lines: str = Field(default="", max_length=200)  # what they will not stand for, and what they do anyway
+    pull: str = Field(default="", max_length=200)  # what draws them to someone and what puts them off
     pronouns: Literal["she", "he", "they"] = "they"
     circle: str | None = None
     home: str  # location_id: where they are at night and when nothing else is on
@@ -208,6 +212,12 @@ class CastMember(BaseModel):
     attributes: dict[str, int] = {}
     skills: dict[str, int] = {}
     money_pennies: int = Field(default=0, ge=0)
+
+
+def edges_text(gender: str = "", temperament: str = "", lines: str = "", pull: str = "") -> str:
+    """A person's edges as one line for the storyteller (decision 292): "Gender: … Temperament: … Lines: … Pull: …"."""
+    parts = (("Gender", gender), ("Temperament", temperament), ("Lines", lines), ("Pull", pull))
+    return " ".join(f"{label}: {text.strip().rstrip('.')}." for label, text in parts if text and text.strip())[:600]
 
 
 class ScheduleEntry(BaseModel):

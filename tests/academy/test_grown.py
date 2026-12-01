@@ -150,7 +150,8 @@ def test_someone_known_who_is_elsewhere_is_no_correction(conn):
 def test_an_older_save_gets_the_tables(tmp_path):
     connection = db.connect(tmp_path / "old.db")
     db.init_schema(connection)
-    connection.executescript("DROP TABLE grown_place; DROP TABLE lore; PRAGMA user_version = 28;")
+    connection.executescript("DROP TABLE grown_place; DROP TABLE lore; ALTER TABLE npc DROP COLUMN edges;"
+                             " ALTER TABLE player DROP COLUMN gender; PRAGMA user_version = 28;")  # 31: decision 292
     db.init_schema(connection)
     assert connection.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     assert connection.execute("SELECT count(*) FROM grown_place").fetchone()[0] == 0

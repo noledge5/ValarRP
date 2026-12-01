@@ -14,7 +14,7 @@ from typing import Literal
 import zlib
 
 from valar import places, queries, rules, schedule
-from valar.content import CONTENT, Content
+from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
 
@@ -160,8 +160,9 @@ def build_context(
 
     # Hintergrund und persönlicher Gegenstand der Figur (weicher Zustand aus der Erschaffung, Entscheidung 151).
     family = content.families.get(status.family)  # decision 280
-    if status.background or status.keepsake or family:
-        parts = [f"Family: {family.name}. {family.description}"] if family else []
+    if status.background or status.keepsake or family or status.gender:
+        parts = [f"The character is a {status.gender}."] if status.gender else []  # decision 292
+        parts += [f"Family: {family.name}. {family.description}"] if family else []
         parts += [f"Background: {status.background}"] if status.background else []
         parts += [f"Keepsake: {status.keepsake}"] if status.keepsake else []
         candidates.append(("figur", "figur", [("full", " ".join(parts))]))
@@ -204,7 +205,10 @@ def build_context(
         if npc.npc_id not in close:  # decision 281: in a crowd only the named get their whole line
             candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", f"{npc.name} ({role}).{bond}")]))
             continue
-        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{bond}{past}{secret}"
+        # decision 292: how they meet what is done to them; a game begun before the edges takes them from the cast
+        written = edges_text("", member.temperament, member.lines, member.pull) if member and not npc.edges else ""
+        edges = f" {npc.edges or written}" if npc.edges or written else ""
+        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{bond}{past}{secret}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
     # The written cast who are not here, one line each, so the model uses them and invents no doubles (254).

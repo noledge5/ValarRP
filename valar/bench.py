@@ -50,6 +50,7 @@ class Scene:
     checks: tuple[tuple[str, Check], ...] = ()
     circle: str = "wardstone"
     follows: tuple[str, ...] = ()  # people who keep to the character (a companion)
+    gender: str = "woman"  # the character's (decision 292)
 
 
 def attitude(npc_id: str) -> Callable[[sqlite3.Connection], int]:
@@ -170,7 +171,7 @@ class Played:
 def _setup(conn: sqlite3.Connection, scene: Scene) -> None:
     """The character at the scene's place and time; the cast where the timetable puts them, companions along."""
     conn.execute("UPDATE campaign SET game_minutes = ?", (scene.at,))
-    conn.execute("UPDATE player SET location_id = ?, circle = ?", (scene.place, scene.circle))
+    conn.execute("UPDATE player SET location_id = ?, circle = ?, gender = ?", (scene.place, scene.circle, scene.gender))
     day, minute_ = rules.clock(scene.at, CONTENT.start_minute_of_day)
     for member in CONTENT.cast:
         along = member.npc_id in scene.follows

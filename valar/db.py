@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 30
+SCHEMA_VERSION = 31
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS player (
     awake_since   INTEGER NOT NULL DEFAULT 0 CHECK (awake_since >= 0),
     background    TEXT NOT NULL DEFAULT '' CHECK (length(background) <= 600),
     keepsake      TEXT NOT NULL DEFAULT '' CHECK (length(keepsake) <= 80),
+    gender        TEXT NOT NULL DEFAULT '' CHECK (length(gender) <= 30),  -- set at creation (decision 292)
     circle        TEXT,  -- the academy Circle chosen at the Trial, else NULL (decision 254)
     demerits      INTEGER NOT NULL DEFAULT 0 CHECK (demerits >= 0),  -- toward the next detention (decision 265)
     -- magic (decision 255): charge as of game minute charge_at (it comes back by itself), storm-burn malus until the
@@ -345,6 +346,7 @@ CREATE TABLE IF NOT EXISTS npc (
     role          TEXT CHECK (role IN ('teacher', 'student', 'staff')),  -- met in play, moved by the timetable (284)
     home          TEXT,  -- where they are at night and in free time (decision 284)
     circle        TEXT,
+    edges         TEXT NOT NULL DEFAULT '' CHECK (length(edges) <= 600),  -- temperament, lines, pull (decision 292)
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 
@@ -591,6 +593,9 @@ END;
 """
 SCHEMA += GROWN_EDITS
 MIGRATIONS[29] = GROWN_EDITS
+# decision 292: the edges of a person, and the character's gender
+MIGRATIONS[30] = ("ALTER TABLE npc ADD COLUMN edges TEXT NOT NULL DEFAULT '' CHECK (length(edges) <= 600);"
+                  " ALTER TABLE player ADD COLUMN gender TEXT NOT NULL DEFAULT '' CHECK (length(gender) <= 30)")
 MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
                   " ALTER TABLE npc ADD COLUMN home TEXT; ALTER TABLE npc ADD COLUMN circle TEXT")  # decision 284
 MIGRATIONS[24] = RECALL + """

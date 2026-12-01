@@ -73,6 +73,7 @@ class NpcView(BaseModel):
     secret: str = ""  # nur für den Spielleiter, nie für die Seite (Entscheidung 239)
     follows: bool = False  # accompanies the asking character (decision 252)
     gone: str | None = None  # "dead" or "vanished" (decision 282)
+    edges: str = ""  # temperament, lines, pull: only for the storyteller (decision 292)
 
 
 class FactView(BaseModel):
@@ -296,6 +297,7 @@ class StatusResult(BaseModel):
     cup_winners: list[tuple[int, str]] = []  # (year, Circle name)
     duel: str | None = None  # "Wendel Pfaff, 1 to 0" while a duel is on (decision 268)
     family: str = ""  # a key of the content's families (decision 280)
+    gender: str = ""  # set at creation (decision 292)
 
 
 def thread_changes(conn: sqlite3.Connection, campaign_id: str) -> dict[str, tuple[int, str]]:
@@ -340,8 +342,8 @@ def look(
             for page, frequency in (around.occurring if around else ())
         ]
         npcs = conn.execute(
-            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, follows = ? AS follows"
-            " FROM npc WHERE campaign_id = ? AND location_id = ?"
+            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, edges,"
+            " follows = ? AS follows FROM npc WHERE campaign_id = ? AND location_id = ?"
             " ORDER BY name, npc_id",
             (player_id, campaign_id, location_id),
         ).fetchall()
@@ -452,6 +454,7 @@ def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {}))
         secret=row["secret"] if "secret" in row.keys() else "",
         follows=bool(row["follows"]) if "follows" in row.keys() else False,
         gone=row["gone"] if "gone" in row.keys() else None,
+        edges=row["edges"] if "edges" in row.keys() else "",
         attitude=attitudes.get(row["npc_id"], 0),
         memories=memories.get(row["npc_id"], []),
     )
@@ -541,6 +544,7 @@ def status(
         background=player["background"],
         keepsake=player["keepsake"],
         family=player["family"],
+        gender=player["gender"] if "gender" in player.keys() else "",
         skills=[
             SkillView(
                 skill_id=row["skill_id"],

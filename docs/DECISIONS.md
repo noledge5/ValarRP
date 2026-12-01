@@ -737,3 +737,22 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        confession and the roll line are English now.
      - Left for step 2: Wendel still offers a biscuit after the second punch, because his sheet says "a tin of
        biscuits for anyone who looks sad"; the cast gets edges.
+
+293. **Edges for every person, and the character's gender** (step 2 of decision 292; the author: "rewrite them").
+     - Every person's sheet says, besides flavour, wishes and fears, their edges: temperament (how they meet what is
+       done to them), lines (what they will not stand for, and what they do anyway) and pull (what draws them to
+       someone and what puts them off). A person without edges was filled in as pleasant: Wendel's "tin of biscuits
+       for anyone who looks sad" came back as a biscuit offered after the second punch.
+     - The 21 written people are rewritten greyer, in the tone of `CONTEXT.md` (bright and dark sides, good and bad
+       people everywhere): Wendel is friendly because he is scared, takes one cruelty from someone he admires and never
+       a second; Kaltenbach laughs in public and punishes in private; Casimir is charming upward, cruel downward and
+       pays back a humiliation months later; Mother Holm does not take students into her bed. Secrets and threads are
+       unchanged (Wendel's bread on Sundays still holds).
+     - People grown in play are born with edges and a gender (new_person asks for them: "nobody is pleasant by
+       default"); kept in `npc.edges` and shown to the storyteller with the person's line. A game begun before
+       schema 31 takes the written people's edges from the content.
+     - The character has a gender, set at creation (a free field with woman and man offered) and kept as a fact the
+       storyteller is told ("The character is a woman.").
+     - Schema 31: `npc.edges`, `player.gender`.
+     - Bench, OpenUncensored: 9 of 9. Wendel, punched twice: "Two, though. That's not brawling, that's a thrashing."
+       Mother Holm, told she is on a student's mind, sets them a test (hold the basin in the infirmary at eight).

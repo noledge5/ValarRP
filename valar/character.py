@@ -18,6 +18,7 @@ from valar.wiki import slug
 MAX_NAME = 40
 MAX_KEEPSAKE = 80
 MAX_BACKGROUND = 600
+MAX_GENDER = 30
 
 
 def _printable(text: str) -> str:
@@ -49,6 +50,7 @@ class CharacterSheet(BaseModel):
     background: _text(0, MAX_BACKGROUND) = ""  # frei erzählt, weicher Zustand
     formula_id: str | None = None  # decision 277: one first-year formula the student already knows from home
     family_id: str | None = None  # decision 280: where the student comes from
+    gender: _text(0, MAX_GENDER) = ""  # decision 292: set by the player, kept as a fact
 
     @property
     def player_id(self) -> str:

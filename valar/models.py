@@ -120,6 +120,11 @@ class MeetNpc(BaseModel):
     wants: str = Field(default="", max_length=200)  # was er will, je ein Satz (Entscheidung 197)
     fears: str = Field(default="", max_length=200)
     circle: str | None = None  # a student's Circle, when the story names it (decision 284)
+    # decision 292: nobody is born nice by default; a person grown in play has edges like the written ones
+    gender: str = Field(default="", max_length=20)
+    temperament: str = Field(default="", max_length=200)
+    lines: str = Field(default="", max_length=200)
+    pull: str = Field(default="", max_length=200)
 
 
 class IntroduceNpc(MeetNpc):
@@ -566,6 +571,7 @@ class CreateNpc(BaseModel):
     role: Literal["teacher", "student", "staff"] | None = None  # decision 284
     home: str | None = None
     circle: str | None = None
+    edges: str = Field(default="", max_length=600)  # decision 292
 
 
 class SetBond(BaseModel):

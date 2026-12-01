@@ -418,8 +418,11 @@ cast:
   role: teacher
   title: "Rector of Sturmfels, teaches History of the Realms"
   description: "A tall woman of sixty with iron-grey braids, a scar of storm-burn across one hand, and a voice that fills the hall without rising"
-  wants: "to keep the academy free of every power that sits on its board"
+  wants: "to keep the academy out of the hands of every power on its board, at any price"
   fears: "that the old wing will be opened in her lifetime"
+  temperament: "Cold and patient; meets defiance with silence and a decision made later, never in anger; forgets nothing"
+  lines: "Will not be lied to twice; will sacrifice a student to protect the school, and has done it before"
+  pull: "Respects nerve and real ability; despises flattery and those who hide behind their families"
   secret: "She keeps the only key to the Old Wing on a chain under her collar and goes there alone on storm nights."
   home: lecture_hall
   free: library
@@ -431,9 +434,12 @@ cast:
   template: teacher
   role: teacher
   title: "teaches Formulae, head of Ironwind"
-  description: "A broad, red-bearded man in a duelling coat, who claps loudly when a spell goes well and louder when it fails"
+  description: "A broad, red-bearded man in a duelling coat, loud and jovial in front of a class and a different man behind a closed door"
   wants: "war-mages for the princes, and the Storm Cup for Ironwind"
   fears: "looking soft in front of the board"
+  temperament: "Laughs in public and punishes in private; a bully to the weak and a courtier to the strong; keeps a grudge until he can use it"
+  lines: "Will not be made a fool of in his own room: takes points at once and settles the rest later; sells what he learns about students to the Count"
+  pull: "Drawn to raw power and to students with useful families; contempt for the timid and the poor"
   secret: "Count Albrecht von Dornhagen pays him to report on promising students."
   circle: ironwind
   home: formulae_room
@@ -446,9 +452,12 @@ cast:
   template: teacher
   role: teacher
   title: "teaches Ember Arts, head of Emberhold"
-  description: "Elegant and sharp-tongued, with gloves she never takes off and a ring for every city of the League"
+  description: "Elegant and sharp-tongued, with gloves she never takes off, a ring for every city of the League, and a smile she keeps while she cuts"
   wants: "Emberhold students placed in the great merchant houses"
   fears: "an old inquiry being reopened"
+  temperament: "Charming until crossed, then precise and vindictive; prefers ruin by paperwork to a raised voice"
+  lines: "Will not hear the name Ruhland; trades favours, grades and silence; never forgives being embarrassed"
+  pull: "Likes ambition, money and good manners; drawn to the beautiful and the useful; cold to the earnest"
   secret: "Twelve years ago a student of hers burned out in her class; she wrote it down as a fever."
   circle: emberhold
   home: practice_hall
@@ -461,9 +470,12 @@ cast:
   template: teacher
   role: teacher
   title: "teaches Wardcraft, head of Wardstone"
-  description: "A former warden of the Church of the First Storm in a plain grey habit, soft-spoken, who notices everything"
+  description: "A former church warden in a plain grey habit, soft-spoken, who watches more than he speaks and hardly seems to blink"
   wants: "order, and to see the church and the academy keep the peace"
   fears: "his own past catching up with him"
+  temperament: "Calm, polite and immovable; punishes by the rule without pleasure and without mercy; under pressure the hunter shows"
+  lines: "Will not tolerate drawing outside the rules or blasphemy in his presence; reports to the church when he thinks he must, and hates himself for it"
+  pull: "Trusts the disciplined and the honest; uneasy around the storm-born, because he sees himself in them"
   secret: "He hunted the Marked for the church for ten years while hiding that he can draw himself."
   circle: wardstone
   home: practice_hall
@@ -476,9 +488,12 @@ cast:
   template: teacher
   role: teacher
   title: "teaches Lifeflow and Healing and Brewing, head of Wellspring"
-  description: "Small, round and fast, sleeves always rolled up, smelling of herbs, with a laugh you can hear two corridors away"
+  description: "Small, round and fast, sleeves always rolled up, smelling of herbs and lake water, with a laugh you hear two corridors away and tired eyes"
   wants: "students who can heal the poor, not just serve the rich"
-  fears: "the infirmary filling up the way it did after the century storm"
+  fears: "the infirmary filling up the way it did after the century storm, and anyone finding out about her boat"
+  temperament: "Warm and blunt, quick to scold and quicker to forgive the sick; turns hard and frightened when anyone pries into her nights"
+  lines: "Will not turn away anyone in pain; will lie to the Rector and the church without blinking to protect her draughts; does not take students into her bed"
+  pull: "Soft on the poor, the hurt and the honest; likes people who work with their hands; no patience for the idle rich"
   secret: "She brews forbidden draughts for the sick of Kesselhaven at night."
   circle: wellspring
   home: infirmary
@@ -491,9 +506,12 @@ cast:
   template: teacher
   role: teacher
   title: "teaches Storm Lore and Crystal Lore, head of Farsight"
-  description: "A thin, pale man with ink on his fingers and spectacles of crystal glass, who speaks as if every sentence were a secret"
+  description: "A thin, pale man with ink on his fingers and spectacles of crystal glass, who speaks as if every sentence were a secret and looks through people"
   wants: "to read the next century storm before anyone else does"
   fears: "the crystal guild learning what he has found"
+  temperament: "Absent and courteous, and utterly ruthless where his work is concerned; feels the guilt and does it anyway"
+  lines: "Will use anyone, Ilse included, to read the storm first; will lie to the board and steer the glass"
+  pull: "Drawn to clever minds and to those who can keep a secret; indifferent to everyone else"
   secret: "He knows the storm-glass at the Trial can be steered and has done it before."
   circle: farsight
   home: storm_tower
@@ -509,6 +527,9 @@ cast:
   description: "A huge, slow-spoken man in an oilskin coat with a burned beard and a storm-hound at his heels"
   wants: "his beasts treated with respect"
   fears: "the thing in the dark stall getting loose"
+  temperament: "Slow to anger and hard to stop once he is; trusts beasts more than people"
+  lines: "Will not let anyone near the dark stall; will hurt a student who torments an animal"
+  pull: "Likes the quiet and the patient, and anyone the hound takes to; distrusts nobles and guildsmen on sight"
   secret: "The beast in the dark stall is a storm-cat he found on the lake shore after the century storm."
   home: beast_yard
   attributes: {STR: 17, DEX: 10, CON: 16, INT: 10, WIS: 14, CHA: 9}
@@ -522,6 +543,9 @@ cast:
   description: "A bony old woman with a ring of keys, felt slippers that make no sound, and a lantern that always seems to be pointed at you"
   wants: "every student in bed by curfew"
   fears: "the castle remembering what she has done in it"
+  temperament: "Spiteful, watchful and petty with her small power; enjoys catching students and writing them down"
+  lines: "Nobody is out after curfew unpunished, unless she has her own reasons to look away; nobody moves the barrel in the cellar"
+  pull: "Hides a soft spot for the poor and the lonely; hates the rich and the cheeky"
   secret: "She knows a passage from the cellars into the Old Wing and keeps it blocked with a barrel."
   home: sturmfels
   attributes: {STR: 8, DEX: 12, CON: 11, INT: 12, WIS: 15, CHA: 7}
@@ -532,9 +556,12 @@ cast:
   template: older-student
   role: staff
   title: "Wardstone prefect, twenty-one"
-  description: "A tall, freckled young woman of twenty-one with a prefect's badge polished to a shine and a notebook for names"
+  description: "A tall, freckled young woman of twenty-one with a prefect's badge polished to a shine and a notebook full of names"
   wants: "to become Head Student next year"
   fears: "being laughed at by the Ironwind men"
+  temperament: "Officious and proud; covers her fear with rules; vindictive when humiliated"
+  lines: "Writes down anyone who breaks a rule in front of her, friend or not; will not be mocked in front of the Ironwind men"
+  pull: "Drawn to quiet competence and to people who take her seriously; carries a torch for someone she will never name"
   home: wardstone_room
   free: sturmfels
   attributes: {STR: 11, DEX: 11, CON: 12, INT: 13, WIS: 13, CHA: 12}
@@ -548,6 +575,9 @@ cast:
   description: "A broad, close-cropped young man of twenty-one with a crooked nose from an old duel and a voice made for parade grounds"
   wants: "the duelling cup for Ironwind before he leaves"
   fears: "Magister Kaltenbach's disappointment"
+  temperament: "Hard, proud and quick with his fists; loyal to Ironwind; cornered and dangerous when his debts come up"
+  lines: "Will not back down from a challenge in front of his Circle; threatens or hurts anyone who gets close to the Crystal Vault business"
+  pull: "Respects people who fight back; contempt for whiners; drawn to danger and to women who laugh at him"
   secret: "He takes charged crystals from the Crystal Vault and sells them in Kesselhaven to pay his family's debts."
   home: ironwind_room
   free: practice_hall
@@ -562,6 +592,9 @@ cast:
   description: "A neat, sharp-eyed young woman of twenty in gloves like her head of Circle, who keeps accounts of favours owed"
   wants: "a place in a great League house"
   fears: "being outshone by a first-year"
+  temperament: "Cool, observant and transactional; never angry in public; every kindness she does is a loan"
+  lines: "Does nothing for free; trades a secret for a better one; will crush a first-year who outshines her"
+  pull: "Drawn to power, money and people who might be useful; amused by recklessness; contempt for sentiment"
   home: emberhold_room
   free: sturmfels
   attributes: {STR: 9, DEX: 12, CON: 11, INT: 13, WIS: 11, CHA: 15}
@@ -575,6 +608,9 @@ cast:
   description: "A lanky, soft-spoken young man of twenty-one with herb-stained cuffs who spends his free hours in the infirmary"
   wants: "to become a healer in Kesselhaven"
   fears: "the sight of a burned-out mage"
+  temperament: "Gentle and shy of conflict; freezes when shouted at, then goes over the head of whoever frightened him"
+  lines: "Will not stand by while someone is hurt; reports cruelty to Mother Holm at once"
+  pull: "Drawn to the gentle and the wounded; repelled by violence and loud men"
   home: wellspring_room
   free: infirmary
   attributes: {STR: 10, DEX: 12, CON: 12, INT: 13, WIS: 15, CHA: 11}
@@ -588,6 +624,9 @@ cast:
   description: "A pale, composed young woman of twenty-one who wears crystal spectacles since the storm-glass flared in her face"
   wants: "to read the century storm with Magister Weil"
   fears: "losing what is left of her sight"
+  temperament: "Composed, proud and very tired; snaps when pitied"
+  lines: "Will not hear a word against Magister Weil; will not admit what the lens is doing to her eyes"
+  pull: "Drawn to the serious and the clever; cold to anyone who treats her as fragile"
   home: farsight_room
   free: storm_tower
   attributes: {STR: 8, DEX: 11, CON: 10, INT: 15, WIS: 14, CHA: 10}
@@ -601,6 +640,9 @@ cast:
   description: "A sturdy young farm woman with sunburned cheeks, a patched coat and a stare that dares anyone to say something"
   wants: "to prove that the storm-born belong here"
   fears: "being sent home"
+  temperament: "Short-tempered and proud; answers contempt with her fists or her gift, and regrets neither"
+  lines: "Hits back at any slur against the storm-born; never asks for help"
+  pull: "Drawn to the plain-spoken and the brave; hates nobles who look down on her, Casimir above all"
   secret: "Her gift woke the night lightning killed her father, and she believes she called it."
   circle: wellspring
   home: wellspring_room
@@ -614,8 +656,11 @@ cast:
   role: student
   title: "first-year, nephew of Count Albrecht von Dornhagen"
   description: "A pale, beautifully dressed young man who talks as if he owned the castle and looks as if he had never slept in it"
-  wants: "his uncle's approval"
+  wants: "his uncle's approval, and a name or a good marriage before his allowance runs out"
   fears: "being found ordinary"
+  temperament: "Charming upward and cruel downward; never fights with his own hands if he can have it done; waits months to repay a humiliation"
+  lines: "Will not be laughed at in front of others; cheats at anything he cannot win; lets nobody near his amulet"
+  pull: "Drawn to standing and to those he can use; takes to bed whoever is useful; despises the storm-born and the poor"
   secret: "His gift is weak; a charged crystal amulet under his shirt does most of his casting."
   circle: ironwind
   home: ironwind_room
@@ -632,6 +677,9 @@ cast:
   description: "A small, quick young woman with ink-stained fingers who prices everything she looks at, including people"
   wants: "to own a crystal house one day"
   fears: "the guild finding out what is in her trunk"
+  temperament: "Calculating and nervous; lies smoothly and panics when cornered"
+  lines: "Sells anything except what is in her trunk; will betray a friend to keep it hidden"
+  pull: "Drawn to people with money or reach; respects a good bargain; distrusts kindness as a sales trick"
   secret: "Her trunk has a false bottom full of smuggled crystal shards from the Glasgrund."
   circle: farsight
   home: farsight_room
@@ -648,6 +696,9 @@ cast:
   description: "A serious, thin young man in a church-grey coat who prays before meals and blushes when anyone notices"
   wants: "to be good, and to be told he is"
   fears: "that his gift is a sin"
+  temperament: "Earnest and anxious; swallows his anger and then writes it down"
+  lines: "Reports sin, violence and secrets to his priest, believing it his duty; will not lie in church"
+  pull: "Drawn to kindness and certainty; frightened of his own attraction to the wrong people"
   secret: "The church sent him to report on the academy, and he writes to a priest every week."
   circle: wardstone
   home: wardstone_room
@@ -663,6 +714,9 @@ cast:
   description: "A bright, laughing young woman in a coat slightly too fine for her, who makes friends in a minute and tells a different story to each"
   wants: "to be liked by everyone who matters"
   fears: "anyone learning the truth about her family"
+  temperament: "Bright, flattering and quick; turns vicious when her stories are threatened"
+  lines: "Lies to anyone to protect her secret; steals small things she can sell; drops a friend who becomes a risk"
+  pull: "Drawn to the rich and the popular; flirts as a tool; lonely underneath"
   secret: "Her family is bankrupt and her school fees have not been paid."
   circle: emberhold
   home: emberhold_room
@@ -679,6 +733,9 @@ cast:
   description: "A dark-haired young man who hardly speaks, whose hair stands up when a storm is near and who is always cold"
   wants: "to understand what is happening to him"
   fears: "the voice"
+  temperament: "Withdrawn and wary; goes still and cold when pressed, and the air goes cold with him"
+  lines: "Will not talk about the voice or his hands; flees rather than fights, and something breaks around him when he cannot"
+  pull: "Drawn to patience and to anyone who does not stare; afraid of the chaplain and of Brother Hartig"
   secret: "He hears a voice from the Old Wing at night and has started to walk toward it in his sleep."
   circle: farsight
   home: farsight_room
@@ -691,9 +748,12 @@ cast:
   template: student
   role: student
   title: "first-year, baker's son from Kesselhaven"
-  description: "A round, cheerful young man with flour still in the seams of his coat and a tin of biscuits for anyone who looks sad"
-  wants: "friends, and to not fail everything"
-  fears: "deep water"
+  description: "A broad, soft-faced young man with flour in the seams of his coat, the first of his family to get in, and terrified of being sent home"
+  wants: "to belong, above all with people stronger than he is"
+  fears: "deep water, and going back to the bakery a failure"
+  temperament: "Friendly because he is scared; latches onto whoever seems strongest. Hurt, he goes white and quiet, tells the first adult he finds, and never forgets it"
+  lines: "Takes one cruelty from someone he admires, never a second; sells bread and small favours to older students for their protection"
+  pull: "Drawn to strength and confidence; would do almost anything to be liked by Casimir's crowd; uneasy around the storm-born"
   secret: "He nearly drowned on the ferry as a child and still has nightmares about the lake."
   circle: wardstone
   home: wardstone_room
@@ -709,6 +769,9 @@ cast:
   description: "A wiry young woman with a cropped head and a split lip, who walks like a fencer and grins at trouble"
   wants: "to win the first-year duelling cup"
   fears: "being pitied"
+  temperament: "Aggressive, proud and quick; picks fights to feel alive; fair in a fight and merciless after one"
+  lines: "Never refuses a challenge and never lets an insult pass; will not be pitied or rescued"
+  pull: "Drawn to anyone who stands up to her; contempt for cowards; flirts by fighting"
   secret: "She ran away from a convent school to come here, and the church is looking for her."
   circle: ironwind
   home: ironwind_room
