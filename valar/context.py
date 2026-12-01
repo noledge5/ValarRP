@@ -29,6 +29,7 @@ HINT_EVERY = 5
 TRUTH_AFTER = THREAD_TRUTH_AFTER
 RECENT_DAYS = 7
 CATCH_UP_MINUTES = 12 * 60  # apart this long: the storyteller tells how a person moved on (decision 294)
+MAX_HEARD = 2  # what a person has heard said of the character, newest (decision 295)
 MAX_SEEN_DEEDS = 3  # what a person saw the character do, newest first (decision 294)
 CROWD = 5  # more people here than this: a thread's person counts only when named
 
@@ -188,6 +189,14 @@ def build_context(
         candidates.append(("figur", "body", [("full", "The character carries: " + ", ".join(carries)
                                                + ". It shows, and it weighs on rolls.")]))
     seen_deeds = deeds_seen(conn, campaign_id, player_id)
+    words = conn.execute("SELECT holder, teller_id, text FROM word WHERE campaign_id = ? AND player_id = ?"
+                         " ORDER BY word_id DESC", (campaign_id, player_id)).fetchall()  # decision 295
+    school = [row[2] for row in words if row[0] == "school"][:MAX_HEARD]
+    if school:
+        candidates.append(("figur", "word", [("full", "Said of the character around the school (they may not know): "
+                                               + " ".join(_sentence(line) for line in reversed(school)))]))
+    circles = {row[0]: row[1] for row in conn.execute("SELECT npc_id, circle FROM npc WHERE campaign_id = ?",
+                                                      (campaign_id,))}
 
     # 2. Anwesende NPCs, mit dem Satz ihrer Vorlage, was sie wollen und fürchten, Haltung und Gedächtnis (197).
     present = {npc.npc_id: npc for npc in seen.npcs}
@@ -230,6 +239,11 @@ def build_context(
             catch_up = ""
         saw = seen_deeds.get(npc.npc_id, [])
         witnessed = f" Saw the character: {' '.join(saw)}" if saw else ""
+        circle = member.circle if member else circles.get(npc.npc_id)
+        holders = {npc.npc_id, "school"} | ({f"circle:{circle}"} if circle else set())
+        heard = [row[2] for row in words if row[0] in holders and row[1] != npc.npc_id][:MAX_HEARD]
+        if heard:
+            witnessed += " Has heard said of the character: " + " ".join(_sentence(line) for line in reversed(heard))
         line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{body}{now_line}{bond}{past}{witnessed}{catch_up}{secret}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
@@ -418,6 +432,10 @@ def _summary(page: Page) -> str:
         return f"{page.title}: {page.description}"
     text = " ".join(flat_text(page.body).split())
     return f"{page.title}: {text[:SUMMARY_CHARS].rstrip()}{'…' if len(text) > SUMMARY_CHARS else ''}"
+
+
+def _sentence(line: str) -> str:
+    return line if line.endswith((".", "!", "?", '"')) else line + "."
 
 
 def _ago(minutes: int) -> str:

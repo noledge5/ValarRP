@@ -62,10 +62,11 @@ What you propose ("changes"):
     better, worse or stayed the same. Hurt, insulted, robbed, mocked, frightened or betrayed is "worse", for the one it
     was done to and for those who care about them; a wrong is never left without a bond. Also record: a new person who
     speaks or acts (new_person, before any change that names them); something important the character learned or
-    what others saw them do, and wounds given or taken (note, at most 2); a visible change to the place (place);
+    what others saw them do (note, at most 2); a visible change to the place (place);
     Circle points a teacher or prefect here gives or takes for what the character just did (points; where the setting
-    has Circles): taken for misconduct they see (cheek, cruelty, a fight, theft), given only for real merit, and never
-    given back to make up for a punishment; a small truth of the world your
+    has Circles): taken for misconduct they see (cheek, cruelty, a fight, theft, humiliating someone), given only for
+    real merit (good work, help, courage for others), never for misconduct however much someone admires the nerve of
+    it, and never given back to make up for a punishment; a small truth of the world your
     text set down that should stay true later, such as a custom, a feature of a place or a rule of the house (lore, at
     most 2). What was set down earlier ("Set down earlier", "Remembered") is true; build on it, never against it.
 14. Write names, not IDs: people by their name, places by their name, things by their name in the pack. Money in the

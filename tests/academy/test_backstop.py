@@ -35,6 +35,15 @@ def test_a_wound_is_not_counted_twice_when_the_bond_was_proposed(conn):
     assert attitude(conn, "pfaff") == -1
 
 
+def test_whoever_takes_points_thinks_worse_even_when_the_bond_says_the_same(conn):
+    alone_with(conn, "kaltenbach")
+    conn.execute("UPDATE player SET circle = 'wardstone'")
+    play(conn, "Five from Wardstone, he says, and laughs.", [
+        {"type": "points", "by": "Kaltenbach", "amount": -5, "reason": "cheek in class"},
+        {"type": "bond", "who": "Kaltenbach", "attitude": "same", "memory": "Was told to fuck off."}])
+    assert attitude(conn, "kaltenbach") == -1
+
+
 def test_the_characters_condition_weighs_on_rolls_and_passes(conn):
     alone_with(conn)
     play(conn, "You drink the whole bottle.", [{"type": "condition", "who": "the character", "kind": "drink",

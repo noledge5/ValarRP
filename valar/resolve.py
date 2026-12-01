@@ -23,6 +23,10 @@ from valar.models import (
     NoteCondition,
     NoteDeed,
     NoteState,
+    SpreadWord,
+    CloseNight,
+    AddWord,
+    MarkSpread,
     OpenPlace,
     AddFact,
     AddItems,
@@ -573,6 +577,10 @@ def _resolve(
             return _resolve_note_state(conn, campaign_id, player_id, action)
         case NoteDeed():
             return _resolve_note_deed(conn, campaign_id, player_id, action)
+        case SpreadWord():  # decision 295
+            return _resolve_spread_word(conn, campaign_id, player_id, action, content)
+        case CloseNight():
+            return Accepted([MarkSpread(upto_deed=action.upto_deed)])
         case _:
             raise TypeError(f"No resolver for action {type(action).__name__}")
 
@@ -1708,6 +1716,22 @@ def _resolve_note_deed(conn: sqlite3.Connection, campaign_id: str, player_id: st
         "SELECT npc_id FROM npc WHERE campaign_id = ? AND location_id = ? AND gone IS NULL ORDER BY npc_id",
         (campaign_id, player["location_id"])))
     return Accepted([AddDeed(text=" ".join(action.text.split()), location_id=player["location_id"], witnesses=witnesses,
+                             at=_game_minutes(conn, campaign_id))])
+
+
+def _resolve_spread_word(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: SpreadWord,
+                         content: Content) -> Resolution:
+    """Reputation (decision 295): held by a person not gone, a Circle of the content, or the whole school."""
+    if _check_player(conn, campaign_id, player_id) is None:
+        return Rejected("unknown_player", "There is no such character.")
+    def alive(npc_id: str) -> bool:
+        row = conn.execute("SELECT gone FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, npc_id)).fetchone()
+        return row is not None and row["gone"] is None
+    holder = action.holder
+    known = holder == "school" or (holder.startswith("circle:") and holder[7:] in content.circles) or alive(holder)
+    if not known or not alive(action.teller_id):
+        return Rejected("unknown_holder", "Nobody to hold it.")
+    return Accepted([AddWord(holder=holder, teller_id=action.teller_id, text=" ".join(action.text.split()),
                              at=_game_minutes(conn, campaign_id))])
 
 

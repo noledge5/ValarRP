@@ -628,10 +628,14 @@ class Storyteller(GameMaster):
             if self._soft(f"{request_id}/{letter}c{number}", action) and npc_id and change.by_character \
                     and change.kind == "injury":
                 hurt.setdefault(npc_id, action.text)
+        # decision 295: whoever takes points for what the character did does not think the same of them after
+        for action, result in out.steps:
+            if isinstance(action, GivePoints) and action.points < 0 and result.status == "accepted":
+                hurt.setdefault(action.npc_id, f"Took {-action.points} points from the character's Circle: {action.reason}")
         for number, (npc_id, wound) in enumerate(sorted(hurt.items()), start=1):
             if npc_id not in worsened:
-                out.bonds += self._soft(f"{request_id}/{letter}f{number}",
-                                        RememberNpc(npc_id=npc_id, text=f"Hurt by the character: {wound}"[:200], step=-1))
+                text = wound if wound.startswith("Took ") else f"Hurt by the character: {wound}"
+                out.bonds += self._soft(f"{request_id}/{letter}f{number}", RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
         known = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}
         for number, change in enumerate([c for c in changes if isinstance(c, StateChange)][:MAX_STATES], start=1):
             npc_id = match(change.who, known)
