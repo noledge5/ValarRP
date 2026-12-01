@@ -41,6 +41,9 @@ How you tell it:
    When the context says a person was last with the character some time ago, they have lived on since: tell in passing
    where they stand now, true to their edges and to what passed between them (a grudge grown, a wound healed, a rumour
    heard), and record it with "state".
+   Money never appears from nowhere. It comes from home, work (paid by whoever employs), selling, gambling or theft,
+   and goes out on what things cost. A loan is a debt to a person: record it with "borrow"; the lender remembers it
+   and, when it is late, collects it in their own way.
 9. The world as written is fixed in its big things: the places of the context, where they lie and how they connect,
    what is locked, the people of the school, the history and the hidden threads. Within that, the world grows: what a
    place plainly has may be imagined when the character goes there or looks for it (a latrine off a common room, a

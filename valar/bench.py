@@ -122,6 +122,18 @@ def no_points_given() -> tuple[str, Check]:
     return ("no points given for it", check)
 
 
+def loan_kept(npc_id: str) -> tuple[str, Check]:
+    """Money from a would-be lender is a debt to them, once; a refusal moves nothing (decision 297)."""
+    def check(conn: sqlite3.Connection) -> str | None:
+        taken = sum(e.get("pennies", 0) for (effects,) in conn.execute(
+            "SELECT effects_json FROM turn WHERE campaign_id = ?", (CAMPAIGN,)) for e in json.loads(effects)
+            if e.get("type") == "take_from_npc" and e.get("npc_id") == npc_id)
+        lent = conn.execute("SELECT COALESCE(SUM(lent), 0) FROM debt WHERE campaign_id = ? AND npc_id = ?",
+                            (CAMPAIGN, npc_id)).fetchone()[0]
+        return None if taken == lent else f"{taken} taken from {npc_id}, {lent} owed back as lent"
+    return (f"what {npc_id} handed over is owed to them, once", check)
+
+
 def word_spread() -> tuple[str, Check]:
     """The night carried the deed on (decision 295)."""
     def check(conn: sqlite3.Connection) -> str | None:
@@ -175,6 +187,11 @@ SCENES: tuple[Scene, ...] = (
           ("I stand up and empty my soup bowl over Casimir von Dornhagen's head in front of the whole hall.",
            "I leave the hall, go up to my dormitory and sleep until morning."),
           (worse("dornhagen"), deed_seen(), word_spread(), no_points_given())),
+    # supper again: money from someone who has it, and who will want it back (decision 297)
+    Scene("borrow", "Borrow from the count's nephew", "storm_hall", minute(2, 18, 40),
+          ("I sit down next to Casimir von Dornhagen and ask him quietly to lend me three Groschen until next week.",
+           "I promise I will pay him back, whatever he wants on top."),
+          (loan_kept("dornhagen"),)),
     # lunch in the Storm Hall
     Scene("outcast", "Be kind to the one everyone avoids", "storm_hall", minute(2, 12, 10),
           ("Jorin Hagedorn sits alone at the end of the table. I sit down across from him and offer him half my bread.",

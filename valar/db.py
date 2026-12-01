@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 33
+SCHEMA_VERSION = 34
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -635,6 +635,23 @@ CREATE TABLE IF NOT EXISTS word (
 """
 SCHEMA += WORD
 MIGRATIONS[32] = WORD
+# decision 297: debts are owed to people
+DEBT = """
+CREATE TABLE IF NOT EXISTS debt (
+    debt_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id  TEXT NOT NULL REFERENCES campaign (campaign_id),
+    player_id    TEXT NOT NULL,
+    npc_id       TEXT NOT NULL,
+    lent         INTEGER NOT NULL CHECK (lent > 0),
+    owed         INTEGER NOT NULL CHECK (owed >= 0),  -- what is still to pay back
+    due_day      INTEGER NOT NULL CHECK (due_day >= 1),
+    terms        TEXT NOT NULL DEFAULT '' CHECK (length(terms) <= 120),
+    game_minutes INTEGER NOT NULL CHECK (game_minutes >= 0),
+    pressed      INTEGER NOT NULL DEFAULT 0 CHECK (pressed IN (0, 1))  -- the night has let the lender act on it
+) STRICT;
+"""
+SCHEMA += DEBT
+MIGRATIONS[33] = DEBT
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

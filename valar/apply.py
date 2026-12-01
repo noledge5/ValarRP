@@ -20,6 +20,8 @@ from valar.models import (
     AddLore,
     AddWord,
     MarkSpread,
+    AddDebt,
+    ReduceDebt,
     SetNpcState,
     AddPlace,
     AddAppointment,
@@ -409,6 +411,14 @@ def apply_effects(
             case MarkSpread():
                 conn.execute("UPDATE deed SET spread = 1 WHERE campaign_id = ? AND player_id = ? AND deed_id <= ?",
                              (campaign_id, player_id, effect.upto_deed))
+                for debt_id in effect.pressed:  # decision 297
+                    conn.execute("UPDATE debt SET pressed = 1 WHERE campaign_id = ? AND debt_id = ?", (campaign_id, debt_id))
+            case AddDebt():
+                conn.execute("INSERT INTO debt (campaign_id, player_id, npc_id, lent, owed, due_day, terms, game_minutes)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (campaign_id, player_id, effect.npc_id, effect.lent,
+                                                                  effect.owed, effect.due_day, effect.terms[:120], effect.at))
+            case ReduceDebt():
+                _reduce_debt(conn, campaign_id, player_id, effect)
             case AddLore():  # decision 289
                 conn.execute("INSERT INTO lore (campaign_id, about, text, game_minutes) VALUES (?, ?, ?, ?)",
                              (campaign_id, effect.about, effect.text, _game_minutes_now(conn, campaign_id)))
@@ -776,6 +786,18 @@ def _award_points(conn: sqlite3.Connection, campaign_id: str, circle_id: str, po
     )
 
 
+def _reduce_debt(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: ReduceDebt) -> None:
+    """Oldest debt to this lender first; what is paid beyond all of them is a gift (decision 297)."""
+    left = effect.pennies
+    for debt_id, owed in conn.execute("SELECT debt_id, owed FROM debt WHERE campaign_id = ? AND player_id = ? AND npc_id = ?"
+                                      " AND owed > 0 ORDER BY debt_id", (campaign_id, player_id, effect.npc_id)).fetchall():
+        paid = min(owed, left)
+        conn.execute("UPDATE debt SET owed = owed - ? WHERE debt_id = ?", (paid, debt_id))
+        left -= paid
+        if not left:
+            break
+
+
 def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -> None:
     if effect.cup_year is not None:  # decision 266: the year's Cup is awarded, the new year starts at nothing
         if effect.cup_winner is not None:
@@ -790,8 +812,8 @@ def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -
         if day.ate and not MEALS_PROVIDED:  # the academy feeds everyone (decision 254)
             _remove_items(conn, campaign_id, day.player_id, RemoveItems(item_id=RATION, quantity=1))
         cursor = conn.execute(
-            "UPDATE player SET hunger = ? WHERE campaign_id = ? AND player_id = ?",
-            (day.hunger, campaign_id, day.player_id),
+            "UPDATE player SET hunger = ?, money_pennies = money_pennies + ? WHERE campaign_id = ? AND player_id = ?",
+            (day.hunger, day.allowance, campaign_id, day.player_id),  # decision 297: the week's money from home
         )
         if cursor.rowcount != 1:
             raise ApplyError(f"Spielfigur {day.player_id!r} existiert nicht")

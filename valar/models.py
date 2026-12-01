@@ -228,12 +228,28 @@ class SpreadWord(BaseModel):
 
 
 class CloseNight(BaseModel):
-    """The night has carried on the character's deeds up to this one (decision 295)."""
+    """The night has carried on the character's deeds up to this one (decision 295; 0: none) and pressed these
+    overdue debts (decision 297)."""
 
     model_config = _STRICT
 
     type: Literal["close_night"] = "close_night"
-    upto_deed: int = Field(ge=1)
+    upto_deed: int = Field(ge=0)
+    pressed: tuple[int, ...] = ()
+
+
+class BorrowMoney(BaseModel):
+    """The character borrows from a person here (decision 297): `owed` is what they must pay back by `due_day`."""
+
+    model_config = _STRICT
+
+    type: Literal["borrow_money"] = "borrow_money"
+    npc_id: str = Field(min_length=1)
+    pennies: int = Field(gt=0, le=1_000_000)
+    owed: int = Field(gt=0, le=3_000_000)
+    due_day: int = Field(ge=1)
+    terms: str = Field(default="", max_length=120)
+    paid: bool = False  # the money already moved (a roll's stake); only the debt is kept
 
 
 class KeepLore(BaseModel):
@@ -525,7 +541,8 @@ Action = Annotated[
     | NoteState
     | NoteDeed
     | SpreadWord
-    | CloseNight,
+    | CloseNight
+    | BorrowMoney,
     Field(discriminator="type"),
 ]
 ACTIONS = TypeAdapter(Action)
@@ -726,12 +743,37 @@ class AddWord(BaseModel):
 
 
 class MarkSpread(BaseModel):
-    """Deeds up to this one have been carried on (decision 295)."""
+    """Deeds up to this one have been carried on (decision 295), these debts pressed (decision 297)."""
 
     model_config = _STRICT
 
     type: Literal["mark_spread"] = "mark_spread"
-    upto_deed: int = Field(ge=1)
+    upto_deed: int = Field(ge=0)
+    pressed: tuple[int, ...] = ()
+
+
+class AddDebt(BaseModel):
+    """A debt to a person (decision 297)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_debt"] = "add_debt"
+    npc_id: str = Field(min_length=1)
+    lent: int = Field(gt=0)
+    owed: int = Field(gt=0)
+    due_day: int = Field(ge=1)
+    terms: str = ""
+    at: int = Field(ge=0)
+
+
+class ReduceDebt(BaseModel):
+    """Money paid to a lender counts against what the character owes them, oldest debt first (decision 297)."""
+
+    model_config = _STRICT
+
+    type: Literal["reduce_debt"] = "reduce_debt"
+    npc_id: str = Field(min_length=1)
+    pennies: int = Field(gt=0)
 
 
 class AddLore(BaseModel):
@@ -781,6 +823,7 @@ class PlayerDay(BaseModel):
     player_id: str = Field(min_length=1)
     ate: bool
     hunger: int = Field(ge=0, le=4)
+    allowance: int = Field(default=0, ge=0)  # money from home at the start of the week (decision 297)
 
 
 class DayChange(BaseModel):
@@ -1185,7 +1228,9 @@ Effect = Annotated[
     | SetNpcState
     | AddDeed
     | AddWord
-    | MarkSpread,
+    | MarkSpread
+    | AddDebt
+    | ReduceDebt,
     Field(discriminator="type"),
 ]
 EFFECTS = TypeAdapter(list[Effect])
@@ -1237,6 +1282,7 @@ RejectCode = Literal[
     "no_room", "place_known", "locked", "lore_known",  # decision 289
     "npc_not_here", "condition_known",  # decision 294
     "unknown_holder",  # decision 295
+    "bad_loan",  # decision 297
 ]
 
 

@@ -6,11 +6,15 @@ import difflib
 import re
 from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
+from valar import rules
 from valar.wiki import slug
 
 _STRICT = ConfigDict(extra="forbid", frozen=True)
+# decision 297: money as it is said ("3 Groschen"); a bare number is the smallest coin (measured: "amount": 3 meant
+# three Groschen and was read as three Pfennig)
+Money = Annotated[int, BeforeValidator(rules.parse_money)]
 
 MAX_CHANGES = 8
 MAX_TEXT = 2000
@@ -62,7 +66,7 @@ class Leaves(BaseModel):
 class Pay(BaseModel):
     model_config = _STRICT
     type: Literal["pay"] = "pay"
-    amount: int = Field(gt=0, le=1_000_000)
+    amount: Money = Field(gt=0, le=1_000_000)
     to: str | None = Field(default=None, max_length=80)
     reason: str = Field(min_length=1, max_length=120)
 
@@ -73,7 +77,7 @@ class Receive(BaseModel):
     giver: str = Field(min_length=1, max_length=80)
     what: Literal["money", "item"] = "money"
     item: str | None = Field(default=None, max_length=60)
-    amount: int = Field(default=0, ge=0, le=1_000_000)  # an upper bound; 0: what the code allows
+    amount: Money = Field(default=0, ge=0, le=1_000_000)  # an upper bound; 0: what the code allows
     reason: str = Field(min_length=1, max_length=120)
 
 
@@ -90,8 +94,14 @@ class GoToSleep(BaseModel):
     type: Literal["sleep"] = "sleep"
 
 
+def _cut(limit: int):
+    """A text kept to its length instead of failing the whole reply (decision 297)."""
+    return BeforeValidator(lambda value: value[:limit] if isinstance(value, str) else value)
+
+
 class NewPerson(BaseModel):
-    model_config = _STRICT
+    # decision 297: the richest form ignores what it does not know (measured: "gender_note" failed the reply twice)
+    model_config = ConfigDict(extra="ignore", frozen=True)
     type: Literal["new_person"] = "new_person"
     template: str = Field(min_length=1)
     name: str = Field(min_length=1, max_length=60)
@@ -100,10 +110,10 @@ class NewPerson(BaseModel):
     fears: str = Field(min_length=1, max_length=200)
     circle: str | None = Field(default=None, max_length=40)  # a student's Circle, if the story names it (284)
     # decision 293: edges, so nobody grown in play is pleasant by default
-    gender: str = Field(default="", max_length=20)
-    temperament: str = Field(default="", max_length=200)
-    lines: str = Field(default="", max_length=200)
-    pull: str = Field(default="", max_length=200)
+    gender: Annotated[str, _cut(20)] = ""
+    temperament: Annotated[str, _cut(200)] = ""
+    lines: Annotated[str, _cut(200)] = ""
+    pull: Annotated[str, _cut(200)] = ""
 
 
 class BondChange(BaseModel):
@@ -222,6 +232,18 @@ class LoreChange(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class BorrowChange(BaseModel):
+    """The character borrows money from a person here (decision 297)."""
+
+    model_config = _STRICT
+    type: Literal["borrow"] = "borrow"
+    lender: str = Field(min_length=1, max_length=80)
+    amount: Money = Field(gt=0, le=1_000_000)
+    owed: Money = Field(default=0, ge=0, le=3_000_000)  # what must be paid back; 0: the same
+    due: str = Field(default="in a week", max_length=20)  # "tomorrow", a weekday, "day 12", "in a week"
+    terms: str = Field(default="", max_length=120)
+
+
 class ConditionChange(BaseModel):
     """What a body carries for a while (decision 294)."""
 
@@ -254,9 +276,9 @@ class DeedChange(BaseModel):
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
-          | ConditionChange | StateChange | DeedChange)
+          | ConditionChange | StateChange | DeedChange | BorrowChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange)  # become game turns with consequences
+        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange)  # become game turns with consequences
 
 
 class RollProposal(BaseModel):

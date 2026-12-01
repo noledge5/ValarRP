@@ -182,6 +182,17 @@ def build_context(
         candidates.append(("geschehen", "lore", [("full", "Set down earlier (true): " + " ".join(
             line if line.endswith((".", "!", "?")) else line + "." for line in lore))]))
 
+    # decision 297: what the character owes, and to whom
+    owes = {}
+    for debt in status.debts:
+        late = f", overdue by {debt.overdue} day{'s' if debt.overdue != 1 else ''}" if debt.overdue else ""
+        terms = f" ({debt.terms})" if debt.terms else ""
+        owes.setdefault(debt.npc_id, []).append(f"{rules.format_money(debt.owed)} by day {debt.due_day}{late}{terms}")
+    if owes:
+        names = {d.npc_id: d.name for d in status.debts}
+        candidates.append(("figur", "debts", [("full", "The character owes: " + "; ".join(
+            f"{names[npc_id]} {', '.join(lines)}" for npc_id, lines in owes.items()) + ".")]))
+
     # decision 294: what the character's body carries now
     status_minutes = status.clock.game_minutes
     carries = queries.player_body(conn, campaign_id, player_id, status_minutes)
@@ -237,6 +248,11 @@ def build_context(
                         " edges and what passed between them, and record it with state.")
         else:
             catch_up = ""
+        if npc.npc_id in owes:
+            witnessed_debt = (f" The character owes them {'; '.join(owes[npc.npc_id])}: they remember it and collect it"
+                              " in their own way.")
+        else:
+            witnessed_debt = ""
         saw = seen_deeds.get(npc.npc_id, [])
         witnessed = f" Saw the character: {' '.join(saw)}" if saw else ""
         circle = member.circle if member else circles.get(npc.npc_id)
@@ -244,7 +260,7 @@ def build_context(
         heard = [row[2] for row in words if row[0] in holders and row[1] != npc.npc_id][:MAX_HEARD]
         if heard:
             witnessed += " Has heard said of the character: " + " ".join(_sentence(line) for line in reversed(heard))
-        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{body}{now_line}{bond}{past}{witnessed}{catch_up}{secret}"
+        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{secret}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
     # The written cast who are not here, one line each, so the model uses them and invents no doubles (254).

@@ -54,6 +54,16 @@ def test_the_characters_gender_is_a_fact_for_the_storyteller(conn):
     assert "The character is a woman." in seen(conn)
 
 
+def test_a_new_person_with_a_field_too_many_or_too_long_still_comes_in(conn):
+    alone_with(conn)
+    person = {"type": "new_person", "template": "castle-staff", "name": "Ansel Kropp", "description": "A ferryman.",
+              "wants": "his fare", "fears": "the lake", "gender": "man, broad and grey-bearded, sixty if a day",
+              "gender_note": "an old sailor", "temperament": "Gruff. " * 60}
+    teller(conn, FakeTransport(story("A ferryman spits into the water.", [person]))).play("t1", "I look around.")
+    edges = conn.execute("SELECT edges FROM npc WHERE name = 'Ansel Kropp'").fetchone()[0]
+    assert edges.startswith("Gender: man, broad and grey-. Temperament: Gruff.")
+
+
 def test_edges_text_leaves_out_what_is_empty():
     assert edges_text("", "Calm.", "", "Likes the brave") == "Temperament: Calm. Pull: Likes the brave."
     assert edges_text() == ""

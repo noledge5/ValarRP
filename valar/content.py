@@ -254,6 +254,7 @@ class FamilyDef(BaseModel):
 
     name: str = Field(min_length=1, max_length=40)
     description: str = Field(min_length=1, max_length=300)
+    allowance_pennies: int = Field(default=0, ge=0)  # sent from home at the start of each week (decision 297)
 
 
 class ThreadDef(BaseModel):

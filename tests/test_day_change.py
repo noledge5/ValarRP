@@ -111,7 +111,7 @@ def test_2_at_midnight_a_ration_is_eaten(conn, player):
 
     (change,) = day_changes(result)
     assert (change.day, change.weather) == (2, "Heulender Böenwind")
-    assert change.players[0].model_dump() == {"player_id": PLAYER, "ate": True, "hunger": 0}
+    assert change.players[0].model_dump() == {"player_id": PLAYER, "ate": True, "hunger": 0, "allowance": 0}
     assert rations(conn) == 1
     assert condition(conn).weather == "Heulender Böenwind"
 

@@ -40,6 +40,7 @@ from valar.changes import (
     Joins,
     Leaves,
     LoreChange,
+    BorrowChange,
     ConditionChange,
     DeedChange,
     StateChange,
@@ -77,6 +78,7 @@ from valar.gm import (
 from valar.llm import ModelClient, ModelError
 from valar.models import (
     KeepLore,
+    BorrowMoney,
     NoteCondition,
     NoteDeed,
     NoteState,
@@ -146,9 +148,16 @@ CHANGE_FORMS = (
     ' a store room, a balcony, a yard), "to" is its new name, "new_place" one sentence of what it is like, "near" the'
     ' listed place it lies off (null: here). The code keeps it as part of the world',
     '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone comes along or stays behind',
-    '- {"type": "pay", "amount": 10, "to": "name" or null, "reason": "short"}',
-    '- {"type": "receive", "giver": "name", "what": "money" or "item", "item": "thing" or null, "amount": 0,'
-    ' "reason": "short"}: a person here gives something; amount is an upper bound, 0 lets the code decide',
+    # decision 297: money as it is said (measured: "amount": 3 meant three Groschen and was read as three Pfennig)
+    "Amounts of money as they are said, with the coin: " + ", ".join(
+        f'"2 {name}"' for name, _ in rules.CURRENCY) + f" (a bare number is {rules.CURRENCY[-1][0]}).",
+    f'- {{"type": "pay", "amount": "2 {rules.CURRENCY[-2][0] if len(rules.CURRENCY) > 1 else rules.CURRENCY[0][0]}",'
+    ' "to": "name" or null, "reason": "short"}: paying a lender back is pay to them',
+    '- {"type": "borrow", "lender": "name here", "amount": "5 Groschen", "owed": "6 Groschen", "due": "in a week" or "day 12" or a'
+    ' weekday, "terms": "short (what happens if it is late, what was pledged)"}: a loan the lender agreed to; owed is'
+    ' what must come back. The loan is the money: no receive beside it, and a roll for whether they lend wins nothing',
+    '- {"type": "receive", "giver": "name", "what": "money" or "item", "item": "thing" or null, "amount": "0",'
+    ' "reason": "short"}: a person here gives something; amount is an upper bound, "0" lets the code decide',
     '- {"type": "hand_over", "item": "thing from the pack", "quantity": 1, "to": "name" or null}',
     '- {"type": "sleep"}',
     '- {"type": "circle", "name": "Circle name"}: only when the player chooses their Circle at the Trial',
@@ -495,6 +504,16 @@ class Storyteller(GameMaster):
                 hard.append(change)
         self._said = said
         self._won = succeeded  # decision 284: a vanished person is found only as the win of a roll
+        # decision 297: a loan is the only way a lender's money moves in a reply (measured: a roll's stake, a receive and
+        # a borrow from Casimir in one reply paid three times and recorded one debt)
+        self._taken = {}
+        for _, result in out.steps:
+            for effect in result.effects if result.status == "accepted" else ():
+                if effect.type == "take_from_npc":
+                    self._taken[effect.npc_id] = self._taken.get(effect.npc_id, 0) + effect.pennies
+        # what a roll's stake took from someone is all they give in this reply (measured: stake and receive both paid)
+        givers = ({match(c.lender, here) for c in hard if isinstance(c, BorrowChange)} | set(self._taken)) - {None}
+        hard = [c for c in hard if not (isinstance(c, Receive) and c.what == "money" and match(c.giver, here) in givers)]
         for number, change in enumerate(hard, start=1):
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if isinstance(action, OpenPlace):  # decision 289: the place grows first, then the move goes there
@@ -708,6 +727,24 @@ class Storyteller(GameMaster):
                     # measured: models also say "leaves" when someone just walks off; that changes nothing here
                     return (LeaveNpc(npc_id=npc_id), "") if follows else (None, "")
                 return (None, "") if follows else (JoinNpc(npc_id=npc_id), "")
+            case BorrowChange():  # decision 297
+                lender = match(change.lender, here)
+                if lender is None:
+                    return None, t("not_here_gives", who=change.lender)
+                today = self._status().clock.day
+                weeks = re.fullmatch(r"in (a|one|two|three|\d+) (day|days|week|weeks)", change.due.strip().casefold())
+                if weeks:
+                    count = {"a": 1, "one": 1, "two": 2, "three": 3}.get(weeks.group(1)) or int(weeks.group(1))
+                    due = today + count * (7 if weeks.group(2).startswith("week") else 1)
+                else:
+                    due = self._day_named(change.due, 0) or today + 7
+                owed = change.owed or change.amount
+                taken = getattr(self, "_taken", {}).get(lender)
+                if taken:  # the roll's stake already moved the money: the loan is what was taken
+                    return BorrowMoney(npc_id=lender, pennies=taken, owed=max(taken, owed * taken // change.amount),
+                                       due_day=max(due, today + 1), terms=_clean(change.terms)[:120], paid=True), ""
+                return BorrowMoney(npc_id=lender, pennies=change.amount, owed=owed,
+                                   due_day=max(due, today + 1), terms=_clean(change.terms)[:120]), ""
             case Pay():
                 return GiveMoney(pennies=change.amount, npc_id=match(change.to, here), reason=_clean(change.reason)[:120]), ""
             case Receive():
