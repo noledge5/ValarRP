@@ -1,4 +1,4 @@
-# Content of the setting "academy": Sturmfels, the castle school on the storm lake (decisions 241 and 254).
+# Content of the setting "academy": Sturmfels, the castle college on the storm lake (decisions 241 and 254).
 # The first week of the first year. Validated by valar.content.Content. Coordinates in metres (x east, y north); on
 # the campus every route has fixed minutes.
 
@@ -531,10 +531,10 @@ cast:
   pronouns: she
   template: older-student
   role: staff
-  title: "Wardstone prefect, seventeen"
-  description: "A tall, freckled girl of seventeen with a prefect's badge polished to a shine and a notebook for names"
-  wants: "to become Head Girl next year"
-  fears: "being laughed at by the Ironwind boys"
+  title: "Wardstone prefect, twenty-one"
+  description: "A tall, freckled young woman of twenty-one with a prefect's badge polished to a shine and a notebook for names"
+  wants: "to become Head Student next year"
+  fears: "being laughed at by the Ironwind men"
   home: wardstone_room
   free: sturmfels
   attributes: {STR: 11, DEX: 11, CON: 12, INT: 13, WIS: 13, CHA: 12}
@@ -544,8 +544,8 @@ cast:
   pronouns: he
   template: older-student
   role: staff
-  title: "Ironwind prefect, seventeen, captain of the duelling team"
-  description: "A broad, close-cropped boy of seventeen with a crooked nose from an old duel and a voice made for parade grounds"
+  title: "Ironwind prefect, twenty-one, captain of the duelling team"
+  description: "A broad, close-cropped young man of twenty-one with a crooked nose from an old duel and a voice made for parade grounds"
   wants: "the duelling cup for Ironwind before he leaves"
   fears: "Magister Kaltenbach's disappointment"
   secret: "He takes charged crystals from the Crystal Vault and sells them in Kesselhaven to pay his family's debts."
@@ -558,8 +558,8 @@ cast:
   pronouns: she
   template: older-student
   role: staff
-  title: "Emberhold prefect, sixteen"
-  description: "A neat, sharp-eyed girl of sixteen in gloves like her head of Circle, who keeps accounts of favours owed"
+  title: "Emberhold prefect, twenty"
+  description: "A neat, sharp-eyed young woman of twenty in gloves like her head of Circle, who keeps accounts of favours owed"
   wants: "a place in a great League house"
   fears: "being outshone by a first-year"
   home: emberhold_room
@@ -571,8 +571,8 @@ cast:
   pronouns: he
   template: older-student
   role: staff
-  title: "Wellspring prefect, seventeen"
-  description: "A lanky, soft-spoken boy of seventeen with herb-stained cuffs who spends his free hours in the infirmary"
+  title: "Wellspring prefect, twenty-one"
+  description: "A lanky, soft-spoken young man of twenty-one with herb-stained cuffs who spends his free hours in the infirmary"
   wants: "to become a healer in Kesselhaven"
   fears: "the sight of a burned-out mage"
   home: wellspring_room
@@ -584,8 +584,8 @@ cast:
   pronouns: she
   template: older-student
   role: staff
-  title: "Farsight prefect, seventeen"
-  description: "A pale, composed girl of seventeen who wears crystal spectacles since the storm-glass flared in her face"
+  title: "Farsight prefect, twenty-one"
+  description: "A pale, composed young woman of twenty-one who wears crystal spectacles since the storm-glass flared in her face"
   wants: "to read the century storm with Magister Weil"
   fears: "losing what is left of her sight"
   home: farsight_room
@@ -598,7 +598,7 @@ cast:
   template: student
   role: student
   title: "first-year, storm-born, from Lindenheim"
-  description: "A sturdy farm girl with sunburned cheeks, a patched coat and a stare that dares anyone to say something"
+  description: "A sturdy young farm woman with sunburned cheeks, a patched coat and a stare that dares anyone to say something"
   wants: "to prove that the storm-born belong here"
   fears: "being sent home"
   secret: "Her gift woke the night lightning killed her father, and she believes she called it."
@@ -613,7 +613,7 @@ cast:
   template: student
   role: student
   title: "first-year, nephew of Count Albrecht von Dornhagen"
-  description: "A pale, beautifully dressed boy who talks as if he owned the castle and looks as if he had never slept in it"
+  description: "A pale, beautifully dressed young man who talks as if he owned the castle and looks as if he had never slept in it"
   wants: "his uncle's approval"
   fears: "being found ordinary"
   secret: "His gift is weak; a charged crystal amulet under his shirt does most of his casting."
@@ -629,7 +629,7 @@ cast:
   template: student
   role: student
   title: "first-year, guild child from Sturmhagen"
-  description: "A small, quick girl with ink-stained fingers who prices everything she looks at, including people"
+  description: "A small, quick young woman with ink-stained fingers who prices everything she looks at, including people"
   wants: "to own a crystal house one day"
   fears: "the guild finding out what is in her trunk"
   secret: "Her trunk has a false bottom full of smuggled crystal shards from the Glasgrund."
@@ -645,7 +645,7 @@ cast:
   template: student
   role: student
   title: "first-year, ward of the Church of the First Storm"
-  description: "A serious, thin boy in a church-grey coat who prays before meals and blushes when anyone notices"
+  description: "A serious, thin young man in a church-grey coat who prays before meals and blushes when anyone notices"
   wants: "to be good, and to be told he is"
   fears: "that his gift is a sin"
   secret: "The church sent him to report on the academy, and he writes to a priest every week."
@@ -660,7 +660,7 @@ cast:
   template: student
   role: student
   title: "first-year, merchant's daughter from the League"
-  description: "A bright, laughing girl in a coat slightly too fine for her, who makes friends in a minute and tells a different story to each"
+  description: "A bright, laughing young woman in a coat slightly too fine for her, who makes friends in a minute and tells a different story to each"
   wants: "to be liked by everyone who matters"
   fears: "anyone learning the truth about her family"
   secret: "Her family is bankrupt and her school fees have not been paid."
@@ -676,7 +676,7 @@ cast:
   template: student
   role: student
   title: "first-year, quiet, draws without trying"
-  description: "A dark-haired boy who hardly speaks, whose hair stands up when a storm is near and who is always cold"
+  description: "A dark-haired young man who hardly speaks, whose hair stands up when a storm is near and who is always cold"
   wants: "to understand what is happening to him"
   fears: "the voice"
   secret: "He hears a voice from the Old Wing at night and has started to walk toward it in his sleep."
@@ -691,7 +691,7 @@ cast:
   template: student
   role: student
   title: "first-year, baker's son from Kesselhaven"
-  description: "A round, cheerful boy with flour still in the seams of his coat and a tin of biscuits for anyone who looks sad"
+  description: "A round, cheerful young man with flour still in the seams of his coat and a tin of biscuits for anyone who looks sad"
   wants: "friends, and to not fail everything"
   fears: "deep water"
   secret: "He nearly drowned on the ferry as a child and still has nightmares about the lake."
@@ -706,7 +706,7 @@ cast:
   template: student
   role: student
   title: "first-year, wants to duel everyone"
-  description: "A wiry girl with a cropped head and a split lip, who walks like a fencer and grins at trouble"
+  description: "A wiry young woman with a cropped head and a split lip, who walks like a fencer and grins at trouble"
   wants: "to win the first-year duelling cup"
   fears: "being pitied"
   secret: "She ran away from a convent school to come here, and the church is looking for her."
@@ -902,7 +902,7 @@ threads:
     stakes: "If the character is caught at the Vault or accuses the wrong person, the blame falls on them or on Ida; Asmus's buyers in Kesselhaven silence those who ask too much, and someone can end up in the harbour."
   voice:
     title: Jorin and the voice
-    truth: "Jorin Hagedorn is storm-born and too strong for a first-year. At night he hears a voice from the Old Wing and walks toward it in his sleep; on storm nights he draws charge without meaning to, and the frost-marks on his hands are spreading. He hides it, because the church takes such children to its warded house."
+    truth: "Jorin Hagedorn is storm-born and too strong for a first-year. At night he hears a voice from the Old Wing and walks toward it in his sleep; on storm nights he draws charge without meaning to, and the frost-marks on his hands are spreading. He hides it, because the church takes such drawers to its warded house."
     places: [farsight_room]
     people: [hagedorn]
     traces:
@@ -959,7 +959,7 @@ threads:
   # --- secrets that exist from the second year on (decisions 281, 282) ---
   inquiry:
     year: 2
-    title: The girl who burned out
+    title: The student who burned out
     truth: "Twelve years ago Agathe Ruhland, a first-year of Emberhold, burned out in Magistra Funck's class; Funck wrote it down as a fever, and the infirmary's ledger was changed. Agathe's brother Tobias, a League clerk, has taken the post at the Kesselhaven post office to read the school's letters and find proof. Tilo Kehr was told the fever story as the reason the infirmary keeps its old ledgers locked."
     places: [kesselhaven, infirmary]
     people: [funck, kehr]
@@ -967,7 +967,7 @@ threads:
       - "The new clerk at the post office asks students about Ember Arts while he weighs their letters."
       - "A page is missing from the infirmary's ledger for the year of the fever, cut out close to the spine."
       - "Magistra Funck flinches at the name Ruhland."
-      - "A grave in the castle's small cemetery says only 'A. R., fifteen'."
+      - "A grave in the castle's small cemetery says only 'A. R., nineteen'."
     words: ["Ruhland", "burned out in class", "post office clerk"]
     stakes: "If Funck learns too soon who is asking, the proof disappears, and so can Tobias Ruhland; a wrong accusation turns the board against the character."
   readings:
@@ -993,7 +993,7 @@ threads:
       - "Casimir is never without a hand at his collar, and his casting falters on days after a storm."
       - "Crystal hunters nod to Casimir on the Saturday ferry as if they knew him."
       - "Casimir sells his silver buttons in Kesselhaven."
-      - "A list of the Vault's watch hours in a boy's hand, torn in half, in the Ironwind grate."
+      - "A list of the Vault's watch hours in a young man's hand, torn in half, in the Ironwind grate."
     words: ["amulet", "crystal hunters", "Vault rota"]
     stakes: "If the character gets between Casimir and the hunters and it goes wrong, the hunters use knives, and Casimir can be found in the lake."
   chaplain:

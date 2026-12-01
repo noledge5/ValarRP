@@ -92,7 +92,7 @@ A bony old woman in her seventies with a thin pinched face, a hooked nose, sharp
 Wardstone prefect, 17
 
 ```text
-A tall seventeen-year-old girl with a long freckled face, strawberry-blond hair in a neat practical braid and earnest pale eyes. Dark school robes with a slate-blue scarf, a silver prefect's badge polished to a shine on her chest; she holds a small notebook and pencil at the ready. Expression: dutiful, a little self-important, trying to look older. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A tall twenty-one-year-old woman with a long freckled face, strawberry-blond hair in a neat practical braid and earnest pale eyes. Dark school robes with a slate-blue scarf, a silver prefect's badge polished to a shine on her chest; she holds a small notebook and pencil at the ready. Expression: dutiful, a little self-important, trying to look older. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Konrad Asmus — `asmus`
@@ -100,7 +100,7 @@ A tall seventeen-year-old girl with a long freckled face, strawberry-blond hair 
 Ironwind prefect, 17, duelling captain
 
 ```text
-A broad sturdy seventeen-year-old boy with close-cropped dark-blond hair, a strong jaw and a crooked nose, clearly broken once in a duel. Dark school robes with an iron-grey and white scarf, a prefect's badge, the collar of a padded duelling jacket underneath. Expression: stern parade-ground captain, chin up, but tired eyes. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A broad sturdy twenty-one-year-old man with close-cropped dark-blond hair, a strong jaw and a crooked nose, clearly broken once in a duel. Dark school robes with an iron-grey and white scarf, a prefect's badge, the collar of a padded duelling jacket underneath. Expression: stern parade-ground captain, chin up, but tired eyes. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Grete Sommerfeld — `sommerfeld`
@@ -108,7 +108,7 @@ A broad sturdy seventeen-year-old boy with close-cropped dark-blond hair, a stro
 Emberhold prefect, 16
 
 ```text
-A neat composed sixteen-year-old girl with sleek dark-brown hair in a perfect low bun and sharp assessing hazel eyes. Dark school robes with a red and gold scarf, a prefect's badge, thin black gloves. Expression: a polite little smile that does not reach her eyes; she is counting what you owe her. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A neat composed twenty-year-old woman with sleek dark-brown hair in a perfect low bun and sharp assessing hazel eyes. Dark school robes with a red and gold scarf, a prefect's badge, thin black gloves. Expression: a polite little smile that does not reach her eyes; she is counting what you owe her. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Tilo Kehr — `kehr`
@@ -116,7 +116,7 @@ A neat composed sixteen-year-old girl with sleek dark-brown hair in a perfect lo
 Wellspring prefect, 17
 
 ```text
-A lanky seventeen-year-old boy with a long gentle face, untidy light-brown hair falling into his eyes. Dark school robes with a green and bronze scarf, a prefect's badge, shirt cuffs stained green from herbs, the strap of a small linen satchel over one shoulder. Expression: quiet, kind, a little worried. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A lanky twenty-one-year-old man with a long gentle face, untidy light-brown hair falling into his eyes. Dark school robes with a green and bronze scarf, a prefect's badge, shirt cuffs stained green from herbs, the strap of a small linen satchel over one shoulder. Expression: quiet, kind, a little worried. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Ilse Marquardt — `marquardt`
@@ -124,7 +124,7 @@ A lanky seventeen-year-old boy with a long gentle face, untidy light-brown hair 
 Farsight prefect, 17
 
 ```text
-A pale composed seventeen-year-old girl with straight ash-blond hair cut at the jaw and a calm serious face. Round spectacles of pale violet crystal glass; around one eye a faint fine tracery of old storm-burn scarring. Dark school robes with a violet and silver scarf and a prefect's badge. Expression: still, reserved, looking slightly past the viewer. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A pale composed twenty-one-year-old woman with straight ash-blond hair cut at the jaw and a calm serious face. Round spectacles of pale violet crystal glass; around one eye a faint fine tracery of old storm-burn scarring. Dark school robes with a violet and silver scarf and a prefect's badge. Expression: still, reserved, looking slightly past the viewer. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Lene Achterberg — `achterberg`
@@ -132,7 +132,7 @@ A pale composed seventeen-year-old girl with straight ash-blond hair cut at the 
 first-year, Wellspring
 
 ```text
-A sturdy fifteen-year-old farm girl with a broad face, sunburned cheeks and nose, thick straw-blond hair in a rough braid and a defiant level stare. A patched brown wool coat over plain school robes, a green and bronze scarf knotted carelessly. Expression: chin up, daring anyone to say something. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A sturdy nineteen-year-old farm woman with a broad face, sunburned cheeks and nose, thick straw-blond hair in a rough braid and a defiant level stare. A patched brown wool coat over plain school robes, a green and bronze scarf knotted carelessly. Expression: chin up, daring anyone to say something. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Casimir von Dornhagen — `dornhagen`
@@ -140,7 +140,7 @@ A sturdy fifteen-year-old farm girl with a broad face, sunburned cheeks and nose
 first-year, Ironwind
 
 ```text
-A pale slender fifteen-year-old boy of noble birth with fine features, perfectly combed silver-blond hair and cool grey eyes with faint shadows under them. Beautifully tailored dark school robes of expensive cloth, an iron-grey and white silk scarf, a signet ring, a thin chain disappearing under his shirt collar. Expression: bored, superior, faintly tired. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A pale slender nineteen-year-old man of noble birth with fine features, perfectly combed silver-blond hair and cool grey eyes with faint shadows under them. Beautifully tailored dark school robes of expensive cloth, an iron-grey and white silk scarf, a signet ring, a thin chain disappearing under his shirt collar. Expression: bored, superior, faintly tired. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Ida Kessler — `kessler`
@@ -148,7 +148,7 @@ A pale slender fifteen-year-old boy of noble birth with fine features, perfectly
 first-year, Farsight
 
 ```text
-A small quick fifteen-year-old girl with a sharp narrow face, dark hair in two tight braids and bright calculating brown eyes. Plain school robes with a violet and silver scarf, ink stains on her fingertips; she holds a small pale-blue storm crystal up between thumb and finger, appraising it. Expression: shrewd, pricing everything she sees. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A small quick nineteen-year-old woman with a sharp narrow face, dark hair in two tight braids and bright calculating brown eyes. Plain school robes with a violet and silver scarf, ink stains on her fingertips; she holds a small pale-blue storm crystal up between thumb and finger, appraising it. Expression: shrewd, pricing everything she sees. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Matthis Brandt — `brandt`
@@ -156,7 +156,7 @@ A small quick fifteen-year-old girl with a sharp narrow face, dark hair in two t
 first-year, Wardstone
 
 ```text
-A serious thin fifteen-year-old boy with a narrow pale face, neatly parted brown hair and anxious grey eyes. A church-grey high-buttoned coat over school robes, a slate-blue scarf, a small wooden storm-sigil on a cord. Cheeks slightly flushed, as if someone just noticed him. Expression: earnest, shy, eager to be good. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A serious thin nineteen-year-old man with a narrow pale face, neatly parted brown hair and anxious grey eyes. A church-grey high-buttoned coat over school robes, a slate-blue scarf, a small wooden storm-sigil on a cord. Cheeks slightly flushed, as if someone just noticed him. Expression: earnest, shy, eager to be good. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Fenna Lorch — `lorch`
@@ -164,7 +164,7 @@ A serious thin fifteen-year-old boy with a narrow pale face, neatly parted brown
 first-year, Emberhold
 
 ```text
-A lively fifteen-year-old girl with bouncing auburn curls, freckles and a wide charming smile. A coat slightly too fine for a student, burgundy wool with gold buttons, a little worn at the cuffs, over school robes, a red and gold scarf. Expression: laughing, warm, instantly friendly, with something careful behind the eyes. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A lively nineteen-year-old woman with bouncing auburn curls, freckles and a wide charming smile. A coat slightly too fine for a student, burgundy wool with gold buttons, a little worn at the cuffs, over school robes, a red and gold scarf. Expression: laughing, warm, instantly friendly, with something careful behind the eyes. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Jorin Hagedorn — `hagedorn`
@@ -172,7 +172,7 @@ A lively fifteen-year-old girl with bouncing auburn curls, freckles and a wide c
 first-year, Farsight
 
 ```text
-A quiet fifteen-year-old boy with a thin pale face, dark shadowed eyes and unruly black hair that stands up slightly as if full of static, faint blue sparks at its tips. A too-large dark wool cloak pulled tight around his shoulders over school robes, a violet and silver scarf wound high. Expression: withdrawn, listening to something far away. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A quiet nineteen-year-old man with a thin pale face, dark shadowed eyes and unruly black hair that stands up slightly as if full of static, faint blue sparks at its tips. A too-large dark wool cloak pulled tight around his shoulders over school robes, a violet and silver scarf wound high. Expression: withdrawn, listening to something far away. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Wendel Pfaff — `pfaff`
@@ -180,7 +180,7 @@ A quiet fifteen-year-old boy with a thin pale face, dark shadowed eyes and unrul
 first-year, Wardstone
 
 ```text
-A round cheerful fifteen-year-old boy with full rosy cheeks, curly light-brown hair and kind blue eyes. School robes with a slate-blue scarf, a dusting of flour still in the seams of his coat; he holds out a small round tin of biscuits. Expression: a big, open, friendly smile. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A round cheerful nineteen-year-old man with full rosy cheeks, curly light-brown hair and kind blue eyes. School robes with a slate-blue scarf, a dusting of flour still in the seams of his coat; he holds out a small round tin of biscuits. Expression: a big, open, friendly smile. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```
 
 ### Rosamund Eck — `eck`
@@ -188,5 +188,5 @@ A round cheerful fifteen-year-old boy with full rosy cheeks, curly light-brown h
 first-year, Ironwind
 
 ```text
-A wiry fifteen-year-old girl with very short cropped dark hair, a lean face, a small healing split on her lower lip and bright fierce green eyes. School robes worn loose with the sleeves pushed up, an iron-grey and white scarf, a fencer's leather glove on one hand. Expression: a crooked challenging grin, ready for trouble. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
+A wiry nineteen-year-old woman with very short cropped dark hair, a lean face, a small healing split on her lower lip and bright fierce green eyes. School robes worn loose with the sleeves pushed up, an iron-grey and white scarf, a fencer's leather glove on one hand. Expression: a crooked challenging grin, ready for trouble. Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking slightly toward the viewer. Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the left, plain dark warm-grey background. No text, no frame, no border.
 ```

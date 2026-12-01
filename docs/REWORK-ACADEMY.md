@@ -365,7 +365,7 @@ pursue their own goals in the calendar.
 |---|---|
 | Q1 Language | English |
 | Q2 World | Academy inside Valar; add much more magic to the world; the classic wizarding-school feel (see 3.1), with original names and content |
-| Q3 Age and tone | Students start at 15; no sexual content; violence and death written plainly |
+| Q3 Age and tone | Students start at 15; no sexual content; violence and death written plainly. Replaced by decision 290: a college, everyone an adult, no content rules in the engine |
 | Q4 Dice | Analog: the player rolls a real d20 |
 | Q5 Saves | Drop the old saves |
 | Q6 Models | Same hardware (16 GB VRAM); OpenRouter stays the default |

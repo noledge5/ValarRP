@@ -16,9 +16,9 @@ YEAR = CONTENT.year.days
 
 def test_a_secret_of_the_second_year_does_not_exist_in_the_first(conn):
     setup(conn, "infirmary", at(3, 0) + quiet_minute(3, "inquiry"))
-    assert "The girl who burned out" not in seen(conn)
+    assert "The student who burned out" not in seen(conn)
     setup(conn, "infirmary", at(YEAR + 20, 0) + quiet_minute(YEAR + 20, "inquiry"))
-    assert "The girl who burned out" in seen(conn)
+    assert "The student who burned out" in seen(conn)
 
 
 def test_the_secrets_of_the_first_year_stay_until_someone_digs(conn):

@@ -14,8 +14,8 @@ R8): [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md).
 - Measure before changing a prompt: `valar.replay` and `valar.stress` (old against new).
 - Documentation, code, identifiers and the game itself are English. Existing German docs, comments, UI strings and
   wiki pages are translated by the package that touches them.
-- Content rule (decision 243): the player character and classmates start at 15. No sexual content at all. Violence,
-  injury and death may be written plainly.
+- Age and content (decision 290, replaces 243): Sturmfels is a college; the player character and every student are
+  adults (first-years from 18). The engine sets no content rules of its own; the model's own judgment applies.
 - Content in tests is test data, not fixed world content.
 - Merging into the default branch means publishing: CI pushes the Docker image to ghcr.io and the Synology pulls it on
   rebuild (decision 188). The rework branch is merged only after the author has played the first slice (R3).
