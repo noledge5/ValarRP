@@ -1,7 +1,8 @@
 """The night (decision 295): when a new day begins, the world takes one turn for what spreads on its own.
 
-Only what has a live reason to move, moves: the character's deeds nobody has carried on yet, and debts that have
-fallen due unpaid (decision 297: the lender acts in their own way). The model says who of
+Only what has a live reason to move, moves: the character's deeds nobody has carried on yet, debts that have
+fallen due unpaid (decision 297: the lender acts in their own way), and a first night away from the college
+(decision 298: the prefect of their Circle finds the bed empty). The model says who of
 the witnesses talks, to whom and what they say; the code decides what is plausible (only a witness talks; to a person,
 their Circle, or the whole school only after something many saw) and keeps it as reputation. People in charge who saw
 it may summon the character. People are not run every night: they are caught up when met (decision 294).
@@ -12,7 +13,9 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from typing import Annotated
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter
 
 from valar import rules
 from valar.content import Content
@@ -29,6 +32,9 @@ IN_CHARGE = ("teacher", "staff")  # prefects are staff (content), decision 295
 PROMPT = """You run the night in a living world: a college of magic and the lake towns around it. While the character
 sleeps, the world takes one turn for what spreads on its own. Below are the things the character did that others saw
 and that nobody has carried on yet, with who saw them, what those people are like and how they stand to the character.
+
+Below may also be a night the character spent away from the college: their bed is empty. Whoever noticed acts as
+their office and nature demand: reports it to the head of Circle, covers for them, or talks.
 
 Below may also be debts the character has not paid back in time; the lender knows and acts as they would: a
 reminder, a threat, telling others the character does not pay, going to someone in charge, or collecting by other
@@ -71,11 +77,16 @@ class Summons(BaseModel):
     what: str = Field(min_length=1, max_length=120)
 
 
+def _first(limit: int):
+    """A long list is cut, not failed (decision 298: measured 16 talks and 11 states lost a night twice)."""
+    return BeforeValidator(lambda v: v[:limit] if isinstance(v, (list, tuple)) else v)
+
+
 class Night(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-    talk: tuple[Talk, ...] = Field(default=(), max_length=8)
-    states: tuple[State, ...] = Field(default=(), max_length=8)
-    summons: tuple[Summons, ...] = Field(default=(), max_length=3)
+    talk: Annotated[tuple[Talk, ...], _first(8)] = Field(default=(), max_length=8)
+    states: Annotated[tuple[State, ...], _first(8)] = Field(default=(), max_length=8)
+    summons: Annotated[tuple[Summons, ...], _first(3)] = Field(default=(), max_length=3)
 
 
 ADAPTER = TypeAdapter(Night)
@@ -113,6 +124,30 @@ class Deed:
     text: str
     place: str
     witnesses: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Absence:
+    """A night away from the college (decision 298): where the character is, and who notices the empty bed."""
+
+    place: str
+    noticer: str | None
+
+
+def absence(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+            persons: dict[str, "Person"]) -> tuple[Absence | None, bool | None]:
+    """The night away to answer, if any, and what to keep of it: True answered, False back, None unchanged."""
+    row = conn.execute("SELECT location_id, away_pressed, circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                       (campaign_id, player_id)).fetchone()
+    if row is None or not content.grounds:
+        return None, None
+    if not content.away(row["location_id"]):
+        return None, (False if row["away_pressed"] else None)
+    if row["away_pressed"]:
+        return None, None  # answered once; their state carries it
+    noticer = next((k for k, p in persons.items() if p.role == "staff" and p.circle and p.circle == row["circle"]), None)
+    place = content.locations[content.top(row["location_id"])].name if row["location_id"] in content.locations else "?"
+    return Absence(place=place, noticer=noticer), True
 
 
 def unspread(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> list[Deed]:
@@ -153,7 +188,7 @@ def find(said: str, persons: dict[str, Person], among: set[str] | None = None) -
 
 
 def messages(deeds: list[Deed], persons: dict[str, Person], content: Content,
-             debts: list[Overdue] = ()) -> list[dict[str, str]]:
+             debts: list[Overdue] = (), away: Absence | None = None) -> list[dict[str, str]]:
     seen: list[str] = []
     lines = ["# What the character did, and who saw it"] if deeds else []
     for deed in deeds:
@@ -169,6 +204,12 @@ def messages(deeds: list[Deed], persons: dict[str, Person], content: Content,
         lines.append(f"- The character owes {persons[debt.npc_id].name} {rules.format_money(debt.owed)}, due on day"
                      f" {debt.due_day}.{terms}")
         seen += [debt.npc_id] if debt.npc_id not in seen else []
+    if away is not None:
+        noticed = persons[away.noticer].name if away.noticer in persons else "nobody in particular"
+        lines += ([""] if lines else []) + ["# A night away", f"- The character's bed is empty tonight: they are away"
+                                            f" from the college (in {away.place}; nobody at the college knows where)."
+                                            f" Noticed by: {noticed}."]
+        seen += [away.noticer] if away.noticer in persons and away.noticer not in seen else []
     lines += ["", "# The witnesses and lenders"]
     for npc_id in seen:
         p = persons[npc_id]
@@ -183,9 +224,10 @@ def messages(deeds: list[Deed], persons: dict[str, Person], content: Content,
 
 
 def plan(reply: Night, deeds: list[Deed], persons: dict[str, Person], content: Content, day: int,
-         debts: list[Overdue] = ()) -> list:
+         debts: list[Overdue] = (), away: Absence | None = None, keep: bool | None = None) -> list:
     """What the code keeps of the model's night: actions, the closing one last."""
     witnesses = {w for deed in deeds for w in deed.witnesses if w in persons} | {d.npc_id for d in debts if d.npc_id in persons}
+    witnesses |= {away.noticer} if away is not None and away.noticer in persons else set()
     public = any(len(deed.witnesses) >= PUBLIC_WITNESSES for deed in deeds)
     circles = {_key(c.name): circle_id for circle_id, c in content.circles.items()}
     actions: list = []
@@ -221,7 +263,8 @@ def plan(reply: Night, deeds: list[Deed], persons: dict[str, Person], content: C
         hour, minute = (int(x) for x in summons.at.split(":"))
         actions.append(Appoint(npc_id=npc_id, location_id=location_id, day=day, start=hour * 60 + minute,
                                what=f"summoned: {summons.what}"[:120]))
-    actions.append(CloseNight(upto_deed=deeds[-1].deed_id if deeds else 0, pressed=tuple(d.debt_id for d in debts)))
+    actions.append(CloseNight(upto_deed=deeds[-1].deed_id if deeds else 0, pressed=tuple(d.debt_id for d in debts),
+                              away=keep))
     return actions
 
 
@@ -230,8 +273,9 @@ def ask(conn: sqlite3.Connection, client: ModelClient, campaign_id: str, player_
     """The night's actions, or None when nothing has a live reason to move. Raises ModelError."""
     deeds = unspread(conn, campaign_id, player_id, content)
     debts = overdue(conn, campaign_id, player_id, day)
-    if not deeds and not debts:
-        return None
     persons = people(conn, campaign_id, player_id, content)
-    reply = client.request(messages(deeds, persons, content, debts), ADAPTER, schema_name="night")
-    return plan(reply.value, deeds, persons, content, day, debts)
+    away, keep = absence(conn, campaign_id, player_id, content, persons)
+    if not deeds and not debts and away is None:
+        return None if keep is None else [CloseNight(upto_deed=0, away=keep)]  # back: the next night away counts again
+    reply = client.request(messages(deeds, persons, content, debts, away), ADAPTER, schema_name="night")
+    return plan(reply.value, deeds, persons, content, day, debts, away, keep)

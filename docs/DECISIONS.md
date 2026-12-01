@@ -849,3 +849,34 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        Casimir lent at a Groschen's interest "and he knows where you sleep", lent five Pfennig of what was loose, or
        refused without a pledge. Whole bench 11 of 11 scenes (leave failed once on the gender_note reply before the
        fix, then 2 of 2).
+
+298. **The wider Valar: the big map, travel, the law, nights away** (step 8 of decision 292, the last).
+     - **The big map is written.** South of the lake, half a day's walk by the Kesselhaven road, lies Rauhenau, the
+       crystal country of the old Valar world, now in English: the plank town Sturmhagen (Guild House, alehouse, the
+       watch's Tower), the Glasgrund, Lindenheim, Wolfsrode, the Rabenforst, the Schwarzbruch, Moorstetten, Count
+       Dornhagen's Dornwacht and the margrave's Hohenbrück. Wiki pages for the region, each place and new kinds of
+       people (watchman, prospector, farmer, smuggler, bandit). Play grows only what lies below a town (decision 289).
+     - **Travel costs time, money and risk.** A journey is one move by the quickest way (decision 254); the ferry
+       (2 Pfennig) and the margrave's bridge toll (3 Pfennig) are paid on the way, and without the money the way is
+       shut. A road may carry a danger (bandits in the Rabenforst, bog holes and smugglers in the Schwarzbruch,
+       claim-jumpers at the Glasgrund, the lake in a storm), shown with the ways; meeting it is a roll. The state
+       names every place further afield with its time on foot.
+     - **The law is the town watch.** Kesselhaven, Sturmhagen, Hohenbrück and Dornwacht have a watch and a cell.
+       Caught (a roll lost, or giving up), the character is sentenced with "sentence": a fine (at most 2 Gulden; what
+       cannot be paid is sat out in the cell, a day per Groschen), the stocks (at most 12 hours, in public: those
+       there saw it) or the cell (at most a week, released from it when the time is served). The sentence is a deed,
+       so word of it travels by the night. The villages have no watch: the wronged settle it themselves.
+     - **Away from the college.** The grounds are the castle and the landing. The curfew patrol walks only there.
+       Outside, missed classes count as absence, and the first night away reaches the night: the prefect of the
+       character's Circle finds the bed empty and acts as they would (decision 295). Coming back makes the next night
+       away count again. Schema 35: `player.away_pressed`.
+     - **The map tab shows the region the character is in**, with the roads out of it named below.
+     - **A stake is worth what it is worth.** The roll form asks what the money or thing to be won is worth, with the
+       coin (measured: a stolen honey cake came out at a Gulden, and losing the roll cost half a Gulden).
+     - **Replies are cut, not failed** (measured, each time a turn or a night lost): more than eight changes keep the
+       ones with consequences first; hours as they are said ("4 hours", "two days", "a night"); an over-long secret
+       or own story, an unknown field in lore, and a night with more talk than it can use.
+     - The bench records where an error was raised.
+     - Bench, OpenUncensored: new scenes "journey" (walk from Kesselhaven to Sturmhagen: arrives, twice) and "law"
+       (steal a honey cake in front of the watch and give up: sentenced 3 of 3, fined 4 Pfennig, 1 Groschen,
+       2 Groschen). Whole bench 13 of 13 scenes.

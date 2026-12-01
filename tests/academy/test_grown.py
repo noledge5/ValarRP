@@ -152,7 +152,7 @@ def test_an_older_save_gets_the_tables(tmp_path):
     db.init_schema(connection)
     connection.executescript("DROP TABLE grown_place; DROP TABLE lore; ALTER TABLE npc DROP COLUMN edges;"
                              " DROP TABLE body_condition; DROP TABLE deed; ALTER TABLE npc DROP COLUMN state; ALTER TABLE npc DROP COLUMN state_at;"
-                             " ALTER TABLE player DROP COLUMN gender; PRAGMA user_version = 28;")  # 31: decision 293
+                             " ALTER TABLE player DROP COLUMN gender; ALTER TABLE player DROP COLUMN away_pressed; PRAGMA user_version = 28;")  # 31: decision 293
     db.init_schema(connection)
     assert connection.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     assert connection.execute("SELECT count(*) FROM grown_place").fetchone()[0] == 0

@@ -413,6 +413,9 @@ def apply_effects(
                              (campaign_id, player_id, effect.upto_deed))
                 for debt_id in effect.pressed:  # decision 297
                     conn.execute("UPDATE debt SET pressed = 1 WHERE campaign_id = ? AND debt_id = ?", (campaign_id, debt_id))
+                if effect.away is not None:  # decision 298
+                    conn.execute("UPDATE player SET away_pressed = ? WHERE campaign_id = ? AND player_id = ?",
+                                 (int(effect.away), campaign_id, player_id))
             case AddDebt():
                 conn.execute("INSERT INTO debt (campaign_id, player_id, npc_id, lent, owed, due_day, terms, game_minutes)"
                              " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (campaign_id, player_id, effect.npc_id, effect.lent,

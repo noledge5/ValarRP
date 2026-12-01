@@ -18,6 +18,27 @@ Money = Annotated[int, BeforeValidator(rules.parse_money)]
 
 MAX_CHANGES = 8
 MAX_TEXT = 2000
+
+
+NUMBERS = {"one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+           "nine": 9, "ten": 10, "twelve": 12}
+
+
+def _hours(value):
+    """Hours as they are said (decision 298: measured "hours": "4 hours" failed a turn): a number in the text, a day,
+    a night; nothing is 0."""
+    if value is None:
+        return 0
+    if isinstance(value, str):
+        said = value.strip().casefold()
+        found = re.search(r"\d+", said)
+        count = int(found.group()) if found else next((n for word, n in NUMBERS.items() if re.search(rf"\b{word}\b", said)), 0)
+        unit = 24 if "day" in said else 12 if "night" in said else 1  # a night in the cell is twelve hours
+        return (count or (1 if unit > 1 else 0)) * unit
+    return value
+
+
+Hours = Annotated[int, BeforeValidator(_hours)]
 MIN_TEXT = 20
 # measured (decision 254): DeepSeek once narrated a whole turn and a roll reason in Chinese. The games are written in
 # Latin script, so a reply with CJK characters is invalid and the client asks again.
@@ -226,7 +247,7 @@ class PlaceChange(BaseModel):
 class LoreChange(BaseModel):
     """A small truth of the world the text just set down (decision 289)."""
 
-    model_config = _STRICT
+    model_config = ConfigDict(extra="ignore", frozen=True)  # decision 298: measured "source" failed a reply
     type: Literal["lore"] = "lore"
     about: str = Field(min_length=1, max_length=80)
     text: str = Field(min_length=1, max_length=200)
@@ -242,6 +263,17 @@ class BorrowChange(BaseModel):
     owed: Money = Field(default=0, ge=0, le=3_000_000)  # what must be paid back; 0: the same
     due: str = Field(default="in a week", max_length=20)  # "tomorrow", a weekday, "day 12", "in a week"
     terms: str = Field(default="", max_length=120)
+
+
+class SentenceChange(BaseModel):
+    """The watch of the town here sentences the character (decision 298)."""
+
+    model_config = _STRICT
+    type: Literal["sentence"] = "sentence"
+    penalty: Literal["fine", "stocks", "cell"]
+    amount: Money = Field(default=0, ge=0, le=1_000_000)  # the fine
+    hours: Hours = Field(default=0, ge=0, le=10_000)  # the stocks or the cell
+    reason: str = Field(min_length=1, max_length=120)
 
 
 class ConditionChange(BaseModel):
@@ -276,9 +308,24 @@ class DeedChange(BaseModel):
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
-          | ConditionChange | StateChange | DeedChange | BorrowChange)
+          | ConditionChange | StateChange | DeedChange | BorrowChange | SentenceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange)  # become game turns with consequences
+        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange,
+        SentenceChange)  # become game turns with consequences
+
+
+def _first_changes(value):
+    """Too many changes keep the ones with consequences first, in their order (decision 298: measured 9 and 12
+    changes failed whole turns)."""
+    if not isinstance(value, (list, tuple)) or len(value) <= MAX_CHANGES:
+        return value
+    hard = {cls.model_fields["type"].default for cls in HARD}
+    weight = [0 if isinstance(c, dict) and c.get("type") in hard else 1 for c in value]
+    keep = sorted(sorted(range(len(value)), key=lambda i: weight[i])[:MAX_CHANGES])
+    return [value[i] for i in keep]
+
+
+FirstChanges = BeforeValidator(_first_changes)
 
 
 class RollProposal(BaseModel):
@@ -293,6 +340,8 @@ class RollProposal(BaseModel):
     source: str | None = Field(default=None, max_length=80)  # a person here or "found"
     loss: bool = False
     formula: str | None = Field(default=None, max_length=60)  # a formula cast with an effect skill (decision 255)
+    # decision 298: what is at stake is worth what it is worth (measured: a stolen honey cake came out at a Gulden)
+    worth: Money = Field(default=0, ge=0, le=1_000_000)
 
 
 class Suggestion(BaseModel):
@@ -305,7 +354,7 @@ class StoryReply(BaseModel):
     model_config = _STRICT
     # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
     text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
-    changes: tuple[Change, ...] = Field(default=(), max_length=MAX_CHANGES)
+    changes: Annotated[tuple[Change, ...], FirstChanges] = Field(default=(), max_length=MAX_CHANGES)
     roll: RollProposal | None = None
     ideas: tuple[Suggestion, ...] = Field(default=(), max_length=3)
 
@@ -339,7 +388,7 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
             model = create_model("NewPerson", __base__=NewPerson, template=(Literal[templates], ...))
         members.append(model)
     change = members[0] if len(members) == 1 else Annotated[Union[tuple(members)], Field(discriminator="type")]
-    fields: dict = {"changes": (tuple[change, ...], Field(default=(), max_length=MAX_CHANGES))}
+    fields: dict = {"changes": (Annotated[tuple[change, ...], FirstChanges], Field(default=(), max_length=MAX_CHANGES))}
     if roll:
         proposal = create_model("RollProposal", __base__=RollProposal, skill=(Literal[skills], ...))
         fields["roll"] = (proposal | None, None)

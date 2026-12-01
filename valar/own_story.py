@@ -7,8 +7,9 @@ against the world (only known places and people) and keeps it in `own_thread`. I
 """
 
 import sqlite3
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError
 
 from valar import apply, schedule
 from valar.content import Content, ThreadDef
@@ -35,15 +36,20 @@ Answer as JSON: {"title": "...", "truth": "...", "traces": ["..."], "places": ["
 "words": ["..."], "stakes": "..."}"""
 
 
+def _cut(limit: int):
+    """Over-long text or lists are cut, not failed (decision 298: measured "truth" over 700 and a "title_note")."""
+    return BeforeValidator(lambda v: v[:limit] if isinstance(v, (str, list, tuple)) else v)
+
+
 class OwnThread(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    title: str = Field(default="", max_length=80)  # measured: Grok leaves it out; the code names it then
-    truth: str = Field(min_length=20, max_length=700)
-    traces: tuple[str, ...] = Field(min_length=2, max_length=6)
-    places: tuple[str, ...] = Field(default=(), max_length=4)
-    people: tuple[str, ...] = Field(default=(), max_length=3)
-    words: tuple[str, ...] = Field(default=(), max_length=5)
-    stakes: str = Field(min_length=10, max_length=400)
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    title: Annotated[str, _cut(80)] = Field(default="", max_length=80)  # measured: Grok leaves it out; the code names it
+    truth: Annotated[str, _cut(700)] = Field(min_length=20, max_length=700)
+    traces: Annotated[tuple[str, ...], _cut(6)] = Field(min_length=2, max_length=6)
+    places: Annotated[tuple[str, ...], _cut(4)] = Field(default=(), max_length=4)
+    people: Annotated[tuple[str, ...], _cut(3)] = Field(default=(), max_length=3)
+    words: Annotated[tuple[str, ...], _cut(5)] = Field(default=(), max_length=5)
+    stakes: Annotated[str, _cut(400)] = Field(min_length=10, max_length=400)
 
 
 ADAPTER = TypeAdapter(OwnThread)

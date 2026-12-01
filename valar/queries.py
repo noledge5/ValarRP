@@ -40,6 +40,8 @@ class Exit(BaseModel):
     minutes: int
     distance_m: int  # Weglänge
     direction: str | None  # Himmelsrichtung in Luftlinie (N, NO, O, …)
+    fare_pennies: int = 0  # decision 298
+    danger: str | None = None
 
 
 class Thing(BaseModel):
@@ -813,6 +815,8 @@ def _exit(content: Content, origin: str, target: str, minutes: int) -> Exit:
         minutes=minutes,
         distance_m=content.route_length(route),
         direction=rules.compass(content.locations[origin].point, content.locations[target].point),
+        fare_pennies=route.fare_pennies,
+        danger=route.danger,
     )
 
 

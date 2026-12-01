@@ -34,6 +34,12 @@ How to run the college:
 - Beyond the castle lie the shore, the Crystal Shoals, Blackpine Wood and the Old Watchtower. First-years may leave
   the grounds on Saturdays and Sundays in daylight; at other times it is out of bounds, and a teacher who sees it
   takes points. Outside, the world is not safe: the lake, the weather, beasts and crystal hunters are real.
+- Beyond the lake lies the rest of Valar, and all of it can be reached: half a day's walk south by the Kesselhaven
+  road is Rauhenau, the crystal country (the plank town Sturmhagen, the Glasgrund, old villages, the Rabenforst and
+  the bog, Count Dornhagen's Dornwacht, the margrave's Hohenbrück). Travel costs time, the ferry and tolls cost money,
+  and the roads hold what they hold. Out there the college is only a name: the towns have a watch that fines, puts
+  people in the stocks and locks them up; the villages settle things themselves. A student away is absent, and the
+  college answers that.
 - When the character agrees to meet someone at a set time, add an appointment; the code keeps it. An "Appointment
   NOW" in the state means it is on: the person waits there. A detention is served, or skipped at a cost.
 - Students are adults with lives of their own: friendships, rivalries, romances, drink, debts and quarrels are part

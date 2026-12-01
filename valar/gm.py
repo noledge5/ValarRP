@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
 from valar import apply, context, days, night, own_story, places, queries, recall, rules, schedule, vectors
 from valar.content import CONTENT, Content
@@ -186,7 +186,9 @@ class Secret(BaseModel):
 
     model_config = _STRICT
 
-    secret: str = Field(min_length=1, max_length=200)
+    # decision 298: cut, not failed (measured: a secret of more than 200 characters lost the turn's secret twice)
+    secret: Annotated[str, BeforeValidator(lambda v: v.strip()[:200] if isinstance(v, str) else v)] = Field(
+        min_length=1, max_length=200)
 
 
 SECRET = TypeAdapter(Secret)

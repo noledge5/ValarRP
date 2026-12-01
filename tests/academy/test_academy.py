@@ -62,7 +62,7 @@ def test_the_academy_setting_loads_with_its_own_wiki():
     report = wiki.scan(wiki.DEFAULT_ROOT)
     assert wiki.DEFAULT_ROOT == SETTING.wiki_dir
     assert report.errors == [] and report.warnings == []
-    assert len(CONTENT.circles) == 5 and len(CONTENT.locations) == 24
+    assert len(CONTENT.circles) == 5 and len(CONTENT.locations) == 39
     assert sum(m.role == "student" for m in CONTENT.cast) == 8 and sum(m.role == "teacher" for m in CONTENT.cast) == 6
 
 
