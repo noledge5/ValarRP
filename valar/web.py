@@ -285,7 +285,7 @@ class App:
             return Response("200 OK", picture.read_bytes(), "image/webp", cache="public, max-age=86400")
         if path.startswith("/bild/") and method == "GET":  # decision 271: a portrait, by person id only
             npc_id = path.removeprefix("/bild/")
-            picture = webview.portrait(npc_id) if re.fullmatch(r"[a-z0-9_]{1,40}", npc_id) else None
+            picture = webview.portrait(npc_id) if re.fullmatch(r"[a-z0-9_\-]{1,60}", npc_id) else None
             if picture is None:
                 raise HttpError("404 Not Found", "No such picture.")
             return Response("200 OK", picture.read_bytes(), webview.PORTRAIT_TYPES[picture.suffix], cache="public, max-age=86400")
