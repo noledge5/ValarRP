@@ -810,6 +810,11 @@ def test_10_earlier_turns_keep_their_consequences_and_chapters(game_db, data_dir
     assert '<h2 class="kapitel"><span>Sturmhagen</span></h2>' in first  # neuer Ort: Kapitel nach dem Zug
     assert "Check called: Klingenwaffen. Reason: Tür aufbrechen" in second
     assert "Now:" not in first  # die heutige Uhrzeit gehört nicht zu einem alten Zug
+    assert "kapitel-bild" not in story
+    (data_dir / "bilder" / "orte").mkdir(parents=True, exist_ok=True)  # decision 304: the place's photo in the story
+    (data_dir / "bilder" / "orte" / f"{BOOMTOWN}.webp").write_bytes(b"RIFF....WEBP")
+    again = browser.get(f"/spiel/{PLAYER}").text
+    assert f'<img class="kapitel-bild" src="/bild/ort/{BOOMTOWN}?v=' in again
 
 
 def test_10_older_exchanges_come_in_pages(game_db, data_dir, test_wiki):
