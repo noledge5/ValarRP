@@ -93,3 +93,7 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 .werk-bild img{width:6rem;height:6rem;object-fit:cover;border-radius:.25rem;flex:none}
 .werk-bild.orte img{width:8rem;height:auto;aspect-ratio:7/4}
 .werk-bild p{margin:.2rem 0}
+
+/* decision 304: a place's photograph under the chapter line when the character arrives */
+.kapitel-bild { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto 1.2em; border-radius: 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }

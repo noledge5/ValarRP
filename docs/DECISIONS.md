@@ -980,3 +980,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A description without a full stop gets one before the style is appended.
      - A portrait whose person id has a hyphen (`oswin-kappel`) was never served (/bild/ only took letters, digits
        and _); it now takes hyphens too.
+
+304. **Photographs land in the story** (the author: "images are created but dont make it into the app"). Builds on 302
+     and 303.
+     - A person's photograph from ComfyUI now wins over a hand-made portrait in `static/bilder` (the author: "Yes,
+       photos"); everyone present is painted, also who has a hand-made portrait. Until the photograph is there, the
+       hand-made one shows.
+     - When the character arrives at a place, its photograph stands under the chapter line in the story itself, not
+       only in the side bar's Look tab. A place painted later shows there from the next page load.

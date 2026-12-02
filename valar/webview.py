@@ -252,9 +252,15 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
     if days:
         parts.append(f"Day {max(days)}")
     places = [effect.location_id for effect in turn.effects if effect.type == "enter_location"]
+    shown = ""
     if places and places[-1] in session.content.locations:
-        parts.append(session.content.locations[places[-1]].name)
-    return f'<h2 class="kapitel"><span>{e(" · ".join(parts))}</span></h2>' if parts else ""
+        place = session.content.locations[places[-1]]
+        parts.append(place.name)
+        painted = place_picture(place.location_id)  # decision 304: the place's photograph in the story itself
+        if painted is not None:
+            src = picture_url(painted, f"/bild/ort/{place.location_id}")
+            shown = f'<img class="kapitel-bild" src="{e(src)}" alt="{e(place.name)}" loading="lazy">'
+    return f'<h2 class="kapitel"><span>{e(" · ".join(parts))}</span></h2>{shown}' if parts else ""
 
 
 def render_output(said: str | None, output: str) -> str:
@@ -325,14 +331,16 @@ OWN_PICTURES: Path | None = None  # decision 302: DATEN/bilder, painted by Comfy
 
 
 def portrait(npc_id: str) -> Path | None:
-    """The picture of a person: one made by hand in static/bilder (<npc_id>.webp, .png or .jpg) first, else one
-    painted by ComfyUI in DATEN/bilder/leute (decision 302)."""
+    """The picture of a person: the photograph ComfyUI made in DATEN/bilder/leute first (decision 304), else one
+    made by hand in static/bilder (<npc_id>.webp, .png or .jpg) until the photograph is there."""
+    painted = OWN_PICTURES / "leute" / f"{npc_id}.webp" if OWN_PICTURES is not None else None
+    if painted is not None and painted.is_file():
+        return painted
     for suffix in PORTRAIT_TYPES:
         path = PORTRAIT_DIR / f"{npc_id}{suffix}"
         if path.is_file():
             return path
-    painted = OWN_PICTURES / "leute" / f"{npc_id}.webp" if OWN_PICTURES is not None else None
-    return painted if painted is not None and painted.is_file() else None
+    return None
 
 
 def place_picture(location_id: str) -> Path | None:

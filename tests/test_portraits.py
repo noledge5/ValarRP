@@ -77,3 +77,7 @@ def test_the_server_sends_a_picture_by_id_only(game_db, data_dir, test_wiki, pic
     assert browser.get("/bild/../web.py").code == 404
     (pictures / "oswin-kappel.webp").write_bytes(b"RIFF....WEBP")  # ids with a hyphen too (decision 303)
     assert browser.get("/bild/oswin-kappel").code == 200
+    photo = data_dir / "bilder" / "leute" / "kaltenbach.webp"  # decision 304: the photograph wins over the hand-made one
+    photo.parent.mkdir(parents=True, exist_ok=True)
+    photo.write_bytes(b"RIFF..PHOTO")
+    assert browser.get("/bild/kaltenbach").text == "RIFF..PHOTO"

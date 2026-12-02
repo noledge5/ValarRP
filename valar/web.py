@@ -1049,8 +1049,8 @@ class App:
         if not pictures.COMFY_URL:
             return
         seen = session.look()
-        for npc in seen.npcs:
-            if webview.portrait(npc.npc_id) is None:
+        for npc in seen.npcs:  # decision 304: everyone gets a photograph, also who has a hand-made portrait
+            if self.painter.picture("leute", npc.npc_id) is None:
                 self.painter.person(npc)
         if webview.place_picture(seen.location_id) is None:
             parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
