@@ -62,7 +62,6 @@ NOTICES = {
     "geloescht": "Key deleted.",
     "budget": "Budget saved.",
     "geprueft": "Provider checked.",
-    "anzeige": "Display saved.",
     "kette": "Rotation saved.",
     "figur_geloescht": "The character is deleted. Its sheet stays under Saved characters; a copy of the save is in backups.",
     "vorlage": "Saved: the sheet is under Saved characters on the creation page.",
@@ -176,7 +175,6 @@ class App:
         self.keys = keys.KeyStore(self.data_dir)
         self.lock = threading.Lock()
         self.pings: dict[str, tuple[datetime, llm.PingResult]] = {}  # letzte Prüfung je Schlüssel, nur im Speicher
-        self.ideas: dict[str, tuple[gm.Idea, ...]] = {}  # Vorschläge des letzten Zugs je Figur, nur im Speicher (201)
         self.drafts: dict[str, rewind.Draft] = {}  # decision 275: a taken-back input, back into the field once
         self.taken_back: set[str] = set()  # request_ids of take-backs already done: a double tap takes back once
         self.model_lists: dict[str, list[llm.ModelOption]] = {}  # je Anbieter, bis zum Neustart (Entscheidung 236)
@@ -304,8 +302,6 @@ class App:
             return self.check_provider(form)
         if path == "/einstellungen/budget" and method == "POST":
             return self.set_budget(form)
-        if path == "/einstellungen/anzeige" and method == "POST":
-            return self.set_display(form)
         if path == "/einstellungen/kette" and method == "POST":
             return self.set_chain(form)
         if path == "/einstellungen/modelle" and method == "POST":
@@ -747,9 +743,6 @@ class App:
                 if point is not None and not known_request(conn, campaign_id, request_id):
                     rewind.drop(point)  # the input left no turn behind: nothing to take back
             self.sync_vault(conn, campaign_id)  # decision 291: what the turn changed, into the notes
-            result = session.last_result
-            if result is None or not result.replayed:  # erneut gesendet: die Vorschläge von damit bleiben
-                self.ideas[player_id] = result.ideas if result else ()
             return self.play_response(
                 conn, player_id, as_json, output=out.getvalue(), current=request_id, said=line, notice=problem
             )
@@ -827,11 +820,8 @@ class App:
                 f'<input type="hidden" name="eingabe" value="{e(last["player_input"])}">'
                 "<button>Fetch the narration</button></form>"
             )
-        if status.open_roll:
-            roll_or_ideas = webview.render_roll(session, status.open_roll, url, new_id)
-        else:
-            ideas = self.ideas.get(player_id, ()) if with_master and keys.load_show_ideas(self.data_dir) else ()
-            roll_or_ideas = webview.render_suggestions(session, status, with_master, ideas)
+        # decision 300: no suggestion buttons; the roll is all that stands above the input
+        roll_or_ideas = webview.render_roll(session, status.open_roll, url, new_id) if status.open_roll else ""
         draft = self.drafts.pop(player_id, None)  # decision 275: a taken-back input
         chosen = draft.kind if draft and draft.kind in ("rede", "regie") else "handlung"
         placeholders = {
@@ -858,15 +848,16 @@ class App:
             "<button>Take back the last input</button></form></details>"
             if steps_back else ""
         )
-        expected = "" if status.open_roll else webview.render_expected(status, url, new_id, with_master)  # 296
-        unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{expected}{roll_or_ideas}
+        # decision 300: what is expected is a bell in the head, opened on a tap (296 put it above the input)
+        bell = "" if status.open_roll else webview.render_expected(status, url, new_id, with_master)
+        unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{roll_or_ideas}
 <form method="post" action="{e(url)}" data-zug class="eingabe">
 <input type="hidden" name="request_id" value="{new_id}">{kind}
 <textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="Input" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
 <button>Send</button>
 </form>{take_back}"""
         parts = {
-            "lage": webview.render_situation(status, url),
+            "lage": webview.render_situation(status, url, bell),
             "verlauf": story,
             "unten": unten,
             "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
@@ -888,7 +879,6 @@ class App:
             if draft is None:
                 return redirect(play_url(player_id) + "?ok=nichts")
             self.drafts[player_id] = draft
-            self.ideas[player_id] = ()
         return redirect(play_url(player_id) + "?ok=zurueck")
 
     def edit_story(self, player_id: str, form: Form) -> Response:
@@ -1087,7 +1077,6 @@ class App:
 <label>Warning from € <input name="warn_eur" inputmode="decimal" value="{budget.warn_eur:g}" required></label>
 <label>Stop at € <input name="stop_eur" inputmode="decimal" value="{budget.stop_eur:g}" required></label>
 <button>Save</button></form></section>
-{self.display_section()}
 {self.journal_section()}
 {version_section(self.environ)}</div>"""
         return Response(status, page("Settings", body))
@@ -1189,15 +1178,6 @@ other providers from {e(self.settings_path.name)}. A model that was not in the s
             keys.save_chain(self.data_dir, chain)
         return redirect("/einstellungen?ok=kette")
 
-    def display_section(self) -> str:
-        show = keys.load_show_ideas(self.data_dir)
-        return f"""<section><h2>Display</h2>
-<p>Suggestions from the game master above the input field: {"on" if show else "off"}</p>
-<form method="post" action="/einstellungen/anzeige" class="zeile"><input type="hidden" name="vorschlaege" value="{"aus" if show else "an"}">
-<button>{"Hide" if show else "Show"}</button></form>
-<p class="klein">Up to three suggestions from the game master for the scene, as buttons. Look around and the ways always come from the code.</p>
-</section>"""
-
     def journal_section(self) -> str:
         """Protokoll: was seit dem letzten Export dazukam, Export als Datei."""
         if not self.journal.usable:
@@ -1248,14 +1228,6 @@ browser. Everything stays {journal.KEEP.days} days. A session is play between br
         with self.lock:
             keys.save_budget(self.data_dir, budget)
         return redirect("/einstellungen?ok=budget")
-
-    def set_display(self, form: Form) -> Response:
-        if form.get("vorschlaege") not in ("an", "aus"):
-            return self.settings_page(error="Display: on or off.", status="400 Bad Request")
-        with self.lock:
-            keys.save_show_ideas(self.data_dir, form.get("vorschlaege") == "an")
-        return redirect("/einstellungen?ok=anzeige")
-
 
 # --- Hilfen ---
 

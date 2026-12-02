@@ -835,7 +835,8 @@ def test_10_older_exchanges_come_in_pages(game_db, data_dir, test_wiki):
     assert browser.post(f"/spiel/{PLAYER}/verlauf", {"request_id": "web-" + "0" * 32}).code == 405
 
 
-def test_10_suggestions_fill_the_field_from_the_state(game_db, data_dir, test_wiki):
+def test_10_the_ways_fill_the_field_from_the_map_and_nothing_stands_above_the_input(game_db, data_dir, test_wiki):
+    """Decision 300: no suggestion row; the map's ways still fill the field."""
     transport = FakeTransport(decide(ATTEMPT), tell("Du stemmst dich dagegen."))
     browser = Browser(make_app(data_dir, test_wiki, transport))
 
@@ -845,10 +846,9 @@ def test_10_suggestions_fill_the_field_from_the_state(game_db, data_dir, test_wi
     (data_dir / web.SETTINGS_FILE).write_text(SETTINGS, encoding="utf-8")
     rolling = browser.say("Ich breche die Tür auf.").text
 
-    ideas = page.split('class="vorschlaege')[1].split("</div>")[0]
-    assert 'data-eingabe="I look around."' in ideas and 'data-eingabe="I go to Sturmhagen."' in ideas
-    assert 'data-eingabe="go Sturmhagen"' in without_master and 'data-eingabe="look"' in without_master
-    assert 'class="vorschlaege' not in rolling  # bei offener Probe zählt nur der Wurf
+    assert 'class="vorschlaege' not in page and 'data-eingabe="I look around."' not in page
+    assert 'data-eingabe="I go to Sturmhagen."' in page and 'data-eingabe="go Sturmhagen"' in without_master
+    assert 'name="wurf"' in rolling  # bei offener Probe zählt nur der Wurf
     assert turn_count(game_db) == 1
 
 
@@ -866,30 +866,15 @@ def test_9_the_stake_stands_in_the_die_field_before_the_roll(game_db, data_dir, 
 
 
 
-def test_10_the_game_master_suggests_up_to_three_ideas_as_buttons(game_db, data_dir, test_wiki):
-    """Entscheidung 201: Vorschläge des Modells nur als Knöpfe; Umsehen und Wege bleiben vom Code."""
-    ideas = [{"kind": "handlung", "text": "Ich frage nach Arbeit."}, {"kind": "rede", "text": "„Wer hat hier das Sagen?“"}]
-    transport = FakeTransport(
-        decide(TO_TOWN), chat(json.dumps({"text": "Du trittst hinaus.", "ideas": ideas})), decide(TO_TOWN), tell()
-    )
-    keys.save_show_ideas(data_dir, True)  # decision 296: off unless the player turns them on
+def test_10_no_suggestion_buttons_and_no_display_setting(game_db, data_dir, test_wiki):
+    """Decision 300 (replaces 201): the page shows no suggestion buttons; the model's ideas are not shown."""
+    ideas = [{"kind": "handlung", "text": "Ich frage nach Arbeit."}]
+    transport = FakeTransport(decide(TO_TOWN), chat(json.dumps({"text": "Du trittst hinaus.", "ideas": ideas})))
     browser = Browser(make_app(data_dir, test_wiki, transport))
 
     after = browser.say("Ich gehe hinaus.").text
-    buttons = after.split('class="vorschlaege')[1].split("</div>")[0]
-    assert 'data-eingabe="Ich frage nach Arbeit." data-art="handlung"' in buttons
-    assert 'data-eingabe="Wer hat hier das Sagen?" data-art="rede">“Wer hat hier das Sagen?”<' in buttons
-    assert buttons.index("I look around.") < buttons.index("Ich frage nach Arbeit.") < buttons.index("I go to")
-    assert "Wer hat hier das Sagen" in browser.get(f"/spiel/{PLAYER}").text  # bleibt beim Neuladen
-
-    browser.post("/einstellungen/anzeige", {"vorschlaege": "aus"})
-    assert "Wer hat hier das Sagen" not in browser.get(f"/spiel/{PLAYER}").text
-    assert "Suggestions from the game master above the input field: off" in browser.get("/einstellungen").text
-    browser.post("/einstellungen/anzeige", {"vorschlaege": "an"})
-    assert "Wer hat hier das Sagen" in browser.get(f"/spiel/{PLAYER}").text
-
-    assert "Wer hat hier das Sagen" not in browser.say("Ich gehe weiter.").text  # ein Zug ohne Vorschläge leert sie
-
+    assert 'class="vorschlaege' not in after and "Ich frage nach Arbeit." not in after and "Look around" not in after
+    assert "Suggestions" not in browser.get("/einstellungen").text
 
 
 def test_10_map_people_and_change_keys(game_db, data_dir, test_wiki):

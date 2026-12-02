@@ -910,3 +910,16 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        Athletics or Sleight of Hand, Casimir thinks worse, the Circle loses 20, no points given; 4 of 4 after the
        fixes. "seduce" no longer rolls a welcome hand. Whole bench 13 of 15 before the last fixes (law crashed on the
        null amount, now 1 of 1; hit_first lost to a provider timeout, then 1 of 1).
+
+300. **A quiet phone screen: no suggestions, the expected as a bell** (replaces the buttons of decision 201 and the
+     cards above the input of decision 296; the author on the iPhone: "the screen is way too full").
+     - **No suggestion buttons.** Neither the code's (look around, talk to, the ways) nor the model's; the setting
+       for them is gone, and the model is no longer asked for ideas. The map still fills the field with a way.
+     - **What is expected is a bell in the head** with the count, red when something is due now somewhere else. A
+       tap opens the list under the head, each with "Go now"; a touch elsewhere or Escape closes it. Nothing
+       expected: no bell. During a roll there is none either.
+     - **On the phone the input takes two rows:** the kind of input with "Take back" beside it, then the field and
+       Send. Take back opens above the field. Measured in WebKit with an iPhone 13 profile: the bottom bar went from
+       about 400 to 117 CSS pixels with two things expected and a turn to take back.
+     - iOS Safari sends no click for a tap on plain text, so the bell and Take back close on a touch, not a click.
+     - Bench, OpenUncensored (the prompt lost its ideas line): punch, mock, grope and outcast, 10 of 10 checks.

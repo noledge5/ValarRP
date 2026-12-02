@@ -502,6 +502,8 @@ function initPlay() {
       const form = area.form;
       if (form.requestSubmit) form.requestSubmit();
       else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));  // Safari vor 16
+    } else if (event.key === "Escape" && document.querySelector("details[data-glocke][open], details.zurueck[open]")) {
+      closePopups(null);
     } else if (event.key === "Escape" && $(".wurf-dialog.schwebt", parts.unten)) {
       rollLater = rollKey($(".wurf-dialog.schwebt", parts.unten));
       openRoll();
@@ -531,6 +533,16 @@ function initPlay() {
       input().focus();
     }
   });
+
+  // decision 300: the bell and Take back close on a tap elsewhere
+  function closePopups(keep) {
+    for (const open of document.querySelectorAll("details[data-glocke][open], details.zurueck[open]")) {
+      if (!keep || !open.contains(keep)) open.open = false;
+    }
+  }
+
+  // iOS Safari sends no click for a tap on plain text, so a touch anywhere closes them
+  document.addEventListener("pointerdown", (event) => closePopups(event.target));
 
   document.addEventListener("click", (event) => {
     const target = event.target;
