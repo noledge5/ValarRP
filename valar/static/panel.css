@@ -55,3 +55,33 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
     padding:.7rem;background:var(--papier-hell,#fbf8f1);border:1px solid var(--linie,#ccc);border-radius:.5rem;
     box-shadow:0 .5rem 1.5rem rgba(0,0,0,.25)}
 }
+
+/* Decision 301: the engine room */
+.werkstatt{max-width:60rem;margin:.6rem auto 2rem}
+.werkstatt section{margin-top:1.6rem}
+.werk-sprung{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-family:var(--sans,system-ui);font-weight:500}
+.werk-liste{list-style:none;margin:.4rem 0;padding:0;display:grid;gap:.5rem}
+.werk-liste li{padding:.45rem .7rem;border-left:3px solid var(--linie,#ccc);background:rgba(127,127,127,.06);border-radius:.25rem}
+.werk-liste li p{margin:.15rem 0 0}
+.werk-liste a{font-family:var(--sans,system-ui);font-weight:600}
+.werk-eigen,.werk-zahl{display:inline-block;margin-left:.4rem;padding:0 .45rem;border-radius:.6rem;font:600 .72rem/1.5 var(--sans,system-ui);
+  vertical-align:middle;background:var(--rot,#a33);color:var(--papier-hell,#fff)}
+.werk-zahl{background:var(--tinte,#222)}
+.werk-text{width:100%;box-sizing:border-box;font:.85rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  tab-size:2;white-space:pre-wrap;resize:vertical;min-height:8rem}
+.werk-pre{max-height:24rem;overflow:auto;white-space:pre-wrap;font:.8rem/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  padding:.6rem;background:rgba(127,127,127,.08);border-radius:.3rem}
+.werk-regel{padding:.6rem 0;border-bottom:1px solid var(--linie,#ccc)}
+.werk-regel label{font-family:var(--sans,system-ui)}
+.werk-regel p{margin:.15rem 0}
+.werk-regel .zeile{margin:.3rem 0 0;align-items:center}
+.werk-regel input{width:10rem}
+.werk-regel textarea{flex:1 1 100%;width:100%;box-sizing:border-box;font:.85rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.werk-notiz-neu label{display:block;font-family:var(--sans,system-ui);font-weight:500;margin-top:.4rem}
+.werk-notiz-neu textarea,.werk-notiz-neu select{display:block;width:100%;box-sizing:border-box;margin-top:.2rem}
+.werk-notizen{list-style:none;margin:.6rem 0;padding:0;display:grid;gap:.4rem}
+.werk-notiz{padding:.45rem .7rem;border-left:3px solid var(--rot,#a33);background:rgba(127,127,127,.06);border-radius:.25rem}
+.werk-notiz.done{border-left-color:var(--linie,#ccc);opacity:.75}
+.werk-notiz p{margin:.2rem 0;white-space:pre-wrap}
+.werk-notiz .zeile{margin:.2rem 0 0}
+@media (max-width:860px){.werkstatt{margin:0;border-radius:0}.werk-regel input{width:100%}}

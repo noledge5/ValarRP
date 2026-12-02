@@ -45,7 +45,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, gm, journal, keys, llm, queries, rewind, rules, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, journal, keys, llm, queries, rewind, rules, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -180,6 +180,11 @@ class App:
         self.model_lists: dict[str, list[llm.ModelOption]] = {}  # je Anbieter, bis zum Neustart (Entscheidung 236)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.journal = journal.Journal(self.data_dir / journal.JOURNAL_FILE, now=now)  # eigene Datei, kein Spielzustand
+        # decision 301: the author's own prompts, messages and rules, from DATEN/werkstatt into the modules
+        self.room = engine.Room(self.data_dir)
+        self.room_problems = self.room.apply()
+        for problem in self.room_problems:
+            print(f"Engine room: {problem}", file=sys.stderr)
         old = db.set_aside_outdated(self.db_path)  # Entscheidung 227: alter Spielstand bleibt als Datei liegen
         if old is not None:
             print(f"The old save is now {old.name}; a new game starts with schema {db.SCHEMA_VERSION}.", file=sys.stderr)
@@ -311,6 +316,8 @@ class App:
         again = re.fullmatch(r"/einstellungen/export/(\d{1,9})", path)
         if again and method == "GET":
             return self.export_again(int(again.group(1)))
+        if path == "/werkstatt" or path.startswith("/werkstatt/"):  # decision 301
+            return self.engine_room(path, method, query, form)
         if path == "/fehler" and method == "POST":
             return self.client_error(form, environ)
         match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung)?", path)
@@ -1026,6 +1033,65 @@ class App:
                 self.model_lists[provider.name] = options
         return redirect("/einstellungen?ok=modelle")
 
+    # --- the engine room (decision 301) ---
+
+    def engine_room(self, path: str, method: str, query: Form, form: Form) -> Response:
+        room = self.room
+        notice = engine_web.NOTICES.get(query.get("ok"))
+        if path == "/werkstatt" and method == "GET":
+            body = engine_web.overview(room, notice=notice, problems=self.room_problems,
+                                       can_restart=Path("/.dockerenv").exists())
+            return Response("200 OK", page("Engine room", body))
+        if path == "/werkstatt/regeln" and method == "GET":
+            return Response("200 OK", page("Rules · Engine room", engine_web.rules_page(room, notice=notice)))
+        if path == "/werkstatt/notizen.md" and method == "GET":
+            return Response("200 OK", room.notes_markdown(), "text/markdown; charset=utf-8")
+        text = re.fullmatch(r"/werkstatt/text/([a-z_.]+)", path)
+        if text and text.group(1) in engine.TEXTS:
+            key = text.group(1)
+            if method == "GET":
+                body = engine_web.text_page(room, key, notice=notice, version=query.get("version") or None)
+                return Response("200 OK", page(f"{engine.TEXTS[key].title} · Engine room", body))
+            if form.get("aktion") == "zuruecksetzen":
+                room.reset_text(key)
+                return redirect(f"/werkstatt/text/{key}?ok=zurueck")
+            problem = room.save_text(key, form.get("text"))
+            if problem:
+                body = engine_web.text_page(room, key, error=problem, draft=form.get("text"))
+                return Response("400 Bad Request", page(f"{engine.TEXTS[key].title} · Engine room", body))
+            done = "gespeichert-neustart" if engine.TEXTS[key].restart else "gespeichert"
+            return redirect(f"/werkstatt/text/{key}?ok={done}")
+        rule = re.fullmatch(r"/werkstatt/regel/([a-z_.]+)", path)
+        if rule and rule.group(1) in engine.KNOBS and method == "POST":
+            key = rule.group(1)
+            if form.get("aktion") == "zuruecksetzen":
+                room.reset_value(key)
+                return redirect(f"/werkstatt/regeln?ok=zurueck#{key}")
+            problem = room.set_value(key, form.get("wert"))
+            if problem:
+                body = engine_web.rules_page(room, error=problem, failed=(key, form.get("wert")))
+                return Response("400 Bad Request", page("Rules · Engine room", body))
+            return redirect(f"/werkstatt/regeln?ok=gespeichert#{key}")
+        back = form.get("zurueck")
+        back = back if re.fullmatch(r"/werkstatt[a-z_./]*(#[a-z_.]+)?", back) else "/werkstatt"
+        if path == "/werkstatt/notiz" and method == "POST":
+            problem = room.add_note(form.get("key") or engine.GENERAL, form.get("text"))
+            if problem:
+                raise HttpError("400 Bad Request", problem)
+            return redirect(_with_ok(back, "notiz"))
+        note = re.fullmatch(r"/werkstatt/notiz/(\d{1,6})", path)
+        if note and method == "POST" and form.get("aktion") in ("erledigt", "offen", "loeschen"):
+            room.mark(int(note.group(1)), form.get("aktion"))
+            return redirect(_with_ok(back, {"erledigt": "notiz-erledigt", "offen": "notiz-offen",
+                                            "loeschen": "notiz-geloescht"}[form.get("aktion")]))
+        if path == "/werkstatt/neustart" and method == "POST" and Path("/.dockerenv").exists():
+            # Docker starts the server again (restart: unless-stopped); a moment for this answer to go out first
+            threading.Timer(1.0, os._exit, (0,)).start()
+            body = ('<div class="blatt schmal"><h1>Restarting</h1><p>The game server starts again with the saved data'
+                    ' files. <a href="/werkstatt">Back to the engine room</a> in a few seconds.</p></div>')
+            return Response("200 OK", page("Restarting", body))
+        raise HttpError("404 Not Found", "No such page in the engine room.")
+
     def settings_page(self, *, notice: str | None = None, error: str | None = None, status: str = "200 OK") -> Response:
         settings, problem = self.model_settings()
         if settings is None:
@@ -1446,6 +1512,12 @@ def error_response(status: str, message: str, as_json: bool) -> Response:
     return Response(status, page("Error", f'<div class="blatt schmal"><h1>Error</h1><p>{e(message)}</p></div>'))
 
 
+def _with_ok(url: str, ok: str) -> str:
+    """A page address with its notice, before any #anchor."""
+    base, _, anchor = url.partition("#")
+    return f"{base}?ok={ok}" + (f"#{anchor}" if anchor else "")
+
+
 def page(title: str, body: str, kind: str = "seite-blatt") -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1455,7 +1527,7 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><script src="/app.js" defer></script></head>
-<body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">Characters</a><a href="/einstellungen">Settings</a></nav>
+<body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">Characters</a><a href="/werkstatt">Engine</a><a href="/einstellungen">Settings</a></nav>
 {body}</body></html>"""
 
 

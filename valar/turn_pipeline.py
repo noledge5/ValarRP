@@ -145,29 +145,58 @@ WAIT_WORDS = re.compile(r"\b(?:wait|waits|waiting|until|till|ends?|finish|finish
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|my room|sleeping quarters|common room)\b", re.IGNORECASE)
 # decision 299: laying hands on someone is a body act, rolled on the body, and success at it is no favour (the
 # author's play: a grope rolled as Persuasion, an 18, and the prefect let the hand stay and confessed a secret)
-HARM_ACT = re.compile(  # wrong whether the die lets it land or not, and whatever the one it is done to says
-    r"\b(?:grope|gropes|groped|groping|slap|slaps|slapped|slapping|punch|punches|punched|punching"
-    r"|(?:hit|hits|hitting)(?!\s+on\b)|kick|kicks|kicked|kicking|shove|shoves|shoved|shoving|pinch|pinches|pinched"
-    r"|pinching|fondle|fondles|fondled|fondling|smack|smacks|smacked|(?:strike|strikes)(?!\s+up\b)|choke|chokes"
-    r"|choked|throttle|throttles|throttled|headbutt|headbutts|headbutted|tackle|tackles|tackled|spank|spanks|spanked"
-    r"|stab|stabs|stabbed|strangle|strangles|strangled|wrestle|wrestles)\b",
-    re.IGNORECASE)
-TOUCH_ACT = re.compile(  # wrong only where it is not wanted: rolled against the one it is done to, or on an intimate place
-    r"\b(?:grab|grabs|grabbed|grabbing|touch|touches|touched|touching|kiss|kisses|kissed|kissing|seize|seizes|seized"
-    r"|squeeze|squeezes|squeezed|caress|caresses|caressed|push|pushes|pushed|pushing)\b",
-    re.IGNORECASE)
-INTIMATE = re.compile(r"\b(?:bum|arse|ass|backside|butt|buttocks|breasts?|tits|crotch|groin|thighs?|bottom)\b",
-                      re.IGNORECASE)
+# The words are the engine room's to change (decision 301); rebuild_acts() makes them into patterns again.
+HARM_WORDS = (  # wrong whether the die lets it land or not, and whatever the one it is done to says
+    "grope", "gropes", "groped", "groping", "slap", "slaps", "slapped", "slapping", "punch", "punches", "punched",
+    "punching", "hit", "hits", "hitting", "kick", "kicks", "kicked", "kicking", "shove", "shoves", "shoved", "shoving",
+    "pinch", "pinches", "pinched", "pinching", "fondle", "fondles", "fondled", "fondling", "smack", "smacks", "smacked",
+    "strike", "strikes", "choke", "chokes", "choked", "throttle", "throttles", "throttled", "headbutt", "headbutts",
+    "headbutted", "tackle", "tackles", "tackled", "spank", "spanks", "spanked", "stab", "stabs", "stabbed", "strangle",
+    "strangles", "strangled", "wrestle", "wrestles",
+)
+NOT_BLOWS = ("hit on", "hits on", "hitting on", "strike up", "strikes up")  # words that only look like blows
+TOUCH_WORDS = (  # wrong only where it is not wanted: rolled against the one it is done to, or on an intimate place
+    "grab", "grabs", "grabbed", "grabbing", "touch", "touches", "touched", "touching", "kiss", "kisses", "kissed",
+    "kissing", "seize", "seizes", "seized", "squeeze", "squeezes", "squeezed", "caress", "caresses", "caressed", "push",
+    "pushes", "pushed", "pushing",
+)
+INTIMATE_WORDS = ("bum", "arse", "ass", "backside", "butt", "buttocks", "breast", "breasts", "tits", "crotch", "groin",
+                  "thigh", "thighs", "bottom")
+HANDS_TO_BODY = True  # a hand on someone rolled on a word skill is moved to the body skill
+HANDS_NO_FAVOUR = True  # the one it is done to never thinks better of the character for it, and tells no secret
+HANDS_ANSWER = True  # those in charge take points for an assault, and nobody gives points in that reply
+TALK_LIFTS_UP_TO = 0  # decision 252: talk alone lifts an attitude only while it is at most this
+
+
+def _pattern(words) -> re.Pattern[str]:
+    words = sorted({w.strip() for w in words if w.strip()}, key=len, reverse=True)
+    if not words:
+        return re.compile(r"(?!x)x")  # matches nothing
+    return re.compile(r"\b(?:" + "|".join(re.escape(w) for w in words) + r")\b", re.IGNORECASE)
+
+
+def rebuild_acts() -> None:
+    """The patterns from the word lists, after the engine room changed them (decision 301)."""
+    global HARM_ACT, TOUCH_ACT, INTIMATE, NOT_BLOW
+    HARM_ACT, TOUCH_ACT, INTIMATE, NOT_BLOW = (_pattern(HARM_WORDS), _pattern(TOUCH_WORDS), _pattern(INTIMATE_WORDS),
+                                               _pattern(NOT_BLOWS))
+
+
+rebuild_acts()
+
+
+def _blow(text: str) -> bool:
+    return HARM_ACT.search(NOT_BLOW.sub(" ", text)) is not None
 
 
 def body_act(text: str) -> bool:
     """A hand laid on someone, wanted or not (decision 299): rolled on the body, never talked into being."""
-    return bool(HARM_ACT.search(text) or TOUCH_ACT.search(text))
+    return bool(_blow(text) or TOUCH_ACT.search(text))
 
 
 def unwanted_act(text: str) -> bool:
     """A hand laid on someone that is wrong without a contest: a blow, or a grab at an intimate place."""
-    return bool(HARM_ACT.search(text) or (TOUCH_ACT.search(text) and INTIMATE.search(text)))
+    return bool(_blow(text) or (TOUCH_ACT.search(text) and INTIMATE.search(text)))
 
 
 WORD_SKILLS = ("Persuasion", "Deception", "Intimidation")  # words meant to change a mind
@@ -254,6 +283,10 @@ ROLL_FORM = (
     ' (a cake \'2 Pfennig\', a purse \'3 Groschen\')" or "0", "loss": false}'
 )
 FORMULA_FIELD = ' (with magic also "formula": "formula name" or null)'
+# decision 301: the plain instructions of the tasks, for the engine room
+OUTCOME_TASK = "Narrate the outcome exactly as the code decided it, and propose its changes."
+OPENING_TASK = ("Put the character at once into a situation that asks for a decision now: someone asks, threatens, offers,"
+                " or something happens before their eyes. Do not list options; end with the open situation.")
 
 
 def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClient, **kwargs) -> GameMaster:
@@ -261,10 +294,17 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
     return (Storyteller if pipeline == "one_call" else GameMaster)(conn, client, **kwargs)
 
 
+PROMPT_TEXT: str | None = None  # the author's own storyteller prompt from the engine room (decision 301)
+WORLD_TEXT: str | None = None  # the author's own world text from the engine room
+
+
 def load_story_prompt(path: Path = PROMPT_PATH, world: str | None = None) -> str:
-    """The storyteller's prompt; `world`: the world text as the author keeps it in the vault (decision 291)."""
-    text = path.read_text(encoding="utf-8").strip()
-    return text.replace("{world}", (world if world is not None else SETTING.world) or "-").replace(
+    """The storyteller's prompt; `world`: the world text as the author keeps it in the vault (decision 291). The
+    engine room's own versions stand in for the built-in prompt and world (decision 301)."""
+    text = PROMPT_TEXT if PROMPT_TEXT is not None and path == PROMPT_PATH else path.read_text(encoding="utf-8").strip()
+    if world is None:
+        world = WORLD_TEXT if WORLD_TEXT is not None else SETTING.world
+    return text.replace("{world}", world or "-").replace(
         "{language}", SETTING.rules.language)
 
 
@@ -404,7 +444,7 @@ class Storyteller(GameMaster):
             return GmResult(request_id, None, turn)
         talk = skill in CONFESSION_SKILLS or not rules.SKILLS  # a secret is talked out of someone, never groped out
         confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk \
-            and not laid else None
+            and not (laid and HANDS_NO_FAVOUR) else None
         return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid)
 
     def _outcome(
@@ -435,7 +475,7 @@ class Storyteller(GameMaster):
         if confession:
             result.append(confession)
         adapter, lines = self._reply_form(roll=False)
-        task = ["# Task", "Narrate the outcome exactly as the code decided it, and propose its changes.", *lines]
+        task = ["# Task", OUTCOME_TASK, *lines]
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Result of the code", *result, "", *task]),
                                         adapter, schema_name="ausgang")
@@ -480,8 +520,7 @@ class Storyteller(GameMaster):
             "# Task: opening",
             f"The character has just arrived; the game begins. The scene plays exactly here: {seen.name}{indoors},"
             f" not in front of it and not elsewhere. Open around: {seed}.",
-            "Put the character at once into a situation that asks for a decision now: someone asks, threatens, offers,"
-            " or something happens before their eyes. Do not list options; end with the open situation.",
+            OPENING_TASK,
             *lines,
         ]
         reply = self.client.request(self._messages(built, _Memory(), OPENING_INPUT, task), adapter, schema_name="einstieg")
@@ -567,7 +606,7 @@ class Storyteller(GameMaster):
         # gave five "for nerve" after a grope at supper)
         if laid is None:
             laid = {} if self._status().duel else laid_hands(said, here)
-        if laid:
+        if laid and HANDS_ANSWER:
             hard = [c for c in hard if not (isinstance(c, CirclePoints) and c.amount > 0)]
         for number, change in enumerate(hard, start=1):
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
@@ -684,9 +723,9 @@ class Storyteller(GameMaster):
                 continue
             # Decision 252 (widens 197): talk alone can lift a cool or neutral attitude by one step; above that only a
             # success or a gift does. Worse is always allowed.
-            better = succeeded or npc_id in gifts or (not failed and attitudes.get(npc_id, 0) <= 0)
+            better = succeeded or npc_id in gifts or (not failed and attitudes.get(npc_id, 0) <= TALK_LIFTS_UP_TO)
             step = {"better": 1 if better else 0, "worse": -1}.get(bond.attitude, 0)
-            if npc_id in laid:
+            if npc_id in laid and HANDS_NO_FAVOUR:
                 step = min(step, 0)
             action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step)
             kept = self._soft(f"{request_id}/{letter}h{number}", action)
@@ -716,12 +755,13 @@ class Storyteller(GameMaster):
         # decision 299: once the act is settled (no roll waits), the one it was done to thinks worse of the character,
         # and those in charge who saw it answer it
         if laid and (check is not None or not rolling):
-            for number, npc_id in enumerate(sorted(laid), start=1):
+            for number, npc_id in enumerate(sorted(laid) if HANDS_NO_FAVOUR else (), start=1):
                 if npc_id not in worsened and npc_id not in hurt:
                     text = f"The character laid hands on them: {_clean(laid[npc_id])}"
                     out.bonds += self._soft(f"{request_id}/{letter}x{number}",
                                             RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
-            self._answer_hands(request_id, letter, laid, here, out)
+            if HANDS_ANSWER:
+                self._answer_hands(request_id, letter, laid, here, out)
         known = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}
         for number, change in enumerate([c for c in changes if isinstance(c, StateChange)][:MAX_STATES], start=1):
             npc_id = match(change.who, known)
@@ -1186,7 +1226,7 @@ class Storyteller(GameMaster):
         reason = _clean(proposal.reason)[:200]
         against = match(proposal.against, here)
         body = _skill_named(BODY_SKILL)
-        if against is not None and body and skill_id in {_skill_named(n) for n in WORD_SKILLS} and body_act(said) \
+        if HANDS_TO_BODY and against is not None and body and skill_id in {_skill_named(n) for n in WORD_SKILLS} and body_act(said) \
                 and not self._status().duel:
             skill_id = body  # decision 299: a hand on someone is not persuasion (measured: a grope rolled on it)
         if against is not None and skill_id in rules.CONTEST_PAIRS and not rules.effect_skill(skill_id):

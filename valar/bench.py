@@ -22,7 +22,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from valar import apply, db, keys, llm, queries, rules, schedule, turn_pipeline
+from valar import apply, db, engine, keys, llm, queries, rules, schedule, turn_pipeline
 from valar.content import CONTENT
 
 CAMPAIGN = "bench"
@@ -376,7 +376,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--prompt", action="append", type=Path, default=[])
     parser.add_argument("--scene", action="append", default=[])
     parser.add_argument("--out", type=Path, default=Path("bench-out"))
+    parser.add_argument("--werkstatt", type=Path, default=None,
+                        help="a data folder whose engine room versions to play with (decision 301)")
     args = parser.parse_args(argv)
+    if args.werkstatt is not None:  # the author's own prompts, messages and rules, as the game would use them
+        for problem in engine.Room(args.werkstatt).apply():
+            print(f"engine room: {problem}", file=sys.stderr)
 
     settings = llm.load_settings(args.daten / "modelle.toml")
     by_name = {p.name: p for p in settings.provider}
@@ -393,7 +398,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         one = llm.ModelSettings(provider=(by_name[name],), budget=settings.budget, pipeline="one_call")
         for prompt_path in prompts:
             prompt = turn_pipeline.load_story_prompt(prompt_path)
-            label = f"{name} · {prompt_path.name}"
+            label = f"{name} · {prompt_path.name}" + (" · engine room" if args.werkstatt is not None else "")
             for scene in scenes:
                 game = db.connect(args.out / f"{scene.scene_id}-{name}-{prompt_path.stem}.db".replace("/", "_"))
                 try:

@@ -7,9 +7,10 @@ quest are test values, not fixed world content. The ID constants below belong to
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from valar import rules
+from valar import rules, setting
 from valar.models import RouteKind
 from valar.rules import MINUTES_PER_DAY, Point
 from valar.setting import SETTING
@@ -552,4 +553,17 @@ class Content(BaseModel):
         return result
 
 
-CONTENT = Content.model_validate(SETTING.content)
+def _content() -> Content:
+    """The setting's content; the author's own content.yaml (decision 301) that does not fit is set aside for this
+    start, the built-in one is used and the engine room names why."""
+    try:
+        return Content.model_validate(SETTING.content)
+    except ValidationError as error:
+        if "content.yaml" not in setting.OWN_LOADED:
+            raise
+        setting.OWN_LOADED.pop("content.yaml")
+        setting.OWN_PROBLEMS["content.yaml"] = str(error)[:2000]
+        return Content.model_validate(yaml.safe_load(setting.builtin_data("content.yaml")))
+
+
+CONTENT = _content()

@@ -13,6 +13,10 @@ R8): [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md).
 - Decisions change only through a new, explicit decision in `docs/DECISIONS.md`. Record every new decision there.
 - Principle: the model proposes, the code decides the consequences. Hard state changes only through resolvers; only
   `apply.py` writes game state.
+- The engine room (decision 301): the author edits prompts, messages, rules and data files in the app and leaves
+  notes for Claude. Before working on ValarRP, read the open notes and what the author changed:
+  `curl -s http://<synology>:8000/werkstatt/notizen.md` (or DATEN/werkstatt/notes.json). The author's versions win
+  over built-in defaults; a new engine-room item is registered in `valar/engine.py`.
 - Measure before changing a prompt: `valar.replay` and `valar.stress` (old against new).
 - Documentation, code, identifiers and the game itself are English. Existing German docs, comments, UI strings and
   wiki pages are translated by the package that touches them.
