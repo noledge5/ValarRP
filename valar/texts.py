@@ -62,6 +62,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "no_day_sleep": "Nachtschlaf mitten am Tag",
         "no_formula": "„{name}“ lernen (diese Formel gibt es nicht)",
         "wait_past": "warten bis {at} (die Zeit ist heute vorbei)",
+        "no_appointment_place": "eine Verabredung in „{place}“ (diesen Ort gibt es nicht)",
+        "no_appointment_day": "eine Verabredung am „{day}“ (nenne heute, morgen, einen Wochentag oder Tag N)",
     },
 }
 

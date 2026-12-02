@@ -67,6 +67,8 @@ HEADINGS: dict[str, tuple[str, ...]] = {
     "Ort": ("Mood", "People", "Conflicts"),
     "NPC-Typ": ("Voice", "Wants", "Fears"),
 }
+_OTHER_HEADINGS = {"Ort": ("Mood", "People", "Conflicts"), "NPC-Typ": ("Voice", "Wants", "Fears")} \
+    if SETTING.rules.language == "German" else {"Ort": ("Stimmung", "Leute", "Konflikte"), "NPC-Typ": ("Stimme", "Will", "Fürchtet")}
 STATUSES = ("draft", "stable", "deprecated")
 FREQUENCIES: tuple[Frequency, ...] = ("common", "uncommon", "rare", "very_rare")
 
@@ -425,6 +427,9 @@ def _check_sections(report: Report) -> None:
     for page in report.pages.values():
         found = set(re.findall(r"^##\s+(.+?)\s*$", page.body, flags=re.MULTILINE))
         missing = [h for h in HEADINGS.get(page.type, ()) if h not in found]
+        other = [h for h in _OTHER_HEADINGS.get(page.type, ()) if h not in found]
+        if missing and _OTHER_HEADINGS.get(page.type) and not other:  # decision 305: a German game reads English pages
+            missing = []
         if missing:
             report.warnings.append(Problem(page.path, "Überschriften fehlen: " + ", ".join(f"## {h}" for h in missing)))
         if page.type == "Ort":

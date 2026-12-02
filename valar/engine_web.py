@@ -191,6 +191,10 @@ def rules_page(room: engine.Room, *, notice: str | None = None, error: str | Non
         if knob.kind == "bool":
             field = (f'<select name="wert" id="{field_id}"><option value="an"{" selected" if value else ""}>on</option>'
                      f'<option value="aus"{"" if value else " selected"}>off</option></select>')
+        elif knob.kind == "language":  # decision 305
+            field = (f'<select name="wert" id="{field_id}">' + "".join(
+                f'<option value="{name}"{" selected" if value == name else ""}>{name}</option>' for name in setting.LANGUAGES)
+                + '</select>')
         elif knob.kind == "words":
             field = f'<textarea name="wert" id="{field_id}" rows="3" spellcheck="false">{e(raw)}</textarea>'
         else:

@@ -69,7 +69,7 @@ class Knob:
     about: str
     decisions: str
     targets: tuple[tuple[str, str], ...]  # (module, attribute), all set to the same value
-    kind: str  # "int", "bool", "words", "line" or "url"
+    kind: str  # "int", "bool", "words", "line", "url" or "language"
     low: int = 0
     high: int = 10_000
     after: tuple[str, str] | None = None  # (module, function) to call after setting
@@ -251,6 +251,10 @@ def _knobs() -> dict[str, Knob]:
     words = (T, "rebuild_acts")
     P = "valar.pictures"
     items = [
+        Knob("rule.language", "The game's language", "The game",
+             "English or German: the storyteller narrates in it, and the game's messages and pages follow. Names of"
+             " places and people stay as they are. Takes effect after a restart (Restart the game server, above).",
+             "305", (("valar.setting", "CHOSEN_LANGUAGE"),), "language"),
         Knob("rule.comfy_url", "ComfyUI's address", "Pictures",
              "Where the game asks for pictures, e.g. http://192.168.1.179:8188 (the PC in the home network; the"
              " Synology does not reach Tailscale addresses). Empty: no pictures.", "302", ((P, "COMFY_URL"),), "url"),
@@ -518,6 +522,9 @@ class Room:
             return number, None
         if knob.kind == "line":
             return (raw, None) if WORD.fullmatch(raw) else (None, "A single name.")
+        if knob.kind == "language":
+            match = next((name for name in setting.LANGUAGES if name.casefold() == raw.casefold()), None)
+            return (match, None) if match else (None, "English or German.")
         if knob.kind == "url":
             return (raw.rstrip("/"), None) if not raw or URL.fullmatch(raw) else (None, "An address like http://192.168.1.179:8188, or empty.")
         found = [w.strip() for w in re.split(r"[,\n]", raw) if w.strip()]

@@ -255,6 +255,9 @@ def load(name: str | None = None) -> Setting:
                     OWN_LOADED[file_name] = text
                 except (OSError, yaml.YAMLError, ValidationError) as error:
                     OWN_PROBLEMS[file_name] = str(error)[:2000]
+        chosen = chosen_language() if name == DEFAULT_SETTING else None
+        if chosen:  # decision 305: the language picked in the engine room wins over the data file's
+            data["rules.yaml"] = {**data["rules.yaml"], "language": chosen}
         return Setting(
             name=name, rules=data["rules.yaml"], content=data["content.yaml"],
             world=world.read_text(encoding="utf-8").strip() if world.exists() else "",
@@ -264,9 +267,28 @@ def load(name: str | None = None) -> Setting:
         raise RuntimeError(f"Setting {name!r} cannot be loaded: {error}") from error
 
 
+LANGUAGES = ("English", "German")  # decision 305: what the game can be played in
+LANGUAGE_KEY = "rule.language"
+
+
+def chosen_language() -> str | None:
+    """The language the author picked in the engine room (DATEN/werkstatt/rules.json), read once at the start."""
+    folder = os.environ.get(DATA_ENV)
+    if not folder:
+        return None
+    try:
+        import json
+        value = json.loads((Path(folder) / "werkstatt" / "rules.json").read_text(encoding="utf-8")).get(LANGUAGE_KEY)
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if value in LANGUAGES else None
+
+
 def builtin_data(file_name: str, name: str | None = None) -> str:
     """The setting's own data file as shipped (decision 301)."""
     return (SETTINGS_DIR / (name or SETTING.name) / file_name).read_text(encoding="utf-8")
 
 
 SETTING = load()
+BUILTIN_LANGUAGE = (_read(SETTINGS_DIR / SETTING.name / "rules.yaml") or {}).get("language", "English")
+CHOSEN_LANGUAGE = BUILTIN_LANGUAGE  # the engine room's knob points here; the language itself applies at the start

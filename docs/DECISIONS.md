@@ -988,3 +988,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        hand-made one shows.
      - When the character arrives at a place, its photograph stands under the chapter line in the story itself, not
        only in the side bar's Look tab. A place painted later shows there from the next page load.
+
+305. **The game can be played in German** (the author: "i want everything german"; asked how far: "Text + UI", names
+     of places and people stay). Replaces "the game itself is English" (CLAUDE.md, decision 254) as a choice of the
+     author's.
+     - The engine room's rules hold the game's language (English or German). It is read at the start and wins over
+       the setting's rules.yaml; after a restart the storyteller narrates in it and the code's messages follow it.
+       The built-in stays English, so the tests and the bench keep their language.
+     - The setting's wiki keeps its English headings; a German game accepts them (and an English game German ones).
+     - The game's pages, buttons and command outputs follow in German in a later step (306).
