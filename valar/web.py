@@ -33,6 +33,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.request
 import uuid
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import closing
@@ -45,7 +46,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, journal, keys, llm, queries, rewind, rules, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, journal, keys, llm, pictures, queries, rewind, rules, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -185,6 +186,9 @@ class App:
         self.room_problems = self.room.apply()
         for problem in self.room_problems:
             print(f"Engine room: {problem}", file=sys.stderr)
+        # decision 302: pictures of people and places from the author's ComfyUI, painted beside play
+        self.painter = pictures.Painter(self.data_dir / "bilder")
+        webview.OWN_PICTURES = self.data_dir / "bilder"
         old = db.set_aside_outdated(self.db_path)  # Entscheidung 227: alter Spielstand bleibt als Datei liegen
         if old is not None:
             print(f"The old save is now {old.name}; a new game starts with schema {db.SCHEMA_VERSION}.", file=sys.stderr)
@@ -273,6 +277,12 @@ class App:
             name, content_type = STATIC[path]
             cache = FONT_CACHE if content_type in ("font/woff2", "image/png") else "no-store"
             return Response("200 OK", (STATIC_DIR / name).read_bytes(), content_type, cache=cache)
+        place = re.fullmatch(r"/bild/ort/([a-z0-9_\-]{1,60})", path)
+        if place and method == "GET":  # decision 302: a place, painted by ComfyUI
+            picture = webview.place_picture(place.group(1))
+            if picture is None:
+                raise HttpError("404 Not Found", "No such picture.")
+            return Response("200 OK", picture.read_bytes(), "image/webp", cache="public, max-age=86400")
         if path.startswith("/bild/") and method == "GET":  # decision 271: a portrait, by person id only
             npc_id = path.removeprefix("/bild/")
             picture = webview.portrait(npc_id) if re.fullmatch(r"[a-z0-9_]{1,40}", npc_id) else None
@@ -750,6 +760,7 @@ class App:
                 if point is not None and not known_request(conn, campaign_id, request_id):
                     rewind.drop(point)  # the input left no turn behind: nothing to take back
             self.sync_vault(conn, campaign_id)  # decision 291: what the turn changed, into the notes
+            self.paint_here(session)  # decision 302: whoever and wherever is not painted yet, beside play
             return self.play_response(
                 conn, player_id, as_json, output=out.getvalue(), current=request_id, said=line, notice=problem
             )
@@ -1033,6 +1044,18 @@ class App:
                 self.model_lists[provider.name] = options
         return redirect("/einstellungen?ok=modelle")
 
+    def paint_here(self, session: cli.Session) -> None:
+        """Ask ComfyUI for the people here and the place, where there is no picture yet (decision 302)."""
+        if not pictures.COMFY_URL:
+            return
+        seen = session.look()
+        for npc in seen.npcs:
+            if webview.portrait(npc.npc_id) is None:
+                self.painter.person(npc)
+        if webview.place_picture(seen.location_id) is None:
+            parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
+            self.painter.place(seen.location_id, seen.name, seen.description, parent.name if parent else "")
+
     # --- the engine room (decision 301) ---
 
     def engine_room(self, path: str, method: str, query: Form, form: Form) -> Response:
@@ -1044,6 +1067,17 @@ class App:
             return Response("200 OK", page("Engine room", body))
         if path == "/werkstatt/regeln" and method == "GET":
             return Response("200 OK", page("Rules · Engine room", engine_web.rules_page(room, notice=notice)))
+        if path == "/werkstatt/bilder" and method == "GET":  # decision 302
+            body = engine_web.pictures_page(self.painter, notice=notice, reach=_comfy_answers())
+            return Response("200 OK", page("Pictures · Engine room", body))
+        picture = re.fullmatch(r"/werkstatt/bild/(leute|orte)/([a-z0-9_\-]{1,60})", path)
+        if picture and method == "POST" and form.get("aktion") in ("nochmal", "loeschen"):
+            kind, key = picture.groups()
+            if form.get("aktion") == "loeschen":
+                self.painter.forget(kind, key)
+                return redirect("/werkstatt/bilder?ok=bild-weg")
+            done = "bild-nochmal" if self.painter.again(kind, key) else "bild-nicht"
+            return redirect(f"/werkstatt/bilder?ok={done}")
         if path == "/werkstatt/notizen.md" and method == "GET":
             return Response("200 OK", room.notes_markdown(), "text/markdown; charset=utf-8")
         text = re.fullmatch(r"/werkstatt/text/([a-z_.]+)", path)
@@ -1510,6 +1544,18 @@ def error_response(status: str, message: str, as_json: bool) -> Response:
     if as_json:
         return Response(status, json.dumps({"fehler": message}, ensure_ascii=False), JSON_TYPE)
     return Response(status, page("Error", f'<div class="blatt schmal"><h1>Error</h1><p>{e(message)}</p></div>'))
+
+
+def _comfy_answers() -> str | None:
+    """Whether ComfyUI answers at its address: None when it does, else why not (decision 302)."""
+    if not pictures.COMFY_URL:
+        return "No address set."
+    try:
+        with urllib.request.urlopen(pictures.COMFY_URL.rstrip("/") + "/system_stats", timeout=3) as answer:
+            answer.read(200)
+        return None
+    except (OSError, ValueError) as error:
+        return f"No answer at {pictures.COMFY_URL}: {error}"
 
 
 def _with_ok(url: str, ok: str) -> str:

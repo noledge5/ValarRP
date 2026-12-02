@@ -321,13 +321,29 @@ SAY = re.compile(
 )
 
 
+OWN_PICTURES: Path | None = None  # decision 302: DATEN/bilder, painted by ComfyUI; set by the web app
+
+
 def portrait(npc_id: str) -> Path | None:
-    """The picture of a person, if one lies in static/bilder as <npc_id>.webp, .png or .jpg."""
+    """The picture of a person: one made by hand in static/bilder (<npc_id>.webp, .png or .jpg) first, else one
+    painted by ComfyUI in DATEN/bilder/leute (decision 302)."""
     for suffix in PORTRAIT_TYPES:
         path = PORTRAIT_DIR / f"{npc_id}{suffix}"
         if path.is_file():
             return path
-    return None
+    painted = OWN_PICTURES / "leute" / f"{npc_id}.webp" if OWN_PICTURES is not None else None
+    return painted if painted is not None and painted.is_file() else None
+
+
+def place_picture(location_id: str) -> Path | None:
+    """The picture of a place, painted by ComfyUI (decision 302)."""
+    painted = OWN_PICTURES / "orte" / f"{location_id}.webp" if OWN_PICTURES is not None else None
+    return painted if painted is not None and painted.is_file() else None
+
+
+def picture_url(path: Path, base: str) -> str:
+    """The address of a picture, with its time so a picture painted again is fetched again."""
+    return f"{base}?v={int(path.stat().st_mtime)}"
 
 
 def quotes(text: str) -> list[tuple[int, int]]:
@@ -449,11 +465,12 @@ def render_speech(text: str, who: tuple[str, str] | None) -> str:
     """A spoken part set apart from the prose: the portrait, the name, the words (decision 273)."""
     if who is None:
         picture, name = '<span class="bild leer" aria-hidden="true"></span>', ""
-    elif portrait(who[0]) is None:  # not painted yet: an empty frame keeps the place
+    elif (painted := portrait(who[0])) is None:  # not painted yet: an empty frame keeps the place
         picture = f'<span class="bild leer" title="{e(who[1])}" aria-hidden="true"></span>'
         name = f'<b class="wer">{e(who[1])}</b>'
     else:
-        picture = f'<img class="bild" src="/bild/{e(who[0])}" alt="{e(who[1])}" width="96" height="96">'
+        src = picture_url(painted, f"/bild/{who[0]}")
+        picture = f'<img class="bild" src="{e(src)}" alt="{e(who[1])}" width="96" height="96">'
         name = f'<b class="wer">{e(who[1])}</b>'
     return f'<div class="rede">{picture}<div class="worte">{name}<p class="spricht">{emphasis(e(text))}</p></div></div>'
 
@@ -682,6 +699,10 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     seen = session.look()
     parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
     parts = [f'<h2{key_attr("ort")}>{e(seen.name)}</h2>']
+    painted = place_picture(seen.location_id)
+    if painted is not None:  # decision 302
+        src = picture_url(painted, f"/bild/ort/{seen.location_id}")
+        parts.append(f'<img class="ort-bild" src="{e(src)}" alt="{e(seen.name)}" loading="lazy">')
     if parent:
         parts.append(f'<p class="klein">in {e(parent.name)}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")

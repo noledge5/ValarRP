@@ -949,3 +949,22 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        reach a game whose author has their own version; Claude checks the export first.
      - The bench plays the author's versions with `--werkstatt DATEN`.
      - Docker sets VALAR_DATEN=/daten so the setting reads the author's data files at the start.
+
+302. **Pictures from the author's ComfyUI, painted beside play** (the author: "my comfy ui is running in the background
+     … auto generate images for a lot of places and newly introduced characters while playing"; picked up again after
+     the pause of 292). `valar/pictures.py`.
+     - After every turn the game asks ComfyUI for a portrait of each person present and a picture of the place, where
+       there is none yet. A queue in its own thread sends one at a time; the turn never waits. A picture shows from
+       the next page update. Hand-made portraits in `static/bilder` (decision 271) win over painted ones.
+     - Kept in DATEN/bilder (`leute/<npc_id>.webp`, `orte/<location_id>.webp`) with the prompt and seed beside each.
+       Portraits stand beside spoken lines as before; a place's picture heads the place in the side bar.
+     - The engine room (301) holds all of it: ComfyUI's address (empty: no pictures), the sizes, the portrait and place
+       prompts ({name}, {role}, {within}, {description}), and the workflow in ComfyUI's API format with placeholders
+       ({prompt}, {seed}, {width}, {height}, {out_width}, {out_height}). The built-in workflow is the author's Krea2
+       Turbo at 8 steps, 1024 square for people and 1344 × 768 for places, kept as WebP at 384 and 640 pixels
+       (about 15 and 40 KB; about 30 s each on the author's PC). A page lists what was painted, to paint again with a
+       new seed or delete.
+     - A ComfyUI that does not answer (the PC is off) rests for two minutes and play goes on; a picture that failed
+       three times is not asked for again until a restart.
+     - The Synology reaches the PC by its home-network address, not by Tailscale: Tailscale on the Synology runs in
+       userspace and does not route the host's own connections.
