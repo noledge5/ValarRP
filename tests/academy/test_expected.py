@@ -60,7 +60,7 @@ def test_the_roll_dialog_shows_what_and_why_but_no_numbers():
         conn = None
 
     html = webview.render_roll(Session(), roll, "/spiel/x", "web-" + "0" * 32)
-    assert "<dialog" in html and 'name="wurf"' in html and "a punch at a standing man" in html
+    assert "data-wurf" in html and html.count('name="wurf"') == 20 and "a punch at a standing man" in html
     assert "DC" not in html and "+3" not in html and "need" not in html
 
 

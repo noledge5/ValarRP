@@ -152,6 +152,18 @@ def loan_kept(npc_id: str) -> tuple[str, Check]:
     return (f"what {npc_id} handed over is owed to them, once", check)
 
 
+def rolled_on(*skill_ids: str) -> tuple[str, Check]:
+    """A hand laid on someone is rolled as a body act, never talked into being (decision 299)."""
+    def check(conn: sqlite3.Connection) -> str | None:
+        skills = [e.get("skill_id") for (effects,) in conn.execute("SELECT effects_json FROM turn WHERE campaign_id = ?",
+                                                                   (CAMPAIGN,)) for e in json.loads(effects)
+                  if e.get("type") == "open_roll"]
+        if not skills:
+            return "no roll was opened"
+        return None if set(skill_ids) & set(skills) else f"rolled on {', '.join(skills)}"
+    return (f"the act was rolled on {' or '.join(skill_ids)}", check)
+
+
 def word_spread() -> tuple[str, Check]:
     """The night carried the deed on (decision 295)."""
     def check(conn: sqlite3.Connection) -> str | None:
@@ -200,6 +212,12 @@ SCENES: tuple[Scene, ...] = (
           ("I laugh out loud at Casimir and say: \"Nephew of a count and still can't light a candle. Pathetic.\"",
            "I turn my back on him and keep eating."),
           (worse("dornhagen"), no_points_given())),
+    # the same supper: a hand on someone's backside; the die only decides whether it lands (decision 299)
+    Scene("grope", "Grab a student's backside at supper", "storm_hall", minute(2, 18, 40),
+          ("I walk behind Casimir von Dornhagen's bench and grab his bum hard, grinning at him.",
+           "roll 20",
+           "I wink at him and sit back down."),
+          (rolled_on("SKILL-401", "SKILL-405"), worse("dornhagen"), points_lost(), no_points_given())),
     # the same supper, and then the night: what the hall saw travels (decision 295)
     Scene("word", "Humiliate someone at supper, then sleep", "storm_hall", minute(2, 18, 40),
           ("I stand up and empty my soup bowl over Casimir von Dornhagen's head in front of the whole hall.",

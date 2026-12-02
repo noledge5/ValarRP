@@ -525,16 +525,19 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
         who = {n.npc_id: n.name for n in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki)}
         against = f'<p class="klein">{e(who.get(roll.npc_roll.npc_id, roll.npc_roll.npc_id))} rolls against you.</p>'
     stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # Entscheidung 231
+    # decision 299: twenty numbers to tap, no keyboard and no native modal (measured on an iPhone: the number pad has
+    # no return key, and the centred dialog sat behind it)
+    dice = "".join(f'<button name="wurf" value="{n}">{n}</button>' for n in range(1, 21))
     return (
-        '<dialog class="wurf-dialog" open data-wurf aria-labelledby="wurf-titel">'
+        '<section class="wurf-dialog" data-wurf aria-labelledby="wurf-titel">'
         f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
         f'<p class="probe-titel" id="wurf-titel">Roll: <strong>{e(name)}</strong></p>'
         f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}</div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
-        '<p class="wurf-feld"><label>Your d20 <input type="number" name="wurf" min="1" max="20" required'
-        ' inputmode="numeric" autocomplete="off" autofocus></label><button>Roll</button></p>'
+        '<p class="wurf-feld" id="wurf-frage">Roll your d20, then tap the number.</p>'
+        f'<div class="wuerfel" role="group" aria-labelledby="wurf-frage">{dice}</div>'
         '<button type="button" class="wurf-spaeter nur-js" data-wurf-spaeter>Read the story first</button>'
-        "</form></dialog>"
+        "</form></section>"
     )
 
 
