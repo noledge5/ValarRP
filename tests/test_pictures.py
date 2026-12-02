@@ -69,6 +69,18 @@ def test_a_person_is_painted_once_in_the_background_and_kept(tmp_path, comfy):
     assert len(comfy.sent) == 2
 
 
+def test_paint_again_uses_the_prompt_as_it_is_now(tmp_path, comfy, monkeypatch):  # decision 303
+    painter = pictures.Painter(tmp_path, opener=comfy)
+    npc = type("Npc", (), {"npc_id": "wendel", "name": "Wendel", "template_title": "student", "description": "Red hair"})
+    assert painter.person(npc)
+    wait(painter)
+    assert "Red hair. " in painter.about("leute", "wendel")["prompt"]  # a description without a full stop gets one
+    monkeypatch.setattr(pictures, "PORTRAIT_PROMPT", "A charcoal sketch of {name}, {role}. {description}")
+    assert painter.again("leute", "wendel")
+    wait(painter)
+    assert painter.about("leute", "wendel")["prompt"] == "A charcoal sketch of Wendel, student. Red hair."
+
+
 def test_no_address_no_pictures_and_a_silent_comfyui_is_left_alone(tmp_path, monkeypatch):
     painter = pictures.Painter(tmp_path, opener=FakeComfy())
     assert not painter.ask("orte", "hall", "A hall.")

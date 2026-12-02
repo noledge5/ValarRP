@@ -22,13 +22,14 @@ from typing import Callable
 COMFY_URL = ""  # e.g. http://192.168.1.179:8188 (the PC in the home network); empty: no pictures
 PORTRAIT_PX = 384  # the side of a portrait as kept
 PLACE_PX = 640  # the width of a place picture as kept
-STYLE = ("Muted oil painting with visible brushwork, a grounded late-medieval fantasy look, soft window light from the"
-         " left. No text, no frame, no border.")
-PORTRAIT_PROMPT = ("Painted head-and-shoulders portrait, square format, face centred in the upper two thirds, looking"
-                   " slightly toward the viewer, plain dark warm-grey background. {name}, {role} at Sturmfels, a castle"
-                   " college for mages; an adult. {description} " + STYLE)
-PLACE_PROMPT = ("A wide painted view of {name}{within}, at Sturmfels, a storm-battered castle college for mages on a lake."
-                " {description} No people in the foreground. " + STYLE)
+STYLE = ("A real photograph, not a painting or illustration: natural light, true-to-life skin, hair, cloth and stone,"
+         " shot on a full-frame camera with a 50 mm lens, shallow depth of field, fine film grain. No text, no frame,"
+         " no border.")  # decision 303: photographs, no longer oil paintings
+PORTRAIT_PROMPT = ("Photographic head-and-shoulders portrait, square format, face centred in the upper two thirds, looking"
+                   " slightly toward the camera, plain dark warm-grey backdrop. {name}, {role} at Sturmfels, a castle"
+                   " college for mages; an adult, in plain late-medieval clothing. {description} " + STYLE)
+PLACE_PROMPT = ("A wide photograph of {name}{within}, at Sturmfels, a storm-battered castle college for mages on a lake,"
+                " taken on location. {description} No people in the foreground. " + STYLE)
 WORKFLOW = json.dumps({
     "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "Krea2_Turbo_convrot_int8mixed.safetensors", "weight_dtype": "default"}},
     "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3-vl-4b-heretic_int8.safetensors", "type": "krea2", "device": "default"}},
@@ -115,6 +116,12 @@ class Wish:
     key: str  # npc_id or location_id
     prompt: str
     seed: int
+    fields: dict | None = None  # what the prompt was filled from, so "paint again" can use the current prompt (303)
+
+
+def _sentence(text: str) -> str:
+    text = (text or "").strip()
+    return text if not text or text[-1] in ".!?…\"'”’" else text + "."
 
 
 class Painter:
@@ -162,14 +169,14 @@ class Painter:
     # --- wishes ---
 
     def person(self, npc, *, again: bool = False) -> bool:
-        prompt = PORTRAIT_PROMPT.format(name=npc.name, role=npc.template_title or "someone", description=npc.description)
-        return self.ask("leute", npc.npc_id, prompt, again=again)
+        fields = {"name": npc.name, "role": npc.template_title or "someone", "description": _sentence(npc.description)}
+        return self.ask("leute", npc.npc_id, PORTRAIT_PROMPT.format(**fields), again=again, fields=fields)
 
     def place(self, location_id: str, name: str, description: str, within: str = "", *, again: bool = False) -> bool:
-        prompt = PLACE_PROMPT.format(name=name, within=f" in {within}" if within else "", description=description)
-        return self.ask("orte", location_id, prompt, again=again)
+        fields = {"name": name, "within": f" in {within}" if within else "", "description": _sentence(description)}
+        return self.ask("orte", location_id, PLACE_PROMPT.format(**fields), again=again, fields=fields)
 
-    def ask(self, kind: str, key: str, prompt: str, *, again: bool = False) -> bool:
+    def ask(self, kind: str, key: str, prompt: str, *, again: bool = False, fields: dict | None = None) -> bool:
         """Queue a picture; False when there is nothing to do (off, painted, waiting, ComfyUI down, given up)."""
         if not COMFY_URL or kind not in KINDS:
             return False
@@ -180,15 +187,22 @@ class Painter:
             if not again and (self.picture(kind, key) or self.tries.get(wish, 0) >= MAX_TRIES or self.now() < self.down_until):
                 return False
             self.waiting.add(wish)
-            self.wishes.put(Wish(kind, key, prompt, random.randrange(1, 2**48)))
+            self.wishes.put(Wish(kind, key, prompt, random.randrange(1, 2**48), fields))
             if self.thread is None or not self.thread.is_alive():
                 self.thread = threading.Thread(target=self._work, name="pictures", daemon=True)
                 self.thread.start()
         return True
 
     def again(self, kind: str, key: str) -> bool:
-        """Paint a picture once more with a new seed, from the prompt it was painted from."""
-        prompt = self.about(kind, key).get("prompt")
+        """Paint a picture once more with a new seed, from today's portrait or place prompt (decision 303); a picture
+        painted before the fields were kept uses the prompt it was painted from."""
+        about = self.about(kind, key)
+        prompt = about.get("prompt")
+        if isinstance(about.get("fields"), dict):
+            try:
+                prompt = (PORTRAIT_PROMPT if kind == "leute" else PLACE_PROMPT).format(**about["fields"])
+            except (KeyError, IndexError, ValueError):
+                pass
         return bool(prompt) and self.ask(kind, key, prompt, again=True)
 
     def forget(self, kind: str, key: str) -> None:
@@ -260,6 +274,7 @@ class Painter:
         part.write_bytes(data)
         part.replace(target)
         target.with_suffix(".json").write_text(json.dumps(
-            {"prompt": wish.prompt, "seed": wish.seed, "at": time.strftime("%Y-%m-%d %H:%M"), "file": image["filename"]},
+            {"prompt": wish.prompt, "seed": wish.seed, "at": time.strftime("%Y-%m-%d %H:%M"), "file": image["filename"],
+             **({"fields": wish.fields} if wish.fields else {})},
             ensure_ascii=False, indent=1), encoding="utf-8")
         return target

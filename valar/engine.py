@@ -214,12 +214,12 @@ def _texts() -> dict[str, Text]:
     items += [
         Text("pictures.portrait", "A portrait", "Pictures",
              "The text ComfyUI paints a person from: {name}, {role} (what they are, e.g. teacher, student) and"
-             " {description} (as the game knows them) are filled in. Already painted portraits stay; paint one again on"
-             " the pictures page.", "302", *_attribute("valar.pictures", "PORTRAIT_PROMPT"),
+             " {description} (as the game knows them) are filled in. Already painted portraits stay; Paint again on the"
+             " pictures page paints one from this text as it is now.", "302, 303", *_attribute("valar.pictures", "PORTRAIT_PROMPT"),
              check=pictures.check_prompt("leute")),
         Text("pictures.place", "A place", "Pictures",
              "The text ComfyUI paints a place from: {name}, {within} (the larger place it belongs to) and {description}.",
-             "302", *_attribute("valar.pictures", "PLACE_PROMPT"), check=pictures.check_prompt("orte")),
+             "302, 303", *_attribute("valar.pictures", "PLACE_PROMPT"), check=pictures.check_prompt("orte")),
         Text("pictures.workflow", "The ComfyUI workflow", "Pictures",
              "ComfyUI's API format (in ComfyUI: Workflow, Export (API)), pasted whole. Placeholders: \"{prompt}\" in the"
              " text node, and \"{seed}\", \"{width}\", \"{height}\", \"{out_width}\", \"{out_height}\" as whole"

@@ -75,3 +75,5 @@ def test_the_server_sends_a_picture_by_id_only(game_db, data_dir, test_wiki, pic
     assert page.code == 200 and page.headers["Content-Type"] == "image/webp"
     assert browser.get("/bild/dornhagen").code == 404
     assert browser.get("/bild/../web.py").code == 404
+    (pictures / "oswin-kappel.webp").write_bytes(b"RIFF....WEBP")  # ids with a hyphen too (decision 303)
+    assert browser.get("/bild/oswin-kappel").code == 200

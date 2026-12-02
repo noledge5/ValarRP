@@ -968,3 +968,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        three times is not asked for again until a restart.
      - The Synology reaches the PC by its home-network address, not by Tailscale: Tailscale on the Synology runs in
        userspace and does not route the host's own connections.
+
+303. **Pictures are photographs** (the author: "repaint the game pictures: BUT make it photographs realistic").
+     Replaces the oil-painting look of 302.
+     - The built-in portrait and place prompts ask for a real photograph (natural light, true-to-life skin, cloth and
+       stone, 50 mm lens, fine film grain) instead of a muted oil painting. The workflow is unchanged: Krea2 Turbo
+       makes photographs from this text.
+     - Each picture now keeps the fields it was filled from (name, role or within, description) beside its prompt.
+       Paint again builds the prompt anew from today's text, so a change of style reaches old pictures one click at
+       a time. A picture without kept fields is painted again from its old prompt.
+     - A description without a full stop gets one before the style is appended.
+     - A portrait whose person id has a hyphen (`oswin-kappel`) was never served (/bild/ only took letters, digits
+       and _); it now takes hyphens too.
