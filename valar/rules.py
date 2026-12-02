@@ -233,6 +233,12 @@ def parse_money(value: int | str) -> int:
         raise ValueError("not money")
     if isinstance(value, int):
         return value
+    if value is None:  # decision 299: "amount": null is no money, never a crash (measured: the law bench)
+        return 0
+    if isinstance(value, float):
+        return int(value)
+    if not isinstance(value, str):
+        raise ValueError(f"not money: {value!r}")
     text = value.strip().casefold()
     if re.fullmatch(r"\d+", text):
         return int(text)

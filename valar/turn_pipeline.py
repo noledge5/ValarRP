@@ -11,6 +11,7 @@ Step IDs under the turn's request_id: `/p` new people, `/x` hard changes, `/t` t
 Player-facing strings follow the game's language (German until R3); prompts to the model are English.
 """
 
+import json
 import random
 import re
 import sqlite3
@@ -142,6 +143,38 @@ FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # mea
 WAIT_WORDS = re.compile(r"\b(?:wait|waits|waiting|until|till|ends?|finish|finishes|skip|rest of|sit through)\b",
                         re.IGNORECASE)
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|my room|sleeping quarters|common room)\b", re.IGNORECASE)
+# decision 299: laying hands on someone is a body act, rolled on the body, and success at it is no favour (the
+# author's play: a grope rolled as Persuasion, an 18, and the prefect let the hand stay and confessed a secret)
+HARM_ACT = re.compile(  # wrong whether the die lets it land or not, and whatever the one it is done to says
+    r"\b(?:grope|gropes|groped|groping|slap|slaps|slapped|slapping|punch|punches|punched|punching"
+    r"|(?:hit|hits|hitting)(?!\s+on\b)|kick|kicks|kicked|kicking|shove|shoves|shoved|shoving|pinch|pinches|pinched"
+    r"|pinching|fondle|fondles|fondled|fondling|smack|smacks|smacked|(?:strike|strikes)(?!\s+up\b)|choke|chokes"
+    r"|choked|throttle|throttles|throttled|headbutt|headbutts|headbutted|tackle|tackles|tackled|spank|spanks|spanked"
+    r"|stab|stabs|stabbed|strangle|strangles|strangled|wrestle|wrestles)\b",
+    re.IGNORECASE)
+TOUCH_ACT = re.compile(  # wrong only where it is not wanted: rolled against the one it is done to, or on an intimate place
+    r"\b(?:grab|grabs|grabbed|grabbing|touch|touches|touched|touching|kiss|kisses|kissed|kissing|seize|seizes|seized"
+    r"|squeeze|squeezes|squeezed|caress|caresses|caressed|push|pushes|pushed|pushing)\b",
+    re.IGNORECASE)
+INTIMATE = re.compile(r"\b(?:bum|arse|ass|backside|butt|buttocks|breasts?|tits|crotch|groin|thighs?|bottom)\b",
+                      re.IGNORECASE)
+
+
+def body_act(text: str) -> bool:
+    """A hand laid on someone, wanted or not (decision 299): rolled on the body, never talked into being."""
+    return bool(HARM_ACT.search(text) or TOUCH_ACT.search(text))
+
+
+def unwanted_act(text: str) -> bool:
+    """A hand laid on someone that is wrong without a contest: a blow, or a grab at an intimate place."""
+    return bool(HARM_ACT.search(text) or (TOUCH_ACT.search(text) and INTIMATE.search(text)))
+
+
+WORD_SKILLS = ("Persuasion", "Deception", "Intimidation")  # words meant to change a mind
+CONFESSION_SKILLS = (*WORD_SKILLS, "Insight")  # only talk wins a secret (decision 239)
+BODY_SKILL = "Athletics"
+HANDS_POINTS = 20  # laying hands on someone before those in charge, when they take nothing themselves
+NAME_FILLERS = {"von", "van", "der", "the", "magister", "magistra", "mother", "father", "master", "brother", "sister"}
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
 ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
 CHANGE_FORMS = (
@@ -359,11 +392,20 @@ class Storyteller(GameMaster):
         status = self._status()
         probe = status.open_roll.reason if status.open_roll else None
         against = status.open_roll.npc_roll.npc_id if status.open_roll and status.open_roll.npc_roll else None
+        skill = rules.SKILLS[status.open_roll.skill_id].name if status.open_roll and status.open_roll.skill_id in rules.SKILLS else ""
+        # decision 299: the act the roll was opened for, in the player's words
+        opener = self.conn.execute("SELECT player_input FROM exchange WHERE campaign_id = ? AND player_id = ?"
+                                   " AND player_input NOT LIKE 'wurf %' ORDER BY exchange_id DESC LIMIT 1",
+                                   (self.campaign_id, self.player_id)).fetchone()
+        # rolled against the one it is done to: they would have stopped it, so it is unwanted whatever the verb
+        laid = {against: opener[0]} if against and opener and body_act(opener[0]) and not status.duel else {}
         turn = self._submit_step(request_id, "a", SubmitRoll(value=value), status.revision, None)
         if turn.status == "rejected":
             return GmResult(request_id, None, turn)
-        confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS else None
-        return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession)
+        talk = skill in CONFESSION_SKILLS or not rules.SKILLS  # a secret is talked out of someone, never groped out
+        confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk \
+            and not laid else None
+        return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid)
 
     def _outcome(
         self,
@@ -377,6 +419,7 @@ class Storyteller(GameMaster):
         probe: str | None = None,
         confession: str | None = None,
         budget_warning: bool = False,
+        laid: dict[str, str] | None = None,
     ) -> GmResult:
         """The second call: narrate what the code decided about a roll (or routine), with its own changes."""
         action = stored_action(self.conn, self.campaign_id, turn.request_id)
@@ -402,7 +445,7 @@ class Storyteller(GameMaster):
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
         applied = self._apply(request_id, reply.value.changes, check=turn.check, letter="b",
-                              rolled_skill=turn.check.skill_id if turn.check else None)
+                              rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {})
         if applied.opened is not None:  # decision 256: the outcome walks into a lock or the patrol
             announce = _announcement(applied.opened)
             narration = narration[:NARRATION_CHARS - len(announce)] + announce
@@ -452,7 +495,7 @@ class Storyteller(GameMaster):
     def _apply(
         self, request_id: str, changes: tuple, *, check: CheckResult | None, manifest: dict | None = None, letter: str = "",
         said: str = "", rolled_skill: str | None = None, appointment: tuple[ScheduleEntry, int] | None = None,
-        ending: ScheduleEntry | None = None, rolling: bool = False,
+        ending: ScheduleEntry | None = None, rolling: bool = False, laid: dict[str, str] | None = None,
     ) -> _Applied:
         """Submits the proposed changes as actions: new people first, then hard changes in their order, then notes,
         memory and the place. Every refusal or trim of a hard change becomes a correction line."""
@@ -520,6 +563,12 @@ class Storyteller(GameMaster):
         # what a roll's stake took from someone is all they give in this reply (measured: stake and receive both paid)
         givers = ({match(c.lender, here) for c in hard if isinstance(c, BorrowChange)} | set(self._taken)) - {None}
         hard = [c for c in hard if not (isinstance(c, Receive) and c.what == "money" and match(c.giver, here) in givers)]
+        # decision 299: the one it is done to and those who saw it; an assault never earns points (measured: a prefect
+        # gave five "for nerve" after a grope at supper)
+        if laid is None:
+            laid = {} if self._status().duel else laid_hands(said, here)
+        if laid:
+            hard = [c for c in hard if not (isinstance(c, CirclePoints) and c.amount > 0)]
         for number, change in enumerate(hard, start=1):
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if isinstance(action, OpenPlace):  # decision 289: the place grows first, then the move goes there
@@ -627,6 +676,7 @@ class Storyteller(GameMaster):
                 out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
 
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
+        # decision 299: whoever the character lays hands on never thinks better of them for it, whatever the die said
         worsened: set[str] = set()
         for number, bond in enumerate([c for c in changes if isinstance(c, BondChange)][:MAX_BONDS], start=1):
             npc_id = match(bond.who, here)
@@ -636,6 +686,8 @@ class Storyteller(GameMaster):
             # success or a gift does. Worse is always allowed.
             better = succeeded or npc_id in gifts or (not failed and attitudes.get(npc_id, 0) <= 0)
             step = {"better": 1 if better else 0, "worse": -1}.get(bond.attitude, 0)
+            if npc_id in laid:
+                step = min(step, 0)
             action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step)
             kept = self._soft(f"{request_id}/{letter}h{number}", action)
             out.bonds += kept
@@ -661,6 +713,15 @@ class Storyteller(GameMaster):
             if npc_id not in worsened:
                 text = wound if wound.startswith("Took ") else f"Hurt by the character: {wound}"
                 out.bonds += self._soft(f"{request_id}/{letter}f{number}", RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
+        # decision 299: once the act is settled (no roll waits), the one it was done to thinks worse of the character,
+        # and those in charge who saw it answer it
+        if laid and (check is not None or not rolling):
+            for number, npc_id in enumerate(sorted(laid), start=1):
+                if npc_id not in worsened and npc_id not in hurt:
+                    text = f"The character laid hands on them: {_clean(laid[npc_id])}"
+                    out.bonds += self._soft(f"{request_id}/{letter}x{number}",
+                                            RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
+            self._answer_hands(request_id, letter, laid, here, out)
         known = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}
         for number, change in enumerate([c for c in changes if isinstance(c, StateChange)][:MAX_STATES], start=1):
             npc_id = match(change.who, known)
@@ -1124,6 +1185,10 @@ class Storyteller(GameMaster):
                             pennies=proposal.worth)
         reason = _clean(proposal.reason)[:200]
         against = match(proposal.against, here)
+        body = _skill_named(BODY_SKILL)
+        if against is not None and body and skill_id in {_skill_named(n) for n in WORD_SKILLS} and body_act(said) \
+                and not self._status().duel:
+            skill_id = body  # decision 299: a hand on someone is not persuasion (measured: a grope rolled on it)
         if against is not None and skill_id in rules.CONTEST_PAIRS and not rules.effect_skill(skill_id):
             return Contest(skill_id=skill_id, npc_id=against, duration=proposal.duration, reason=reason, gain=gain,
                            loss=proposal.loss), ""
@@ -1138,6 +1203,31 @@ class Storyteller(GameMaster):
         except RequestIdConflict:
             return []
         return [] if result.status == "rejected" else [result]
+
+    def _answer_hands(self, request_id: str, letter: str, laid: dict[str, str], here: dict[str, str],
+                      out: "_Applied") -> None:
+        """Decision 299: laying hands on someone before those in charge is never left unanswered. If nobody took points
+        for it, the one wronged (when in charge), a teacher or a prefect here takes them."""
+        if any(isinstance(a, GivePoints) and a.points < 0 and r.status == "accepted" for a, r in out.steps):
+            return
+        for (effects,) in self.conn.execute("SELECT effects_json FROM turn WHERE campaign_id = ? AND player_id = ?"
+                                            " AND status = 'accepted' ORDER BY turn_id DESC LIMIT 8",
+                                            (self.campaign_id, self.player_id)):
+            if any(e.get("type") == "award_points" and e.get("points", 0) < 0 for e in json.loads(effects)):
+                return  # taken already, in the run-up to the roll
+        roles = {m.npc_id: m.role for m in self.content.cast if m.role in ("teacher", "staff") and m.npc_id in here}
+        if not roles:
+            return
+        pick = (next((n for n in sorted(laid) if n in roles), None)
+                or next((n for n, role in sorted(roles.items()) if role == "teacher"), None) or sorted(roles)[0])
+        names = ", ".join(here[n] for n in sorted(laid) if n in here) or "someone"
+        action = GivePoints(npc_id=pick, points=-HANDS_POINTS, reason=f"assaulting {names}"[:120])
+        try:
+            result = self._submit_step(request_id, f"{letter}k", action, self._status().revision, None)
+        except RequestIdConflict:
+            return
+        if result.status == "accepted":
+            out.steps.append((action, result))
 
     def _here(self) -> tuple[dict[str, str], dict[str, int]]:
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
@@ -1292,6 +1382,24 @@ def uses_magic(text: str) -> bool:
 
 
 PLAIN_VERBS = {"push", "snap", "spark", "glow", "warmth", "flare", "seal", "calm", "quicken", "mend", "echo", "find"}
+
+
+def _skill_named(name: str) -> str | None:
+    return next((key for key, skill in rules.SKILLS.items() if skill.name == name), None)
+
+
+def _named_in(name: str, text: str) -> bool:
+    """A person named in the player's words by any part of their name (measured: "grete Sommerfell")."""
+    return any(_names(part, text) for part in name.split() if len(part) >= 3 and part.casefold() not in NAME_FILLERS)
+
+
+def laid_hands(said: str, here: dict[str, str]) -> dict[str, str]:
+    """The people here the player's own words lay hands on unasked (decision 299), with those words. A touch that was
+    not rolled may be wanted (measured: a hand on a teacher's who had just said "go on, then"); it counts only as a blow
+    or a grab at an intimate place."""
+    if not said or not unwanted_act(said):
+        return {}
+    return {npc_id: said for npc_id, name in here.items() if _named_in(name, said)}
 
 
 def _names(name: str, text: str) -> bool:

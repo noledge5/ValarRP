@@ -4,6 +4,7 @@ check them and only apply.py writes."""
 
 import difflib
 import re
+import typing
 from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
@@ -261,8 +262,8 @@ class BorrowChange(BaseModel):
     lender: str = Field(min_length=1, max_length=80)
     amount: Money = Field(gt=0, le=1_000_000)
     owed: Money = Field(default=0, ge=0, le=3_000_000)  # what must be paid back; 0: the same
-    due: str = Field(default="in a week", max_length=20)  # "tomorrow", a weekday, "day 12", "in a week"
-    terms: str = Field(default="", max_length=120)
+    due: Annotated[str, _cut(20)] = Field(default="in a week", max_length=20)  # "tomorrow", a weekday, "day 12"
+    terms: Annotated[str, _cut(120)] = Field(default="", max_length=120)
 
 
 class SentenceChange(BaseModel):
@@ -317,7 +318,11 @@ HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, 
 def _first_changes(value):
     """Too many changes keep the ones with consequences first, in their order (decision 298: measured 9 and 12
     changes failed whole turns)."""
-    if not isinstance(value, (list, tuple)) or len(value) <= MAX_CHANGES:
+    if not isinstance(value, (list, tuple)):
+        return value
+    # decision 299: a kind of change no form knows is left out, not the whole reply (measured: "idea_note")
+    value = [c for c in value if not isinstance(c, dict) or c.get("type") in KNOWN_TYPES]
+    if len(value) <= MAX_CHANGES:
         return value
     hard = {cls.model_fields["type"].default for cls in HARD}
     weight = [0 if isinstance(c, dict) and c.get("type") in hard else 1 for c in value]
@@ -325,6 +330,7 @@ def _first_changes(value):
     return [value[i] for i in keep]
 
 
+KNOWN_TYPES = {cls.model_fields["type"].default for cls in typing.get_args(Change)}
 FirstChanges = BeforeValidator(_first_changes)
 
 

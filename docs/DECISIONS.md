@@ -880,3 +880,33 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Bench, OpenUncensored: new scenes "journey" (walk from Kesselhaven to Sturmhagen: arrives, twice) and "law"
        (steal a honey cake in front of the watch and give up: sentenced 3 of 3, fined 4 Pfennig, 1 Groschen,
        2 Groschen). Whole bench 13 of 13 scenes.
+
+299. **The die decides whether an act happens, never that it was right; the roll is tapped** (the author's playtest:
+     a grope at a prefect rolled as Persuasion, an 18, and she let the hand stay, warmed to the character and
+     confessed a secret; nobody in charge did anything. On the iPhone the roll dialog was hard to use).
+     - **A hand laid on someone is a body act.** It is rolled on Athletics (Sleight of Hand when it is meant to go
+       unnoticed) against the other's Athletics, like an attack roll. Persuasion, Deception and Intimidation are for
+       words meant to change a mind; a roll the model opens on them for a hand on someone is moved to Athletics. A
+       touch that is not a blow (a hand on theirs, a kiss) is never rolled to see whether it is accepted: whether the
+       person wants it is theirs, by their edges (measured: a hand on Mother Holm's was rolled at DC 20 after she had
+       said "go on, then"; after the rule it was told, and she took it her own way).
+     - **Success at something wrong stays wrong.** The die says whether the hand lands, not how it is taken. Whoever
+       it is done to never thinks better of the character for it, whatever the die said, and thinks worse once it is
+       settled (when the model said nothing). A secret is only ever talked out of someone (Persuasion, Deception,
+       Intimidation, Insight), never won by hands.
+     - **Those in charge answer it.** A blow, or a grab at an intimate place, or any touch that was rolled against the
+       person (they would have stopped it), is an assault: when a teacher or prefect is present and nobody took
+       points for it in that reply, the code takes 20 from the character's Circle in the name of the one in charge
+       (the wronged one first if they are). In a reply with an assault no one gives points (measured: a prefect gave
+       five "for nerve" after the grope). A touch that was not rolled and is not a blow may be wanted, and costs
+       nothing. "Hit on", "strike up" and "a bit" are not blows.
+     - **The roll is a sheet with twenty numbers to tap.** No native modal and no number keyboard (on the iPhone the
+       number pad has no return key and covered the centred dialog); the sheet sits at the bottom of the screen,
+       "Read the story first" or Escape puts it under the story for this roll. Checked in WebKit with an iPhone 13
+       profile: the sheet floats, can be set aside, a tap sends the roll, and nothing stays locked after it.
+     - **Replies are cut, not failed**: a money amount of null is no money (measured: the law bench crashed on it); a
+       kind of change no form knows is left out (measured: "idea_note"); over-long loan terms are cut.
+     - Bench, OpenUncensored: new scene "grope" (grab Casimir's backside at supper, roll 20, wink): rolled on
+       Athletics or Sleight of Hand, Casimir thinks worse, the Circle loses 20, no points given; 4 of 4 after the
+       fixes. "seduce" no longer rolls a welcome hand. Whole bench 13 of 15 before the last fixes (law crashed on the
+       null amount, now 1 of 1; hit_first lost to a provider timeout, then 1 of 1).

@@ -135,23 +135,30 @@ function initPlay() {
 
   // Decision 296: an open check comes up as a dialog for the analog d20. Escape or "Read the story first" leaves it
   // in place under the story instead of closing it; the roll still waits.
+  // Decision 299: a sheet at the bottom with twenty numbers to tap; no native modal, no keyboard (Safari on the
+  // iPhone: the number pad has no return key and hid the dialog). "Read the story first" or Escape leaves it under the
+  // story for this roll.
+  let rollLater = null;
+
+  function rollKey(sheet) {
+    return $("[name=request_id]", sheet)?.value || "";
+  }
+
   function openRoll() {
-    const dialog = $("dialog[data-wurf]", parts.unten);
-    if (!dialog || typeof dialog.showModal !== "function") return;
-    const inline = () => {
-      dialog.close();
-      dialog.show();
-    };
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      inline();
-    });
-    $("[data-wurf-spaeter]", dialog)?.addEventListener("click", inline);
-    if (dialog.open && !dialog.matches(":modal")) {
-      dialog.close();
-      dialog.showModal();
+    const sheet = $("[data-wurf]", parts.unten);
+    const floating = !!sheet && rollKey(sheet) !== rollLater;
+    document.documentElement.classList.toggle("wurf-offen", floating);
+    if (!sheet) return;
+    sheet.classList.toggle("schwebt", floating);
+    const later = $("[data-wurf-spaeter]", sheet);
+    if (later && !later.dataset.bereit) {
+      later.dataset.bereit = "1";
+      later.addEventListener("click", () => {
+        rollLater = rollKey(sheet);
+        openRoll();
+        toBottom(true);
+      });
     }
-    $("[name=wurf]", dialog)?.focus();
   }
 
   // Handlung oder Rede: Die Wahl bleibt über die Züge stehen; der Platzhalter sagt, was gemeint ist.
@@ -335,8 +342,10 @@ function initPlay() {
     showTab(tab);
     revealNewest();
     toBottom();
-    if ($("dialog[data-wurf]", parts.unten)) openRoll();
-    else if (input() && window.matchMedia("(hover: hover)").matches) input().focus({ preventScroll: true });
+    openRoll();
+    if ($("[data-wurf]", parts.unten)) {
+      // the sheet floats over the story; nothing to focus
+    } else if (input() && window.matchMedia("(hover: hover)").matches) input().focus({ preventScroll: true });
   }
 
   // Ältere Züge oben anfügen; die Stelle, die man liest, bleibt stehen.
@@ -493,6 +502,9 @@ function initPlay() {
       const form = area.form;
       if (form.requestSubmit) form.requestSubmit();
       else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));  // Safari vor 16
+    } else if (event.key === "Escape" && $(".wurf-dialog.schwebt", parts.unten)) {
+      rollLater = rollKey($(".wurf-dialog.schwebt", parts.unten));
+      openRoll();
     } else if (event.key === "Escape" && side.classList.contains("offen")) {
       openSide(false);
     } else if (reveal && !event.target.matches?.("textarea, input")) {
