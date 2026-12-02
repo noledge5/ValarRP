@@ -1,0 +1,667 @@
+"""The engine room (decision 301): every text the code sends to a model or shows in its own words, every number and
+switch the code decides by, and the world's data files, each with the author's own version beside the built-in one,
+and notes for Claude on any of them.
+
+The author's versions live in the data folder (DATEN/werkstatt), never in the image: an update keeps them, and "back
+to built-in" restores the shipped one. The engine room never touches the game state. It sets texts and numbers in the
+modules that read them at call time, so a change applies from the next turn; the data files (rules.yaml,
+content.yaml) are read once at the start and apply after a restart.
+
+Layout of DATEN/werkstatt: texts/<key>.txt (own texts), data/<file> (own data files, read by valar.setting),
+rules.json (own values), notes.json (notes for Claude), history/ (every replaced version).
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import re
+import string
+import threading
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Callable
+
+import yaml
+from pydantic import ValidationError
+
+from valar import setting, texts
+
+ROOM_DIR = "werkstatt"
+MAX_TEXT = 400_000  # characters; content.yaml is about 60 000
+MAX_NOTE = 4000
+MAX_NOTES = 500
+MAX_WORDS = 300
+HISTORY_KEPT = 20  # earlier versions kept per text
+GENERAL = "general"  # a note about nothing in particular
+WORD = re.compile(r"[^\W\d_][\w' -]{0,40}")
+TICK = chr(96)  # a backtick, for code in the Markdown export
+
+
+@dataclass
+class Text:
+    """A text the author can rewrite: a prompt, a message of the code, or a data file."""
+
+    key: str
+    title: str
+    group: str
+    about: str
+    decisions: str
+    builtin: Callable[[], str]
+    put: Callable[[str | None], None] | None  # into the modules (None: back to built-in); None: a data file
+    check: Callable[[str], str | None] = lambda text: None  # why it cannot be used, or None
+    lines: bool = False  # one entry per line
+    file: str = ""  # a data file of the setting, read at the start
+
+    @property
+    def restart(self) -> bool:
+        return self.put is None
+
+
+@dataclass
+class Knob:
+    """A number, switch or word list the code decides by."""
+
+    key: str
+    title: str
+    group: str
+    about: str
+    decisions: str
+    targets: tuple[tuple[str, str], ...]  # (module, attribute), all set to the same value
+    kind: str  # "int", "bool", "words" or "line"
+    low: int = 0
+    high: int = 10_000
+    after: tuple[str, str] | None = None  # (module, function) to call after setting
+    default: Any = field(default=None)
+
+    def __post_init__(self) -> None:
+        module, attribute = self.targets[0]
+        self.default = getattr(importlib.import_module(module), attribute)
+
+
+# --- the texts ---
+
+
+def _attribute(module: str, attribute: str, lines: bool = False) -> tuple[Callable[[], str], Callable[[str | None], None]]:
+    mod = importlib.import_module(module)
+    original = getattr(mod, attribute)
+
+    def builtin() -> str:
+        return "\n".join(original) if lines else original
+
+    def put(value: str | None) -> None:
+        if value is None:
+            setattr(mod, attribute, original)
+        else:
+            setattr(mod, attribute, tuple(line.strip() for line in value.splitlines() if line.strip()) if lines else value)
+
+    return builtin, put
+
+
+def _story_prompt() -> tuple[Callable[[], str], Callable[[str | None], None]]:
+    from valar import turn_pipeline
+
+    def builtin() -> str:
+        return turn_pipeline.PROMPT_PATH.read_text(encoding="utf-8").strip()
+
+    def put(value: str | None) -> None:
+        turn_pipeline.PROMPT_TEXT = value
+
+    return builtin, put
+
+
+def _world() -> tuple[Callable[[], str], Callable[[str | None], None]]:
+    from valar import turn_pipeline
+
+    def put(value: str | None) -> None:
+        turn_pipeline.WORLD_TEXT = value
+
+    return (lambda: setting.SETTING.world), put
+
+
+LANGUAGE = setting.SETTING.rules.language if setting.SETTING.rules.language in texts.TEXTS else "English"
+_MESSAGES = {**texts.TEXTS["English"], **texts.TEXTS[LANGUAGE]}  # as shipped, in the game's language
+
+
+def _message(key: str) -> tuple[Callable[[], str], Callable[[str | None], None]]:
+    def put(value: str | None) -> None:
+        texts.TEXTS[LANGUAGE][key] = _MESSAGES[key] if value is None else value
+        if key == "announce":  # read once at import by the turn pipeline
+            from valar import turn_pipeline
+            turn_pipeline.ANNOUNCE = texts.TEXTS[LANGUAGE][key]
+
+    return (lambda: _MESSAGES[key]), put
+
+
+def _fields(text: str) -> set[str] | None:
+    try:
+        return {name for _, name, _, _ in string.Formatter().parse(text) if name is not None}
+    except ValueError:
+        return None
+
+
+def _check_message(key: str) -> Callable[[str], str | None]:
+    def check(value: str) -> str | None:
+        fields = _fields(value)
+        if fields is None:
+            return "A brace that is not a placeholder: write {{ and }} for a brace of its own."
+        allowed = _fields(_MESSAGES[key]) or set()
+        unknown = fields - allowed
+        if unknown:
+            return ("Unknown placeholder: " + ", ".join("{" + f + "}" for f in sorted(unknown)) + ". Only these can be"
+                    " filled: " + (", ".join("{" + f + "}" for f in sorted(allowed)) or "none"))
+        return _not_empty(value)
+    return check
+
+
+def _check_yaml(file_name: str) -> Callable[[str], str | None]:
+    def check(value: str) -> str | None:
+        try:
+            data = yaml.safe_load(value)
+        except yaml.YAMLError as error:
+            return f"Not valid YAML: {error}"
+        try:
+            if file_name == "rules.yaml":
+                setting.RulesData.model_validate(data)
+            else:
+                from valar.content import Content
+                Content.model_validate(data)
+        except ValidationError as error:
+            return f"Does not fit the shape the code reads: {error}"[:3000]
+        return None
+    return check
+
+
+def _not_empty(value: str) -> str | None:
+    return None if value.strip() else "Empty. To use the built-in text, choose Back to built-in."
+
+
+def _texts() -> dict[str, Text]:
+    items = [
+        Text("prompt.storyteller", "The storyteller", "Prompts",
+             "The system prompt of every turn: who the model is, how it tells, how the world answers, when it asks for a"
+             " roll. {world} is filled with the world text and {language} with the game's language.",
+             "252 and every decision since that changed it, recently 294, 295, 299", *_story_prompt(), check=_not_empty),
+        Text("prompt.world", "The world in a few lines", "Prompts",
+             "What the storyteller knows of the world before anything else; it goes where the storyteller prompt says"
+             " {world}.", "252, 291, 298", *_world()),
+        Text("prompt.forms", "The change forms", "Prompts",
+             "The list in every turn's task of the changes the model may ask for, one form per line. Reword them freely;"
+             " a new type or field needs code (leave a note for Claude). A form whose type the code does not know is"
+             " ignored.", "252 and the decisions of each change", *_attribute("valar.turn_pipeline", "CHANGE_FORMS", True),
+             check=_not_empty, lines=True),
+        Text("prompt.roll_form", "The roll form", "Prompts",
+             "How the model asks for a roll, in every turn's task. Reword freely; new fields need code.",
+             "233, 296, 298", *_attribute("valar.turn_pipeline", "ROLL_FORM"), check=_not_empty),
+        Text("prompt.outcome_task", "Telling a roll's outcome", "Prompts",
+             "The instruction in the task after the die has spoken, before the code's result.", "233",
+             *_attribute("valar.turn_pipeline", "OUTCOME_TASK"), check=_not_empty),
+        Text("prompt.opening_task", "The opening", "Prompts",
+             "The instruction for the first scene of a new game, after the code has named where it plays.", "218",
+             *_attribute("valar.turn_pipeline", "OPENING_TASK"), check=_not_empty),
+        Text("prompt.night", "The night", "Prompts",
+             "The system prompt of the night: what the world does while the character sleeps (word that travels, what"
+             " people decide, who is summoned).", "295, 298", *_attribute("valar.night", "PROMPT"), check=_not_empty),
+        Text("prompt.own_story", "The character's own story", "Prompts",
+             "The system prompt that writes one hidden questline for the character from their sheet and background.",
+             "285", *_attribute("valar.own_story", "PROMPT"), check=_not_empty),
+        Text("prompt.days", "The diary", "Prompts",
+             "The system prompt that sums up a finished day for the memory of later turns.", "280",
+             *_attribute("valar.days", "PROMPT"), check=_not_empty),
+    ]
+    for key in sorted(_MESSAGES):
+        items.append(Text(f"message.{key}", key.replace("_", " ").capitalize(), "Messages",
+                          "A sentence the code writes itself, to the player or to the model. Words in braces are filled"
+                          " by the code and must stay as they are.", "242, 254", *_message(key),
+                          check=_check_message(key)))
+    for file_name in setting.OWN_DATA:
+        about = ("The rules data: attributes, skills, difficulties, the coins, magic and formulas." if file_name == "rules.yaml"
+                 else "The world's data: places, ways, people, the timetable, Circles, threads, start kits. Add and"
+                      " reword freely; renaming or removing a place or person the running game uses can break it.")
+        items.append(Text(f"data.{file_name.split('.')[0]}", file_name, "Data (after a restart)", about, "241, 249, 254",
+                          (lambda name=file_name: setting.builtin_data(name)), None, check=_check_yaml(file_name),
+                          file=file_name))
+    return {item.key: item for item in items}
+
+
+# --- the rules ---
+
+
+def _knobs() -> dict[str, Knob]:
+    T, Rz, N, C, Ru, D = "valar.turn_pipeline", "valar.resolve", "valar.night", "valar.context", "valar.rules", "valar.days"
+    hands, points, law, night, sees, turn = ("Hands and violence", "Points and standing", "The law and money",
+                                             "The night", "What the storyteller sees", "A turn")
+    words = (T, "rebuild_acts")
+    items = [
+        Knob("rule.hands_to_body", "A hand on someone is rolled on the body", hands,
+             "A roll the model opens on a word skill for an act of the hands is moved to the body skill.", "299",
+             ((T, "HANDS_TO_BODY"),), "bool"),
+        Knob("rule.hands_no_favour", "Success at a wrong act wins no favour", hands,
+             "Whoever the character lays hands on never thinks better of them for it, thinks worse once it is settled,"
+             " and tells no secret for it.", "299", ((T, "HANDS_NO_FAVOUR"),), "bool"),
+        Knob("rule.hands_answer", "Those in charge answer an assault", hands,
+             "A teacher or prefect present takes Circle points for an assault when nobody else did, and nobody gives"
+             " points in that reply.", "299", ((T, "HANDS_ANSWER"),), "bool"),
+        Knob("rule.hands_points", "Points taken for an assault", hands, "How many Circle points the backstop takes.",
+             "299", ((T, "HANDS_POINTS"),), "int", 0, 100),
+        Knob("rule.harm_words", "Words for a blow", hands,
+             "Words that make an act an assault whatever the die says. List every form (slap, slaps, slapped).", "299",
+             ((T, "HARM_WORDS"),), "words", after=words),
+        Knob("rule.not_blows", "Phrases that only look like blows", hands, "Never an assault (hit on, strike up).",
+             "299", ((T, "NOT_BLOWS"),), "words", after=words),
+        Knob("rule.touch_words", "Words for a touch", hands,
+             "A touch is wrong only when it was rolled against the person or lands on an intimate place.", "299",
+             ((T, "TOUCH_WORDS"),), "words", after=words),
+        Knob("rule.intimate_words", "Intimate places", hands, "A touch here is an assault without a roll.", "299",
+             ((T, "INTIMATE_WORDS"),), "words", after=words),
+        Knob("rule.body_skill", "The body skill", hands, "The skill an act of the hands is moved to.", "299",
+             ((T, "BODY_SKILL"),), "line"),
+        Knob("rule.word_skills", "Word skills", hands, "Skills for words meant to change a mind; never for hands.",
+             "299", ((T, "WORD_SKILLS"),), "words"),
+        Knob("rule.confession_skills", "Skills that can win a secret", hands,
+             "A success on one of these against someone may make them tell a secret.", "239, 299",
+             ((T, "CONFESSION_SKILLS"),), "words"),
+        Knob("rule.points_per_change", "Most points at once", points,
+             "The most a teacher or prefect gives or takes in one go.", "256", ((Rz, "POINTS_PER_CHANGE"),), "int", 1, 500),
+        Knob("rule.talk_points", "Points that get talked about", points,
+             "A gain or loss of this many points at once is talked about in the school.", "267",
+             ((Rz, "TALK_POINTS"),), "int", 1, 500),
+        Knob("rule.talk_lifts_up_to", "Talk alone lifts an attitude while it is at most", points,
+             "Without a success or a gift, talk makes someone think better of the character only up to here"
+             " (-2 to 2).", "252", ((T, "TALK_LIFTS_UP_TO"),), "int", -2, 2),
+        Knob("rule.max_fine", "Highest fine (Pfennig)", law, "200 is two Gulden.", "298", ((Rz, "MAX_FINE"),), "int",
+             1, 100_000),
+        Knob("rule.max_stocks_hours", "Longest time in the stocks (hours)", law, "", "298",
+             ((Rz, "MAX_STOCKS_HOURS"),), "int", 1, 168),
+        Knob("rule.max_cell_hours", "Longest time in the cell (hours)", law, "", "298", ((Rz, "MAX_CELL_HOURS"),),
+             "int", 1, 24 * 60),
+        Knob("rule.cell_hours_per_groschen", "Cell hours for each Groschen not paid", law, "", "298",
+             ((Rz, "CELL_HOURS_PER_GROSCHEN"),), "int", 0, 168),
+        Knob("rule.max_debt_days", "A loan is due within (days)", law, "", "297", ((Rz, "MAX_DEBT_DAYS"),), "int",
+             1, 1000),
+        Knob("rule.max_interest", "At most this many times what was lent is owed", law, "", "297",
+             ((Rz, "MAX_INTEREST"),), "int", 1, 20),
+        Knob("rule.night_talk", "Word passed on per night", night, "", "295", ((N, "MAX_TALK"),), "int", 0, 20),
+        Knob("rule.night_states", "People who change their mind per night", night, "", "295", ((N, "MAX_STATES"),),
+             "int", 0, 20),
+        Knob("rule.night_summons", "Summons per night", night, "", "295", ((N, "MAX_SUMMONS"),), "int", 0, 5),
+        Knob("rule.public_witnesses", "Witnesses that make a deed school news", night,
+             "A deed this many saw may reach the whole school in one night.", "295", ((N, "PUBLIC_WITNESSES"),), "int",
+             1, 50),
+        Knob("rule.max_facts", "Notes of the story shown each turn", sees, "", "158", ((C, "MAX_FACTS"),), "int", 0, 50),
+        Knob("rule.max_heard", "What a person has heard of the character", sees, "Lines per person, newest.", "295",
+             ((C, "MAX_HEARD"),), "int", 0, 20),
+        Knob("rule.max_seen_deeds", "What a person saw the character do", sees, "Deeds per person.", "294",
+             ((C, "MAX_SEEN_DEEDS"),), "int", 0, 20),
+        Knob("rule.npc_memory", "Lines of what passed between the character and a person", sees, "", "",
+             ((Ru, "MAX_NPC_MEMORY_SHOWN"),), "int", 0, 20),
+        Knob("rule.catch_up_minutes", "Apart this long, the storyteller tells how a person moved on (minutes)", sees, "",
+             "294", ((C, "CATCH_UP_MINUTES"),), "int", 0, 100_000),
+        Knob("rule.crowd", "A crowd is more people than", sees,
+             "In a crowd a thread's person counts only when named.", "", ((C, "CROWD"),), "int", 1, 100),
+        Knob("rule.max_afield", "Far places named in the state", sees, "", "298", ((C, "MAX_AFIELD"),), "int", 0, 100),
+        Knob("rule.summary_budget", "Tokens of earlier days in a prompt", sees, "", "280", ((D, "SUMMARY_BUDGET"),),
+             "int", 0, 20_000),
+        Knob("rule.lasting_budget", "Tokens of lasting facts in a prompt", sees, "", "280", ((D, "LASTING_BUDGET"),),
+             "int", 0, 20_000),
+        Knob("rule.thread_truth_after", "Clues on a hidden thread before its truth is in reach", sees, "", "262",
+             ((Rz, "THREAD_TRUTH_AFTER"), (C, "TRUTH_AFTER")), "int", 0, 20),
+        Knob("rule.max_hard", "Changes with consequences per turn", turn, "More are corrections.", "252",
+             ((T, "MAX_HARD"),), "int", 1, 20),
+        Knob("rule.max_lore", "Lines of lore kept per turn", turn, "", "289", ((T, "MAX_LORE"),), "int", 0, 10),
+        Knob("rule.max_corrections", "Corrections shown per turn", turn, "", "", ((T, "MAX_CORRECTIONS"),), "int", 0, 20),
+        Knob("rule.appointment_wait", "How long someone waits at an appointment (minutes)", turn, "", "265",
+             ((Rz, "APPOINTMENT_MINUTES"),), "int", 0, 24 * 60),
+        Knob("rule.appointment_ahead", "A lesson or meal the player names is waited for up to (minutes)", turn, "",
+             "258", ((T, "APPOINTMENT_MINUTES"),), "int", 0, 48 * 60),
+        Knob("rule.routine_needed", "A roll that needed at most this teaches nothing", turn, "Against grinding.", "",
+             ((Ru, "ROUTINE_NEEDED"),), "int", 0, 20),
+        Knob("rule.passive_base", "Passive checks: this plus the bonus", turn, "", "", ((Ru, "PASSIVE_BASE"),), "int",
+             0, 30),
+        Knob("rule.skill_ups_per_level", "Skill points per level", turn, "", "", ((Ru, "SKILL_UPS_PER_LEVEL"),), "int",
+             1, 100),
+    ]
+    return {item.key: item for item in items}
+
+
+TEXTS = _texts()
+KNOBS = _knobs()
+GROUPS = ("Prompts", "Messages", "Data (after a restart)")
+
+
+def label(key: str) -> str:
+    """The title of an aspect for notes and pages."""
+    if key == GENERAL:
+        return "General"
+    item = TEXTS.get(key) or KNOBS.get(key)
+    return item.title if item else key
+
+
+def _stamp() -> str:
+    return datetime.now(UTC).strftime("%Y%m%d-%H%M%S-%f")
+
+
+def when(stamp: str) -> str:
+    """A history stamp as a date for the page."""
+    try:
+        return datetime.strptime(stamp[:15], "%Y%m%d-%H%M%S").strftime("%Y-%m-%d %H:%M UTC")
+    except ValueError:
+        return stamp
+
+
+def shown(knob: Knob, value: Any) -> str:
+    """A rule's value as the page shows it."""
+    if knob.kind == "bool":
+        return "on" if value else "off"
+    if knob.kind == "words":
+        return ", ".join(value)
+    return str(value)
+
+
+class Room:
+    """The engine room of one data folder."""
+
+    def __init__(self, data_dir: str | Path) -> None:
+        self.dir = Path(data_dir) / ROOM_DIR
+        self.lock = threading.Lock()
+
+    # --- files ---
+
+    def _text_path(self, key: str) -> Path:
+        item = TEXTS[key]
+        return self.dir / "data" / item.file if item.file else self.dir / "texts" / f"{key}.txt"
+
+    def _write(self, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(path.suffix + ".neu")
+        temporary.write_text(text, encoding="utf-8", newline="\n")
+        temporary.replace(path)
+
+    def _keep(self, key: str, text: str) -> None:
+        folder = self.dir / "history" / key
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{_stamp()}.txt").write_text(text, encoding="utf-8", newline="\n")
+        for old in sorted(folder.glob("*.txt"))[:-HISTORY_KEPT]:
+            old.unlink(missing_ok=True)
+
+    # --- texts ---
+
+    def own_text(self, key: str) -> str | None:
+        try:
+            return self._text_path(key).read_text(encoding="utf-8")
+        except OSError:
+            return None
+
+    def since(self, key: str) -> str | None:
+        try:
+            return datetime.fromtimestamp(self._text_path(key).stat().st_mtime, UTC).strftime("%Y-%m-%d %H:%M UTC")
+        except OSError:
+            return None
+
+    def text(self, key: str) -> str:
+        own = self.own_text(key)
+        return own if own is not None else TEXTS[key].builtin()
+
+    def save_text(self, key: str, value: str) -> str | None:
+        item = TEXTS[key]
+        value = value.replace("\r\n", "\n")
+        if len(value) > MAX_TEXT:
+            return f"Too long: at most {MAX_TEXT} characters."
+        problem = item.check(value)
+        if problem:
+            return problem
+        with self.lock:
+            before = self.text(key)
+            if value.strip() == before.strip():
+                return None
+            self._keep(key, before)
+            self._write(self._text_path(key), value)
+            if item.put is not None:
+                item.put(value)
+        return None
+
+    def reset_text(self, key: str) -> None:
+        item = TEXTS[key]
+        with self.lock:
+            own = self.own_text(key)
+            if own is not None:
+                self._keep(key, own)
+                self._text_path(key).unlink(missing_ok=True)
+            if item.put is not None:
+                item.put(None)
+
+    def versions(self, key: str) -> list[str]:
+        folder = self.dir / "history" / key
+        return sorted((p.stem for p in folder.glob("*.txt")), reverse=True) if folder.is_dir() else []
+
+    def version(self, key: str, stamp: str) -> str | None:
+        if not re.fullmatch(r"\d{8}-\d{6}-\d{6}", stamp):
+            return None
+        try:
+            return (self.dir / "history" / key / f"{stamp}.txt").read_text(encoding="utf-8")
+        except OSError:
+            return None
+
+    def data_state(self, key: str) -> str:
+        """Where a data file stands: "builtin", "own" (in use), "saved" (applies after a restart), "reset" (the
+        built-in one returns after a restart) or "problem" (could not be used at this start)."""
+        item = TEXTS[key]
+        own = self.own_text(key)
+        loaded = setting.OWN_LOADED.get(item.file)
+        if item.file in setting.OWN_PROBLEMS and own is not None:
+            return "problem"
+        if own is None:
+            return "reset" if loaded is not None else "builtin"
+        return "own" if loaded is not None and loaded == own else "saved"
+
+    # --- rules ---
+
+    def own_values(self) -> dict[str, Any]:
+        try:
+            data = json.loads((self.dir / "rules.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {key: value for key, value in data.items() if key in KNOBS} if isinstance(data, dict) else {}
+
+    def value(self, key: str) -> Any:
+        own = self.own_values()
+        if key not in own:
+            return KNOBS[key].default
+        parsed, problem = self.parse(key, self._raw(KNOBS[key], own[key]))
+        return KNOBS[key].default if problem else parsed
+
+    @staticmethod
+    def _raw(knob: Knob, stored: Any) -> str:
+        if knob.kind == "bool":
+            return "an" if stored is True else "aus"
+        if knob.kind == "words":
+            return ", ".join(str(w) for w in stored) if isinstance(stored, list) else ""
+        return str(stored)
+
+    def parse(self, key: str, raw: str) -> tuple[Any, str | None]:
+        knob = KNOBS[key]
+        raw = raw.strip()
+        if knob.kind == "bool":
+            return raw in ("an", "on", "1", "true"), None
+        if knob.kind == "int":
+            try:
+                number = int(raw)
+            except ValueError:
+                return None, "A whole number, please."
+            if not knob.low <= number <= knob.high:
+                return None, f"Between {knob.low} and {knob.high}."
+            return number, None
+        if knob.kind == "line":
+            return (raw, None) if WORD.fullmatch(raw) else (None, "A single name.")
+        found = [w.strip() for w in re.split(r"[,\n]", raw) if w.strip()]
+        seen: list[str] = []
+        for word in found:
+            if not WORD.fullmatch(word):
+                return None, f"Not a word: {word!r}. Letters, spaces, hyphens and apostrophes only."
+            if word.casefold() not in (s.casefold() for s in seen):
+                seen.append(word)
+        if len(seen) > MAX_WORDS:
+            return None, f"At most {MAX_WORDS} words."
+        return tuple(seen), None
+
+    def set_value(self, key: str, raw: str) -> str | None:
+        value, problem = self.parse(key, raw)
+        if problem:
+            return problem
+        with self.lock:
+            own = self.own_values()
+            before = self.value(key)
+            if value == before and key in own:
+                return None
+            if value == KNOBS[key].default and key not in own:
+                return None
+            own[key] = list(value) if isinstance(value, tuple) else value
+            self._save_values(own, key, before, value)
+            self._put(KNOBS[key], value)
+        return None
+
+    def reset_value(self, key: str) -> None:
+        with self.lock:
+            own = self.own_values()
+            if key in own:
+                before = self.value(key)
+                own.pop(key)
+                self._save_values(own, key, before, KNOBS[key].default)
+            self._put(KNOBS[key], KNOBS[key].default)
+
+    def _save_values(self, own: dict[str, Any], key: str, before: Any, after: Any) -> None:
+        self._write(self.dir / "rules.json", json.dumps(own, ensure_ascii=False, indent=1, sort_keys=True))
+        folder = self.dir / "history"
+        folder.mkdir(parents=True, exist_ok=True)
+        line = {"at": _stamp(), "key": key, "before": shown(KNOBS[key], before), "after": shown(KNOBS[key], after)}
+        with (folder / "rules.jsonl").open("a", encoding="utf-8") as log:
+            log.write(json.dumps(line, ensure_ascii=False) + "\n")
+
+    def rule_history(self, limit: int = 30) -> list[dict[str, str]]:
+        try:
+            lines = (self.dir / "history" / "rules.jsonl").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        out = []
+        for line in reversed(lines[-limit:]):
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out
+
+    @staticmethod
+    def _put(knob: Knob, value: Any) -> None:
+        if knob.kind == "words":
+            value = tuple(value)
+        for module, attribute in knob.targets:
+            setattr(importlib.import_module(module), attribute, value)
+        if knob.after:
+            getattr(importlib.import_module(knob.after[0]), knob.after[1])()
+
+    # --- all of it into the modules ---
+
+    def apply(self) -> list[str]:
+        """Every text and rule into the modules: the author's where there is one, else the built-in (so a second room,
+        as in the tests, starts from the shipped state). Returns what could not be used."""
+        problems = []
+        with self.lock:
+            for key, item in TEXTS.items():
+                if item.put is None:
+                    continue
+                own = self.own_text(key)
+                problem = item.check(own) if own is not None else None
+                if problem:
+                    problems.append(f"{item.title}: {problem}")
+                item.put(own if own is not None and not problem else None)
+            own_values = self.own_values()
+            for key, knob in KNOBS.items():
+                value = knob.default
+                if key in own_values:
+                    parsed, problem = self.parse(key, self._raw(knob, own_values[key]))
+                    if problem:
+                        problems.append(f"{knob.title}: {problem}")
+                    else:
+                        value = parsed
+                self._put(knob, value)
+        for file_name, why in setting.OWN_PROBLEMS.items():
+            problems.append(f"{file_name}: set aside at this start, the built-in one is used ({why[:300]})")
+        return problems
+
+    def changed(self) -> list[str]:
+        """The keys where the author's version is in place."""
+        return [key for key in TEXTS if self.own_text(key) is not None] + sorted(self.own_values())
+
+    # --- notes for Claude ---
+
+    def notes(self) -> list[dict[str, Any]]:
+        try:
+            data = json.loads((self.dir / "notes.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [n for n in data if isinstance(n, dict) and {"id", "key", "text"} <= n.keys()] if isinstance(data, list) else []
+
+    def add_note(self, key: str, text: str) -> str | None:
+        text = text.strip().replace("\r\n", "\n")
+        if not text:
+            return "The note is empty."
+        if len(text) > MAX_NOTE:
+            return f"Too long: at most {MAX_NOTE} characters."
+        if key != GENERAL and key not in TEXTS and key not in KNOBS:
+            return "Unknown aspect."
+        with self.lock:
+            notes = self.notes()
+            if len(notes) >= MAX_NOTES:
+                return "Too many notes: mark some done and delete them first."
+            number = max((n["id"] for n in notes), default=0) + 1
+            notes.append({"id": number, "key": key, "text": text, "at": datetime.now(UTC).isoformat(timespec="seconds"),
+                          "done": False})
+            self._write(self.dir / "notes.json", json.dumps(notes, ensure_ascii=False, indent=1))
+        return None
+
+    def mark(self, number: int, action: str) -> None:
+        with self.lock:
+            notes = self.notes()
+            if action == "loeschen":
+                notes = [n for n in notes if n["id"] != number]
+            else:
+                for note in notes:
+                    if note["id"] == number:
+                        note["done"] = action == "erledigt"
+            self._write(self.dir / "notes.json", json.dumps(notes, ensure_ascii=False, indent=1))
+
+    def notes_markdown(self) -> str:
+        """What Claude reads: the open notes by aspect, what the author has changed, and the done notes."""
+        notes = self.notes()
+        lines = ["# ValarRP engine room: notes for Claude", "",
+                 f"Exported {datetime.now(UTC).strftime('%Y-%m-%d %H:%M UTC')} from the engine room (decision 301).",
+                 "The author's own versions live in DATEN/werkstatt; the built-in ones in the code.", ""]
+        open_notes = [n for n in notes if not n.get("done")]
+        lines.append(f"## Open notes ({len(open_notes)})")
+        if not open_notes:
+            lines.append("None.")
+        for key in dict.fromkeys(n["key"] for n in open_notes):
+            item = TEXTS.get(key) or KNOBS.get(key)
+            code = f"{TICK}{key}{TICK}"
+            where = f" ({code}, decisions {item.decisions})" if item and item.decisions else (f" ({code})" if item else "")
+            lines += ["", f"### {label(key)}{where}"]
+            for note in (n for n in open_notes if n["key"] == key):
+                lines.append(f"- #{note['id']} ({str(note.get('at', ''))[:10]}): " + note["text"].replace("\n", "\n  "))
+        lines += ["", "## What the author changed"]
+        changed = self.changed()
+        if not changed:
+            lines.append("Nothing: everything is built-in.")
+        for key in changed:
+            code = f"{TICK}{key}{TICK}"
+            if key in KNOBS:
+                lines.append(f"- {label(key)} ({code}): {shown(KNOBS[key], self.value(key))}"
+                             f" (built-in: {shown(KNOBS[key], KNOBS[key].default)})")
+            else:
+                path = self._text_path(key).relative_to(self.dir).as_posix()
+                lines.append(f"- {label(key)} ({code}): own version since {self.since(key)}, file werkstatt/{path}")
+        done = [n for n in notes if n.get("done")]
+        if done:
+            lines += ["", f"## Done ({len(done)})"]
+            lines += [f"- #{n['id']} {label(n['key'])}: {n['text'].splitlines()[0][:160]}" for n in done]
+        return "\n".join(lines) + "\n"

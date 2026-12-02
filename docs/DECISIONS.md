@@ -923,3 +923,29 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        about 400 to 117 CSS pixels with two things expected and a turn to take back.
      - iOS Safari sends no click for a tap on plain text, so the bell and Take back close on a touch, not a click.
      - Bench, OpenUncensored (the prompt lost its ideas line): punch, mock, grope and outcast, 10 of 10 checks.
+
+301. **The engine room: the author tunes the game themselves** (the author: "give me access to all the guardrails,
+     prompts and machine rules … so I can change every prompt or rule, either by direct edit or by a note Claude reads
+     later"). A page, Engine in the head of every page (`/werkstatt`).
+     - **Prompts:** the storyteller, the world text, the change forms, the roll form, telling a roll's outcome, the
+       opening, the night, the character's own story and the diary. Each is edited whole, saved, and used from the
+       next call. **Messages:** every sentence the code writes itself, in the game's language; the placeholders in
+       braces are checked. **Rules:** 42 numbers, switches and word lists the code decides by, each with its range,
+       built-in value and decision: the hands and violence of decision 299 (three switches, the points, the word
+       lists for blows, touches and intimate places, the skills), points and standing (including how far talk alone
+       lifts an attitude, decision 252), the law and money, the night, what the storyteller sees, and the limits of a
+       turn. **Data:** rules.yaml and content.yaml, edited raw, checked against the shape the code reads before they
+       are saved, used after a restart (a button restarts the server in Docker).
+     - **The author's versions live in DATEN/werkstatt**, never in the image: updates keep them. Every replaced
+       version is kept (the last 20 per text, every rule change in a log); "Back to built-in" restores the shipped
+       one. A version that no longer fits (a placeholder gone from the code, a data file that does not load) is set
+       aside at the start, the built-in one runs, and the page says why. The engine room never touches the game
+       state; it sets the texts and numbers in the modules that read them at call time.
+     - **Notes for Claude** on any prompt, message or rule, or in general: kept in DATEN/werkstatt/notes.json and
+       exported as `/werkstatt/notizen.md` with what the author has changed. Claude reads them at the start of work
+       on ValarRP, works on the open ones, and the author marks them done. What the engine room cannot change (when a
+       rule fires, a new kind of change, the state the code builds for each turn) goes this way.
+     - The author's versions win over the built-in ones: a later change to a built-in prompt or default does not
+       reach a game whose author has their own version; Claude checks the export first.
+     - The bench plays the author's versions with `--werkstatt DATEN`.
+     - Docker sets VALAR_DATEN=/daten so the setting reads the author's data files at the start.

@@ -4,6 +4,8 @@ FROM python:3.13-slim
 LABEL org.opencontainers.image.source=https://github.com/noledge5/ValarRP
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# decision 301: the engine room keeps the author's own data files in /daten/werkstatt/data; the setting reads them
+ENV VALAR_DATEN=/daten
 # Version für die Einstellungen (Entscheidung 211): Die CI setzt Commit und Bauzeit; ohne sie steht „Entwicklung“ da.
 ARG VALAR_VERSION=""
 ARG VALAR_BUILT=""

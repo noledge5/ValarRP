@@ -213,22 +213,60 @@ def _read(path: Path) -> Any:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+DATA_ENV = "VALAR_DATEN"  # decision 301: the data folder, whose werkstatt/data holds the author's own data files
+OWN_DATA = ("rules.yaml", "content.yaml")
+OWN_LOADED: dict[str, str] = {}  # the author's data files in use since the start: name -> their text
+OWN_PROBLEMS: dict[str, str] = {}  # the author's data files that could not be used at the start: name -> why
+
+
+def own_data_dir() -> Path | None:
+    """Where the engine room keeps the author's own data files (decision 301), if the data folder is known."""
+    folder = os.environ.get(DATA_ENV)
+    return Path(folder) / "werkstatt" / "data" if folder else None
+
+
+def _own(name: str) -> Path | None:
+    folder = own_data_dir()
+    return folder / name if folder is not None and (folder / name).is_file() else None
+
+
 @cache
 def load(name: str | None = None) -> Setting:
-    """Loads a setting by folder name; without a name the one from VALAR_SETTING, else the default."""
+    """Loads a setting by folder name; without a name the one from VALAR_SETTING, else the default. The author's own
+    rules.yaml and content.yaml from the engine room stand in for the built-in ones; one that cannot be read is set
+    aside for this start and named in the engine room (decision 301)."""
     name = name or os.environ.get("VALAR_SETTING") or DEFAULT_SETTING
     folder = SETTINGS_DIR / name
     if not folder.is_dir():
         raise RuntimeError(f"Unknown setting {name!r}: there is no folder {folder}")
     try:
         world = folder / "world.md"
+        data = {}
+        for file_name in OWN_DATA:
+            own = _own(file_name) if name == DEFAULT_SETTING else None
+            data[file_name] = _read(folder / file_name)
+            if own is not None:
+                try:
+                    text = own.read_text(encoding="utf-8")
+                    mine = yaml.safe_load(text)
+                    if file_name == "rules.yaml":
+                        RulesData.model_validate(mine)
+                    data[file_name] = mine
+                    OWN_LOADED[file_name] = text
+                except (OSError, yaml.YAMLError, ValidationError) as error:
+                    OWN_PROBLEMS[file_name] = str(error)[:2000]
         return Setting(
-            name=name, rules=_read(folder / "rules.yaml"), content=_read(folder / "content.yaml"),
+            name=name, rules=data["rules.yaml"], content=data["content.yaml"],
             world=world.read_text(encoding="utf-8").strip() if world.exists() else "",
             wiki_dir=folder / "wiki" if (folder / "wiki").is_dir() else None,
         )
     except (OSError, yaml.YAMLError, ValidationError) as error:
         raise RuntimeError(f"Setting {name!r} cannot be loaded: {error}") from error
+
+
+def builtin_data(file_name: str, name: str | None = None) -> str:
+    """The setting's own data file as shipped (decision 301)."""
+    return (SETTINGS_DIR / (name or SETTING.name) / file_name).read_text(encoding="utf-8")
 
 
 SETTING = load()
