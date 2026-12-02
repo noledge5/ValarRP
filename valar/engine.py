@@ -69,7 +69,7 @@ class Knob:
     about: str
     decisions: str
     targets: tuple[tuple[str, str], ...]  # (module, attribute), all set to the same value
-    kind: str  # "int", "bool", "words" or "line"
+    kind: str  # "int", "bool", "words", "line" or "url"
     low: int = 0
     high: int = 10_000
     after: tuple[str, str] | None = None  # (module, function) to call after setting
@@ -210,6 +210,22 @@ def _texts() -> dict[str, Text]:
              "The system prompt that sums up a finished day for the memory of later turns.", "280",
              *_attribute("valar.days", "PROMPT"), check=_not_empty),
     ]
+    from valar import pictures
+    items += [
+        Text("pictures.portrait", "A portrait", "Pictures",
+             "The text ComfyUI paints a person from: {name}, {role} (what they are, e.g. teacher, student) and"
+             " {description} (as the game knows them) are filled in. Already painted portraits stay; paint one again on"
+             " the pictures page.", "302", *_attribute("valar.pictures", "PORTRAIT_PROMPT"),
+             check=pictures.check_prompt("leute")),
+        Text("pictures.place", "A place", "Pictures",
+             "The text ComfyUI paints a place from: {name}, {within} (the larger place it belongs to) and {description}.",
+             "302", *_attribute("valar.pictures", "PLACE_PROMPT"), check=pictures.check_prompt("orte")),
+        Text("pictures.workflow", "The ComfyUI workflow", "Pictures",
+             "ComfyUI's API format (in ComfyUI: Workflow, Export (API)), pasted whole. Placeholders: \"{prompt}\" in the"
+             " text node, and \"{seed}\", \"{width}\", \"{height}\", \"{out_width}\", \"{out_height}\" as whole"
+             " values. The first picture it saves is kept; a WebP keeps the data folder small.", "302",
+             *_attribute("valar.pictures", "WORKFLOW"), check=pictures.check_workflow),
+    ]
     for key in sorted(_MESSAGES):
         items.append(Text(f"message.{key}", key.replace("_", " ").capitalize(), "Messages",
                           "A sentence the code writes itself, to the player or to the model. Words in braces are filled"
@@ -233,7 +249,14 @@ def _knobs() -> dict[str, Knob]:
     hands, points, law, night, sees, turn = ("Hands and violence", "Points and standing", "The law and money",
                                              "The night", "What the storyteller sees", "A turn")
     words = (T, "rebuild_acts")
+    P = "valar.pictures"
     items = [
+        Knob("rule.comfy_url", "ComfyUI's address", "Pictures",
+             "Where the game asks for pictures, e.g. http://192.168.1.179:8188 (the PC in the home network; the"
+             " Synology does not reach Tailscale addresses). Empty: no pictures.", "302", ((P, "COMFY_URL"),), "url"),
+        Knob("rule.portrait_px", "Portrait size (pixels)", "Pictures", "The side of a portrait as kept.", "302",
+             ((P, "PORTRAIT_PX"),), "int", 64, 1024),
+        Knob("rule.place_px", "Place picture width (pixels)", "Pictures", "", "302", ((P, "PLACE_PX"),), "int", 128, 1920),
         Knob("rule.hands_to_body", "A hand on someone is rolled on the body", hands,
              "A roll the model opens on a word skill for an act of the hands is moved to the body skill.", "299",
              ((T, "HANDS_TO_BODY"),), "bool"),
@@ -327,7 +350,8 @@ def _knobs() -> dict[str, Knob]:
 
 TEXTS = _texts()
 KNOBS = _knobs()
-GROUPS = ("Prompts", "Messages", "Data (after a restart)")
+GROUPS = ("Prompts", "Pictures", "Messages", "Data (after a restart)")
+URL = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~\-/]*)?")
 
 
 def label(key: str) -> str:
@@ -494,6 +518,8 @@ class Room:
             return number, None
         if knob.kind == "line":
             return (raw, None) if WORD.fullmatch(raw) else (None, "A single name.")
+        if knob.kind == "url":
+            return (raw.rstrip("/"), None) if not raw or URL.fullmatch(raw) else (None, "An address like http://192.168.1.179:8188, or empty.")
         found = [w.strip() for w in re.split(r"[,\n]", raw) if w.strip()]
         seen: list[str] = []
         for word in found:

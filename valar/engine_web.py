@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from urllib.parse import quote
 
-from valar import engine, setting
+from valar import engine, pictures, setting
 
 e = html.escape
 
@@ -17,6 +17,9 @@ NOTICES = {
     "notiz-erledigt": "Note marked done.",
     "notiz-offen": "Note open again.",
     "notiz-geloescht": "Note deleted.",
+    "bild-nochmal": "Asked ComfyUI to paint it again; reload in half a minute.",
+    "bild-nicht": "Not asked: no address set, it is already waiting, or the prompt it came from is unknown.",
+    "bild-weg": "Picture deleted. It is painted anew the next time the character meets them or is there.",
 }
 DATA_STATES = {
     "builtin": "Built-in.",
@@ -112,9 +115,12 @@ it. Or leave a note for Claude on any of it: open notes are what Claude reads an
 <p class="klein">Prompts, messages and rules apply from the next turn. The data files apply after a restart. Ask Claude
 to run the bench after a prompt change: it plays fixed scenes against the model and checks what the world did.</p>
 {f'<div class="fehler" role="alert"><p>Not used at this start:</p><ul>{trouble}</ul></div>' if trouble else ""}
-<p class="werk-sprung"><a href="#prompts">Prompts</a><a href="/werkstatt/regeln">Rules</a><a href="#messages">Messages</a><a
+<p class="werk-sprung"><a href="#prompts">Prompts</a><a href="#pictures">Pictures</a><a href="/werkstatt/regeln">Rules</a><a href="#messages">Messages</a><a
 href="#data">Data</a><a href="#notes">Notes for Claude ({len(open_notes)})</a></p>
 <section id="prompts"><h2>Prompts</h2><p class="klein">What the model is told.</p>{items("Prompts")}</section>
+<section id="pictures"><h2>Pictures</h2><p class="klein">Portraits and places painted by your ComfyUI while you
+play (<a href="/werkstatt/regeln#rule.comfy_url">its address</a>: {e(pictures.COMFY_URL or "not set, so no pictures")}).
+<a href="/werkstatt/bilder">The pictures painted so far</a>.</p>{items("Pictures")}</section>
 <section id="rules"><h2>Rules</h2><p><a href="/werkstatt/regeln">Numbers, switches and word lists</a>
 ({len(engine.KNOBS)}, {len(own_values)} yours{f", {rule_notes} notes" if rule_notes else ""}): what counts as an assault,
 how many points, fines, what the night passes on, what the storyteller sees.</p></section>
@@ -217,3 +223,33 @@ rule fires, what it does) is code: leave a note for Claude at the end.</p>
 {f'<section><h2>Recent changes</h2><ul class="werk-liste">{changes}</ul></section>' if changes else ""}
 <section id="notes"><h2>Notes for Claude</h2>{_note_form(None, "/werkstatt/regeln#notes", choices)}
 {_note_list(open_notes, "/werkstatt/regeln#notes", with_aspect=True)}</section></div>"""
+
+
+def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach: str | None = None) -> str:
+    """What ComfyUI painted (decision 302), each with its prompt, to paint again or delete."""
+    state = ("ComfyUI answers." if reach is None else reach)
+    waiting = painter.busy()
+    cards = []
+    for kind, key, about in painter.all():
+        path = painter.path(kind, key)
+        src = f"/bild/ort/{key}" if kind == "orte" else f"/bild/{key}"
+        cards.append(
+            f'<li class="werk-bild {kind}"><img src="{e(src)}?v={int(path.stat().st_mtime)}" alt="" loading="lazy">'
+            f'<div><b>{e(key)}</b> <span class="klein">{e(about.get("at", ""))}</span>'
+            f'<details><summary class="klein">Prompt</summary><p class="klein">{e(about.get("prompt", ""))}</p></details>'
+            f'<form method="post" action="/werkstatt/bild/{kind}/{e(key)}" class="zeile">'
+            f'<button class="leise klein" name="aktion" value="nochmal">Paint again</button>'
+            f'<button class="leise klein" name="aktion" value="loeschen">Delete</button></form></div></li>')
+    people = [c for c in cards if ' leute"' in c]
+    places = [c for c in cards if ' orte"' in c]
+    return f"""<div class="blatt werkstatt">
+<p class="klein"><a href="/werkstatt">Engine room</a> › <a href="/werkstatt#pictures">Pictures</a></p>
+<h1>Pictures</h1>
+{_banner(notice, None)}
+<p>After every turn the game asks your ComfyUI for whoever is there and the place, if they have no picture yet. It never
+waits for it: a picture shows from the turn after it is done. Portraits made by hand in the code's folder win over
+painted ones.</p>
+<p class="klein">{e(state)} Waiting: {len(waiting)}. Painted since the start: {painter.painted}.
+{e("Last problem: " + painter.last_problem) if painter.last_problem else ""}</p>
+<section><h2>People ({len(people)})</h2><ul class="werk-bilder">{"".join(people)}</ul></section>
+<section><h2>Places ({len(places)})</h2><ul class="werk-bilder">{"".join(places)}</ul></section></div>"""
