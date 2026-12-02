@@ -1265,7 +1265,7 @@ class Storyteller(GameMaster):
         forms = [line for line in CHANGE_FORMS if allowed is None or any(f'"type": "{kind}"' in line for kind in allowed)]
         lines = [
             'Answer with {"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
-            + ', "ideas": [{"kind": "action" or "speech", "text": "…"}]}.',
+            + "}.",  # decision 300: no ideas asked for; the page shows none
             "Forms in changes:", *forms,
             "People here: " + (", ".join(people) or "nobody"),
         ]

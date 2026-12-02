@@ -12,7 +12,21 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 .wuerfel button{min-height:2.9rem;padding:0;font-size:1.15rem;font-variant-numeric:tabular-nums;touch-action:manipulation}
 .wurf-dialog .wurf-spaeter{display:block;margin-top:.7rem;font-size:.9rem;background:none;border:0;text-decoration:underline;padding:.3rem 0;cursor:pointer;color:inherit;min-height:0}
 .wurf-dialog:not(.schwebt) .wurf-spaeter{display:none}
-.erwartet{margin:0 0 .6rem;font-family:var(--sans,system-ui);font-size:.92rem}
+/* Decision 300: what is expected is a bell in the head with a count; a tap opens the list. Red when something is
+   due now somewhere else. */
+.glocke{position:relative;align-self:center;font-family:var(--sans,system-ui)}
+.glocke>summary{list-style:none;display:inline-flex;align-items:center;gap:.2rem;cursor:pointer;color:var(--tinte);
+  padding:.25rem .35rem;border-radius:var(--ecke,.3rem)}
+.glocke>summary::-webkit-details-marker{display:none}
+.glocke .zahl{min-width:1.2rem;height:1.2rem;padding:0 .3rem;border-radius:.6rem;font-size:.75rem;line-height:1.2rem;
+  text-align:center;background:var(--tinte);color:var(--papier-hell,#fff)}
+.glocke.jetzt>summary{color:var(--rot)}
+.glocke.jetzt .zahl{background:var(--rot)}
+.glocke[open]>summary{background:color-mix(in srgb,var(--tinte) 10%,transparent)}
+.erwartet{position:absolute;z-index:20;right:0;top:calc(100% + .3rem);width:min(24rem,calc(100vw - 2rem));
+  padding:.6rem .7rem;background:var(--papier-hell,#fbf8f1);border:1px solid var(--linie,#ccc);border-radius:.5rem;
+  box-shadow:0 .5rem 1.5rem rgba(0,0,0,.25);font-size:.92rem;font-weight:400}
+.erwartet>p{margin:0 0 .4rem}
 .erwartet ul{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
 .erwartet li{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.35rem .6rem;
   border-left:3px solid currentColor;background:rgba(127,127,127,.08);border-radius:.25rem}
@@ -20,3 +34,24 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 .erwartet li small{opacity:.75}
 .erwartet form{margin:0}
 .erwartet button{font-size:.85rem;padding:.2rem .6rem;white-space:nowrap}
+@media (min-width:861px){.lage{position:relative}}
+@media (max-width:860px){
+  /* the head: name, bell, Status; the list opens under the head, across it */
+  .lage{grid-template-columns:minmax(0,1fr) auto auto}
+  .lage .glocke{grid-row:1;grid-column:2;position:static}
+  .lage .glocke>summary{min-height:var(--tipp,44px);min-width:var(--tipp,44px);justify-content:center}
+  .lage .seite-auf{grid-column:3}
+  .lage .erwartet{left:var(--rand);right:var(--rand);width:auto;top:100%}
+  /* the input: kind of input and Take back share one row, the field and Send the next */
+  .unten{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.5rem}
+  .unten>*{grid-column:1/-1;width:100%}
+  .unten>.eingabe{display:contents}
+  .eingabe>.art{grid-column:1;order:1;margin-bottom:.4rem}
+  .unten>.zurueck{grid-column:2;order:2;position:relative;align-self:center;margin:0 0 .4rem;width:auto}
+  .eingabe>textarea{grid-column:1;order:3}
+  .eingabe>button{grid-column:2;order:3}
+  .unten>.zurueck>summary{padding:.3rem .2rem;font-size:.85rem}
+  .unten>.zurueck[open]>form{position:absolute;right:0;bottom:calc(100% + .3rem);z-index:6;width:min(20rem,calc(100vw - 2rem));
+    padding:.7rem;background:var(--papier-hell,#fbf8f1);border:1px solid var(--linie,#ccc);border-radius:.5rem;
+    box-shadow:0 .5rem 1.5rem rgba(0,0,0,.25)}
+}

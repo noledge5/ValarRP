@@ -24,7 +24,6 @@ from valar import llm
 
 KEY_FILE = "schluessel.json"
 BUDGET_FILE = "budget.json"
-DISPLAY_FILE = "anzeige.json"
 CHAIN_FILE = "kette.json"
 CHAIN_SLOTS = 3  # Plätze der Rotation, die man auf der Seite wählt (Entscheidung 236)
 KEY_ENV = re.compile(r"^[A-Z][A-Z0-9_]*$")
@@ -97,18 +96,6 @@ def load_budget(data_dir: str | Path) -> llm.BudgetSettings | None:
 
 def save_budget(data_dir: str | Path, budget: llm.BudgetSettings) -> None:
     _replace(Path(data_dir) / BUDGET_FILE, budget.model_dump_json())
-
-def load_show_ideas(data_dir: str | Path) -> bool:
-    """Whether the page shows the model's ideas; off unless the player turned them on (decision 296)."""
-    try:
-        return json.loads((Path(data_dir) / DISPLAY_FILE).read_text(encoding="utf-8")).get("ideas") is True
-    except (OSError, ValueError, AttributeError):
-        return False
-
-
-def save_show_ideas(data_dir: str | Path, show: bool) -> None:
-    _replace(Path(data_dir) / DISPLAY_FILE, json.dumps({"ideas": show}))
-
 
 class ChainSlot(BaseModel):
     """Ein gewählter Platz der Rotation: Anbieter aus `modelle.toml`, Modell aus seiner Liste, Preise von dort."""

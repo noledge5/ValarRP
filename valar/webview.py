@@ -61,9 +61,6 @@ CONSEQUENCE_LABELS = (
 )
 BAD_LABELS = {"Rejected", "Error", "Budget", "Correction"}
 ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll now:")  # stehen schon im Würfelfeld
-MAX_SUGGESTED_EXITS = 4
-MAX_SUGGESTED_THINGS = 2
-SLEEP_FROM_HOUR, SLEEP_UNTIL_HOUR = 20, 6  # ab dann schlägt die Seite Schlafen vor
 # Eingabe im Modus Rede (Entscheidung 192); older saves hold the German form
 SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
 AUTHOR_NOTE = "Author's note: "  # decision 275: the player as author, out of character
@@ -83,7 +80,12 @@ class Reports:
 # --- Kopf ---
 
 
-def render_situation(status: queries.StatusResult, url: str) -> str:
+BELL = ('<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none"'
+        ' stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 16V11a6 6 0 0 1'
+        ' 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>')
+
+
+def render_situation(status: queries.StatusResult, url: str, bell: str = "") -> str:
     """Kopf des Chats: Name und die harten Werte, die sich mit jedem Zug ändern können."""
     c = status.condition
     chips = [
@@ -113,7 +115,7 @@ def render_situation(status: queries.StatusResult, url: str) -> str:
     spans = "".join(f"<span{key_attr(k)}>{text}</span>" for k, text in chips)
     spans += "".join(f'<span class="warn"{key_attr(k)}>{text}</span>' for k, text in warn)
     return (
-        f'<h1>{e(status.name)}</h1><p class="chips">{spans}</p>'
+        f'<h1>{e(status.name)}</h1><p class="chips">{spans}</p>{bell}'
         f'<a class="seite-auf" href="{e(url)}?zeige=status#seite" data-seite-auf>Status</a>'
     )
 
@@ -542,8 +544,9 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
 
 
 def render_expected(status: queries.StatusResult, url: str, new_id: str, with_master: bool) -> str:
-    """The side note of what is expected now or soon (decision 296), with a way to go there at once. Ignoring it is
-    a choice the world answers; the story never urges."""
+    """What is expected now or soon (decision 296) as a bell in the head with a count (decision 300: on the phone the
+    cards above the input filled the screen); a tap opens the list, with a way to go there at once. Ignoring it is a
+    choice the world answers; the story never urges."""
     if not status.expected:
         return ""
     rows = []
@@ -556,34 +559,12 @@ def render_expected(status: queries.StatusResult, url: str, new_id: str, with_ma
         where = "you are there" if x.here else x.place
         rows.append(f'<li{key_attr(f"erwartet-{n}")} class="{"jetzt" if x.now else "bald"}">'
                     f"<span><b>{e(x.when)}</b> {e(x.what)} <small>({e(where)})</small></span>{go}</li>")
-    return f'<aside class="erwartet" aria-label="Expected of you"><ul>{"".join(rows)}</ul></aside>'
-
-
-def render_suggestions(
-    session: cli.Session, status: queries.StatusResult, with_master: bool, from_model: Iterable[gm.Idea] = ()
-) -> str:
-    """Knöpfe über dem Eingabefeld. Sie füllen nur das Feld; was geschieht, entscheidet der Zug. Hat der Spielleiter
-    Vorschläge gemacht, stehen sie zwischen Umsehen und den Wegen statt Reden, Sammeln und Schlafen (Entscheidung 201)."""
-    seen = session.look()
-    ideas: list[tuple[str, str, str]] = [("Look around", "I look around." if with_master else "look", "handlung")]
-    model_ideas = [(f"“{i.text}”" if i.kind == "rede" else i.text, i.text, i.kind) for i in from_model]
-    ideas += model_ideas
-    if not model_ideas:
-        for npc in seen.npcs:
-            ideas.append((f"Talk to {npc.name}", f"I talk to {npc.name}." if with_master else f"talk {npc.name}", "handlung"))
-    for exit_ in sorted(seen.exits, key=lambda x: x.minutes)[:MAX_SUGGESTED_EXITS]:
-        ideas.append((f"→ {exit_.name}", go_prompt(exit_.name, with_master), "handlung"))
-    hour = int(status.clock.time[:2])
-    if not model_ideas:
-        for thing in [t for t in seen.things if t.gatherable][:MAX_SUGGESTED_THINGS]:
-            ideas.append((f"Gather {thing.title}", f"I gather {thing.title}." if with_master else f"gather {thing.title}", "handlung"))
-        if status.condition.exhaustion or hour >= SLEEP_FROM_HOUR or hour < SLEEP_UNTIL_HOUR:
-            ideas.append(("Sleep", "I lie down to sleep." if with_master else "sleep", "handlung"))
-    buttons = "".join(
-        f'<button type="button" class="vorschlag" data-eingabe="{e(text)}" data-art="{kind}">{e(label)}</button>'
-        for label, text, kind in ideas
-    )
-    return f'<div class="vorschlaege nur-js" aria-label="Suggestions">{buttons}</div>'
+    now = any(x.now and not x.here for x in status.expected)
+    count = len(status.expected)
+    label = f"Expected of you: {count}" + (", one now" if now else "")
+    return (f'<details class="glocke{" jetzt" if now else ""}" data-glocke>'
+            f'<summary aria-label="{e(label)}" title="{e(label)}">{BELL}<b class="zahl">{count}</b></summary>'
+            f'<div class="erwartet"><p class="klein">Expected of you</p><ul>{"".join(rows)}</ul></div></details>')
 
 
 # --- Seitenleiste ---

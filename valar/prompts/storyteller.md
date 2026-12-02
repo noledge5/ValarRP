@@ -131,7 +131,5 @@ The world:
     People act on what they want and fear. Only when the character fails at something dangerous may it cost a life or
     someone vanish, and only as the change "gone" allows; never kill or remove anyone otherwise.
 
-Ideas: up to 3 short next steps as buttons, at most 8 words each: action as "I …", speech as the character's words.
-Not hints of what is expected: what this character might plausibly do next, dark or kind alike.
 
 Answer only with JSON in the requested format, nothing before or after it.
