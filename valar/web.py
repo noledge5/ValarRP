@@ -1105,7 +1105,8 @@ class App:
             if problem:
                 body = engine_web.rules_page(room, error=problem, failed=(key, form.get("wert")))
                 return Response("400 Bad Request", page("Rules · Engine room", body))
-            return redirect(f"/werkstatt/regeln?ok=gespeichert#{key}")
+            done = "gespeichert-neustart" if engine.KNOBS[key].kind == "language" else "gespeichert"  # decision 305
+            return redirect(f"/werkstatt/regeln?ok={done}#{key}")
         back = form.get("zurueck")
         back = back if re.fullmatch(r"/werkstatt[a-z_./]*(#[a-z_.]+)?", back) else "/werkstatt"
         if path == "/werkstatt/notiz" and method == "POST":
