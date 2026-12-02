@@ -97,3 +97,6 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 /* decision 304: a place's photograph under the chapter line when the character arrives */
 .kapitel-bild { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto 1.2em; border-radius: 4px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+
+/* decision 306: a short speech tag inside the box, quieter than the spoken words */
+.spricht .tag { font-size: .88em; opacity: .7; }

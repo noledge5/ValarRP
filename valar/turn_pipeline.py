@@ -298,12 +298,19 @@ PROMPT_TEXT: str | None = None  # the author's own storyteller prompt from the e
 WORLD_TEXT: str | None = None  # the author's own world text from the engine room
 
 
+SPEAKER_RULE = (  # decision 306: added by the code, also to the author's own prompt, so the right face is shown
+    "\n\nMark who speaks: put the speaker's name in double square brackets right before every opening quotation mark,"
+    " e.g. [[Lene Achterberg]]“Eight sharp.” or [[the caretaker]]“Boots off.” Mark every quote, also a second one by"
+    " the same person. The reader never sees the marks; they only put the right face beside the words.")
+
+
 def load_story_prompt(path: Path = PROMPT_PATH, world: str | None = None) -> str:
     """The storyteller's prompt; `world`: the world text as the author keeps it in the vault (decision 291). The
     engine room's own versions stand in for the built-in prompt and world (decision 301)."""
     text = PROMPT_TEXT if PROMPT_TEXT is not None and path == PROMPT_PATH else path.read_text(encoding="utf-8").strip()
     if world is None:
         world = WORLD_TEXT if WORLD_TEXT is not None else SETTING.world
+    text = text if "[[" in text else text + SPEAKER_RULE
     return text.replace("{world}", world or "-").replace(
         "{language}", SETTING.rules.language)
 

@@ -173,7 +173,7 @@ def render_story(
         diary = days.journal(session.conn, session.campaign_id, session.player_id)
         if diary:
             story.insert(0, f'<aside class="bisher"><small>Previously, day {diary[0][0]}</small>'
-                            f'<p>{e(diary[0][1])}</p></aside>')
+                            f'<p>{e(unmarked(diary[0][1]))}</p></aside>')
     if more:
         oldest = rows[-1]["exchange_id"]
         story.insert(
@@ -393,25 +393,60 @@ def _nearest(masked: str, quote_at: int, cast: Iterable, lo: int, hi: int) -> tu
     return best
 
 
+SPEAKER_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]\s*(?=[\"“”„‘’'«»])")  # decision 306: [[Name]]“…”
+_OTHER_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
+MAX_TAG_WORDS = 10  # a tag this short ("Lene says, and turns.") stays in the box, quieter; longer prose leaves it
+
+
+def unmarked(text: str) -> str:
+    """The narration without the storyteller's speaker marks (decision 306), as a reader sees it."""
+    return _OTHER_MARK.sub(r"\1", SPEAKER_MARK.sub("", text))
+
+
+def _marks(text: str) -> tuple[str, dict[int, str]]:
+    """The paragraph without marks, and who the storyteller marked as speaking at each quote's start."""
+    text = _OTHER_MARK.sub(lambda m: m.group(0) if SPEAKER_MARK.match(text, m.start()) else m.group(1), text)
+    marks, out, pos = {}, [], 0
+    for found in SPEAKER_MARK.finditer(text):
+        out.append(text[pos:found.start()])
+        marks[sum(map(len, out))] = found.group(1).strip()
+        pos = found.end()
+    out.append(text[pos:])
+    return "".join(out), marks
+
+
+def _named(name: str, cast: list) -> tuple[str, str]:
+    """The person the storyteller named: the full name first, then a single part of it nobody else shares."""
+    folded = name.casefold()
+    for npc in cast:
+        if npc.name.casefold() == folded:
+            return npc.npc_id, npc.name
+    parts = {p.casefold() for p in name.split() if p not in NAME_SKIP}
+    found = [npc for npc in cast if parts & {p.casefold() for p in npc.name.split() if p not in NAME_SKIP}]
+    return (found[0].npc_id, found[0].name) if len(found) == 1 else ("", name)
+
+
 def dialogue_parts(text: str, cast: Iterable = (), before: str = "") -> list[tuple[str, str, tuple[str, str] | None]]:
     """A paragraph cut into prose and spoken parts, in order: ("prose", text, None) or ("speech", text, (id, name)).
 
-    A spoken part is the quote with its lead-in ("Kaltenbach says:") and its tag ("says Lene, and turns."), and the
-    next quote when the tag runs into it. Who speaks is a guess from the text, only for the picture; it decides
-    nothing (decision 273): a name in the part's own words outside the quotes, else in the prose just before, else
-    whoever spoke last in the paragraph, else the nearest name before it; a paragraph that opens with a quote looks at
-    the end of the one `before`. A quote right after another answers it: the person who spoke before the last one.
-    A name only after the quote does not count: no picture is better than the wrong one.
+    A spoken part holds only the quotes, and a short tag between or after them ("Lene says."); a lead-in and longer
+    prose stay outside (decision 306). Who speaks: the storyteller's mark [[Name]] before the quote (decision 306);
+    without one a guess from the text, only for the picture (decision 273): a name in the quote's own sentence
+    outside the quotes, else in the prose just before, else whoever spoke last in the paragraph, else the nearest
+    name before it; a paragraph that opens with a quote looks at the end of the one `before`. A quote right after
+    another answers it: the person who spoke before the last one. A name only after the quote does not count.
     Two parts in a row by the same person become one."""
     cast = list(cast)
+    text, marks = _marks(text)
     spans = quotes(text)
     if not spans:
         return [("prose", text, None)]
-    blocks: list[list[int]] = []  # [start, end, first quote start]
+    blocks: list[list] = []  # [lead start, end, first quote start, [quote spans]]
     pos = 0
     for start, end in spans:
-        if blocks and blocks[-1][1] == start:  # the tag of the last quote ran into this one
+        if blocks and blocks[-1][1] == start and start not in marks:  # the tag of the last quote ran into this one
             blocks[-1][1] = end
+            blocks[-1][3].append((start, end))
         else:
             gap = text[pos:start]
             last_end = None
@@ -419,7 +454,7 @@ def dialogue_parts(text: str, cast: Iterable = (), before: str = "") -> list[tup
                 pass
             lead = (last_end.end() if last_end else 0) + pos
             lead += len(text[lead:start]) - len(text[lead:start].lstrip())
-            blocks.append([lead, end, start])
+            blocks.append([lead, end, start, [(start, end)]])
         pos = blocks[-1][1]
         tail = text[pos:]
         stripped = tail.lstrip()
@@ -438,13 +473,26 @@ def dialogue_parts(text: str, cast: Iterable = (), before: str = "") -> list[tup
     parts: list[tuple[str, str, tuple[str, str] | None]] = []
     pos = 0
     speakers: list[tuple[str, str] | None] = []  # who spoke each part so far
-    for start, end, quote_at in blocks:
-        if text[pos:start].strip():
-            parts.append(("prose", text[pos:start].strip(), None))
+
+    def add(kind: str, part: str, who: tuple[str, str] | None = None) -> None:
+        part = part.strip()
+        if not part:
+            return
+        if kind == "speech" and parts and parts[-1][0] == "speech" and parts[-1][2] == who:
+            parts[-1] = ("speech", parts[-1][1] + " " + part, who)
+        elif kind == "prose" and parts and parts[-1][0] == "prose":
+            parts[-1] = ("prose", parts[-1][1] + " " + part, None)
+        else:
+            parts.append((kind, part, who))
+
+    for start, end, quote_at, inner in blocks:
+        prose_before = text[pos:start]
         who = None
-        if cast:  # own words, then the prose just before, then whoever spoke last here, then anyone in the paragraph
+        if quote_at in marks:
+            who = _named(marks[quote_at], cast)
+        elif cast:  # own words, then the prose just before, then whoever spoke last here, then anyone in the paragraph
             who = _nearest(masked, quote_at, cast, start, end) or _nearest(masked, quote_at, cast, pos, start)
-            answering = not text[pos:start].strip() and text[:start].rstrip()[-1:] in "\"”“’'»"
+            answering = not prose_before.strip() and text[:start].rstrip()[-1:] in "\"”“’'»"
             if who is None and speakers and answering:  # a quote right after a quote answers it: the other one
                 who = next((s for s in reversed(speakers) if s != speakers[-1]), None)
             elif who is None:
@@ -453,14 +501,26 @@ def dialogue_parts(text: str, cast: Iterable = (), before: str = "") -> list[tup
                     earlier = _masked(before, quotes(before))
                     who = _nearest(earlier, len(earlier), cast, 0, len(earlier))
         speakers.append(who)
-        part = text[start:end].strip()
-        if parts and parts[-1][0] == "speech" and parts[-1][2] == who and not text[pos:start].strip():
-            parts[-1] = ("speech", parts[-1][1] + " " + part, who)
-        else:
-            parts.append(("speech", part, who))
+        add("prose", text[pos:quote_at])  # the lead-in stays prose
+        spoken, at = [], quote_at
+        for q_start, q_end in inner:
+            between = text[at:q_start]
+            if between.strip() and len(between.split()) > MAX_TAG_WORDS:
+                add("speech", " ".join(spoken), who)
+                spoken = []
+                add("prose", between)
+            elif between.strip():
+                spoken.append(between.strip())
+            spoken.append(text[q_start:q_end])
+            at = q_end
+        tag = text[at:end]
+        if tag.strip() and len(tag.split()) <= MAX_TAG_WORDS:
+            spoken.append(tag.strip())
+            tag = ""
+        add("speech", " ".join(spoken), who)
+        add("prose", tag)
         pos = end
-    if text[pos:].strip():
-        parts.append(("prose", text[pos:].strip(), None))
+    add("prose", text[pos:])
     return parts
 
 
@@ -480,7 +540,15 @@ def render_speech(text: str, who: tuple[str, str] | None) -> str:
         src = picture_url(painted, f"/bild/{who[0]}")
         picture = f'<img class="bild" src="{e(src)}" alt="{e(who[1])}" width="96" height="96">'
         name = f'<b class="wer">{e(who[1])}</b>'
-    return f'<div class="rede">{picture}<div class="worte">{name}<p class="spricht">{emphasis(e(text))}</p></div></div>'
+    words, pos = [], 0
+    for start, end in quotes(text):  # decision 306: a short tag in the box is quieter than the words
+        if text[pos:start].strip():
+            words.append(f'<span class="tag">{emphasis(e(text[pos:start].strip()))}</span>')
+        words.append(emphasis(e(text[start:end])))
+        pos = end
+    if text[pos:].strip():
+        words.append(f'<span class="tag">{emphasis(e(text[pos:].strip()))}</span>')
+    return f'<div class="rede">{picture}<div class="worte">{name}<p class="spricht">{" ".join(words)}</p></div></div>'
 
 
 def render_paragraph(text: str, cast: Iterable = (), before: str = "") -> str:

@@ -17,6 +17,7 @@ def room(tmp_path):
 def test_a_prompt_of_the_author_is_used_from_the_next_call_and_back_to_built_in_restores_it(room):
     assert room.save_text("prompt.storyteller", "You tell a quiet story. World: {world}") is None
     assert turn_pipeline.load_story_prompt().startswith("You tell a quiet story. World: ")
+    assert "[[Lene Achterberg]]" in turn_pipeline.load_story_prompt()  # decision 306: the speaker marks are added
     assert room.save_text("prompt.night", "Night prompt of my own.") is None and night.PROMPT == "Night prompt of my own."
     room.reset_text("prompt.night")
     assert night.PROMPT == engine.TEXTS["prompt.night"].builtin()

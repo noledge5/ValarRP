@@ -57,8 +57,24 @@ def test_the_tag_stays_with_its_quote_and_the_same_speaker_goes_on():
         part("speech", "“Wait,” Lene says. “I'm coming.”", "achterberg"), part("prose", "She grabs her bag."),
     ]
     assert webview.dialogue_parts("Lene leans in and whispers, “Casimir is lying.”", CAST) == [
-        part("speech", "Lene leans in and whispers, “Casimir is lying.”", "achterberg"),  # a name said is not the speaker
+        part("prose", "Lene leans in and whispers,"),  # the lead-in stays prose (decision 306)
+        part("speech", "“Casimir is lying.”", "achterberg"),  # a name said is not the speaker
     ]
+
+
+def test_the_box_holds_the_words_and_the_storytellers_mark_names_the_speaker():  # decision 306
+    text = ("Lene looks at the door. [[Casimir von Dornhagen]]“Out,” he says, and then, after a long look across the"
+            " whole of the crowded hall at nobody in particular, [[Casimir von Dornhagen]]“now.”")
+    assert webview.dialogue_parts(text, CAST) == [  # unmarked, the nearest name (Lene) would have been guessed
+        part("prose", "Lene looks at the door."),
+        part("speech", "“Out,”", "dornhagen"),
+        part("prose", "he says, and then, after a long look across the whole of the crowded hall at nobody in particular,"),
+        part("speech", "“now.”", "dornhagen"),  # longer prose between two quotes leaves the box
+    ]
+    assert webview.dialogue_parts("[[the caretaker]]“Boots.”", CAST) == [("speech", "“Boots.”", ("", "the caretaker"))]
+    assert webview.unmarked("[[Lene]]“Hi.” [[Lene]] waves.") == "“Hi.” Lene waves."
+    html = webview.render_paragraph("“Wait,” Lene says. “I'm coming.”", CAST)
+    assert '<span class="tag">Lene says.</span>' in html
 
 
 def test_a_quote_right_after_a_quote_answers_it():

@@ -997,3 +997,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        The built-in stays English, so the tests and the bench keep their language.
      - The setting's wiki keeps its English headings; a German game accepts them (and an English game German ones).
      - The game's pages, buttons and command outputs follow in German in a later step (306).
+
+306. **The speech box holds the words, and the storyteller names who speaks** (the author: "portraits didnt just have
+     actual dialogues but also text around it and sometimes even wrong person"). Changes 273.
+     - A spoken part holds only the quotes and a short tag between or after them (at most 10 words, shown quieter).
+       A lead-in ("Lene leans in and whispers,") and longer prose stay outside the box.
+     - The code adds one rule to the storyteller's prompt, also to the author's own version: mark every quote with
+       the speaker's name in double square brackets, [[Lene Achterberg]]“…”. The page hides the marks and shows that
+       person's face; a name nobody in the game has (the caretaker) shows as a name without a picture. Without a mark
+       the guess of 273 stays. Leave more to the model, as the author asked.
+     - The stored narration keeps the marks: the model reads its own format back, and Edit shows them so a wrong
+       speaker can be corrected by hand.
+     - Bench (DeepSeek, insolent, mock, seduce): checks as before; the model marks some of its quotes, not yet all.
