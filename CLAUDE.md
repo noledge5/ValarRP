@@ -18,8 +18,9 @@ R8): [docs/REWORK-ACADEMY.md](docs/REWORK-ACADEMY.md).
   `curl -s http://<synology>:8000/werkstatt/notizen.md` (or DATEN/werkstatt/notes.json). The author's versions win
   over built-in defaults; a new engine-room item is registered in `valar/engine.py`.
 - Measure before changing a prompt: `valar.replay` and `valar.stress` (old against new).
-- Documentation, code, identifiers and the game itself are English. Existing German docs, comments, UI strings and
-  wiki pages are translated by the package that touches them.
+- Documentation, code and identifiers are English. The game's language is the author's choice in the engine room
+  (decision 305; live: German): player-facing strings go through `valar.ui.u` with German versions in `valar/i18n`
+  (decision 307); strings the code parses or sends to the model stay English.
 - Age and content (decision 290, replaces 243): Sturmfels is a college; the player character and every student are
   adults (first-years from 18). The engine sets no content rules of its own; the model's own judgment applies.
 - Content in tests is test data, not fixed world content.

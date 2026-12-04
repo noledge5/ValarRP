@@ -16,6 +16,7 @@ from pathlib import Path
 from valar import apply, cli, days, gm, journal, queries, resolve, rules, schedule
 from valar.models import TurnResult
 from valar.turns import stored_result
+from valar.ui import german, u
 from valar.wiki import default_wiki
 
 STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
@@ -60,6 +61,35 @@ CONSEQUENCE_LABELS = (
     ("Game master unreachable", "Error"),
 )
 BAD_LABELS = {"Rejected", "Error", "Budget", "Correction"}
+# decision 307: the result lines stay English for the code that reads them; a German game shows them in German
+SHOWN_DE = (
+    ("Arrived: ", "Angekommen: "), ("Now: ", "Jetzt: "), ("d20 ", "W20 "), ("Routine ", "Routine "),
+    ("Comes with you: ", "Kommt mit: "), ("Stays behind: ", "Bleibt zurück: "), ("Correction: ", "Korrektur: "),
+    ("Open check: ", "Offene Probe: "), ("Check called: ", "Probe angesetzt: "),
+    ("Opposed roll: ", "Vergleichende Probe: "), ("No ticks: ", "Keine Striche: "), ("Reason: ", "Grund: "),
+    ("Stake: ", "Einsatz: "), ("Received: ", "Erhalten: "), ("Paid: ", "Bezahlt: "), ("Gathered: ", "Gesammelt: "),
+    ("Learned: ", "Gelernt: "), ("New campaign page: ", "Neue Kampagnenseite: "), ("New: ", "Neu: "),
+    ("Remembered by ", "In Erinnerung bei "), ("Place changed: ", "Ort verändert: "),
+    ("Noted (rumor): ", "Notiert (Gerücht): "), ("Noted (fact): ", "Notiert (Tatsache): "), ("Noted: ", "Notiert: "),
+    ("Marked: ", "Vermerkt: "), ("Midnight: ", "Mitternacht: "), ("Slept.", "Geschlafen."),
+    ("Quest done: ", "Auftrag erledigt: "), ("Level up: ", "Stufenaufstieg: "), ("Warning: ", "Warnung: "),
+    ("Rejected: ", "Abgelehnt: "), ("Game master unreachable", "Spielleitung nicht erreichbar"),
+    ("(Narration missing", "(Erzählung fehlt"),
+)
+SHOWN_DE_ANYWHERE = ((" New scene.", " Neue Szene."), ("Did not happen: ", "Nicht geschehen: "))
+
+
+def shown_line(line: str) -> str:
+    """A result line as the reader sees it: in a German game its fixed English start in German (decision 307)."""
+    if not german():
+        return line
+    for english, german_start in SHOWN_DE:
+        if line.startswith(english):
+            line = german_start + line[len(english):]
+            break
+    for english, german_text in SHOWN_DE_ANYWHERE:
+        line = line.replace(english, german_text)
+    return line
 ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll now:")  # stehen schon im Würfelfeld
 # Eingabe im Modus Rede (Entscheidung 192); older saves hold the German form
 SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
@@ -89,34 +119,34 @@ def render_situation(status: queries.StatusResult, url: str, bell: str = "") -> 
     """Kopf des Chats: Name und die harten Werte, die sich mit jedem Zug ändern können."""
     c = status.condition
     chips = [
-        (None, f"Day {status.clock.day}, {e(status.clock.time)}"),
+        (None, u("Day {day}, {time}", day=status.clock.day, time=e(status.clock.time))),
         ("ort", e(status.location_name)),
         ("geld", e(rules.format_money(status.money_pennies))),
         ("wetter", e(c.weather)),
     ]
     if status.circle:  # the academy (decision 254)
-        chips.append(("circle", f"Circle: {e(status.circle)}"))
+        chips.append(("circle", u("Circle: {circle}", circle=e(status.circle))))
     if status.magic is not None:  # decision 255
-        chips.append(("charge", f"Charge {status.magic.charge}/{status.magic.cap}"))
+        chips.append(("charge", u("Charge {charge}/{cap}", charge=status.magic.charge, cap=status.magic.cap)))
     own = next((p for name, p in status.cup if name == status.circle), None)
     if own is not None:  # decision 256
-        chips.append(("cup", f"{e(status.circle)} {own} pts"))
+        chips.append(("cup", u("{circle} {points} pts", circle=e(status.circle), points=own)))
     warn = []
     if status.magic is not None and status.magic.burn:
-        warn.append(("burn", f"Storm-burn −{status.magic.burn}"))
+        warn.append(("burn", u("Storm-burn −{burn}", burn=status.magic.burn)))
     if c.hunger and not rules.MEALS_PROVIDED:  # the academy feeds everyone
         warn.append(("hunger", e(c.hunger_name)))
     if c.exhaustion:
         warn.append(("erschoepfung", e(c.exhaustion_name)))
     if c.malus:
-        warn.append(("malus", f"Malus {signed(c.malus)}"))
+        warn.append(("malus", u("Malus {malus}", malus=signed(c.malus))))
     if status.open_roll:
-        warn.append(("probe", "Roll pending"))
+        warn.append(("probe", u("Roll pending")))
     spans = "".join(f"<span{key_attr(k)}>{text}</span>" for k, text in chips)
     spans += "".join(f'<span class="warn"{key_attr(k)}>{text}</span>' for k, text in warn)
     return (
         f'<h1>{e(status.name)}</h1><p class="chips">{spans}</p>{bell}'
-        f'<a class="seite-auf" href="{e(url)}?zeige=status#seite" data-seite-auf>Status</a>'
+        f'<a class="seite-auf" href="{e(url)}?zeige=status#seite" data-seite-auf>{u("Status")}</a>'
     )
 
 
@@ -172,14 +202,14 @@ def render_story(
     if more and before is None:  # decision 264: a returning player reads the last day's summary first
         diary = days.journal(session.conn, session.campaign_id, session.player_id)
         if diary:
-            story.insert(0, f'<aside class="bisher"><small>Previously, day {diary[0][0]}</small>'
+            story.insert(0, f'<aside class="bisher"><small>{u("Previously, day {day}", day=diary[0][0])}</small>'
                             f'<p>{e(unmarked(diary[0][1]))}</p></aside>')
     if more:
         oldest = rows[-1]["exchange_id"]
         story.insert(
             0,
             f'<p class="aelter"><a href="{e(url)}?verlauf={min(limit + STORY_EXCHANGES, MAX_STORY_EXCHANGES)}"'
-            f' data-aelter="{oldest}">Older turns</a></p>',
+            f' data-aelter="{oldest}">{u("Older turns")}</a></p>',
         )
     return "".join(story)
 
@@ -192,10 +222,10 @@ def render_exchange(
     roll = ROLL_INPUT.fullmatch(player_input)
     spoken = SPEECH.fullmatch(player_input)
     words = spoken and (spoken.group(1) if spoken.group(1) is not None else spoken.group(2))
-    said = f"Rolled: {roll.group(1)}" if roll else (f"“{words}”" if spoken else player_input)
+    said = u("Rolled: {number}", number=roll.group(1)) if roll else (f"“{words}”" if spoken else player_input)
     told = (
         '<div class="erzaehlung">' + render_narration(narration, cast) + "</div>"
-        if narration else '<p class="klein">(no narration)</p>'
+        if narration else f'<p class="klein">{u("(no narration)")}</p>'
     )
     note = player_input.startswith(AUTHOR_NOTE)
     if note:
@@ -203,7 +233,7 @@ def render_exchange(
     you = (
         "" if player_input == gm.OPENING_INPUT
         else f'<p class="du{" rede" if spoken else ""}{" notiz" if note else ""}">'
-        + ('<small>Note to the game master</small> ' if note else "") + f"{e(said)}</p>"
+        + (f'<small>{u("Note to the game master")}</small> ' if note else "") + f"{e(said)}</p>"
     )
     return (
         f'<article class="wechsel{" neu" if newest else ""}">{you}{told}{render_consequences(consequences or [])}'
@@ -214,12 +244,12 @@ def render_exchange(
 def render_edit(url: str, turn: str, narration: str, request_id: str) -> str:
     """Rewrite the narration by hand (decision 275): the model reads this version as what happened from now on."""
     return (
-        '<details class="melden aendern"><summary>Edit</summary>'
+        f'<details class="melden aendern"><summary>{u("Edit")}</summary>'
         f'<form method="post" action="{e(url)}/erzaehlung">'
         f'<input type="hidden" name="request_id" value="{e(request_id)}"><input type="hidden" name="zug" value="{e(turn)}">'
-        f'<textarea name="text" rows="8" maxlength="{apply.MAX_NARRATION}" required aria-label="Story text">{e(narration)}</textarea>'
-        '<p class="klein">Change what happened in words. For changes to time, place or things, take the input back instead.</p>'
-        "<button>Save</button></form></details>"
+        f'<textarea name="text" rows="8" maxlength="{apply.MAX_NARRATION}" required aria-label="{u("Story text")}">{e(narration)}</textarea>'
+        f'<p class="klein">{u("Change what happened in words. For changes to time, place or things, take the input back instead.")}</p>'
+        f"<button>{u('Save')}</button></form></details>"
     )
 
 
@@ -229,17 +259,18 @@ def render_report(url: str, turn: str, reported: str | None, request_id: str) ->
     Ohne Skript ein Formular in einem aufklappbaren Kasten; das Skript schickt es ohne Neuladen. Gemeldet wird ins
     Protokoll, nie in den Spielstand."""
     kinds = "".join(
-        f'<label><input type="radio" name="was" value="{key}" required><span>{e(label)}</span></label>'
+        f'<label><input type="radio" name="was" value="{key}" required><span>{e(u(label))}</span></label>'
         for key, label in journal.REPORT_KINDS.items()
     )
-    summary = f"Reported: {journal.REPORT_KINDS[reported]}" if reported in journal.REPORT_KINDS else "Report"
+    summary = (u("Reported: {kind}", kind=u(journal.REPORT_KINDS[reported])) if reported in journal.REPORT_KINDS
+               else u("Report"))
     return (
         f'<details class="melden"><summary{" class=\"gemeldet\"" if reported else ""}>{e(summary)}</summary>'
         f'<form method="post" action="{e(url)}/melden" data-melden>'
         f'<input type="hidden" name="request_id" value="{e(request_id)}"><input type="hidden" name="zug" value="{e(turn)}">'
-        f'<fieldset class="melde-art"><legend>What was it about this turn?</legend>{kinds}</fieldset>'
+        f'<fieldset class="melde-art"><legend>{u("What was it about this turn?")}</legend>{kinds}</fieldset>'
         f'<div class="melde-satz"><input name="satz" maxlength="{journal.MAX_NOTE}" autocomplete="off"'
-        ' placeholder="A sentence about it (optional)" aria-label="A sentence about it"><button>Report</button></div></form></details>'
+        f' placeholder="{u("A sentence about it (optional)")}" aria-label="{u("A sentence about it")}"><button>{u("Report")}</button></div></form></details>'
     )
 
 
@@ -250,7 +281,7 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
     parts = []
     days = [effect.day for effect in turn.effects if effect.type == "day_change"]
     if days:
-        parts.append(f"Day {max(days)}")
+        parts.append(u("Day {day}", day=max(days)))
     places = [effect.location_id for effect in turn.effects if effect.type == "enter_location"]
     shown = ""
     if places and places[-1] in session.content.locations:
@@ -604,8 +635,8 @@ def render_consequences(lines: list[str]) -> str:
     for line in map(hide_numbers, lines):
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ""
-        items.append(f"<li{bad}>" + (f"<b>{label}</b> " if label else "") + f"{e(line)}</li>")
-    return f'<ul class="folgen" aria-label="Consequences">{"".join(items)}</ul>'
+        items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(shown_line(line))}</li>")
+    return f'<ul class="folgen" aria-label="{u("Consequences")}">{"".join(items)}</ul>'
 
 
 # --- Eingabe ---
@@ -618,7 +649,7 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
     against = ""
     if roll.npc_roll:
         who = {n.npc_id: n.name for n in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki)}
-        against = f'<p class="klein">{e(who.get(roll.npc_roll.npc_id, roll.npc_roll.npc_id))} rolls against you.</p>'
+        against = f'<p class="klein">{u("{name} rolls against you.", name=e(who.get(roll.npc_roll.npc_id, roll.npc_roll.npc_id)))}</p>'
     stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # Entscheidung 231
     # decision 299: twenty numbers to tap, no keyboard and no native modal (measured on an iPhone: the number pad has
     # no return key, and the centred dialog sat behind it)
@@ -626,12 +657,12 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
     return (
         '<section class="wurf-dialog" data-wurf aria-labelledby="wurf-titel">'
         f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
-        f'<p class="probe-titel" id="wurf-titel">Roll: <strong>{e(name)}</strong></p>'
+        f'<p class="probe-titel" id="wurf-titel">{u("Roll:")} <strong>{e(name)}</strong></p>'
         f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}</div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
-        '<p class="wurf-feld" id="wurf-frage">Roll your d20, then tap the number.</p>'
+        f'<p class="wurf-feld" id="wurf-frage">{u("Roll your d20, then tap the number.")}</p>'
         f'<div class="wuerfel" role="group" aria-labelledby="wurf-frage">{dice}</div>'
-        '<button type="button" class="wurf-spaeter nur-js" data-wurf-spaeter>Read the story first</button>'
+        f'<button type="button" class="wurf-spaeter nur-js" data-wurf-spaeter>{u("Read the story first")}</button>'
         "</form></section>"
     )
 
@@ -648,16 +679,16 @@ def render_expected(status: queries.StatusResult, url: str, new_id: str, with_ma
             f'<form method="post" action="{e(url)}" data-zug class="geh-jetzt">'
             f'<input type="hidden" name="request_id" value="{new_id}">'
             f'<input type="hidden" name="eingabe" value="{e(go_prompt(x.place, with_master))}">'
-            "<button>Go now</button></form>")
-        where = "you are there" if x.here else x.place
+            f"<button>{u('Go now')}</button></form>")
+        where = u("you are there") if x.here else x.place
         rows.append(f'<li{key_attr(f"erwartet-{n}")} class="{"jetzt" if x.now else "bald"}">'
                     f"<span><b>{e(x.when)}</b> {e(x.what)} <small>({e(where)})</small></span>{go}</li>")
     now = any(x.now and not x.here for x in status.expected)
     count = len(status.expected)
-    label = f"Expected of you: {count}" + (", one now" if now else "")
+    label = u("Expected of you: {count}", count=count) + (u(", one now") if now else "")
     return (f'<details class="glocke{" jetzt" if now else ""}" data-glocke>'
             f'<summary aria-label="{e(label)}" title="{e(label)}">{BELL}<b class="zahl">{count}</b></summary>'
-            f'<div class="erwartet"><p class="klein">Expected of you</p><ul>{"".join(rows)}</ul></div></details>')
+            f'<div class="erwartet"><p class="klein">{u("Expected of you")}</p><ul>{"".join(rows)}</ul></div></details>')
 
 
 # --- Seitenleiste ---
@@ -669,42 +700,45 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<div{key_attr("attr-" + a)}><span>{a}</span><b>{v}</b><small>{signed(rules.attribute_modifier(v))}</small></div>'
         for a, v in status.attributes.items()
     )
-    fields = [("geld", "Money", rules.format_money(status.money_pennies))]
+    fields = [("geld", u("Money"), rules.format_money(status.money_pennies))]
     if status.circle:  # the academy (decision 254)
-        fields.append(("circle", "Circle", status.circle))
+        fields.append(("circle", u("Circle"), status.circle))
     if status.magic is not None:  # decision 255
         m = status.magic
-        fields.append(("charge", "Charge", f"{m.charge} of {m.cap} (one back every {m.regen_minutes} min)"))
+        fields.append(("charge", u("Charge"), u("{charge} of {cap} (one back every {minutes} min)", charge=m.charge, cap=m.cap,
+                                                minutes=m.regen_minutes)))
         if m.burn:
-            fields.append(("burn", "Storm-burn", f"−{m.burn} on all checks until you sleep"))
+            fields.append(("burn", u("Storm-burn"), u("−{burn} on all checks until you sleep", burn=m.burn)))
         if m.marks:
-            fields.append(("marks", "Frost-marks", str(m.marks)))
+            fields.append(("marks", u("Frost-marks"), str(m.marks)))
     if not rules.MEALS_PROVIDED:  # the academy feeds everyone: no hunger to show
-        fields.append(("hunger", "Hunger", c.hunger_name))
+        fields.append(("hunger", u("Hunger"), c.hunger_name))
     fields += [
-        ("erschoepfung", "Exhaustion", f"{c.exhaustion_name} ({c.awake_hours} h awake)"),
-        ("wetter", "Weather", c.weather),
+        ("erschoepfung", u("Exhaustion"), u("{state} ({hours} h awake)", state=c.exhaustion_name, hours=c.awake_hours)),
+        ("wetter", u("Weather"), c.weather),
     ]
     if c.malus:
-        fields.append(("malus", "Malus on checks", signed(c.malus)))
+        fields.append(("malus", u("Malus on checks"), signed(c.malus)))
     if status.attribute_points:
-        fields.append(("punkte", "Attribute points in the pool", str(status.attribute_points)))
+        fields.append(("punkte", u("Attribute points in the pool"), str(status.attribute_points)))
     if status.duel:  # decision 268
-        fields.append(("duel", "Duel", status.duel))
+        fields.append(("duel", u("Duel"), status.duel))
     for n, debt in enumerate(status.debts):  # decision 297
-        late = f", {debt.overdue} day{'s' if debt.overdue != 1 else ''} overdue" if debt.overdue else ""
-        fields.append((f"debt-{n}", "Debt", f"{rules.format_money(debt.owed)} to {debt.name}, due day {debt.due_day}{late}"))
+        late = (u(", {days} day overdue" if debt.overdue == 1 else ", {days} days overdue", days=debt.overdue)
+                if debt.overdue else "")
+        fields.append((f"debt-{n}", u("Debt"), u("{money} to {name}, due day {day}", money=rules.format_money(debt.owed),
+                                                  name=debt.name, day=debt.due_day) + late))
     if status.demerits and session.content.detention is not None:  # decision 265
-        fields.append(("demerits", "Demerits", f"{status.demerits} of {session.content.detention.demerits}"
-                                                " (then detention)"))
+        fields.append(("demerits", u("Demerits"), u("{count} of {limit} (then detention)", count=status.demerits,
+                                                    limit=session.content.detention.demerits)))
     agenda = render_day(session, status)
     skills = "".join(
-        f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· ticks this scene</small>' if s.ticked_this_scene else ''}</span>"
-        f"<span>{s.value} <small>({s.ticks} ticks)</small></span></li>"
+        f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· ' + u('ticks this scene') + '</small>' if s.ticked_this_scene else ''}</span>"
+        f"<span>{s.value} <small>({u('{ticks} ticks', ticks=s.ticks)})</small></span></li>"
         for s in status.skills
     )
     formulas = "".join(
-        f"<li{key_attr('formula-' + f.formula_id)}><span>{e(f.name)} <small>· {e(f.effect)}, {f.cost} charge</small></span>"
+        f"<li{key_attr('formula-' + f.formula_id)}><span>{e(f.name)} <small>· {e(f.effect)}, {u('{cost} charge', cost=f.cost)}</small></span>"
         f"<span>{f.mastery}</span></li>"
         for f in (status.magic.formulas if status.magic else ())
     )
@@ -713,8 +747,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
                   for n, (name, points) in enumerate(status.cup))
     grades = "".join(  # decision 266
         f"<li{key_attr('grade-' + str(n))}><span>{e(g.subject)}"
-        + (f" <small>· exam {e(g.exam)}</small>" if g.exam else "")
-        + (f" <small>· absent {g.absent}</small>" if g.absent else "")
+        + (f" <small>· {u('exam {grade}', grade=e(g.exam))}</small>" if g.exam else "")
+        + (f" <small>· {u('absent {count}', count=g.absent)}</small>" if g.absent else "")
         + f"</span><span>{e(g.grade)}</span></li>"
         for n, g in enumerate(status.grades))
     pack = "".join(
@@ -722,25 +756,25 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         for item, q in status.inventory.items()
     )
     quests = "".join(
-        f"<li{key_attr('quest-' + quest)}><span>{e(session.title(quest))}</span><span>{'active' if state == 'active' else 'done'}</span></li>"
+        f"<li{key_attr('quest-' + quest)}><span>{e(session.title(quest))}</span><span>{u('active') if state == 'active' else u('done')}</span></li>"
         for quest, state in status.quests.items()
     )
     return (
-        f'<h2>{e(status.name)}</h2><p class="klein">Level {status.level}, {e(status.location_name)}</p>'
+        f'<h2>{e(status.name)}</h2><p class="klein">{u("Level {level}", level=status.level)}, {e(status.location_name)}</p>'
         f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + agenda
-        + (f'<h3>Grades</h3><ul class="liste">{grades}</ul>' if grades else "")
-        + (f'<h3>Circle Cup</h3><ul class="liste">{cup}</ul>' if cup else "")
-        + (f'<h3>Formulas</h3><ul class="liste">{formulas}</ul>' if formulas else "")
-        + (f'<p class="klein">Taught here now: {e(taught)}</p>' if taught else "")
-        + (f'<h3>Skills</h3><ul class="liste">{skills}</ul>' if skills else "")
-        + (f'<h3>Pack</h3><ul class="liste">{pack}</ul>' if pack else "")
-        + (f'<h3>Quests</h3><ul class="liste">{quests}</ul>' if quests else "")
-        + (f"<h3>Keepsake</h3><p>{e(status.keepsake)}</p>" if status.keepsake else "")
-        + (f"<h3>Family</h3><p>{e(session.content.families[status.family].name)}</p>"
+        + (f'<h3>{u("Grades")}</h3><ul class="liste">{grades}</ul>' if grades else "")
+        + (f'<h3>{u("Circle Cup")}</h3><ul class="liste">{cup}</ul>' if cup else "")
+        + (f'<h3>{u("Formulas")}</h3><ul class="liste">{formulas}</ul>' if formulas else "")
+        + (f'<p class="klein">{u("Taught here now:")} {e(taught)}</p>' if taught else "")
+        + (f'<h3>{u("Skills")}</h3><ul class="liste">{skills}</ul>' if skills else "")
+        + (f'<h3>{u("Pack")}</h3><ul class="liste">{pack}</ul>' if pack else "")
+        + (f'<h3>{u("Quests")}</h3><ul class="liste">{quests}</ul>' if quests else "")
+        + (f"<h3>{u('Keepsake')}</h3><p>{e(status.keepsake)}</p>" if status.keepsake else "")
+        + (f"<h3>{u('Family')}</h3><p>{e(session.content.families[status.family].name)}</p>"
            if status.family in session.content.families else "")
-        + (f"<h3>Background</h3><p>{e(status.background)}</p>" if status.background else "")
+        + (f"<h3>{u('Background')}</h3><p>{e(status.background)}</p>" if status.background else "")
     )
 
 
@@ -750,7 +784,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     content = session.content
     if not content.timetable:
         lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
-        return f'<h3>Timetable</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
+        return f'<h3>{u("Timetable")}</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
     minute = schedule.minute_of(status.clock.time)
     names = {member.npc_id: member.name for member in content.cast}
     rows = []
@@ -759,16 +793,16 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
         state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
         rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
     for n, a in enumerate(status.appointments):  # decision 265
-        when = "now" if a.now else (a.time if a.day == status.clock.day else f"day {a.day}, {a.time}")
-        who = f" with {a.who}" if a.who else ""
+        when = u("now") if a.now else (a.time if a.day == status.clock.day else u("day {day}, {time}", day=a.day, time=a.time))
+        who = u(" with {who}", who=a.who) if a.who else ""
         rows.append(f"<li{key_attr(f'termin-{n}')} class=\"termin{' jetzt' if a.now else ''}\">"
                     f"{e(when)}: {e(a.what)}{e(who)} ({e(a.place)})</li>")
     later = [line for line in status.agenda if line.startswith("Curfew") or (
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
     rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
-    title = f"{schedule.weekday_name(content, status.clock.day)}, day {status.clock.day}"
+    title = u("{weekday}, day {day}", weekday=schedule.weekday_name(content, status.clock.day), day=status.clock.day)
     term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
-    return f'<h3>Timetable</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
+    return f'<h3>{u("Timetable")}</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
 
 
 def render_look(session: cli.Session, with_master: bool) -> str:
@@ -780,25 +814,25 @@ def render_look(session: cli.Session, with_master: bool) -> str:
         src = picture_url(painted, f"/bild/ort/{seen.location_id}")
         parts.append(f'<img class="ort-bild" src="{e(src)}" alt="{e(seen.name)}" loading="lazy">')
     if parent:
-        parts.append(f'<p class="klein">in {e(parent.name)}</p>')
+        parts.append(f'<p class="klein">{u("in {place}", place=e(parent.name))}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")
     if seen.others_here:
-        parts.append(f'<p><b class="etikett">Here:</b> {e(", ".join(seen.others_here))}</p>')
+        parts.append(f'<p><b class="etikett">{u("Here:")}</b> {e(", ".join(seen.others_here))}</p>')
     if seen.npcs:
         people = "".join(f"<li><b>{e(n.name)}</b> ({e(n.template_title)}): {e(n.description)}</li>" for n in seen.npcs)
-        parts.append(f'<p class="etikett">People:</p><ul class="punkte">{people}</ul>')
-    parts.append(f'<p class="etikett">Ways:</p>{render_exits(seen, with_master)}')
+        parts.append(f'<p class="etikett">{u("People:")}</p><ul class="punkte">{people}</ul>')
+    parts.append(f'<p class="etikett">{u("Ways:")}</p>{render_exits(seen, with_master)}')
     if seen.regions:
-        landscapes = [f"Landscape: {', '.join(seen.landscapes)}"] if seen.landscapes else []
-        parts.append(f'<p class="klein">{e(" · ".join([f"Region: {seen.regions[0]}", *landscapes, *seen.standing]))}</p>')
+        landscapes = [u("Landscape: {names}", names=", ".join(seen.landscapes))] if seen.landscapes else []
+        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))}</p>')
     for text in seen.known_here:
-        parts.append(f'<p><b class="etikett">You know:</b> {e(text)}</p>')
+        parts.append(f'<p><b class="etikett">{u("You know:")}</b> {e(text)}</p>')
     if seen.things:
         things = "".join(
-            f"<li><span>{e(t.title)} <small>({e(t.type)}, {cli.FREQUENCY_NAMES[t.frequency]}{', gatherable' if t.gatherable else ''})</small></span></li>"
+            f"<li><span>{e(t.title)} <small>({e(t.type)}, {cli.FREQUENCY_NAMES[t.frequency]}{u(', gatherable') if t.gatherable else ''})</small></span></li>"
             for t in seen.things
         )
-        parts.append(f'<p class="etikett">Found here:</p><ul class="liste">{things}</ul>')
+        parts.append(f'<p class="etikett">{u("Found here:")}</p><ul class="liste">{things}</ul>')
     return "".join(parts)
 
 
@@ -809,10 +843,10 @@ def render_exits(seen: queries.LookResult, with_master: bool) -> str:
         prompt = go_prompt(exit_.name, with_master)
         exits.append(
             f"<li><span>{e(exit_.name)} <small>({e(direction)}{e(cli.format_distance(exit_.distance_m))},"
-            f" {exit_.minutes} min)</small></span>"
-            f'<button type="button" class="leise klein nur-js" data-eingabe="{e(prompt)}">Go</button></li>'
+            f" {u('{minutes} min', minutes=exit_.minutes)})</small></span>"
+            f'<button type="button" class="leise klein nur-js" data-eingabe="{e(prompt)}">{u("Go")}</button></li>'
         )
-    return f'<ul class="liste">{"".join(exits) or "<li>none</li>"}</ul>'
+    return f'<ul class="liste">{"".join(exits) or "<li>" + u("none") + "</li>"}</ul>'
 
 
 def render_map(session: cli.Session, with_master: bool) -> str:
@@ -873,17 +907,17 @@ def render_map(session: cli.Session, with_master: bool) -> str:
             f'<text x="{cx}" y="{float(cy) - unit * 3.4:.0f}" font-size="{unit * 4.2:.0f}">{e(label)}</text></g>'
         )
     svg = (
-        f'<svg class="karte" viewBox="0 0 {width} {height}" role="img" aria-label="Map: you are at {e(seen.name)}">'
+        f'<svg class="karte" viewBox="0 0 {width} {height}" role="img" aria-label="{u("Map: you are at {place}", place=e(seen.name))}">'
         f'<g stroke-width="{unit * 0.7:.0f}">{"".join(lines)}</g>{"".join(marks)}</svg>'
     )
     return (
-        f'<h2>Map</h2>{svg}<p class="klein">North is up. Red: you; ringed: reachable from here.'
-        f'{" Tap a place to fill the input field." if reachable else ""}</p>'
-        + (f'<p class="klein">Roads out: ' + ", ".join(
-            f"from {e(content.locations[a].name)} to {e(content.locations[b].name)}"
+        f'<h2>{u("Map")}</h2>{svg}<p class="klein">{u("North is up. Red: you; ringed: reachable from here.")}'
+        f'{u(" Tap a place to fill the input field.") if reachable else ""}</p>'
+        + (f'<p class="klein">{u("Roads out:")} ' + ", ".join(
+            u("from {start} to {end}", start=e(content.locations[a].name), end=e(content.locations[b].name))
             + (f" ({e(book.pages[region(b)].title)})" if region(b) in book.pages else "") for a, b in out) + "</p>"
            if out else "")
-        + f'<p class="etikett">Ways from {e(seen.name)}:</p>{render_exits(seen, with_master)}'
+        + f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
     )
 
 
@@ -896,7 +930,7 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     groups: dict[int, list[str]] = {}  # decision 280: by how they stand with the character, closest first
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
-        where = "here" if npc.location_id == status.location_id else (place.name if place else npc.location_id)
+        where = u("here") if npc.location_id == status.location_id else (place.name if place else npc.location_id)
         about = [
             n.text for n in notes
             if n.source_npc_id == npc.npc_id or (n.subject and n.subject.casefold() in npc.name.casefold())
@@ -907,18 +941,18 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
                 if member and member.title else npc.template_title)
         circle = circles[member.circle].name if member and member.circle in circles else ""
         tags = " · ".join(part for part in (role, circle, where) if part)  # decision 296: attitudes stay hidden
-        tags = ("with you · " if npc.follows else "") + tags
+        tags = (u("with you") + " · " if npc.follows else "") + tags
         if npc.gone:  # decision 282
-            tags = f"{'dead' if npc.gone == 'dead' else 'vanished'} · " + " · ".join(p for p in (role, circle) if p)
+            tags = f"{u('dead') if npc.gone == 'dead' else u('vanished')} · " + " · ".join(p for p in (role, circle) if p)
         group = GONE_GROUP if npc.gone else (1 if npc.location_id == status.location_id else 0)
         groups.setdefault(group, []).append(
             f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(tags)}</small><br>{e(npc.description)}'
             + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
         )
     if not groups:
-        return "<h2>People</h2><p>You have not met anyone yet.</p>"
-    return "<h2>People</h2>" + "".join(
-        f'<h3 class="haltung">{e(PLACES_OF_PEOPLE.get(group, ""))}</h3>'
+        return f"<h2>{u('People')}</h2><p>{u('You have not met anyone yet.')}</p>"
+    return f"<h2>{u('People')}</h2>" + "".join(
+        f'<h3 class="haltung">{e(u(PLACES_OF_PEOPLE.get(group, "")))}</h3>'
         f'<ul class="personen">{"".join(groups[group])}</ul>'
         for group in sorted(groups, reverse=True)  # here, elsewhere, the gone last (GONE_GROUP is lowest)
     )
@@ -940,9 +974,9 @@ def render_notes(session: cli.Session) -> str:
     items = []
     for number, note in enumerate(notes):
         day, minute = rules.clock(note.game_minutes, session.content.start_minute_of_day)
-        kind = "Rumor" if note.kind == "rumor" else "Fact"
+        kind = u("Rumor") if note.kind == "rumor" else u("Fact")
         line = (
-            f'<li{key_attr(f"note-{number}")}><small>Day {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
+            f'<li{key_attr(f"note-{number}")}><small>{u("Day {day}", day=day)}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
             f"<br>{e(note.text)}</li>"
         )
         if note.subject in threads:  # decision 280: what the character found on one matter, together
@@ -954,17 +988,17 @@ def render_notes(session: cli.Session) -> str:
         f'<ul class="notizen">{"".join(lines)}</ul></details>'
         for key, lines in leads.items()
     )
-    notes_html = (f"<h3>Leads</h3>{leads_html}" if leads_html else "") + (
-        f'<ul class="notizen">{"".join(items)}</ul>' if items else ("" if leads_html else "<p>Nothing noted yet.</p>"))
+    notes_html = (f"<h3>{u('Leads')}</h3>{leads_html}" if leads_html else "") + (
+        f'<ul class="notizen">{"".join(items)}</ul>' if items else ("" if leads_html else f"<p>{u('Nothing noted yet.')}</p>"))
     diary = days.journal(session.conn, session.campaign_id, session.player_id)  # decision 264
-    diary_html = "<h2>Diary</h2>" + "".join(
-        f'<p class="tagebuch"><small>Day {day}</small><br>{e(text)}</p>' for day, text in diary) if diary else ""
-    return "<h2>Notes</h2>" + notes_html + diary_html
+    diary_html = f"<h2>{u('Diary')}</h2>" + "".join(
+        f'<p class="tagebuch"><small>{u("Day {day}", day=day)}</small><br>{e(text)}</p>' for day, text in diary) if diary else ""
+    return f"<h2>{u('Notes')}</h2>" + notes_html + diary_html
 
 
 def render_help(with_master: bool) -> str:
-    intro = f"<p>{e(cli.MODEL_HELP)}</p>" if with_master else "<p>Without a game master these commands apply directly.</p>"
-    return f'<h2>Help</h2>{intro}<pre class="hilfe">{e(cli.HELP)}</pre>'
+    intro = f"<p>{e(u(cli.MODEL_HELP))}</p>" if with_master else f"<p>{u('Without a game master these commands apply directly.')}</p>"
+    return f'<h2>{u("Help")}</h2>{intro}<pre class="hilfe">{e(u(cli.HELP))}</pre>'
 
 
 def render_side(session: cli.Session, status: queries.StatusResult, url: str, show: str, with_master: bool) -> str:
@@ -972,7 +1006,7 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
     tabs = "".join(
         f'<a href="{e(url)}?zeige={key}#seite" data-reiter="{key}"'
         + (' class="aktiv" aria-current="true"' if key == show else "")
-        + f">{label}</a>"
+        + f">{u(label)}</a>"
         for key, label in TABS.items()
     )
     panels = {
@@ -988,9 +1022,10 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
         for key, panel in panels.items()
     )
     return (
-        f'<nav class="reiter" aria-label="Side panel">{tabs}</nav>'
-        f'<button type="button" class="schliessen nur-js" data-seite-zu aria-label="Close">×</button>{body}'
-        '<p class="seite-fuss"><a href="/">Characters</a><a href="/werkstatt">Engine</a><a href="/einstellungen">Settings</a></p>'  # reachable on a phone
+        f'<nav class="reiter" aria-label="{u("Side panel")}">{tabs}</nav>'
+        f'<button type="button" class="schliessen nur-js" data-seite-zu aria-label="{u("Close")}">×</button>{body}'
+        f'<p class="seite-fuss"><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a>'
+        f'<a href="/einstellungen">{u("Settings")}</a></p>'  # reachable on a phone
     )
 
 

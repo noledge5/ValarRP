@@ -1,17 +1,51 @@
-// ValarRP im Browser (Entscheidungen 184 und 186). Nur Anzeige: Regeln prüft der Server, ohne dieses Skript
-// funktioniert jede Seite als Formular. Züge gehen als dasselbe Formular an /spiel/ID/zug; der Server schickt die
-// fertigen, maskierten Teile der Seite zurück. Die CSP verbietet Inline-Skripte und Ereignis-Attribute.
+// ValarRP in the browser (decisions 184 and 186). Display only: the server checks the rules, and every page works as a
+// form without this script. Turns go as the same form to /spiel/ID/zug; the server sends back the finished, escaped
+// parts of the page. The CSP forbids inline scripts and event attributes.
 "use strict";
 
 document.documentElement.classList.add("js");
+
+// The texts this script shows, in German when the page is (decision 307); placeholders in braces as on the server.
+const GERMAN = {
+  "Fetching the narration": "Die Erzählung wird geholt",
+  "The game master is thinking": "Die Spielleitung denkt nach",
+  "Connection lost. Asking again": "Verbindung verloren. Frage erneut",
+  "Loading …": "Lädt …",
+  "Older turns (try again)": "Ältere Züge (noch einmal versuchen)",
+  "Error.": "Fehler.",
+  "Error {status}.": "Fehler {status}.",
+  "Answer not readable ({status}).": "Antwort nicht lesbar ({status}).",
+  "Rolled: {roll}": "Gewürfelt: {roll}",
+  "No connection to the server. Sending again takes effect only once.":
+    "Keine Verbindung zum Server. Erneutes Senden wirkt nur einmal.",
+  "{message} Sending again takes effect only once.": "{message} Erneutes Senden wirkt nur einmal.",
+  "Bonus on checks with this skill": "Bonus auf Proben mit dieser Fertigkeit",
+  "New character": "Neue Figur",
+  "spend {n} point": "{n} Punkt verteilen",
+  "spend {n} points": "{n} Punkte verteilen",
+  "{n} point too many": "{n} Punkt zu viel",
+  "{n} points too many": "{n} Punkte zu viel",
+  "choose {n} main skill": "{n} Hauptfertigkeit wählen",
+  "choose {n} main skills": "{n} Hauptfertigkeiten wählen",
+  "choose {n} side skill": "{n} Nebenfertigkeit wählen",
+  "choose {n} side skills": "{n} Nebenfertigkeiten wählen",
+  "choose a starting kit": "eine Startausrüstung wählen",
+  "Still to do: {list}.": "Noch offen: {list}.",
+  "All set.": "Alles bereit.",
+};
+
+function t(text, values = {}) {
+  const chosen = document.documentElement.lang === "de" ? GERMAN[text] || text : text;
+  return chosen.replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all));
+}
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-// --- Fehler im Browser an den Server (Entscheidung 208) ---
-// Skriptfehler und Verbindungsabbrüche kommen ins Protokoll. Was nicht ankommt, wartet (höchstens 10, auch über ein
-// Neuladen) und geht mit, sobald der Server wieder antwortet. Je Seite höchstens 20 Meldungen, gegen Schleifen.
+// --- errors in the browser to the server (decision 208) ---
+// Script errors and dropped connections go into the log. What does not arrive waits (at most 10, also across a
+// reload) and goes along once the server answers again. At most 20 reports per page, against loops.
 
 const PROBLEM_STORE = "valar-fehler";
 const MAX_WAITING = 10;
@@ -38,7 +72,7 @@ function keep(list) {
     if (list.length) localStorage.setItem(PROBLEM_STORE, JSON.stringify(list.slice(-MAX_WAITING)));
     else localStorage.removeItem(PROBLEM_STORE);
   } catch {
-    // ohne Speicher gehen wartende Meldungen beim Neuladen verloren
+    // without storage, waiting reports are lost on a reload
   }
 }
 
@@ -71,11 +105,11 @@ async function flushProblems() {
         credentials: "same-origin",
         keepalive: true,
       });
-      if (response.status >= 500) break; // später noch einmal
-      keep(waiting().filter((other) => other.request_id !== entry.request_id)); // angenommen oder ungültig
+      if (response.status >= 500) break; // again later
+      keep(waiting().filter((other) => other.request_id !== entry.request_id)); // accepted or invalid
     }
   } catch {
-    // keine Verbindung: Die Meldungen warten
+    // no connection: the reports wait
   } finally {
     flushing = false;
   }
@@ -93,7 +127,7 @@ window.addEventListener("unhandledrejection", (event) => {
 window.addEventListener("online", flushProblems);
 flushProblems();
 
-// --- Spielen: Chat ohne Neuladen ---
+// --- playing: chat without reloading ---
 
 function initPlay() {
   if (!document.body.classList.contains("seite-spiel")) return;
@@ -104,7 +138,7 @@ function initPlay() {
   let busy = false;
   let reveal = null;
 
-  const fresh = new Set(); // Reiter mit Neuem, bis man sie öffnet
+  const fresh = new Set(); // tabs with something new, until opened
 
   function markTabs() {
     for (const link of $$("[data-reiter]", side)) link.classList.toggle("hat-neues", fresh.has(link.dataset.reiter));
@@ -161,7 +195,7 @@ function initPlay() {
     }
   }
 
-  // Handlung oder Rede: Die Wahl bleibt über die Züge stehen; der Platzhalter sagt, was gemeint ist.
+  // Action or speech: the choice stays across turns; the placeholder says what is meant.
   let mode = "handlung";
 
   function setMode(next) {
@@ -179,7 +213,7 @@ function initPlay() {
 
   const narrow = window.matchMedia("(max-width: 860px)");
 
-  // Am Handy scrollt die ganze Seite, am Rechner nur der Verlauf.
+  // On a phone the whole page scrolls, on a computer only the story.
   function toBottom(instant = false) {
     const behavior = instant || calm.matches ? "auto" : "smooth";
     if (narrow.matches) {
@@ -219,7 +253,7 @@ function initPlay() {
     }
     const thinking = document.createElement("p");
     thinking.className = "denkt";
-    thinking.textContent = retry ? "Fetching the narration" : "The game master is thinking";
+    thinking.textContent = retry ? t("Fetching the narration") : t("The game master is thinking");
     article.append(thinking);
     $(".leer", parts.verlauf)?.remove();
     parts.verlauf.append(article);
@@ -227,8 +261,8 @@ function initPlay() {
     return article;
   }
 
-  // Der Zug als Ereignisstrom (Entscheidung 270): "text" zeigt die Erzählung, während das Modell schreibt; "done"
-  // bringt dieselben Teile wie /zug, die den Zwischenstand ersetzen.
+  // The turn as an event stream (decision 270): "text" shows the narration while the model writes; "done" brings the
+  // same parts as /zug, which replace what was shown so far.
   class TurnError extends Error {}
   let streamed = false;
 
@@ -269,13 +303,13 @@ function initPlay() {
         } else if (event === "done") {
           return JSON.parse(data);
         } else if (event === "error") {
-          throw new TurnError(JSON.parse(data).fehler || "Error.");
+          throw new TurnError(JSON.parse(data).fehler || t("Error."));
         }
       }
     }
   }
 
-  // Text erscheint nach und nach; ein Klick oder eine Taste zeigt ihn ganz.
+  // Text appears bit by bit; a click or a key shows all of it.
   function revealNewest() {
     const story = $(".wechsel.neu .erzaehlung", parts.verlauf);
     if (streamed) {  // already read as it came (decision 270)
@@ -315,7 +349,7 @@ function initPlay() {
     requestAnimationFrame(step);
   }
 
-  // Was hat sich geändert? Elemente mit data-k vergleichen, vorher und nachher.
+  // What changed? Compare elements with data-k, before and after.
   function snapshot() {
     const seen = new Map();
     for (const el of $$("[data-k]", parts.lage).concat($$("[data-k]", side))) seen.set(el.dataset.k, el.textContent);
@@ -335,7 +369,7 @@ function initPlay() {
     reveal?.();
     const before = snapshot();
     document.title = answer.titel + " · ValarRP";
-    // Vom Server gebaut und maskiert, wie beim Laden der Seite; die CSP lässt darin nichts ausführen.
+    // Built and escaped by the server, as on loading the page; the CSP lets nothing in it run.
     for (const [name, html] of Object.entries(answer.teile)) if (parts[name]) parts[name].innerHTML = html;
     markChanges(before);
     setMode(mode);
@@ -348,10 +382,10 @@ function initPlay() {
     } else if (input() && window.matchMedia("(hover: hover)").matches) input().focus({ preventScroll: true });
   }
 
-  // Ältere Züge oben anfügen; die Stelle, die man liest, bleibt stehen.
+  // Older turns go on top; the place being read stays put.
   async function loadOlder(link) {
     const holder = link.closest(".aelter");
-    link.textContent = "Loading …";
+    link.textContent = t("Loading …");
     try {
       const response = await fetch(`${link.pathname}/verlauf?vor=${link.dataset.aelter}`, { credentials: "same-origin" });
       const answer = await response.json();
@@ -360,7 +394,7 @@ function initPlay() {
       holder.remove();
     } catch (error) {
       if (error instanceof TypeError) reportProblem("verbindung", "No connection while loading older turns", { source: link.pathname + "/verlauf" });
-      link.textContent = "Older turns (try again)";
+      link.textContent = t("Older turns (try again)");
     }
   }
 
@@ -410,9 +444,9 @@ function initPlay() {
       if (error instanceof TurnError) throw error;
       if (error instanceof TypeError || error.message === "The answer broke off.") throw new Dropped(error.message);
       reportProblem("verbindung", `Answer not readable (${response.status})`, { source: form.getAttribute("action") + "/zug" });
-      throw new Error(`Answer not readable (${response.status}).`);
+      throw new Error(t("Answer not readable ({status}).", { status: response.status }));
     }
-    if (!response.ok) throw new Error(answer.fehler || `Error ${response.status}.`);
+    if (!response.ok) throw new Error(answer.fehler || t("Error {status}.", { status: response.status }));
     return answer;
   }
 
@@ -421,7 +455,7 @@ function initPlay() {
     const data = new URLSearchParams(new FormData(form));
     if (submitter && submitter.name) data.set(submitter.name, submitter.value);  // the tapped die number
     const roll = (data.get("wurf") || "").trim();
-    const said = roll ? "Rolled: " + roll : (data.get("eingabe") || "").trim();
+    const said = roll ? t("Rolled: {roll}", { roll }) : (data.get("eingabe") || "").trim();
     if (!said) return;
     setBusy(true);
     const pendingTurn = pending(said, form.classList.contains("nachholen"));
@@ -434,10 +468,10 @@ function initPlay() {
         } catch (error) {
           const dropped = error instanceof TypeError || error instanceof Dropped;
           if (!dropped || attempt >= RESEND_WAITS.length) throw error;
-          thinking(pendingTurn, "Connection lost. Asking again");
+          thinking(pendingTurn, t("Connection lost. Asking again"));
           await new Promise((resolve) => setTimeout(resolve, RESEND_WAITS[attempt]));
           await whenVisible();
-          thinking(pendingTurn, "Fetching the narration");
+          thinking(pendingTurn, t("Fetching the narration"));
         }
       }
       setBusy(false);
@@ -448,11 +482,12 @@ function initPlay() {
       setBusy(false);
       const offline = error instanceof TypeError || error instanceof Dropped;
       if (offline) reportProblem("verbindung", "No connection to the server", { source: form.getAttribute("action") + "/zug" });
-      notice((offline ? "No connection to the server." : error.message) + " Sending again takes effect only once.");
+      notice(offline ? t("No connection to the server. Sending again takes effect only once.")
+        : t("{message} Sending again takes effect only once.", { message: error.message }));
     }
   }
 
-  // Melden ohne Neuladen: Der Server schickt den Knopf mit Markierung und neuer request_id zurück.
+  // Reporting without reloading: the server sends back the button, marked, with a new request_id.
   async function sendReport(form) {
     const button = $("button", form);
     $(".melde-fehler", form)?.remove();
@@ -465,9 +500,9 @@ function initPlay() {
         credentials: "same-origin",
       });
       const answer = await response.json();
-      if (!response.ok) throw new Error(answer.fehler || `Error ${response.status}.`);
+      if (!response.ok) throw new Error(answer.fehler || t("Error {status}.", { status: response.status }));
       const box = form.closest("details");
-      box.insertAdjacentHTML("afterend", answer.melden); // vom Server gebaut und maskiert
+      box.insertAdjacentHTML("afterend", answer.melden); // built and escaped by the server
       box.remove();
       flushProblems();
     } catch (error) {
@@ -477,7 +512,7 @@ function initPlay() {
       const p = document.createElement("p");
       p.className = "melde-fehler";
       p.setAttribute("role", "alert");
-      p.textContent = offline ? "No connection to the server. Sending again takes effect only once." : error.message;
+      p.textContent = offline ? t("No connection to the server. Sending again takes effect only once.") : error.message;
       form.append(p);
     }
   }
@@ -501,7 +536,7 @@ function initPlay() {
       event.preventDefault();
       const form = area.form;
       if (form.requestSubmit) form.requestSubmit();
-      else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));  // Safari vor 16
+      else form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));  // Safari before 16
     } else if (event.key === "Escape" && document.querySelector("details[data-glocke][open], details.zurueck[open]")) {
       closePopups(null);
     } else if (event.key === "Escape" && $(".wurf-dialog.schwebt", parts.unten)) {
@@ -514,7 +549,7 @@ function initPlay() {
     }
   });
 
-  // Orte auf der Karte sind keine Knöpfe im HTML-Sinn; Enter und Leertaste wirken trotzdem.
+  // Places on the map are not buttons in the HTML sense; Enter and Space work all the same.
   document.addEventListener("keydown", (event) => {
     const target = event.target;
     if ((event.key === "Enter" || event.key === " ") && target.matches?.("g[data-eingabe]")) {
@@ -569,7 +604,7 @@ function initPlay() {
     }
     const fill = target.closest("[data-eingabe]");
     if (fill) {
-      setMode(fill.dataset.art || "handlung"); // Karte und Wege sind Handlungen, Vorschläge auch Rede
+      setMode(fill.dataset.art || "handlung"); // the map and ways are actions, suggestions may be speech
       const area = input();
       area.value = fill.dataset.eingabe;
       grow(area);
@@ -587,7 +622,7 @@ function initPlay() {
   else if (narrow.matches) toBottom(true);
 }
 
-// --- Erschaffung: Schritte und Zähler ---
+// --- creation: steps and counters ---
 
 function initCreate() {
   const form = $("#bogen");
@@ -646,22 +681,22 @@ function initCreate() {
       row.classList.toggle("gewaehlt", Boolean(kind));
       const best = Math.max(...row.dataset.attrs.split(" ").map((a) => mod(current[a] ?? start)));
       $(".bonus", row).textContent = kind ? signed(Math.floor(values[kind] / 10) + best) : "";
-      $(".bonus", row).title = kind ? "Bonus on checks with this skill" : "";
+      $(".bonus", row).title = kind ? t("Bonus on checks with this skill") : "";
     }
 
     const kit = $(".kit input:checked", form);
     counter("ausruestung").textContent = kit ? $(".kit-kopf b", kit.closest(".kit")).textContent : "–";
-    $(".zusammen-name").textContent = form.elements.name.value.trim() || "New character";
+    $(".zusammen-name").textContent = form.elements.name.value.trim() || t("New character");
 
     const missing = [];
-    if (left > 0) missing.push(`spend ${left} ${left === 1 ? "point" : "points"}`);
-    if (left < 0) missing.push(`${-left} ${left === -1 ? "point" : "points"} too many`);
+    if (left > 0) missing.push(t(left === 1 ? "spend {n} point" : "spend {n} points", { n: left }));
+    if (left < 0) missing.push(t(left === -1 ? "{n} point too many" : "{n} points too many", { n: -left }));
     for (const [kind, title] of [["haupt", "main skill"], ["neben", "side skill"]]) {
       const open = limits[kind] - chosen[kind].length;
-      if (open > 0) missing.push(`choose ${open} ${title}${open === 1 ? "" : "s"}`);
+      if (open > 0) missing.push(t(`choose {n} ${title}${open === 1 ? "" : "s"}`, { n: open }));
     }
-    if (!kit) missing.push("choose a starting kit");
-    counter("offen").textContent = missing.length ? "Still to do: " + missing.join(", ") + "." : "All set.";
+    if (!kit) missing.push(t("choose a starting kit"));
+    counter("offen").textContent = missing.length ? t("Still to do: {list}.", { list: missing.join(", ") }) : t("All set.");
   }
 
   form.addEventListener("click", (event) => {
@@ -675,14 +710,14 @@ function initCreate() {
   form.addEventListener("change", (event) => {
     const box = event.target;
     if (box.matches(".wahl input") && box.checked) {
-      // Ein Skill ist Haupt- oder Nebenskill, nicht beides.
+      // A skill is a main or a side skill, not both.
       for (const other of $$(".wahl input", box.closest(".skill"))) if (other !== box) other.checked = false;
     }
     update();
   });
   form.addEventListener("input", update);
 
-  // Schritte: ein Abschnitt nach dem anderen; geprüft wird trotzdem erst beim Erschaffen.
+  // Steps: one section after another; the check still comes only on creating.
   const sections = $$(".schritt", form);
   const links = $$(".schritte a", form);
   let index = Math.max(0, sections.findIndex((s) => s.dataset.schrittName === form.dataset.startSchritt));

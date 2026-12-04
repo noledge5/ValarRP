@@ -48,6 +48,7 @@ from valar.models import (
 )
 from valar.resolve import campaign_wiki
 from valar.turns import submit_turn
+from valar.ui import u
 from valar.wiki import Wiki, default_wiki, plain_text
 
 CAMPAIGN = "kampagne-1"
@@ -186,6 +187,11 @@ def format_distance(meters: int) -> str:
 plain = plain_text
 
 
+def day_time(clock: queries.Clock) -> str:
+    """"Day 3, 14:05" in the game's language."""
+    return u("Day {day}, {time}", day=clock.day, time=clock.time)
+
+
 def _key(text: str) -> str:
     return text.casefold().replace(" ", "").replace("-", "").replace("_", "")
 
@@ -196,7 +202,7 @@ def _find(word: str, names: dict[str, str], what: str) -> str:
     for item_id, name in names.items():
         if wanted in (_key(item_id), _key(name)):
             return item_id
-    raise InputError(f"Unknown {what}: {word!r}.")
+    raise InputError(u("Unknown {what}: {word}.", what=u(what), word=repr(word)))
 
 
 @dataclass(frozen=True)
@@ -214,7 +220,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
     try:
         words = shlex.split(line, comments=True)
     except ValueError as error:  # z. B. offenes Anführungszeichen
-        raise InputError(f"Cannot read the input: {error}") from None
+        raise InputError(u("Cannot read the input: {error}", error=error)) from None
     if not words:
         return None
     command, args = words[0].casefold(), words[1:]
@@ -230,7 +236,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             return Query("status")
         case "go" | "gehe" | "geh":
             if not args:
-                raise InputError("Where to? For example: go Sturmhagen")
+                raise InputError(u("Where to? For example: go Sturmhagen"))
             target = " ".join(args)
             names = {key: location.name for key, location in content.locations.items()}
             try:
@@ -240,7 +246,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             return Turn(Move(destination_id=destination))
         case "inspect" | "examine" | "gather" | "betrachte" | "untersuche" | "sammle":
             if not args:
-                raise InputError(f"What? For example: {command} Glasgrund")
+                raise InputError(u("What? For example: {command} Glasgrund", command=command))
             wanted = " ".join(args)
             try:
                 page_id = _find(wanted, names.pages, "thing")
@@ -251,7 +257,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             return Turn(_build(Examine if command in ("examine", "untersuche") else Gather, page_id=page_id))
         case "meet" | "triff":
             if len(args) < 3:
-                raise InputError('meet needs TEMPLATE NAME DESCRIPTION, e.g. meet Bauer "Grete Müller" Old farmer')
+                raise InputError(u('meet needs TEMPLATE NAME DESCRIPTION, e.g. meet Bauer "Grete Müller" Old farmer'))
             try:
                 template_id = _find(args[0], names.templates, "template")
             except InputError:
@@ -259,7 +265,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             return Turn(_build(MeetNpc, template_id=template_id, name=args[1], description=" ".join(args[2:])))
         case "talk" | "rede":
             if not args:
-                raise InputError("Who with? For example: talk Grete")
+                raise InputError(u("Who with? For example: talk Grete"))
             wanted = " ".join(args)
             found = [i for i, n in names.npcs.items() if _key(wanted) in (_key(i), _key(n), _key(n.split()[0]))]
             return Turn(Talk(npc_id=found[0] if len(found) == 1 else wanted))
@@ -267,23 +273,23 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             rumor = bool(args) and args[0].casefold() in ("rumor", "rumour", "gerücht", "geruecht")
             text = " ".join(args[1:] if rumor else args)
             if not text:
-                raise InputError("What? For example: note rumor The moor is haunted")
+                raise InputError(u("What? For example: note rumor The moor is haunted"))
             return Turn(_build(RecordFact, kind="rumor" if rumor else "fact", text=text))
         case "notes" | "notizen":
             return Query("facts")
         case "search" | "suche":
             if not args:
-                raise InputError("What for? For example: search What does a bed for the night cost")
+                raise InputError(u("What for? For example: search What does a bed for the night cost"))
             return Query("lookup", " ".join(args))
         case "context" | "kontext":
             return Query("context", " ".join(args))
         case "page" | "seite":
             if len(args) < 3:
-                raise InputError('page needs TEMPLATE TITLE TEXT, e.g. page heilkraut "Graue Minze" Grows by the stream')
+                raise InputError(u('page needs TEMPLATE TITLE TEXT, e.g. page heilkraut "Graue Minze" Grows by the stream'))
             return Turn(_build(CreatePage, template=args[0].casefold(), title=args[1], text=" ".join(args[2:])))
         case "try" | "versuche":
             if len(args) < 4:
-                raise InputError("try needs SKILL LEVEL DURATION REASON.")
+                raise InputError(u("try needs SKILL LEVEL DURATION REASON."))
             names = {key: skill.name for key, skill in rules.SKILLS.items()}
             if args[0].upper().startswith("SKILL-"):
                 skill_id = args[0].upper()  # der Kern lehnt unbekannte Skills ab (Spielzug)
@@ -292,18 +298,18 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             difficulty = _difficulty(args[1])
             duration = DURATION_WORDS.get(args[2].casefold())
             if duration is None:
-                raise InputError(f"Unknown duration {args[2]!r}: moment, hour or halfday.")
+                raise InputError(u("Unknown duration {word}: moment, hour or halfday.", word=repr(args[2])))
             reason = " ".join(args[3:])
             return Turn(_build(AttemptAction, skill_id=skill_id, difficulty=difficulty, duration=duration, reason=reason))
         case "contest" | "vergleiche":
             if len(args) < 4:
-                raise InputError("contest needs SKILL NPC DURATION REASON.")
+                raise InputError(u("contest needs SKILL NPC DURATION REASON."))
             skill_names = {key: skill.name for key, skill in rules.SKILLS.items()}
             skill_id = args[0].upper() if args[0].upper().startswith("SKILL-") else _find(args[0], skill_names, "skill")
             found = [i for i, n in names.npcs.items() if _key(args[1]) in (_key(i), _key(n), _key(n.split()[0]))]
             duration = DURATION_WORDS.get(args[2].casefold())
             if duration is None:
-                raise InputError(f"Unknown duration {args[2]!r}: moment, hour or halfday.")
+                raise InputError(u("Unknown duration {word}: moment, hour or halfday.", word=repr(args[2])))
             npc_id = found[0] if len(found) == 1 else args[1]
             return Turn(
                 _build(Contest, skill_id=skill_id, npc_id=npc_id, duration=duration, reason=" ".join(args[3:]))
@@ -312,12 +318,12 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             return Turn(Sleep())
         case "raise" | "steigere":
             if not 1 <= len(args) <= 2 or (len(args) == 2 and not args[1].isdigit()):
-                raise InputError("raise needs ATTRIBUTE and optionally POINTS, e.g. raise STR 2")
+                raise InputError(u("raise needs ATTRIBUTE and optionally POINTS, e.g. raise STR 2"))
             attribute = _find(args[0], rules.ATTRIBUTE_NAMES, "attribute")
             return Turn(_build(RaiseAttribute, attribute=attribute, points=int(args[1]) if len(args) == 2 else 1))
         case "scarce" | "knapp":
             if len(args) < 4:
-                raise InputError("scarce needs THING LEVEL DURATION REASON.")
+                raise InputError(u("scarce needs THING LEVEL DURATION REASON."))
             try:
                 page_id = _find(args[0], names.pages, "thing")
             except InputError:
@@ -325,21 +331,21 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             level = SCARCITY_WORDS.get(args[1].casefold())
             duration = SCARCITY_DURATIONS.get(args[2].casefold())
             if level is None or duration is None:
-                raise InputError("LEVEL: scarce or gone; DURATION: day, week or month.")
+                raise InputError(u("LEVEL: scarce or gone; DURATION: day, week or month."))
             return Turn(_build(MarkScarcity, page_id=page_id, level=level, duration=duration, reason=" ".join(args[3:])))
         case "roll" | "wurf":
             if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= 20:
-                raise InputError("Roll: a whole number from 1 to 20, e.g. roll 14")
+                raise InputError(u("Roll: a whole number from 1 to 20, e.g. roll 14"))
             return Turn(SubmitRoll(value=int(args[0])))
         case "deliver" | "abgeben":
             if args:
                 return Turn(_build(SubmitQuestItems, quest_id=args[0]))
             active = [quest for quest, state in status.quests.items() if state == "active"]
             if len(active) != 1:
-                raise InputError("Which quest? For example: deliver guild_shard_order")
+                raise InputError(u("Which quest? For example: deliver guild_shard_order"))
             return Turn(SubmitQuestItems(quest_id=active[0]))
         case _:
-            raise InputError(f"Unknown command {words[0]!r}.")
+            raise InputError(u("Unknown command {word}.", word=repr(words[0])))
 
 
 def _difficulty(word: str) -> DifficultyId:
@@ -350,7 +356,7 @@ def _difficulty(word: str) -> DifficultyId:
         return f"DIFF-{int(word):02d}"
     found = DIFFICULTY_WORDS.get(word.casefold())
     if found is None:
-        raise InputError(f"Unknown level {word!r}: 1 to 7, DIFF-03 or easy, hard …")
+        raise InputError(u("Unknown level {word}: 1 to 7, DIFF-03 or easy, hard …", word=repr(word)))
     return found
 
 
@@ -454,15 +460,15 @@ class Session:
         try:
             command = parse(line, self.content, self.status(), self.names())
         except InputError as error:
-            self.say(f"{error}\n{HELP}")
+            self.say(f"{error}\n{u(HELP)}")
             return True
         match command:
             case None:
                 pass
             case Help():
-                self.say(HELP)
+                self.say(u(HELP))
                 if self.game_master is not None:
-                    self.say(MODEL_HELP)
+                    self.say(u(MODEL_HELP))
             case Quit():
                 return False
             case Query("look"):
@@ -482,7 +488,8 @@ class Session:
                 if isinstance(action, Talk) and result.status == "accepted":
                     everyone = queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)
                     npc = next(n for n in everyone if n.npc_id == action.npc_id)
-                    self.say(f"You speak with {npc.name} ({npc.template_title}). {npc.description}")
+                    self.say(u("You speak with {name} ({template}). {description}", name=npc.name, template=npc.template_title,
+                             description=npc.description))
         return True
 
     def play(self, action: Action) -> TurnResult:
@@ -490,7 +497,7 @@ class Session:
         result = self._submit(action)
         if result.reject_code == "stale_revision":
             self.revision = self.status().revision
-            self.say("(The game state was out of date; read it again.)")
+            self.say(u("(The game state was out of date; read it again.)"))
             result = self._submit(action)
         if result.status != "rejected":
             self.revision = result.revision
@@ -551,28 +558,29 @@ class Session:
     def show_look(self) -> None:
         seen = self.look()
         parent = self.content.locations.get(seen.parent_id) if seen.parent_id else None
-        self.say(f"{seen.name}" + (f" (in {parent.name})" if parent else "") + f" · Day {seen.clock.day}, {seen.clock.time}")
+        self.say(f"{seen.name}" + (u(" (in {place})", place=parent.name) if parent else "") + " · " + day_time(seen.clock))
         self.say(seen.description)
         if seen.others_here:
-            self.say("Here: " + ", ".join(seen.others_here))
+            self.say(u("Here: {names}", names=", ".join(seen.others_here)))
         for npc in seen.npcs:
-            self.say(f"People: {npc.name} ({npc.template_title}): {npc.description}")
-        self.say("Ways:")
+            self.say(u("People: {name} ({template}): {description}", name=npc.name, template=npc.template_title,
+                       description=npc.description))
+        self.say(u("Ways:"))
         for exit_ in seen.exits:
             direction = f"{exit_.direction}, " if exit_.direction else ""
             self.say(f"  {exit_.name} ({direction}{format_distance(exit_.distance_m)}, {exit_.minutes} min)")
         if not seen.exits:
-            self.say("  none")
+            self.say("  " + u("none"))
         if seen.regions:
-            landscapes = [f"Landscape: {', '.join(seen.landscapes)}"] if seen.landscapes else []
-            self.say(" · ".join([f"Region: {seen.regions[0]}", *landscapes, *seen.standing]))
+            landscapes = [u("Landscape: {names}", names=", ".join(seen.landscapes))] if seen.landscapes else []
+            self.say(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))
         for text in seen.known_here:
-            self.say(f"  You know: {text}")
+            self.say("  " + u("You know: {fact}", fact=text))
         if seen.things:
-            self.say("Found here:")
+            self.say(u("Found here:"))
         for thing in seen.things:
-            mark = ", gatherable" if thing.gatherable else ""
-            self.say(f"  {thing.title} ({thing.type}, {FREQUENCY_NAMES[thing.frequency]}{mark})")
+            mark = u(", gatherable") if thing.gatherable else ""
+            self.say(f"  {thing.title} ({thing.type}, {u(FREQUENCY_NAMES[thing.frequency])}{mark})")
 
     def show_lookup(self, text: str) -> None:
         hits = queries.lookup(self.conn, campaign_id=self.campaign_id, query=text, wiki=self.wiki)
@@ -580,7 +588,7 @@ class Session:
             self.say(f"{hit.rank}. {hit.title}" + (f" · {hit.heading}" if hit.heading else ""))
             self.say(f"   {hit.text}")
         if not hits:
-            self.say("Nothing found.")
+            self.say(u("Nothing found."))
 
     def show_context(self, text: str) -> None:
         built = context.build_context(
@@ -592,17 +600,19 @@ class Session:
             player_input=text,
         )
         self.say(built.render())
-        dropped = f", left out: {', '.join(k for k, _ in built.dropped)}" if built.dropped else ""
-        self.say(f"({built.tokens} of {built.budget} tokens of world knowledge{dropped})")
+        dropped = u(", left out: {keys}", keys=", ".join(k for k, _ in built.dropped)) if built.dropped else ""
+        self.say(u("({tokens} of {budget} tokens of world knowledge{dropped})", tokens=built.tokens, budget=built.budget,
+                   dropped=dropped))
 
     def show_facts(self) -> None:
         notes = queries.facts(self.conn, campaign_id=self.campaign_id, player_id=self.player_id)
         for note in notes:
             day, minute = rules.clock(note.game_minutes, self.content.start_minute_of_day)
-            kind = "Rumor" if note.kind == "rumor" else "Fact"
-            self.say(f"  Day {day}, {minute // 60:02d}:{minute % 60:02d} · {kind}: {note.text}")
+            kind = u("Rumor") if note.kind == "rumor" else u("Fact")
+            when = u("Day {day}, {time}", day=day, time=f"{minute // 60:02d}:{minute % 60:02d}")
+            self.say(f"  {when} · {kind}: {note.text}")
         if not notes:
-            self.say("Nothing noted yet.")
+            self.say(u("Nothing noted yet."))
 
     def show_examine(self, page_id: str) -> None:
         try:
@@ -615,52 +625,55 @@ class Session:
                 wiki=self.wiki,
             )
         except queries.UnknownPage:
-            self.say("That is not here.")
+            self.say(u("That is not here."))
             return
         self.say(f"{seen.title} ({seen.type})")
         self.say(plain(seen.text))
         for text in seen.known:
-            self.say(f"  You know: {text}")
+            self.say("  " + u("You know: {fact}", fact=text))
 
     def show_status(self) -> None:
         status = self.status()
-        self.say(f"{status.name} · Level {status.level} · {status.location_name}")
-        self.say(f"Day {status.clock.day}, {status.clock.time} · Revision {status.revision}")
-        self.say(f"Money: {format_money(status.money_pennies)}")
-        self.say("Attributes: " + ", ".join(f"{k} {v}" for k, v in status.attributes.items()))
+        self.say(u("{name} · Level {level} · {place}", name=status.name, level=status.level, place=status.location_name))
+        self.say(f"{day_time(status.clock)} · Revision {status.revision}")
+        self.say(u("Money: {money}", money=format_money(status.money_pennies)))
+        self.say(u("Attributes: {values}", values=", ".join(f"{k} {v}" for k, v in status.attributes.items())))
         if status.keepsake:
-            self.say(f"Keepsake: {status.keepsake}")
+            self.say(u("Keepsake: {item}", item=status.keepsake))
         if status.background:
-            self.say(f"Background: {status.background}")
+            self.say(u("Background: {story}", story=status.background))
         c = status.condition
         hunger = "" if rules.MEALS_PROVIDED else f"Hunger: {c.hunger_name} · "  # the academy feeds everyone (254)
         self.say(
-            f"{hunger}Exhaustion: {c.exhaustion_name} ({c.awake_hours} h awake)"
-            f" · Weather: {c.weather}" + (f" · Malus {c.malus:+d} on checks" if c.malus else "")
+            hunger + u("Exhaustion: {name} ({hours} h awake)", name=c.exhaustion_name, hours=c.awake_hours)
+            + u(" · Weather: {weather}", weather=c.weather)
+            + (u(" · Malus {malus} on checks", malus=f"{c.malus:+d}") if c.malus else "")
         )
         if status.circle:
-            self.say(f"Circle: {status.circle}")
+            self.say(u("Circle: {name}", name=status.circle))
         for line in status.agenda:
             self.say(line)
         if status.cup:  # decision 256
-            self.say("Circle Cup: " + " · ".join(f"{name} {points}" for name, points in status.cup))
+            self.say(u("Circle Cup: {standings}", standings=" · ".join(f"{name} {points}" for name, points in status.cup)))
         if status.magic is not None:  # decision 255
             m = status.magic
-            self.say(f"Charge: {m.charge} of {m.cap}" + (f" · Storm-burn: −{m.burn} until you sleep" if m.burn else "")
-                     + (f" · Frost-marks: {m.marks}" if m.marks else ""))
+            self.say(u("Charge: {charge} of {cap}", charge=m.charge, cap=m.cap)
+                     + (u(" · Storm-burn: −{burn} until you sleep", burn=m.burn) if m.burn else "")
+                     + (u(" · Frost-marks: {marks}", marks=m.marks) if m.marks else ""))
             for f in m.formulas:
-                self.say(f"  {f.name} ({f.effect}, {f.cost} charge): mastery {f.mastery}")
+                self.say("  " + u("{name} ({effect}, {cost} charge): mastery {mastery}", name=f.name, effect=f.effect,
+                                  cost=f.cost, mastery=f.mastery))
             if m.taught_here:
-                self.say("Taught here now: " + ", ".join(m.taught_here))
+                self.say(u("Taught here now: {names}", names=", ".join(m.taught_here)))
         if status.attribute_points:
-            self.say(f"Attribute points in the pool: {status.attribute_points}")
+            self.say(u("Attribute points in the pool: {points}", points=status.attribute_points))
         for skill in status.skills:
-            used = " · ticks given this scene" if skill.ticked_this_scene else ""
-            self.say(f"  {skill.name} {skill.value} ({skill.ticks} ticks){used}")
+            used = u(" · ticks given this scene") if skill.ticked_this_scene else ""
+            self.say("  " + u("{name} {value} ({ticks} ticks)", name=skill.name, value=skill.value, ticks=skill.ticks) + used)
         if status.inventory:
-            self.say("Pack: " + ", ".join(f"{q} {self.title(item)}" for item, q in status.inventory.items()))
+            self.say(u("Pack: {items}", items=", ".join(f"{q} {self.title(item)}" for item, q in status.inventory.items())))
         for quest, state in status.quests.items():
-            self.say(f"Quest {quest}: {'active' if state == 'active' else 'done'}")
+            self.say(u("Quest {quest}: {state}", quest=quest, state=u("active") if state == "active" else u("done")))
         if status.open_roll:
             self.show_open_roll(status.open_roll)
 
@@ -701,13 +714,14 @@ class Session:
             return
         if result.check:
             check = result.check
-            ups = f", +{check.skill_points} skill point" if check.skill_points else ""
+            ups = u(", +{points} skill point", points=check.skill_points) if check.skill_points else ""
+            # the start of both lines stays English: webview hides the numbers in it by pattern (decision 296)
             if check.die is None:  # routine, no roll (decision 252)
-                self.say(f"Routine (bonus {check.bonus:+d} against DC {check.dc}): succeeds without a roll")
+                self.say(f"Routine (bonus {check.bonus:+d} against DC {check.dc})" + u(": succeeds without a roll"))
             else:
                 self.say(
                     f"d20 {check.die} {check.bonus:+d} = {check.total} against DC {check.dc}:"
-                    f" {OUTCOME_TEXT[check.outcome]}, {check.ticks} ticks{ups}"
+                    + u(" {outcome}, {ticks} ticks{ups}", outcome=u(OUTCOME_TEXT[check.outcome]), ticks=check.ticks, ups=ups)
                 )
         for effect in result.effects:
             match effect.type:
@@ -746,28 +760,32 @@ class Session:
                     self.say(f"New campaign page: {effect.title} ({effect.page_type}), ID {effect.page_id}")
                 case "adjust_attribute":
                     value = self.status().attributes[effect.attribute]
-                    self.say(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} rises by {effect.points} to {value}.")
+                    self.say(u("{attribute} rises by {points} to {value}.", attribute=rules.ATTRIBUTE_NAMES[effect.attribute],
+                               points=effect.points, value=value))
                 case "set_follows":  # decision 252
                     who = self.names().npcs.get(effect.npc_id, effect.npc_id)
                     self.say(f"Comes with you: {who}" if effect.follows else f"Stays behind: {who}")
                 case "remove_items":
-                    self.say(f"Handed over: {effect.quantity} {self.title(effect.item_id)}")
+                    self.say(u("Handed over: {quantity} {item}", quantity=effect.quantity, item=self.title(effect.item_id)))
                 case "set_circle":  # decision 254
-                    self.say(f"Circle: {self.content.circles[effect.circle_id].name}")
+                    self.say(u("Circle: {name}", name=self.content.circles[effect.circle_id].name))
                 case "award_points":  # decision 256
-                    self.say(f"Circle points: {effect.points:+d} for {self.content.circles[effect.circle_id].name}")
+                    self.say(u("Circle points: {points} for {circle}", points=f"{effect.points:+d}",
+                               circle=self.content.circles[effect.circle_id].name))
                 case "add_appointment":  # decision 265
                     place = self.content.locations[effect.location_id].name
-                    self.say(f"{'Detention' if effect.kind == 'detention' else 'Appointment'}: day {effect.day},"
-                             f" {effect.start // 60:02d}:{effect.start % 60:02d}, {place}")
+                    kind = u("Detention") if effect.kind == "detention" else u("Appointment")
+                    self.say(u("{kind}: day {day}, {time}, {place}", kind=kind, day=effect.day,
+                               time=f"{effect.start // 60:02d}:{effect.start % 60:02d}", place=place))
                 case "set_appointment":
-                    self.say(f"{'Kept' if effect.status == 'kept' else 'Missed'}: {effect.what}")
+                    self.say(u("Kept: {what}" if effect.status == "kept" else "Missed: {what}", what=effect.what))
                 case "add_formula":  # decision 255
                     self.say(f"Learned: {rules.FORMULAS[effect.formula_id].name}")
                 case "set_burn" if effect.label and effect.label != "the burn has passed":
-                    self.say(f"Storm-burn: {effect.label}")
+                    self.say(u("Storm-burn: {label}", label=effect.label))
                 case "lower_attribute":
-                    self.say(f"{rules.ATTRIBUTE_NAMES[effect.attribute]} −{effect.points}, for good")
+                    self.say(u("{attribute} −{points}, for good", attribute=rules.ATTRIBUTE_NAMES[effect.attribute],
+                               points=effect.points))
         status = self.status()
         self.say(f"Now: Day {status.clock.day}, {status.clock.time}")
 
@@ -943,7 +961,7 @@ def create_character(
 
 def locked_skills_note() -> str:
     """" Still locked: Drawing." when the setting has gifts that cannot be chosen yet; else nothing."""
-    return f" Still locked: {', '.join(rules.LOCKED_SKILLS.values())}." if rules.LOCKED_SKILLS else ""
+    return u(" Still locked: {names}.", names=", ".join(rules.LOCKED_SKILLS.values())) if rules.LOCKED_SKILLS else ""
 
 
 def run(lines: Iterable[str], session: Session, *, echo: bool) -> None:

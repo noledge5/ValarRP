@@ -1009,3 +1009,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The stored narration keeps the marks: the model reads its own format back, and Edit shows them so a wrong
        speaker can be corrected by hand.
      - Bench (DeepSeek, insolent, mock, seduce): checks as before; the model marks some of its quotes, not yet all.
+
+307. **The game's pages in German, and a storyteller made for believable people** (the author: "valar is still
+     english and still too stiff. too many rules for an llm … This prompt has to make characters behave believable and
+     realistic").
+     - Every player-facing string of the code goes through `valar.ui.u`: in a German game (305) the German version
+       from `valar/i18n` stands in. Strings the code parses, compares or sends to the model stay English. The built-in
+       language stays English, so the tests keep their strings.
+     - The storyteller prompt is rewritten around the people: each a whole person with a life of their own, played
+       from the inside (what they want, fear, know right now), reacting in proportion and with mixed motives, keeping
+       memory and nature, speaking in distinct, plain voices, without stock gestures. The rules of the game (changes,
+       rolls, clock, the player's character, magic, author's notes) stay, said once and shorter: about 1100 words
+       instead of 1900. It replaces the built-in prompt and, in the live engine room, the author's version (kept in
+       its history).
+     - Bench (Grok, German, the author's engine room; punch, insolent, seduce, mock, borrow, outcast): the same checks
+       hold as with the author's version (9 of 9); the people talk and act more like people.

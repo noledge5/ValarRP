@@ -11,6 +11,7 @@ from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
 from valar.resolve import campaign_wiki, cup, known_formulas, pages_here, stages_for, teachable_formulas
 from valar.turns import UnknownCampaign
+from valar.ui import u
 from valar.wiki import Page, Wiki, default_wiki
 
 _FROZEN = ConfigDict(frozen=True)
@@ -296,9 +297,9 @@ def expectations(content: Content, game_minutes: int, location_id: str, circle_i
 
     def when(start: int, end: int | None) -> tuple[str, bool]:
         if start <= minute and (end is None or minute < end):
-            return ("now" if start == minute else f"now, since {start // 60:02d}:{start % 60:02d}"), True
+            return (u("now") if start == minute else u("now, since {time}", time=f"{start // 60:02d}:{start % 60:02d}")), True
         ahead = start - minute
-        return (f"in {ahead} min" if ahead < 60 else f"at {start // 60:02d}:{start % 60:02d}"), False
+        return (f"in {ahead} min" if ahead < 60 else u("at {time}", time=f"{start // 60:02d}:{start % 60:02d}")), False
 
     for entry in schedule.on_day(content, day) if content.timetable else []:
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
@@ -314,16 +315,16 @@ def expectations(content: Content, game_minutes: int, location_id: str, circle_i
         if a.place not in names or not (a.now or (a.day == day and 0 < start - minute <= EXPECT_AHEAD)):
             continue
         label, _ = when(start, None)
-        out.append(Expectation(what=a.what + (f" with {a.who}" if a.who else ""), place=a.place,
-                               location_id=names[a.place], when="now" if a.now else label, now=a.now,
+        out.append(Expectation(what=a.what + (u(" with {who}", who=a.who) if a.who else ""), place=a.place,
+                               location_id=names[a.place], when=u("now") if a.now else label, now=a.now,
                                here=names[a.place] == location_id, starts=start))
     if content.curfew is not None and circle_id in content.circles:
         start = schedule.minute_of(content.curfew[0])
         room = content.circles[circle_id].common_room
         on = schedule.curfew(content, minute)
         if (on or 0 < start - minute <= 60) and room in content.locations:
-            label = "now" if on else f"in {start - minute} min"
-            out.append(Expectation(what="Curfew: be in your common room", place=content.locations[room].name,
+            label = u("now") if on else f"in {start - minute} min"
+            out.append(Expectation(what=u("Curfew: be in your common room"), place=content.locations[room].name,
                                    location_id=room, when=label, now=on, here=room == location_id, starts=start))
     return sorted(out, key=lambda x: (not x.now, x.starts))
 
@@ -782,10 +783,10 @@ def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None) -> OpenR
 
 
 def cast_line(cast: Cast, charge: int | None) -> str:
-    how = rules.FORMULAS[cast.formula_id].name if cast.formula_id in rules.FORMULAS else "raw, without a formula: one step harder"
-    line = f"Draws {cast.cost} charge ({how})"
+    how = rules.FORMULAS[cast.formula_id].name if cast.formula_id in rules.FORMULAS else u("raw, without a formula: one step harder")
+    line = u("Draws {cost} charge ({how})", cost=cast.cost, how=how)
     if charge is not None and charge < cast.cost:
-        line += f"; you hold {charge}: overdrawing risks storm-burn"
+        line += u("; you hold {charge}: overdrawing risks storm-burn", charge=charge)
     return line
 
 
