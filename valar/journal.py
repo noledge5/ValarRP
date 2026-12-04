@@ -21,11 +21,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from valar.ui import u
+
 JOURNAL_FILE = "protokoll.db"
 SCHEMA_VERSION = 1
 FORMAT = "valar-protokoll"
 KEEP = timedelta(days=30)
 SESSION_PAUSE = timedelta(minutes=30)
+# the labels stay English here: the page shows them through valar.ui.u
 REPORT_KINDS = {"fehler": "Error", "unlogisch": "Illogical", "zu_hart": "Too hard", "zu_leicht": "Too easy", "toll": "Great"}
 CLIENT_ERROR_KINDS = {"skript": "Skriptfehler", "verbindung": "Verbindung"}
 MAX_NOTE = 300  # ein Satz zur Meldung
@@ -150,7 +153,8 @@ class Journal:
             os.chmod(self.path, 0o600)  # Prompts und Meldungen: nur für den Server lesbar, wie die Schlüsseldatei
             self.purge()
         except (sqlite3.Error, OSError, JournalError) as error:
-            self.problem = f"{self.path.name} is not usable ({type(error).__name__}); playing without a log."
+            self.problem = u("{file} is not usable ({error}); playing without a log.", file=self.path.name,
+                             error=type(error).__name__)
             print(f"Protokoll: {error}", file=sys.stderr)
 
     @property

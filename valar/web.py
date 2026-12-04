@@ -50,6 +50,7 @@ from valar import apply, backup, character, cli, db, engine, engine_web, gm, jou
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
+from valar.ui import german, u
 from valar.wiki import Wiki, default_wiki
 
 DB_FILE = "spiel.db"
@@ -97,6 +98,30 @@ STATIC = {
 FONT_CACHE = "public, max-age=604800"
 JSON_TYPE = "application/json; charset=utf-8"
 CREATION_STEPS = {"name": "Name", "attribute": "Attributes", "skills": "Skills", "ausruestung": "Starting kit", "herkunft": "Origin"}
+# Help texts with values, as keys for the German table (decision 307)
+ATTRIBUTES_HELP = (
+    "All start at {start}. Spend exactly {points} points, none above\n{most}. On the right is the modifier that counts on"
+    " every check."
+)
+SKILLS_HELP = "{main} main skills at {main_value}, {side} side skills at\n{side_value}; each skill counts only once."
+TAKE_BACK_HELP = (
+    "Undo your last input and everything it changed: time, place, money, people and the story. Your text comes back"
+    " into the field. Again takes back the one before."
+)
+CHAIN_HELP = (
+    "You can choose from the model list of every provider with a key; at OpenRouter only models that\ncan do strict JSON,"
+    " prices in euros per million tokens (input/output) including the fee. After the chosen slots come the\nother"
+    " providers from {file}. A model that was not in the stress test may choose worse."
+)
+LOG_HELP = (
+    "For each model call the prompt, answer, duration and errors, never a key; also your reports and errors from the\n"
+    "browser. Everything stays {days} days. A session is play between breaks of more than\n{minutes} minutes. The file"
+    " belongs in your <b>private</b> repo, never the public one."
+)
+RESTART_TEXT = (
+    'The game server starts again with the saved data files. <a href="/werkstatt">Back to the engine room</a> in a few'
+    " seconds."
+)
 ERROR_STEP = {
     "invalid_name": "name",
     "player_exists": "name",
@@ -244,7 +269,7 @@ class App:
             response = error_response(error.status, str(error), wants_json)
         except Exception:
             traceback.print_exc(file=environ.get("wsgi.errors", sys.stderr))
-            message = "Internal error. Please reload the page; the game stays in the database."
+            message = u("Internal error. Please reload the page; the game stays in the database.")
             response = error_response("500 Internal Server Error", message, wants_json)
         headers = [("Content-Type", response.content_type), *HEADERS, ("Cache-Control", response.cache)]
         if response.location:
@@ -261,17 +286,17 @@ class App:
 
     def handle(self, environ: dict) -> Response:
         if self._host(environ) not in self.hosts:
-            raise HttpError("400 Bad Request", "Unknown host name. It must be listed under --hosts at start.")
+            raise HttpError("400 Bad Request", u("Unknown host name. It must be listed under --hosts at start."))
         method = environ.get("REQUEST_METHOD", "GET")
         path = environ.get("PATH_INFO") or "/"
         query = Form(parse_qs(environ.get("QUERY_STRING", ""), max_num_fields=MAX_FIELDS))
         form = Form()
         if method == "POST":
             if not same_origin(environ):
-                raise HttpError("403 Forbidden", "Request from another site refused.")
+                raise HttpError("403 Forbidden", u("Request from another site refused."))
             form = read_form(environ)
         elif method != "GET":
-            raise HttpError("405 Method Not Allowed", "Only GET and POST.")
+            raise HttpError("405 Method Not Allowed", u("Only GET and POST."))
 
         if path in STATIC and method == "GET":
             name, content_type = STATIC[path]
@@ -290,11 +315,11 @@ class App:
                 raise HttpError("404 Not Found", "No such picture.")
             return Response("200 OK", picture.read_bytes(), webview.PORTRAIT_TYPES[picture.suffix], cache="public, max-age=86400")
         if path == "/" and method == "GET":
-            return self.index(notice=NOTICES.get(query.get("ok")))
+            return self.index(notice=shown_notice(NOTICES, query.get("ok")))
         if path == "/erschaffen" and method == "GET" and query.get("vorlage"):  # decision 278
             saved = templates.load(self.data_dir).get(query.get("vorlage"))
             if saved is None:
-                raise HttpError("404 Not Found", "There is no such saved character.")
+                raise HttpError("404 Not Found", u("There is no such saved character."))
             return self.create(None, proposal=Form({k: list(v) for k, v in saved.items()}))
         figure = re.fullmatch(r"/figur/([^/]+)/(loeschen|vorlage)", path)
         if figure and method == "POST":  # decision 278
@@ -308,9 +333,9 @@ class App:
         if path == "/erschaffen" and method == "GET" and query.get("zufall"):
             return self.create(None, proposal=form_from(character.random_sheet(self.content, random.Random())))
         if path == "/erschaffen":
-            return self.create(form if method == "POST" else None, notice=NOTICES.get(query.get("ok")))
+            return self.create(form if method == "POST" else None, notice=shown_notice(NOTICES, query.get("ok")))
         if path == "/einstellungen" and method == "GET":
-            return self.settings_page(notice=NOTICES.get(query.get("ok")))
+            return self.settings_page(notice=shown_notice(NOTICES, query.get("ok")))
         if path == "/einstellungen/schluessel" and method == "POST":
             return self.set_key(form)
         if path == "/einstellungen/pruefen" and method == "POST":
@@ -346,12 +371,12 @@ class App:
                     return self.play_streamed(player_id, form, environ.get("wsgi.errors", sys.stderr))
                 return self.play(player_id, form, as_json=sub == "/zug")
             if sub:
-                raise HttpError("405 Method Not Allowed", "Turns only with POST.")
-            notice = PLAY_NOTICES.get(query.get("ok"))
+                raise HttpError("405 Method Not Allowed", u("Turns only with POST."))
+            notice = shown_notice(PLAY_NOTICES, query.get("ok"))
             return self.play_page(
                 player_id, show=query.get("zeige"), story_limit=story_limit(query.get("verlauf")), notice=notice
             )
-        raise HttpError("404 Not Found", "There is no such page.")
+        raise HttpError("404 Not Found", u("There is no such page."))
 
     def _host(self, environ: dict) -> str | None:
         try:
@@ -381,7 +406,7 @@ class App:
             (player_id, self.campaign_id),
         ).fetchone()
         if row is None:
-            raise HttpError("404 Not Found", "There is no such character.")
+            raise HttpError("404 Not Found", u("There is no such character."))
         return row["campaign_id"]
 
     def _new_campaign(self, conn: sqlite3.Connection, player_id: str) -> str:
@@ -404,29 +429,29 @@ class App:
                 status = queries.status(conn, campaign_id=self._campaign(conn, player_id), player_id=player_id, content=self.content)
                 cards.append(
                     f'<li><a class="figur-karte" href="{e(play_url(player_id))}"><span class="figur-name">{e(name)}</span>'
-                    f"<span>{e(status.location_name)}, day {status.clock.day}, {e(status.clock.time)}"
-                    f"{'</span><span class=\"offen\">Roll pending' if status.open_roll else ''}</span></a>"
-                    f"{self.character_tools(player_id, name, player_id in saved)}</li>"
+                    "<span>" + e(u("{place}, day {day}, {time}", place=status.location_name, day=status.clock.day, time=status.clock.time))
+                    + (f'</span><span class="offen">{e(u("Roll pending"))}' if status.open_roll else "") + "</span></a>"
+                    + f"{self.character_tools(player_id, name, player_id in saved)}</li>"
                 )
         shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
-        body = f"""<div class="blatt schmal"><h1>Characters</h1>{shown}<ul class="figuren">{"".join(cards)}</ul>
-<p><a class="knopf" href="/erschaffen">Create a new character</a></p></div>"""
-        return Response("200 OK", page("Characters", body))
+        body = f"""<div class="blatt schmal"><h1>{u("Characters")}</h1>{shown}<ul class="figuren">{"".join(cards)}</ul>
+<p><a class="knopf" href="/erschaffen">{u("Create a new character")}</a></p></div>"""
+        return Response("200 OK", page(u("Characters"), body))
 
     def character_tools(self, player_id: str, name: str, saved: bool) -> str:
         """Decision 278: keep the sheet for later, start over, or delete."""
         base = f"/figur/{quote(player_id, safe='')}"
         keep = (
-            '<span class="klein">Sheet saved</span>' if saved
-            else f'<form method="post" action="{e(base)}/vorlage"><button class="leise">Save the sheet for later</button></form>'
+            f'<span class="klein">{u("Sheet saved")}</span>' if saved
+            else f'<form method="post" action="{e(base)}/vorlage"><button class="leise">{u("Save the sheet for later")}</button></form>'
         )
         return (
-            f'<details class="figur-mehr"><summary>Options</summary><div class="figur-werkzeug">{keep}'
+            f'<details class="figur-mehr"><summary>{u("Options")}</summary><div class="figur-werkzeug">{keep}'
             f'<form method="post" action="{e(base)}/loeschen" class="loeschen">'
-            f'<label><input type="checkbox" name="sicher" value="1" required> Yes, end {e(name)}\'s game</label>'
-            '<span class="knoepfe"><button name="dann" value="neu" class="leise">Start over with the same sheet</button>'
-            '<button name="dann" value="weg" class="gefahr">Delete</button></span>'
-            '<small>The sheet is kept under Saved characters, and a copy of the save goes to backups.</small></form>'
+            f'<label><input type="checkbox" name="sicher" value="1" required> {u("Yes, end {name}\'s game", name=e(name))}</label>'
+            f'<span class="knoepfe"><button name="dann" value="neu" class="leise">{u("Start over with the same sheet")}</button>'
+            f'<button name="dann" value="weg" class="gefahr">{u("Delete")}</button></span>'
+            f'<small>{u("The sheet is kept under Saved characters, and a copy of the save goes to backups.")}</small></form>'
             "</div></details>"
         )
 
@@ -443,7 +468,7 @@ class App:
         """Decision 278: the sheet is kept as a template, the save copied aside, then the character (and a game of its
         own) goes. "Start over" opens the creation form with the same sheet."""
         if form.get("sicher") != "1":
-            raise HttpError("400 Bad Request", "Tick the box to confirm.")
+            raise HttpError("400 Bad Request", u("Tick the box to confirm."))
         with self.lock, closing(self._connect()) as conn:
             campaign_id = self._campaign(conn, player_id)
             if player_id not in templates.load(self.data_dir):
@@ -467,13 +492,13 @@ class App:
         keys = list(reversed(saved))
         rows = "".join(
             f'<li><a href="/erschaffen?vorlage={e(quote(key, safe=""))}"><b>{e(saved[key].get("name", [key])[0])}</b></a>'
-            + (' <small>(playing now: change the name to start another game)</small>' if key in playing else "")
-            + f'<button class="leise" form="vergessen-{number}">Forget</button></li>'
+            + (f' <small>{u("(playing now: change the name to start another game)")}</small>' if key in playing else "")
+            + f'<button class="leise" form="vergessen-{number}">{u("Forget")}</button></li>'
             for number, key in enumerate(keys)
         )
         forms = "".join(f'<form method="post" action="/vorlage/{e(quote(key, safe=""))}/vergessen" id="vergessen-{number}"'
                         ' hidden></form>' for number, key in enumerate(keys))
-        return f'<details class="vorlagen"><summary>Saved characters ({len(saved)})</summary><ul>{rows}</ul></details>', forms
+        return f'<details class="vorlagen"><summary>{u("Saved characters ({count})", count=len(saved))}</summary><ul>{rows}</ul></details>', forms
 
     def create(self, form: Form | None, *, proposal: Form | None = None, notice: str | None = None) -> Response:
         """Charaktererschaffung (Schritt 1i) als ein Formular. Jede Abweichung: Meldung, nichts angelegt.
@@ -485,7 +510,7 @@ class App:
                 with self.lock, closing(self._connect()) as conn:
                     character.check_sheet(sheet, self.content)  # before a game is made for it
                     if sheet.player_id in self.players(conn):
-                        raise character.CharacterError("player_exists", f"There is already a character named {sheet.name!r}.")
+                        raise character.CharacterError("player_exists", u("There is already a character named {name}.", name=repr(sheet.name)))
                     player_id = apply.create_character(conn, self._new_campaign(conn, sheet.player_id), sheet, self.content)
                 templates.save(self.data_dir, player_id, form_from(sheet).fields)  # decision 278
                 if self.model_settings()[0] is not None:  # gleich mit einem Einstieg (Entscheidung 218)
@@ -499,13 +524,13 @@ class App:
             except cli.InputError as problem:
                 error, step = str(problem), "attribute"
             except ValidationError:
-                error, step = "The sheet is incomplete or has wrong values.", None
+                error, step = u("The sheet is incomplete or has wrong values."), None
         with closing(self._connect()) as conn:
             players = self.players(conn)
         shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
         saved, forget_forms = self.saved_characters(players)
         body = shown + self.create_form(form or proposal or Form(), error, step, saved) + forget_forms
-        return Response("400 Bad Request" if error else "200 OK", page("Create a character", body, "seite-erschaffen"))
+        return Response("400 Bad Request" if error else "200 OK", page(u("Create a character"), body, "seite-erschaffen"))
 
     def family_choice(self, form: Form) -> str:
         """Decision 280: where the student comes from; or not said."""
@@ -517,8 +542,8 @@ class App:
             f"<span><b>{e(family.name)}</b> {e(family.description)}</span></label>"
             for key, family in self.content.families.items()
         )
-        none = f'<label class="familie"><input type="radio" name="familie" value=""{"" if chosen else " checked"}><span><b>Not said</b></span></label>'
-        return f'<fieldset class="familien"><legend>Family</legend>{options}{none}</fieldset>'
+        none = f'<label class="familie"><input type="radio" name="familie" value=""{"" if chosen else " checked"}><span><b>{u("Not said")}</b></span></label>'
+        return f'<fieldset class="familien"><legend>{u("Family")}</legend>{options}{none}</fieldset>'
 
     def formula_choice(self, form: Form) -> str:
         """Decision 277: one formula the lessons teach, known from home; or none."""
@@ -528,13 +553,14 @@ class App:
         chosen = form.get("formel")
         options = "".join(
             f'<option value="{e(f)}"{" selected" if f == chosen else ""}>'
-            f"{e(rules.FORMULAS[f].name)} · {e(rules.SKILLS[rules.FORMULAS[f].effect].name)}, {rules.FORMULAS[f].cost} charge</option>"
+            + e(u("{formula} · {skill}, {cost} charge", formula=rules.FORMULAS[f].name, skill=rules.SKILLS[rules.FORMULAS[f].effect].name,
+                cost=rules.FORMULAS[f].cost)) + "</option>"
             for f in offered
         )
         return (
-            '<label class="feld">A formula you already know from home (optional)'
-            f'<select name="formel"><option value="">None: I learn everything here</option>{options}</select></label>'
-            f'<p class="klein">Starts at mastery {rules.MAGIC.learned_mastery}, like a formula learned in class.</p>'
+            f'<label class="feld">{u("A formula you already know from home (optional)")}'
+            f'<select name="formel"><option value="">{u("None: I learn everything here")}</option>{options}</select></label>'
+            f'<p class="klein">{u("Starts at mastery {mastery}, like a formula learned in class.", mastery=rules.MAGIC.learned_mastery)}</p>'
         )
 
     def create_form(self, form: Form, error: str | None, step: str | None, saved: str = "") -> str:
@@ -548,11 +574,11 @@ class App:
             mod = webview.signed(rules.attribute_modifier(values[a])) if a in values else ""
             attributes.append(
                 f'<div class="attr" data-attr="{a}"><label for="attr_{a}"><b>{e(name)}</b> <small>{a}</small></label>'
-                f'<span class="stepper"><button type="button" class="nur-js" data-delta="-1" aria-label="Lower {e(name)}">−</button>'
+                f'<span class="stepper"><button type="button" class="nur-js" data-delta="-1" aria-label="{e(u("Lower {name}", name=name))}">−</button>'
                 f'<input id="attr_{a}" type="number" name="attr_{a}" min="{rules.START_ATTRIBUTE}"'
                 f' max="{rules.MAX_START_ATTRIBUTE}" value="{e(value)}" inputmode="numeric" required>'
-                f'<button type="button" class="nur-js" data-delta="1" aria-label="Raise {e(name)}">+</button></span>'
-                f'<output class="mod" title="Modifier">{mod}</output></div>'
+                f'<button type="button" class="nur-js" data-delta="1" aria-label="{e(u("Raise {name}", name=name))}">+</button></span>'
+                f'<output class="mod" title="{u("Modifier")}">{mod}</output></div>'
             )
 
         main, side = set(form.all("haupt")), set(form.all("neben"))
@@ -564,9 +590,9 @@ class App:
                 f'<div class="skill{chosen}" data-attrs="{" ".join(skill.attributes)}">'
                 f'<span class="name">{e(skill.name)} <small>{e(lead)}</small></span><output class="bonus"></output>'
                 f'<span class="wahl"><label><input type="checkbox" name="haupt" value="{e(key)}"{" checked" if key in main else ""}'
-                f' aria-label="{e(skill.name)} as a main skill"><span>Main</span></label>'
+                f' aria-label="{e(u("{skill} as a main skill", skill=skill.name))}"><span>{u("Main")}</span></label>'
                 f'<label><input type="checkbox" name="neben" value="{e(key)}"{" checked" if key in side else ""}'
-                f' aria-label="{e(skill.name)} as a side skill"><span>Side</span></label></span></div>'
+                f' aria-label="{e(u("{skill} as a side skill", skill=skill.name))}"><span>{u("Side")}</span></label></span></div>'
             )
         skills = "".join(
             f'<fieldset class="gruppe"><legend>{e(group)}</legend><div class="skills">{"".join(rows)}</div></fieldset>'
@@ -591,7 +617,7 @@ class App:
                 + f"<ul>{items}</ul></span></label>"
             )
 
-        steps = "".join(f'<li><a href="#schritt-{key}" data-zu="{key}"><span>{e(title)}</span></a></li>' for key, title in CREATION_STEPS.items())
+        steps = "".join(f'<li><a href="#schritt-{key}" data-zu="{key}"><span>{e(u(title))}</span></a></li>' for key, title in CREATION_STEPS.items())
         problem = f'<p class="fehler" role="alert">{e(error)}</p>' if error else ""
         spent = sum(values.get(a, rules.START_ATTRIBUTE) - rules.START_ATTRIBUTE for a in rules.ATTRIBUTES)
         return f"""<div class="erschaffen">
@@ -599,44 +625,43 @@ class App:
  data-punkte="{rules.START_ATTRIBUTE_POINTS}" data-max="{rules.MAX_START_ATTRIBUTE}" data-haupt="{rules.MAIN_SKILLS}"
  data-neben="{rules.SIDE_SKILLS}" data-haupt-wert="{rules.MAIN_SKILL_VALUE}" data-neben-wert="{rules.SIDE_SKILL_VALUE}"
  data-start-schritt="{e(step or "name")}">
-<h1>Create a character</h1>
-<p class="klein"><a href="/erschaffen?zufall=1">Roll a random character</a>: fills the sheet, you can change everything.</p>
+<h1>{u("Create a character")}</h1>
+<p class="klein">{u('<a href="/erschaffen?zufall=1">Roll a random character</a>: fills the sheet, you can change everything.')}</p>
 {saved}
 <ol class="schritte">{steps}</ol>
 {problem}
-<section class="schritt" id="schritt-name" data-schritt-name="name"><h2>Name</h2>
-<label class="feld">What is your character's name?
+<section class="schritt" id="schritt-name" data-schritt-name="name"><h2>{u("Name")}</h2>
+<label class="feld">{u("What is your character's name?")}
 <input name="name" maxlength="{character.MAX_NAME}" value="{e(form.get("name"))}" autocomplete="off" required></label>
-<p class="klein">Valar names sound old German: Lene Achterberg, Matthis Brandt, Ida Kessler.</p></section>
-<section class="schritt" id="schritt-attribute" data-schritt-name="attribute"><h2>Attributes</h2>
-<p class="klein">All start at {rules.START_ATTRIBUTE}. Spend exactly {rules.START_ATTRIBUTE_POINTS} points, none above
-{rules.MAX_START_ATTRIBUTE}. On the right is the modifier that counts on every check.</p>
+<p class="klein">{u("Valar names sound old German: Lene Achterberg, Matthis Brandt, Ida Kessler.")}</p></section>
+<section class="schritt" id="schritt-attribute" data-schritt-name="attribute"><h2>{u("Attributes")}</h2>
+<p class="klein">{u(ATTRIBUTES_HELP, start=rules.START_ATTRIBUTE, points=rules.START_ATTRIBUTE_POINTS, most=rules.MAX_START_ATTRIBUTE)}</p>
 <div class="attribute">{"".join(attributes)}</div></section>
-<section class="schritt" id="schritt-skills" data-schritt-name="skills"><h2>Skills</h2>
-<p class="klein">{rules.MAIN_SKILLS} main skills at {rules.MAIN_SKILL_VALUE}, {rules.SIDE_SKILLS} side skills at
-{rules.SIDE_SKILL_VALUE}; each skill counts only once.{e(cli.locked_skills_note())}</p>{skills}</section>
-<section class="schritt" id="schritt-ausruestung" data-schritt-name="ausruestung"><h2>Starting kit</h2>
+<section class="schritt" id="schritt-skills" data-schritt-name="skills"><h2>{u("Skills")}</h2>
+<p class="klein">{u(SKILLS_HELP, main=rules.MAIN_SKILLS, main_value=rules.MAIN_SKILL_VALUE, side=rules.SIDE_SKILLS,
+                    side_value=rules.SIDE_SKILL_VALUE)}{e(cli.locked_skills_note())}</p>{skills}</section>
+<section class="schritt" id="schritt-ausruestung" data-schritt-name="ausruestung"><h2>{u("Starting kit")}</h2>
 <div class="kits">{"".join(kits)}</div></section>
-<section class="schritt" id="schritt-herkunft" data-schritt-name="herkunft"><h2>Origin</h2>
+<section class="schritt" id="schritt-herkunft" data-schritt-name="herkunft"><h2>{u("Origin")}</h2>
 {self.family_choice(form)}
 {self.formula_choice(form)}
-<label class="feld">Gender
+<label class="feld">{u("Gender")}
 <input name="geschlecht" maxlength="{character.MAX_GENDER}" list="geschlechter" value="{e(form.get("geschlecht"))}" required>
 <datalist id="geschlechter"><option value="woman"><option value="man"></datalist></label>
-<label class="feld">Keepsake of little value
+<label class="feld">{u("Keepsake of little value")}
 <input name="gegenstand" maxlength="{character.MAX_KEEPSAKE}" value="{e(form.get("gegenstand"))}" required></label>
-<label class="feld">Background: origin, contacts, enemies (may stay empty)
+<label class="feld">{u("Background: origin, contacts, enemies (may stay empty)")}
 <textarea name="hintergrund" maxlength="{character.MAX_BACKGROUND}" rows="5">{e(form.get("hintergrund"))}</textarea></label>
 </section>
-<div class="schritt-nav"><button type="button" class="leise nur-js" data-zurueck>Back</button>
-<button type="button" class="nur-js" data-weiter>Next</button><button class="abschicken">Create character</button></div>
+<div class="schritt-nav"><button type="button" class="leise nur-js" data-zurueck>{u("Back")}</button>
+<button type="button" class="nur-js" data-weiter>{u("Next")}</button><button class="abschicken">{u("Create character")}</button></div>
 </form>
-<aside class="zusammen blatt" aria-live="polite"><h2 class="zusammen-name">{e(form.get("name") or "New character")}</h2>
-<p class="zaehler gross"><span>Points left</span><b data-zaehler="punkte">{rules.START_ATTRIBUTE_POINTS - spent}</b></p>
-<p class="zaehler"><span>Main skills</span><b data-zaehler="haupt">{len(main)} / {rules.MAIN_SKILLS}</b></p>
-<p class="zaehler"><span>Side skills</span><b data-zaehler="neben">{len(side)} / {rules.SIDE_SKILLS}</b></p>
-<p class="zaehler"><span>Starting kit</span><b data-zaehler="ausruestung">{e(self.content.start_kits[form.get("ausruestung")].name if form.get("ausruestung") in self.content.start_kits else "–")}</b></p>
-<p class="klein" data-zaehler="offen">Everything is verified when you create the character.</p></aside>
+<aside class="zusammen blatt" aria-live="polite"><h2 class="zusammen-name">{e(form.get("name") or u("New character"))}</h2>
+<p class="zaehler gross"><span>{u("Points left")}</span><b data-zaehler="punkte">{rules.START_ATTRIBUTE_POINTS - spent}</b></p>
+<p class="zaehler"><span>{u("Main skills")}</span><b data-zaehler="haupt">{len(main)} / {rules.MAIN_SKILLS}</b></p>
+<p class="zaehler"><span>{u("Side skills")}</span><b data-zaehler="neben">{len(side)} / {rules.SIDE_SKILLS}</b></p>
+<p class="zaehler"><span>{u("Starting kit")}</span><b data-zaehler="ausruestung">{e(self.content.start_kits[form.get("ausruestung")].name if form.get("ausruestung") in self.content.start_kits else "–")}</b></p>
+<p class="klein" data-zaehler="offen">{u("Everything is verified when you create the character.")}</p></aside>
 </div>"""
 
     # --- Spielen ---
@@ -700,7 +725,7 @@ class App:
                 events.put(("error", str(error)))
             except Exception:
                 traceback.print_exc(file=errors)
-                events.put(("error", "Internal error. Please reload the page; the game stays in the database."))
+                events.put(("error", u("Internal error. Please reload the page; the game stays in the database.")))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -722,7 +747,7 @@ class App:
         Als Formular kommt die ganze Seite zurück, unter `/zug` dieselben Teile als JSON für das Skript."""
         request_id = form.get("request_id")
         if not REQUEST_ID.match(request_id):
-            raise HttpError("400 Bad Request", "Form without a valid request_id. Please reload the page.")
+            raise HttpError("400 Bad Request", u("Form without a valid request_id. Please reload the page."))
         roll = form.get("wurf").strip()
         text = form.get("eingabe").strip()
         opening = bool(form.get("einstieg"))
@@ -734,7 +759,7 @@ class App:
         if not line:
             with closing(self._connect()) as conn:
                 self._player(conn, player_id)
-                return self.play_response(conn, player_id, as_json, notice="Empty input.")
+                return self.play_response(conn, player_id, as_json, notice=u("Empty input."))
         out = io.StringIO()
         self.journal.touch()  # gespielt wird jetzt: zählt für die Sitzung (Entscheidung 207)
         with self.lock:
@@ -755,7 +780,7 @@ class App:
                 elif session.game_master is not None and not has_exchanges(conn, campaign_id, player_id):
                     session.show_game_master(session.game_master.opening)
             except RequestIdConflict:
-                problem = "This form was already sent with a different input. Please reload the page."
+                problem = u("This form was already sent with a different input. Please reload the page.")
             finally:
                 if point is not None and not known_request(conn, campaign_id, request_id):
                     rewind.drop(point)  # the input left no turn behind: nothing to take back
@@ -789,7 +814,7 @@ class App:
 <div class="verlauf" id="verlauf"><div class="verlauf-innen" data-teil="verlauf">{parts["verlauf"]}</div></div>
 <div class="unten" id="unten" data-teil="unten">{parts["unten"]}</div>
 </main>
-<aside class="seite" id="seite" aria-label="Character and surroundings" data-teil="seite">{parts["seite"]}</aside></div>"""
+<aside class="seite" id="seite" aria-label="{u("Character and surroundings")}" data-teil="seite">{parts["seite"]}</aside></div>"""
         return Response("200 OK", page(title, body, "seite-spiel"))
 
     def play_parts(
@@ -815,13 +840,13 @@ class App:
             session, url, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id)
         )
         if not story:
-            hint = "Write what your character does or says." if with_master else "Without a game master the commands apply, e.g. look."
-            story = f'<p class="leer">Nothing has happened yet. {e(hint)}</p>'
+            hint = u("Write what your character does or says.") if with_master else u("Without a game master the commands apply, e.g. look.")
+            story = f'<p class="leer">{u("Nothing has happened yet.")} {e(hint)}</p>'
             if with_master:  # der Einstieg nach dem Erschaffen kam nicht zustande: noch einmal anbieten
                 story += (
                     f'<form method="post" action="{e(url)}" data-zug class="nachholen">'
                     f'<input type="hidden" name="request_id" value="{new_id}"><input type="hidden" name="einstieg" value="1">'
-                    "<button>Tell the opening</button></form>"
+                    f"<button>{u('Tell the opening')}</button></form>"
                 )
 
         last = conn.execute(
@@ -833,37 +858,36 @@ class App:
         if with_master and last and last["narration"] is None and REQUEST_ID.match(last["request_id"]):
             # dieselbe request_id holt nur die Erzählung nach (Entscheidung 163)
             retry = (
-                f'<form method="post" action="{e(url)}" data-zug class="nachholen"><p>The narration of the last turn is missing.</p>'
+                f'<form method="post" action="{e(url)}" data-zug class="nachholen"><p>{u("The narration of the last turn is missing.")}</p>'
                 f'<input type="hidden" name="request_id" value="{e(last["request_id"])}">'
                 f'<input type="hidden" name="eingabe" value="{e(last["player_input"])}">'
-                "<button>Fetch the narration</button></form>"
+                f"<button>{u('Fetch the narration')}</button></form>"
             )
         # decision 300: no suggestion buttons; the roll is all that stands above the input
         roll_or_ideas = webview.render_roll(session, status.open_roll, url, new_id) if status.open_roll else ""
         draft = self.drafts.pop(player_id, None)  # decision 275: a taken-back input
         chosen = draft.kind if draft and draft.kind in ("rede", "regie") else "handlung"
         placeholders = {
-            "handlung": "What does your character do?",
-            "rede": "What does your character say?",
-            "regie": "A note to the game master, out of character",
+            "handlung": u("What does your character do?"),
+            "rede": u("What does your character say?"),
+            "regie": u("A note to the game master, out of character"),
         }
-        placeholder = placeholders[chosen] if with_master else "A command, e.g. look (no game master)"
+        placeholder = placeholders[chosen] if with_master else u("A command, e.g. look (no game master)")
         limit = f' maxlength="{gm.MAX_INPUT_CHARS - len(webview.author_note(""))}"' if with_master else ""
         kind = (
-            '<div class="art" role="radiogroup" aria-label="Kind of input">' + "".join(
+            '<div class="art" role="radiogroup" aria-label="' + u("Kind of input") + '">' + "".join(
                 f'<label><input type="radio" name="art" value="{key}"{" checked" if key == chosen else ""}'
-                f' data-platzhalter="{e(placeholders[key])}"><span>{label}</span></label>'
+                f' data-platzhalter="{e(placeholders[key])}"><span>{u(label)}</span></label>'
                 for key, label in (("handlung", "Action"), ("rede", "Speech"), ("regie", "Note"))
             ) + "</div>"
             if with_master else ""
         )
         steps_back = rewind.count(self.db_path, player_id)
         take_back = (
-            f'<details class="melden zurueck"><summary>Take back ({steps_back})</summary>'
+            f'<details class="melden zurueck"><summary>{u("Take back ({count})", count=steps_back)}</summary>'
             f'<form method="post" action="{e(url)}/zurueck"><input type="hidden" name="request_id" value="{new_request_id()}">'
-            '<p class="klein">Undo your last input and everything it changed: time, place, money, people and the story.'
-            " Your text comes back into the field. Again takes back the one before.</p>"
-            "<button>Take back the last input</button></form></details>"
+            f'<p class="klein">{u(TAKE_BACK_HELP)}</p>'
+            f"<button>{u('Take back the last input')}</button></form></details>"
             if steps_back else ""
         )
         # decision 300: what is expected is a bell in the head, opened on a tap (296 put it above the input)
@@ -871,8 +895,8 @@ class App:
         unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{roll_or_ideas}
 <form method="post" action="{e(url)}" data-zug class="eingabe">
 <input type="hidden" name="request_id" value="{new_id}">{kind}
-<textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="Input" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
-<button>Send</button>
+<textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="{u("Input")}" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
+<button>{u("Send")}</button>
 </form>{take_back}"""
         parts = {
             "lage": webview.render_situation(status, url, bell),
@@ -886,7 +910,7 @@ class App:
         """Puts the game back to before this character's last input (decision 275); the input returns to the field."""
         request_id = form.get("request_id")
         if not REQUEST_ID.match(request_id):
-            raise HttpError("400 Bad Request", "Form without a valid request_id. Please reload the page.")
+            raise HttpError("400 Bad Request", u("Form without a valid request_id. Please reload the page."))
         with self.lock:
             with closing(self._connect()) as conn:
                 self._player(conn, player_id)
@@ -902,7 +926,7 @@ class App:
     def edit_story(self, player_id: str, form: Form) -> Response:
         """The player rewrites a narration by hand (decision 275)."""
         if not REQUEST_ID.match(form.get("request_id")):
-            raise HttpError("400 Bad Request", "Form without a valid request_id. Please reload the page.")
+            raise HttpError("400 Bad Request", u("Form without a valid request_id. Please reload the page."))
         with self.lock, closing(self._connect()) as conn:
             campaign_id = self._player(conn, player_id)
             try:
@@ -910,13 +934,13 @@ class App:
             except ValueError as error:
                 raise HttpError("400 Bad Request", str(error)) from None
         if not changed:
-            raise HttpError("404 Not Found", "There is no such turn.")
+            raise HttpError("404 Not Found", u("There is no such turn."))
         return redirect(play_url(player_id) + "?ok=geaendert")
 
     def older_story(self, player_id: str, before: str) -> Response:
         """Ältere Wechsel für das Skript, als fertiges HTML; nur gelesen."""
         if not before.isdigit():
-            raise HttpError("400 Bad Request", "Invalid value.")
+            raise HttpError("400 Bad Request", u("Invalid value."))
         with closing(self._connect()) as conn:
             self._player(conn, player_id)
             with db.read_only(conn):
@@ -937,11 +961,11 @@ class App:
         Spielstand; Eingabe und Erzählung des Zugs kommen als Abschrift ins Protokoll."""
         request_id, turn, kind = form.get("request_id"), form.get("zug"), form.get("was")
         if not REQUEST_ID.match(request_id):
-            raise HttpError("400 Bad Request", "Form without a valid request_id. Please reload the page.")
+            raise HttpError("400 Bad Request", u("Form without a valid request_id. Please reload the page."))
         if kind not in journal.REPORT_KINDS:
-            raise HttpError("400 Bad Request", "Please choose what was wrong or right with the turn.")
+            raise HttpError("400 Bad Request", u("Please choose what was wrong or right with the turn."))
         if len(form.get("satz")) > journal.MAX_NOTE:
-            raise HttpError("400 Bad Request", f"At most {journal.MAX_NOTE} characters.")
+            raise HttpError("400 Bad Request", u("At most {count} characters.", count=journal.MAX_NOTE))
         if not self.journal.usable:
             raise HttpError("503 Service Unavailable", self.journal.problem)
         note = journal.clean(form.get("satz"), journal.MAX_NOTE)
@@ -952,7 +976,7 @@ class App:
                 (self._campaign(conn, player_id), player_id, turn),
             ).fetchone()
         if row is None:
-            raise HttpError("404 Not Found", "There is no such turn.")
+            raise HttpError("404 Not Found", u("There is no such turn."))
         try:
             self.journal.report(
                 request_id=request_id,
@@ -964,18 +988,18 @@ class App:
                 narration=row["narration"],
             )
         except journal.DuplicateRequest:
-            raise HttpError("409 Conflict", "This form was already sent with a different report. Please reload.") from None
+            raise HttpError("409 Conflict", u("This form was already sent with a different report. Please reload.")) from None
         if not as_json:
             return redirect(play_url(player_id) + "?ok=gemeldet")
         reported = self.journal.reports_for(player_id, [turn]).get(turn, kind)
         button = webview.render_report(play_url(player_id), turn, reported, new_request_id())
-        return Response("200 OK", json.dumps({"melden": button, "hinweis": PLAY_NOTICES["gemeldet"]}, ensure_ascii=False), JSON_TYPE)
+        return Response("200 OK", json.dumps({"melden": button, "hinweis": u(PLAY_NOTICES["gemeldet"])}, ensure_ascii=False), JSON_TYPE)
 
     def client_error(self, form: Form, environ: Mapping[str, str]) -> Response:
         """Ein Fehler, den die Seite selbst meldet (Skriptfehler, Verbindungsabbruch). Nur fürs Protokoll."""
         request_id, kind = form.get("request_id"), form.get("art")
         if not REQUEST_ID.match(request_id) or kind not in journal.CLIENT_ERROR_KINDS:
-            raise HttpError("400 Bad Request", "Invalid error report.")
+            raise HttpError("400 Bad Request", u("Invalid error report."))
         if not self.journal.usable:
             raise HttpError("503 Service Unavailable", self.journal.problem)
         stored = self.journal.client_error(
@@ -994,7 +1018,7 @@ class App:
     def export(self, form: Form) -> Response:
         """Alles seit dem letzten Export als Datei (Entscheidung 209). Dieselbe request_id liefert dieselbe Datei."""
         if not REQUEST_ID.match(form.get("request_id")):
-            return self.settings_page(error="Form without a valid request_id. Please reload the page.", status="400 Bad Request")
+            return self.settings_page(error=u("Form without a valid request_id. Please reload the page."), status="400 Bad Request")
         if not self.journal.usable:
             return self.settings_page(error=self.journal.problem, status="503 Service Unavailable")
         return download(self.journal.export(form.get("request_id")))
@@ -1005,7 +1029,7 @@ class App:
         try:
             return download(self.journal.export_again(export_no))
         except KeyError:
-            raise HttpError("404 Not Found", "There is no such export.") from None
+            raise HttpError("404 Not Found", u("There is no such export.")) from None
 
     # --- Einstellungen: Schlüssel und Budget ---
 
@@ -1015,7 +1039,8 @@ class App:
         try:
             settings = llm.load_settings(self.settings_path)
         except (OSError, ValueError) as error:  # fehlende Rechte, falsches TOML oder Feld
-            return None, f"{self.settings_path.name} is not readable ({type(error).__name__}); playing without a game master."
+            return None, u("{file} is not readable ({error}); playing without a game master.", file=self.settings_path.name,
+                           error=type(error).__name__)
         return keys.effective_settings(settings, self.data_dir), None
 
     def file_settings(self) -> llm.ModelSettings | None:
@@ -1064,12 +1089,12 @@ class App:
         if path == "/werkstatt" and method == "GET":
             body = engine_web.overview(room, notice=notice, problems=self.room_problems,
                                        can_restart=Path("/.dockerenv").exists())
-            return Response("200 OK", page("Engine room", body))
+            return Response("200 OK", page(u("Engine room"), body))
         if path == "/werkstatt/regeln" and method == "GET":
-            return Response("200 OK", page("Rules · Engine room", engine_web.rules_page(room, notice=notice)))
+            return Response("200 OK", page(u("Rules · Engine room"), engine_web.rules_page(room, notice=notice)))
         if path == "/werkstatt/bilder" and method == "GET":  # decision 302
             body = engine_web.pictures_page(self.painter, notice=notice, reach=_comfy_answers())
-            return Response("200 OK", page("Pictures · Engine room", body))
+            return Response("200 OK", page(u("Pictures · Engine room"), body))
         picture = re.fullmatch(r"/werkstatt/bild/(leute|orte)/([a-z0-9_\-]{1,60})", path)
         if picture and method == "POST" and form.get("aktion") in ("nochmal", "loeschen"):
             kind, key = picture.groups()
@@ -1085,14 +1110,14 @@ class App:
             key = text.group(1)
             if method == "GET":
                 body = engine_web.text_page(room, key, notice=notice, version=query.get("version") or None)
-                return Response("200 OK", page(f"{engine.TEXTS[key].title} · Engine room", body))
+                return Response("200 OK", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body))
             if form.get("aktion") == "zuruecksetzen":
                 room.reset_text(key)
                 return redirect(f"/werkstatt/text/{key}?ok=zurueck")
             problem = room.save_text(key, form.get("text"))
             if problem:
                 body = engine_web.text_page(room, key, error=problem, draft=form.get("text"))
-                return Response("400 Bad Request", page(f"{engine.TEXTS[key].title} · Engine room", body))
+                return Response("400 Bad Request", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body))
             done = "gespeichert-neustart" if engine.TEXTS[key].restart else "gespeichert"
             return redirect(f"/werkstatt/text/{key}?ok={done}")
         rule = re.fullmatch(r"/werkstatt/regel/([a-z_.]+)", path)
@@ -1104,7 +1129,7 @@ class App:
             problem = room.set_value(key, form.get("wert"))
             if problem:
                 body = engine_web.rules_page(room, error=problem, failed=(key, form.get("wert")))
-                return Response("400 Bad Request", page("Rules · Engine room", body))
+                return Response("400 Bad Request", page(u("Rules · Engine room"), body))
             done = "gespeichert-neustart" if engine.KNOBS[key].kind == "language" else "gespeichert"  # decision 305
             return redirect(f"/werkstatt/regeln?ok={done}#{key}")
         back = form.get("zurueck")
@@ -1122,10 +1147,9 @@ class App:
         if path == "/werkstatt/neustart" and method == "POST" and Path("/.dockerenv").exists():
             # Docker starts the server again (restart: unless-stopped); a moment for this answer to go out first
             threading.Timer(1.0, os._exit, (0,)).start()
-            body = ('<div class="blatt schmal"><h1>Restarting</h1><p>The game server starts again with the saved data'
-                    ' files. <a href="/werkstatt">Back to the engine room</a> in a few seconds.</p></div>')
-            return Response("200 OK", page("Restarting", body))
-        raise HttpError("404 Not Found", "No such page in the engine room.")
+            body = (f'<div class="blatt schmal"><h1>{u("Restarting")}</h1><p>{u(RESTART_TEXT)}</p></div>')
+            return Response("200 OK", page(u("Restarting"), body))
+        raise HttpError("404 Not Found", u("No such page in the engine room."))
 
     def settings_page(self, *, notice: str | None = None, error: str | None = None, status: str = "200 OK") -> Response:
         settings, problem = self.model_settings()
@@ -1138,22 +1162,22 @@ class App:
 
         own = self.file_settings() if settings is not None else None
         if settings is None or own is None:
-            providers = f"<p>{e(problem or f'No settings: create {self.settings_path.name} in the data folder (template: modelle.example.toml). Until then there is no game master.')}</p>"
+            providers = f"<p>{e(problem or u('No settings: create {file} in the data folder (template: modelle.example.toml). Until then there is no game master.', file=self.settings_path.name))}</p>"
         else:
             rows = []
             for provider in own.provider:
                 state, tail = keys.key_state(provider.key_env, self.environ, self.keys)
-                shown = {"env": "from the environment", "file": f"set, ends in …{tail}", "missing": "missing"}[state]
+                shown = {"env": u("from the environment"), "file": u("set, ends in …{tail}", tail=tail), "missing": u("missing")}[state]
                 check = (
                     f'<form method="post" action="/einstellungen/pruefen" class="zeile">'
                     f'<input type="hidden" name="key_env" value="{e(provider.key_env)}">'
-                    '<button class="leise">Check</button></form>'
+                    f'<button class="leise">{u("Check")}</button></form>'
                     if state != "missing" else ""
                 )
                 delete = (
                     f'<form method="post" action="/einstellungen/schluessel" class="zeile">'
                     f'<input type="hidden" name="key_env" value="{e(provider.key_env)}">'
-                    '<input type="hidden" name="aktion" value="loeschen"><button class="leise">Delete</button></form>'
+                    f'<input type="hidden" name="aktion" value="loeschen"><button class="leise">{u("Delete")}</button></form>'
                     if state == "file" else ""
                 )
                 rows.append(
@@ -1161,33 +1185,34 @@ class App:
                     f'<p><span class="schluessel-{state}">{e(provider.key_env)}: {e(shown)}</span></p>'
                     f'<form method="post" action="/einstellungen/schluessel" class="zeile">'
                     f'<input type="hidden" name="key_env" value="{e(provider.key_env)}">'
-                    f'<input type="password" name="schluessel" autocomplete="off" maxlength="400" aria-label="Key for {e(provider.name)}"'
-                    f' placeholder="new key" required><button>Save</button></form>'
+                    f'<input type="password" name="schluessel" autocomplete="off" maxlength="400" aria-label="{e(u("Key for {name}", name=provider.name))}"'
+                    f' placeholder="{u("new key")}" required><button>{u("Save")}</button></form>'
                     f'<div class="zeile">{check}{delete}</div>{self.ping_line(provider.name)}</div>'
                 )
-            providers = "".join(rows) + '<p class="klein">A key from the environment comes before the stored one.</p>'
+            providers = "".join(rows) + f'<p class="klein">{u("A key from the environment comes before the stored one.")}</p>'
 
-        body = f"""<div class="blatt schmal"><h1>Settings</h1>
+        body = f"""<div class="blatt schmal"><h1>{u("Settings")}</h1>
 {f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}
 {f'<p class="fehler" role="alert">{e(error)}</p>' if error else ""}
-<section><h2>Keys</h2>{providers}</section>
+<section><h2>{u("Keys")}</h2>{providers}</section>
 {self.chain_section(settings, own) if settings is not None and own is not None else ""}
-<section><h2>Budget</h2>
-<p>This month (UTC): {euro(spent, 2)} · warning from {euro(budget.warn_eur)} · stop at {euro(budget.stop_eur)}</p>
+<section><h2>{u("Budget")}</h2>
+<p>{u("This month (UTC): {spent} · warning from {warn} · stop at {stop}", spent=euro(spent, 2), warn=euro(budget.warn_eur), stop=euro(budget.stop_eur))}</p>
 <form method="post" action="/einstellungen/budget" class="zeile">
-<label>Warning from € <input name="warn_eur" inputmode="decimal" value="{budget.warn_eur:g}" required></label>
-<label>Stop at € <input name="stop_eur" inputmode="decimal" value="{budget.stop_eur:g}" required></label>
-<button>Save</button></form></section>
+<label>{u("Warning from €")} <input name="warn_eur" inputmode="decimal" value="{budget.warn_eur:g}" required></label>
+<label>{u("Stop at €")} <input name="stop_eur" inputmode="decimal" value="{budget.stop_eur:g}" required></label>
+<button>{u("Save")}</button></form></section>
 {self.journal_section()}
 {version_section(self.environ)}</div>"""
-        return Response(status, page("Settings", body))
+        return Response(status, page(u("Settings"), body))
 
     def ping_line(self, name: str) -> str:
         """Ergebnis der letzten Prüfung dieses Anbieters, seit dem Start des Servers, und ob er gerade ruht."""
         left = llm.RESTING.get(name, 0) - time.monotonic()
         rest = (
-            f'<p class="pruefung schlecht" role="status">Resting for {math.ceil(left / 60)} more min after a failure;'
-            " until then the others go first.</p>"
+            '<p class="pruefung schlecht" role="status">'
+            + u("Resting for {minutes} more min after a failure; until then the others go first.", minutes=math.ceil(left / 60))
+            + "</p>"
             if left > 0 else ""
         )
         if name not in self.pings:
@@ -1195,7 +1220,7 @@ class App:
         at, result = self.pings[name]
         took = f", {result.duration_ms / 1000:.1f} s" if result.duration_ms else ""
         return (
-            f'<p class="pruefung {"gut" if result.ok else "schlecht"}" role="status">Checked {at:%H:%M} UTC: '
+            f'<p class="pruefung {"gut" if result.ok else "schlecht"}" role="status">{u("Checked {time} UTC:", time=f"{at:%H:%M}")} '
             f"{e(result.text)}{took}</p>{rest}"
         )
 
@@ -1212,14 +1237,14 @@ class App:
                         )
                 except Exception:  # die Prüfung ist nur ein Hinweis; der Schlüssel ist trotzdem gespeichert
                     traceback.print_exc()
-                    result = llm.PingResult(False, "Check failed (internal error)", None, 0)
+                    result = llm.PingResult(False, u("Check failed (internal error)"), None, 0)
                 self.pings[provider.name] = (self.now(), result)
 
     def check_provider(self, form: Form) -> Response:
         settings, _ = self.model_settings()
         key_env = form.get("key_env")
         if settings is None or key_env not in {p.key_env for p in settings.provider}:
-            return self.settings_page(error="Unknown provider.", status="400 Bad Request")
+            return self.settings_page(error=u("Unknown provider."), status="400 Bad Request")
         self.ping(settings, key_env)
         return redirect("/einstellungen?ok=geprueft")
 
@@ -1240,23 +1265,22 @@ class App:
                 for name, models in groups
             )
             selects.append(
-                f'<label>Slot {number} <select name="platz{number}"><option value="">as in {e(self.settings_path.name)}'
+                f'<label>{u("Slot {number}", number=number)} <select name="platz{number}"><option value="">'
+                f'{e(u("as in {file}", file=self.settings_path.name))}'
                 f"</option>{options}</select></label>"
             )
         counts = [f"{name} {len(self.model_lists[name])}" for name, _ in groups if name in self.model_lists]
-        loaded = "Loaded: " + ", ".join(counts) if counts else "No lists loaded yet; only the model from the file can be chosen."
+        loaded = u("Loaded: {lists}", lists=", ".join(counts)) if counts else u("No lists loaded yet; only the model from the file can be chosen.")
         now = "".join(
             f"<li>{e(p.name)}: {e(p.model)}{e(price(llm.ModelOption(p.model, p.input_eur_per_million, p.output_eur_per_million)))}"
             f"{self.ping_line(p.name)}</li>" for p in settings.provider
         )
-        return f"""<section><h2>Rotation</h2>
-<form method="post" action="/einstellungen/kette" class="kette">{"".join(selects)}<button>Save</button></form>
-<form method="post" action="/einstellungen/modelle" class="zeile"><button class="leise">Load models</button>
+        return f"""<section><h2>{u("Rotation")}</h2>
+<form method="post" action="/einstellungen/kette" class="kette">{"".join(selects)}<button>{u("Save")}</button></form>
+<form method="post" action="/einstellungen/modelle" class="zeile"><button class="leise">{u("Load models")}</button>
 <span class="klein">{loaded}</span></form>
-<p>The chain as it applies now, in order:</p><ol class="klein">{now}</ol>
-<p class="klein">You can choose from the model list of every provider with a key; at OpenRouter only models that
-can do strict JSON, prices in euros per million tokens (input/output) including the fee. After the chosen slots come the
-other providers from {e(self.settings_path.name)}. A model that was not in the stress test may choose worse.</p>
+<p>{u("The chain as it applies now, in order:")}</p><ol class="klein">{now}</ol>
+<p class="klein">{u(CHAIN_HELP, file=e(self.settings_path.name))}</p>
 </section>"""
 
     def set_chain(self, form: Form) -> Response:
@@ -1270,7 +1294,7 @@ other providers from {e(self.settings_path.name)}. A model that was not in the s
             name, _, model = value.partition("|")
             option = next((o for o in self.model_options(providers[name]) if o.model == model), None) if name in providers else None
             if option is None:
-                return self.settings_page(error=f"Slot {number}: the provider does not know this model.", status="400 Bad Request")
+                return self.settings_page(error=u("Slot {number}: the provider does not know this model.", number=number), status="400 Bad Request")
             chain.append(keys.ChainSlot(
                 provider=name, model=model,
                 input_eur_per_million=option.input_eur_per_million, output_eur_per_million=option.output_eur_per_million,
@@ -1282,28 +1306,33 @@ other providers from {e(self.settings_path.name)}. A model that was not in the s
     def journal_section(self) -> str:
         """Protokoll: was seit dem letzten Export dazukam, Export als Datei."""
         if not self.journal.usable:
-            return f'<section><h2>Log</h2><p class="fehler">{e(self.journal.problem)}</p></section>'
+            return f'<section><h2>{u("Log")}</h2><p class="fehler">{e(self.journal.problem)}</p></section>'
         open_ = self.journal.pending()
         last = (
-            f"Last export: no. {open_.last_export_no}, {e(shown_time(open_.last_export_at))}"
-            f' · <a href="/einstellungen/export/{open_.last_export_no}">download again</a>'
-            if open_.last_export_no else "No export yet."
+            u("Last export: no. {number}, {time}", number=open_.last_export_no, time=e(shown_time(open_.last_export_at)))
+            + f' · <a href="/einstellungen/export/{open_.last_export_no}">{u("download again")}</a>'
+            if open_.last_export_no else u("No export yet.")
         )
-        return f"""<section><h2>Log</h2>
-<p>Since the last export: {count(open_.calls, "model call", "model calls")}, {count(open_.reports, "report", "reports")}, {count(open_.client_errors, "browser error", "browser errors")}, from {count(open_.sessions, "session", "sessions")}.</p>
+        since = u(
+            "Since the last export: {calls}, {reports}, {errors}, from {sessions}.",
+            calls=count(open_.calls, u("model call"), u("model calls")),
+            reports=count(open_.reports, u("report"), u("reports")),
+            errors=count(open_.client_errors, u("browser error"), u("browser errors")),
+            sessions=count(open_.sessions, u("session"), u("sessions")),
+        )
+        return f"""<section><h2>{u("Log")}</h2>
+<p>{since}</p>
 <p class="klein">{last}</p>
 <form method="post" action="/einstellungen/export" class="zeile"><input type="hidden" name="request_id" value="{new_request_id()}">
-<button>Export</button></form>
-<p class="klein">For each model call the prompt, answer, duration and errors, never a key; also your reports and errors from the
-browser. Everything stays {journal.KEEP.days} days. A session is play between breaks of more than
-{int(journal.SESSION_PAUSE.total_seconds() // 60)} minutes. The file belongs in your <b>private</b> repo, never the public one.</p>
+<button>{u("Export")}</button></form>
+<p class="klein">{u(LOG_HELP, days=journal.KEEP.days, minutes=int(journal.SESSION_PAUSE.total_seconds() // 60))}</p>
 </section>"""
 
     def set_key(self, form: Form) -> Response:
         settings, _ = self.model_settings()
         key_env = form.get("key_env")
         if settings is None or key_env not in {p.key_env for p in settings.provider}:
-            return self.settings_page(error="Unknown provider.", status="400 Bad Request")
+            return self.settings_page(error=u("Unknown provider."), status="400 Bad Request")
         with self.lock:
             if form.get("aktion") == "loeschen":
                 self.keys.delete(key_env)
@@ -1323,7 +1352,7 @@ browser. Everything stays {journal.KEEP.days} days. A session is play between br
             budget = llm.BudgetSettings(warn_eur=warn, stop_eur=stop)
         except (ValueError, ValidationError):
             return self.settings_page(
-                error="Budget: two numbers in euros, stop above 0, warning not above the stop.",
+                error=u("Budget: two numbers in euros, stop above 0, warning not above the stop."),
                 status="400 Bad Request",
             )
         with self.lock:
@@ -1342,7 +1371,7 @@ def sheet_from(form: Form) -> character.CharacterSheet:
         try:
             attributes[attribute] = int(form.get(f"attr_{attribute}", str(rules.START_ATTRIBUTE)))
         except ValueError:
-            raise cli.InputError(f"{title}: please enter a whole number.") from None
+            raise cli.InputError(u("{title}: please enter a whole number.", title=title)) from None
     return character.CharacterSheet(
         name=name,
         attributes=attributes,
@@ -1430,16 +1459,16 @@ def read_form(environ: Mapping) -> Form:
     try:
         length = int(environ.get("CONTENT_LENGTH") or 0)
     except ValueError:
-        raise HttpError("400 Bad Request", "Invalid length.") from None
+        raise HttpError("400 Bad Request", u("Invalid length.")) from None
     if length < 0 or length > MAX_BODY:
-        raise HttpError("413 Content Too Large", "Input too large.")
+        raise HttpError("413 Content Too Large", u("Input too large."))
     if environ.get("CONTENT_TYPE", "").split(";")[0].strip().lower() != "application/x-www-form-urlencoded":
-        raise HttpError("415 Unsupported Media Type", "Forms only.")
+        raise HttpError("415 Unsupported Media Type", u("Forms only."))
     try:
         text = environ["wsgi.input"].read(length).decode("utf-8")
         return Form(parse_qs(text, keep_blank_values=True, max_num_fields=MAX_FIELDS))
     except (UnicodeDecodeError, ValueError):
-        raise HttpError("400 Bad Request", "Form not readable.") from None
+        raise HttpError("400 Bad Request", u("Form not readable.")) from None
 
 
 def wants_stream(environ: Mapping[str, str]) -> bool:
@@ -1487,10 +1516,10 @@ def version_section(environ: Mapping[str, str]) -> str:
     commit = environ.get("VALAR_VERSION", "").strip()
     built = environ.get("VALAR_BUILT", "").strip()
     if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
-        return '<section><h2>Version</h2><p class="klein">Development: started without a CI build.</p></section>'
+        return f'<section><h2>Version</h2><p class="klein">{u("Development: started without a CI build.")}</p></section>'
     when = ""
     try:
-        when = " of " + datetime.strptime(built, "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d, %H:%M UTC")
+        when = u(" of {time}", time=datetime.strptime(built, "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%d, %H:%M UTC"))
     except ValueError:
         pass
     return (
@@ -1524,7 +1553,7 @@ def price(option: llm.ModelOption) -> str:
     if option.input_eur_per_million is None or option.output_eur_per_million is None:
         return ""
     if not option.input_eur_per_million and not option.output_eur_per_million:
-        return " · free"
+        return " · " + u("free")
     return f" · {option.input_eur_per_million:.2f}/{option.output_eur_per_million:.2f} €"
 
 
@@ -1544,7 +1573,13 @@ def redirect(location: str) -> Response:
 def error_response(status: str, message: str, as_json: bool) -> Response:
     if as_json:
         return Response(status, json.dumps({"fehler": message}, ensure_ascii=False), JSON_TYPE)
-    return Response(status, page("Error", f'<div class="blatt schmal"><h1>Error</h1><p>{e(message)}</p></div>'))
+    return Response(status, page(u("Error"), f'<div class="blatt schmal"><h1>{u("Error")}</h1><p>{e(message)}</p></div>'))
+
+
+def shown_notice(notices: Mapping[str, str], key: str) -> str | None:
+    """The notice for `?ok=`, in the game's language; None for an unknown key."""
+    text = notices.get(key)
+    return u(text) if text else None
 
 
 def _comfy_answers() -> str | None:
@@ -1567,14 +1602,14 @@ def _with_ok(url: str, ok: str) -> str:
 
 def page(title: str, body: str, kind: str = "seite-blatt") -> str:
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<html lang="{"de" if german() else "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light"><meta name="theme-color" content="#1d1712">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/symbol-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><script src="/app.js" defer></script></head>
-<body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">Characters</a><a href="/werkstatt">Engine</a><a href="/einstellungen">Settings</a></nav>
+<body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
 {body}</body></html>"""
 
 
