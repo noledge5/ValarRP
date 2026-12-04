@@ -17,6 +17,7 @@ import zlib
 from valar import places, queries, rules, schedule
 from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
+from valar.setting import shown
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # Tokens für Weltwissen je Zug (Entscheidung 138, Vorschlag)
@@ -565,7 +566,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     if status.duel:  # decision 268
         lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn is one exchange: tell the"
                      " character's move up to the moment it lands and propose the roll against the opponent, on a"
-                     " magic effect with the formula used (or Athletics to dodge); the code counts the score.")
+                     f" magic effect with the formula used (or {shown('Athletics')} to dodge); the code counts the score.")
     if status.demerits:  # decision 265
         lines.append(f"Demerits: {status.demerits} (three bring a detention)")
     if status.magic is not None:  # decision 255

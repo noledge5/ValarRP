@@ -367,7 +367,8 @@ def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: C
                                              f" {effect.reason}"[:300]))
         elif isinstance(effect, AddAppointment) and effect.kind == "detention":
             out.append(AddTalk(day=day, text=f"{name} has earned a detention."))
-        elif isinstance(effect, SetAppointment) and effect.status == "missed" and effect.what.startswith("Detention"):
+        elif isinstance(effect, SetAppointment) and effect.status == "missed" and (effect.what.startswith("Detention")
+                or (content.detention is not None and effect.what == content.detention.what)):
             out.append(AddTalk(day=day, text=f"{name} skipped detention."))
         elif isinstance(effect, AddMark) and effect.kind == "exam" and effect.score in (0, 4):
             word = "did brilliantly in" if effect.score == 4 else "failed"
