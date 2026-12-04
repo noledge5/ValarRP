@@ -1024,3 +1024,16 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        its history).
      - Bench (Grok, German, the author's engine room; punch, insolent, seduce, mock, borrow, outcast): the same checks
        hold as with the author's version (9 of 9); the people talk and act more like people.
+
+308. **The setting's data in German** (the author, asked whether skill and kit names should follow: "yes do it").
+     - Beside the data files, `valar/settings/academy/german.yaml` maps the English text of the shown fields to German:
+       attributes, skills and their groups, formulas, weather, storm-burn, states, weekdays, kits, families, item
+       titles, terms, the timetable, Circle effects and colours, place descriptions, and the cast's titles and
+       descriptions. In a German game (305) the loader lays it over the data; ids stay. Names of people and places
+       stay as written. A text the author changed in the engine room is not in the table and stays as written.
+     - What only the model reads (inner life of the cast, thread truths, the wiki, world.md) stays English; the model
+       tells it in the game's language anyway.
+     - Skills the code names (`BODY_SKILL`, `WORD_SKILLS`, `CONFESSION_SKILLS`, the duel line) and the skill names in
+       the storyteller's prompt, also the author's own version, follow the German names. Titles grow with the year in
+       German too ("Erstjahr" becomes "Zweitjahr").
+     - A save begun in English keeps what it already stored (marks, appointments) in English.

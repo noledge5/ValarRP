@@ -218,6 +218,48 @@ OWN_DATA = ("rules.yaml", "content.yaml")
 OWN_LOADED: dict[str, str] = {}  # the author's data files in use since the start: name -> their text
 OWN_PROBLEMS: dict[str, str] = {}  # the author's data files that could not be used at the start: name -> why
 
+# Decision 308: the setting's data in German. german.yaml beside the data files maps the English text of the fields
+# below to German; a field whose text the author changed in the engine room is not in the table and stays as written.
+GERMAN_FILE = "german.yaml"
+GERMAN_FIELDS = {
+    "rules.yaml": (
+        ("attributes", "*", "name"), ("skills", "*", "name"), ("skills", "*", "group"), ("weather", "*", "name"),
+        ("magic", "burn", "*", "name"), ("magic", "burn", "*", "text"), ("formulas", "*", "name"),
+        ("formulas", "*", "description"), ("names", "hunger", "*"), ("names", "exhaustion", "*"),
+        ("names", "attitude", "*"), ("names", "wealth", "*")),
+    "content.yaml": (
+        ("weekdays", "*"), ("start_kits", "*", "name"), ("start_kits", "*", "description"), ("families", "*", "name"),
+        ("families", "*", "description"), ("titles", "*"), ("year", "terms", "*", "name"), ("year", "end_feast"),
+        ("detention", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
+        ("timetable", "*", "what"), ("locations", "*", "description"), ("cast", "*", "title"),
+        ("cast", "*", "description")),
+}
+TRANSLATED: dict[str, str] = {}  # English -> German, for what the game shows in German since the start
+
+
+def shown(english: str) -> str:
+    """A name from the data as the game shows it: German when the data is German (decision 308)."""
+    return TRANSLATED.get(english, english)
+
+
+def in_german(data: Any, path: tuple[str, ...], table: dict[str, str]) -> Any:
+    """`data` with the text at `path` ("*": every entry) put into German where the table has it."""
+    if not path:
+        return table.get(data, data) if isinstance(data, str) else data
+    key, rest = path[0], path[1:]
+    if key == "*":
+        if isinstance(data, dict):
+            return {k: in_german(v, rest, table) for k, v in data.items()}
+        return [in_german(v, rest, table) for v in data] if isinstance(data, list) else data
+    if isinstance(data, dict) and key in data:
+        return {**data, key: in_german(data[key], rest, table)}
+    return data
+
+
+def german_table(folder: Path) -> dict[str, str]:
+    path = folder / GERMAN_FILE
+    return {str(k): str(v) for k, v in (_read(path) or {}).items()} if path.is_file() else {}
+
 
 def own_data_dir() -> Path | None:
     """Where the engine room keeps the author's own data files (decision 301), if the data folder is known."""
@@ -258,6 +300,12 @@ def load(name: str | None = None) -> Setting:
         chosen = chosen_language() if name == DEFAULT_SETTING else None
         if chosen:  # decision 305: the language picked in the engine room wins over the data file's
             data["rules.yaml"] = {**data["rules.yaml"], "language": chosen}
+        if name == DEFAULT_SETTING and data["rules.yaml"].get("language") == "German":  # decision 308
+            table = german_table(folder)
+            for file_name, paths in GERMAN_FIELDS.items():
+                for path in paths:
+                    data[file_name] = in_german(data[file_name], path, table)
+            TRANSLATED.update(table)
         return Setting(
             name=name, rules=data["rules.yaml"], content=data["content.yaml"],
             world=world.read_text(encoding="utf-8").strip() if world.exists() else "",

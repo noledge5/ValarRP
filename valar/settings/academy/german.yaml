@@ -1,0 +1,297 @@
+# German versions of the shown texts of the data (decision 308): English text -> German text.
+# The loader lays them over rules.yaml and content.yaml when the game is German; see valar/setting.py, GERMAN_FIELDS.
+# English -> German game-data strings
+
+# attributes.*.name
+"Strength": "Stärke"
+"Dexterity": "Geschick"
+"Constitution": "Konstitution"
+"Intelligence": "Intelligenz"
+"Wisdom": "Weisheit"
+"Charisma": "Charisma"
+
+# skills.*.name
+"Force": "Kraft"
+"Ember": "Glut"
+"Shield": "Schild"
+"Lifeflow": "Lebensfluss"
+"Sensing": "Spüren"
+"Magic Theory": "Magietheorie"
+"Crystal Lore": "Kristallkunde"
+"Storm Lore": "Sturmkunde"
+"Brewing": "Brauen"
+"Healing": "Heilkunde"
+"Beast Lore": "Tierkunde"
+"History and Politics": "Geschichte und Politik"
+"Persuasion": "Überreden"
+"Deception": "Täuschen"
+"Intimidation": "Einschüchtern"
+"Insight": "Menschenkenntnis"
+"Athletics": "Athletik"
+"Acrobatics": "Akrobatik"
+"Stealth": "Schleichen"
+"Perception": "Wahrnehmung"
+"Sleight of Hand": "Fingerfertigkeit"
+"Locks and Latches": "Schlösser und Riegel"
+
+# skills.*.group
+"Effects": "Wirkungen"
+"Study": "Studium"
+"People": "Menschen"
+"Body": "Körper"
+"Mischief": "Unfug"
+
+# weather.*.name
+"Clear, cold autumn sky": "Klarer, kalter Herbsthimmel"
+"Mist rising off the lake": "Nebel steigt vom See auf"
+"Steady rain lashing the towers": "Stetiger Regen peitscht gegen die Türme"
+"Howling wind off the lake": "Heulender Wind vom See"
+"A storm over the lake, the air crackling with charge": "Ein Sturm über dem See, die Luft knistert vor Ladung"
+
+# magic.burn.*.name
+"Burned out": "Ausgebrannt"
+"Frost-mark": "Frostmal"
+"Tremors": "Zittern"
+"Fever": "Fieber"
+"Nosebleed": "Nasenbluten"
+
+# magic.burn.*.text
+"The storm tears through you. You collapse with frost-flowers spreading over your skin and wake hours later in the infirmary, weaker for good.": "Der Sturm reißt durch dich hindurch. Du brichst zusammen, Eisblumen breiten sich über deine Haut, und Stunden später erwachst du im Krankensaal, für immer geschwächt."
+"White frost-flowers bloom across your hand and wrist and do not fade; your fingers will not stop shaking.": "Weiße Eisblumen blühen über Hand und Handgelenk und verblassen nicht; deine Finger hören nicht auf zu zittern."
+"Your hands shake and your teeth chatter; fine work is hopeless until you have slept.": "Deine Hände zittern, deine Zähne klappern; feine Arbeit ist hoffnungslos, bis du geschlafen hast."
+"Heat floods you and the room swims; you feel ill until you have slept.": "Hitze durchflutet dich, der Raum verschwimmt; dir ist übel, bis du geschlafen hast."
+"Blood runs from your nose and your head pounds, but it passes.": "Blut läuft dir aus der Nase und dein Kopf hämmert, aber es geht vorüber."
+
+# formulas.*.name
+"Push": "Stoß"
+"Featherlift": "Federheben"
+"Snap": "Knacks"
+"Spark": "Funke"
+"Glow": "Schein"
+"Warmth": "Wärme"
+"Flare": "Gleißen"
+"Ward Palm": "Schildhand"
+"Still Air": "Stille Luft"
+"Seal": "Siegel"
+"Calm": "Ruhe"
+"Quicken": "Beleben"
+"Mend": "Flicken"
+"Feel the Weave": "Das Gewebe fühlen"
+"Echo": "Echo"
+"Find": "Finden"
+
+# formulas.*.description
+"A shove of force from the open hand: a door, a chair, a person off balance.": "Ein Kraftstoß aus der offenen Hand: eine Tür, ein Stuhl, ein Mensch aus dem Gleichgewicht."
+"Lift something no heavier than a full bucket and hold it in the air for a few breaths.": "Etwas, das nicht schwerer ist als ein voller Eimer, anheben und ein paar Atemzüge lang in der Luft halten."
+"Break something small and brittle at a distance: a lock spring, a slate, a bone.": "Etwas Kleines, Sprödes auf Abstand zerbrechen: eine Schlossfeder, eine Schiefertafel, einen Knochen."
+"A spark from the fingertip: lights a wick, a pipe, dry straw.": "Ein Funke von der Fingerspitze: entzündet einen Docht, eine Pfeife, trockenes Stroh."
+"A steady light in the palm, bright as a candle, for as long as one keeps the focus.": "Ein ruhiges Licht in der Handfläche, hell wie eine Kerze, solange man die Konzentration hält."
+"Warm the hands, a cup, a stone or a frozen latch.": "Wärmt die Hände, einen Becher, einen Stein oder einen gefrorenen Riegel."
+"A blinding white flash that leaves everyone near seeing spots.": "Ein blendend weißer Blitz, nach dem jeder in der Nähe Flecken sieht."
+"A hand-wide shield before the palm that turns a blow, a stone or a spark.": "Ein handbreiter Schild vor der Handfläche, der einen Schlag, einen Stein oder einen Funken ablenkt."
+"Stop a draught, muffle a sound or keep smoke off for a while.": "Hält eine Weile lang Zugluft auf, dämpft ein Geräusch oder hält Rauch fern."
+"Ward a door or a box shut so that only force or a counter-ward opens it.": "Versiegelt eine Tür oder eine Kiste, sodass nur Gewalt oder ein Gegenschutz sie öffnet."
+"Slow a racing heart, soothe a frightened beast or a panicking friend.": "Verlangsamt ein rasendes Herz, beruhigt ein verängstigtes Tier oder einen Freund in Panik."
+"Wake a seed, freshen a wilted herb, or chase sleep from a tired body for an hour.": "Weckt einen Samen, belebt ein welkes Kraut oder vertreibt für eine Stunde den Schlaf aus einem müden Körper."
+"Close a small wound, a split lip or a cut hand; nothing deeper.": "Schließt eine kleine Wunde, eine aufgeplatzte Lippe oder eine Schnittwunde an der Hand; nichts Tieferes."
+"Feel charge nearby: a ward, a charged crystal, someone drawing.": "Spürt Ladung in der Nähe: einen Schutz, einen geladenen Kristall, jemanden, der schöpft."
+"Hear what was said in a room in the last few minutes, faintly, as through a wall.": "Hört, was in den letzten Minuten in einem Raum gesagt wurde, leise, wie durch eine Wand."
+"Feel the direction of a lost thing one has held before.": "Spürt die Richtung eines verlorenen Gegenstands, den man schon einmal in der Hand hatte."
+
+# names.hunger.*
+"Fed": "Satt"
+"Hungry": "Hungrig"
+"Thin": "Abgemagert"
+"Starving": "Verhungernd"
+"Wasting": "Ausgezehrt"
+
+# names.exhaustion.*
+"Rested": "Ausgeruht"
+"Tired": "Müde"
+"Overtired": "Übermüdet"
+"Exhausted": "Erschöpft"
+"Spent": "Am Ende"
+
+# names.attitude.*
+"hostile": "feindselig"
+"wary": "misstrauisch"
+"neutral": "neutral"
+"fond": "zugetan"
+"close": "vertraut"
+
+# names.wealth.*
+"destitute": "mittellos"
+"poor": "arm"
+"getting by": "kommt zurecht"
+"well-off": "wohlhabend"
+"rich": "reich"
+
+# weekdays.*
+"Monday": "Montag"
+"Tuesday": "Dienstag"
+"Wednesday": "Mittwoch"
+"Thursday": "Donnerstag"
+"Friday": "Freitag"
+"Saturday": "Samstag"
+"Sunday": "Sonntag"
+
+# start_kits.*.name
+"Old family": "Alte Familie"
+"Storm-born": "Sturmgeboren"
+"Church ward": "Mündel der Kirche"
+"Merchant's child": "Kaufmannskind"
+
+# start_kits.*.description
+"A full purse, the family focus crystal, and a name the teachers already know.": "Ein voller Geldbeutel, der Fokuskristall der Familie und ein Name, den die Lehrer schon kennen."
+"Nobody in your family has the gift. A scholarship pays the fees; your mother's letter is in your pocket.": "Niemand in deiner Familie hat die Gabe. Ein Stipendium zahlt das Schulgeld; der Brief deiner Mutter steckt in deiner Tasche."
+"Raised by the Church of the First Storm: little money, plain clothes, and a sister who expects letters.": "Aufgewachsen bei der Kirche des Ersten Sturms: wenig Geld, schlichte Kleider und eine Schwester, die Briefe erwartet."
+"A League family: some money, a pocket knife, and sweets enough to buy a few friends.": "Eine Familie der Liga: etwas Geld, ein Taschenmesser und genug Süßigkeiten, um sich ein paar Freunde zu kaufen."
+
+# families.*.name
+"Wizarding family": "Magierfamilie"
+"Old house": "Altes Haus"
+"Guild child": "Gildenkind"
+
+# families.*.description
+"An ordinary family; the gift woke after the century storm. Nobody at home knows what to make of it, and the old houses look down on you.": "Eine gewöhnliche Familie; die Gabe erwachte nach dem Jahrhundertsturm. Zu Hause weiß niemand, was er davon halten soll, und die alten Häuser sehen auf dich herab."
+"Your parents draw too. They have opinions about Circles and teachers, and letters from home come with advice.": "Deine Eltern schöpfen auch. Sie haben Meinungen über Zirkel und Lehrer, und Briefe von zu Hause kommen mit Ratschlägen."
+"An old dynasty of drawers. The name opens doors, makes enemies, and comes with expectations you did not choose.": "Ein altes Geschlecht von Schöpfern. Der Name öffnet Türen, schafft Feinde und bringt Erwartungen mit, die du dir nicht ausgesucht hast."
+"Your family serves the crystal guild, which paid for your place and expects something back when you graduate.": "Deine Familie dient der Kristallgilde, die deinen Platz bezahlt hat und nach deinem Abschluss eine Gegenleistung erwartet."
+"Raised in a church house. The church let you go to the academy and keeps an eye on you through the chaplain.": "Aufgewachsen in einem Kirchenhaus. Die Kirche hat dich an die Akademie gehen lassen und behält dich über den Kaplan im Auge."
+
+# titles.*
+"family focus crystal": "Fokuskristall der Familie"
+"signet ring": "Siegelring"
+"letter from home": "Brief von zu Hause"
+"honey sweets": "Honigbonbons"
+"prayer beads": "Gebetsperlen"
+"pocket knife": "Taschenmesser"
+
+# year.terms.*.name
+"Autumn term": "Herbsttrimester"
+"Winter term": "Wintertrimester"
+"Summer term": "Sommertrimester"
+
+# year.end_feast
+"End-of-year feast: the Circle Cup is awarded": "Jahresabschlussfest: der Zirkelpokal wird verliehen"
+
+# detention.what
+"Detention: scrubbing cauldrons in the Brewing Cellar under Grimm's lantern": "Nachsitzen: Kessel schrubben im Brewing Cellar unter Grimms Laterne"
+
+# circles.*.effect
+
+# circles.*.colours
+"iron grey and white": "Eisengrau und Weiß"
+"red and gold": "Rot und Gold"
+"slate blue": "Schieferblau"
+"green and bronze": "Grün und Bronze"
+"violet and silver": "Violett und Silber"
+
+# circles.*.reputation
+"bold and loud, first into any fight; many become war-mages for the princes": "kühn und laut, als Erste in jedem Kampf; viele werden Kriegsmagier der Fürsten"
+"proud, quick-tempered and ambitious; the merchant League courts them": "stolz, aufbrausend und ehrgeizig; die Kaufmannsliga umwirbt sie"
+"steady, loyal keepers of rules; the church trusts them most": "beständig, treue Hüter der Regeln; die Kirche vertraut ihnen am meisten"
+"kind and stubborn, healers and brewers; many of them storm-born": "gutherzig und stur, Heiler und Brauer; viele von ihnen sturmgeboren"
+"watchful, clever and secretive; the crystal guild's favourites": "wachsam, klug und verschwiegen; die Lieblinge der Kristallgilde"
+
+# timetable.*.what
+"Formulae": "Formelkunde"
+"History of the Realms": "Geschichte der Reiche"
+"Wardcraft": "Schutzkunst"
+"Lifeflow and Healing": "Lebensfluss und Heilkunde"
+"Ember Arts": "Glutkunst"
+"Breakfast": "Frühstück"
+"Lunch": "Mittagessen"
+"Supper": "Abendessen"
+"Arrival: the ferry crossing and the climb up the Hundred Steps": "Ankunft: die Überfahrt mit der Fähre und der Aufstieg über die Hundred Steps"
+"Opening Feast and the Trial of the Circles": "Eröffnungsfest und die Zirkelprobe"
+"Storm watch: the first autumn storm over the lake": "Sturmwache: der erste Herbststurm über dem See"
+"Free afternoon: students walk the shore and the woods until supper": "Freier Nachmittag: die Studenten streifen bis zum Abendessen am Ufer und durch die Wälder"
+"Village afternoon: first-years may take the ferry to Kesselhaven": "Dorfnachmittag: die Erstjährigen dürfen mit der Fähre nach Kesselhaven"
+
+# locations.*.description
+"A stone jetty under the crag, lanterns on poles, the black lake slapping at the steps. The Hundred Steps climb from here to the gate.": "Ein steinerner Anleger unter der Klippe, Laternen auf Pfählen, der schwarze See klatscht gegen die Stufen. Von hier steigen die Hundred Steps hinauf zum Tor."
+"The courtyard inside the gate of Sturmfels: wet flagstones, five towers around it, crystal lamps humming on the walls.": "Der Hof hinter dem Tor von Sturmfels: nasse Steinplatten, fünf Türme ringsum, Kristalllampen summen an den Mauern."
+"The great hall: five long tables under the Circle banners, a ceiling of glass where the clouds race, and the storm-glass on its plinth by the high table.": "Die große Halle: fünf lange Tische unter den Bannern der Zirkel, eine Decke aus Glas, über die die Wolken jagen, und das Sturmglas auf seinem Sockel neben der Lehrertafel."
+"Three floors of shelves around a well of light, ladders on rails, a librarian's desk, and an iron door at the back.": "Drei Stockwerke voller Regale um einen Lichtschacht, Leitern auf Schienen, ein Bibliothekarspult und hinten eine eiserne Tür."
+"The locked section behind the iron door: chained books, cold air, and shelves that seem longer than the room.": "Die verschlossene Abteilung hinter der eisernen Tür: angekettete Bücher, kalte Luft und Regale, die länger scheinen als der Raum."
+"Tiered benches carved with generations of initials, a map of the realms on the wall, and a lectern that has seen many tired students.": "Ansteigende Bänke, in die Generationen ihre Initialen geritzt haben, eine Karte der Reiche an der Wand und ein Pult, das viele müde Studenten gesehen hat."
+"A round tower room with chalk circles on the floor, scorch marks on the walls, and a rack of focus crystals behind glass.": "Ein runder Turmraum mit Kreidekreisen auf dem Boden, Brandspuren an den Wänden und einem Gestell mit Fokuskristallen hinter Glas."
+"A bare hall with sand on the floor, warded pillars, padded targets, and a gallery where older students watch and jeer.": "Eine kahle Halle mit Sand auf dem Boden, geschützten Säulen, gepolsterten Zielen und einer Galerie, von der ältere Studenten zusehen und johlen."
+"Vaulted, warm and steaming: copper kettles, shelves of jars, and a smell of herbs, sulphur and something burnt.": "Gewölbt, warm und dampfend: Kupferkessel, Regale voller Gläser und ein Geruch nach Kräutern, Schwefel und etwas Verbranntem."
+"Clean white beds, herb bundles drying from the beams, and a cabinet of draughts with a very good lock.": "Saubere weiße Betten, Kräuterbündel, die an den Balken trocknen, und ein Schrank voller Tränke mit einem sehr guten Schloss."
+"The highest tower: an open platform with brass instruments, lightning rods, and the whole lake below. The wind never stops here.": "Der höchste Turm: eine offene Plattform mit Messinginstrumenten, Blitzableitern und dem ganzen See darunter. Hier hört der Wind nie auf."
+"A guarded chamber deep in the rock, where crystals glow in racks and teachers keep the school's charge.": "Eine bewachte Kammer tief im Fels, wo Kristalle in Gestellen glühen und die Lehrer die Ladung der Schule verwahren."
+"The sealed wing: a bricked-up corridor with a newer door in it, a warning painted in red, and a draught that smells of ozone.": "Der versiegelte Flügel: ein zugemauerter Gang mit einer neueren Tür darin, eine rot gemalte Warnung und ein Luftzug, der nach Ozon riecht."
+"Pens and stables at the edge of the moor below the walls, where the warden keeps charged beasts. Something large breathes in the dark stall.": "Gehege und Ställe am Rand des Moors unterhalb der Mauern, wo der Wildhüter geladene Tiere hält. Im dunklen Stall atmet etwas Großes."
+"High in the grey tower: iron braziers, battered armchairs, trophies from duels, and a window that rattles in every wind.": "Hoch oben im grauen Turm: eiserne Kohlebecken, abgewetzte Sessel, Trophäen aus Duellen und ein Fenster, das bei jedem Wind klappert."
+"A warm room of red hangings and gold-leafed beams, a fire that never quite goes out, and portraits of famous alumni.": "Ein warmer Raum mit roten Behängen und vergoldeten Balken, einem Feuer, das nie ganz ausgeht, und Porträts berühmter Absolventen."
+"Slate floor, blue rugs, a long table with a rota of chores pinned to it, and wards humming quietly in the walls.": "Schieferboden, blaue Teppiche, ein langer Tisch mit angehefteter Dienstliste und Schutzzauber, die leise in den Wänden summen."
+"Low and green, full of potted plants, mismatched cushions, a kettle always on, and the smell of bread.": "Niedrig und grün, voller Topfpflanzen, zusammengewürfelter Kissen, einem Kessel, der immer auf dem Feuer steht, und dem Geruch von Brot."
+"A violet-lit room at the top of a narrow stair, with star charts, a telescope, and more secrets than chairs.": "Ein violett erleuchteter Raum oben an einer schmalen Treppe, mit Sternkarten, einem Fernrohr und mehr Geheimnissen als Stühlen."
+"The village across the water: a crooked harbour, a sweet shop, a post office with messenger ravens, and the Drowned Bell inn.": "Das Dorf jenseits des Wassers: ein krummer Hafen, ein Süßwarenladen, eine Poststelle mit Botenraben und das Gasthaus Drowned Bell."
+"A strip of black shingle under the crag west of the landing: upturned boats, driftwood, storm-wrack, and the lake hissing on the stones.": "Ein Streifen schwarzer Kiesel unter der Klippe westlich des Anlegers: kieloben liegende Boote, Treibholz, Sturmtang und der See, der über die Steine zischt."
+"Slick rocks below the Beast Yard where the lake throws up storm crystals after a storm; crystal hunters come here at dawn, and the water is deep a step from the edge.": "Glitschige Felsen unterhalb des Beast Yard, wo der See nach einem Sturm Sturmkristalle anspült; Kristalljäger kommen im Morgengrauen her, und einen Schritt vom Rand ist das Wasser tief."
+"Old pines on the hill above the shore, dark even at noon, with a charcoal burners' track, a spring, and things that move in the undergrowth.": "Alte Kiefern auf dem Hügel über dem Ufer, selbst mittags dunkel, mit einem Köhlerpfad, einer Quelle und Dingen, die sich im Unterholz bewegen."
+"A roofless tower on the headland north of the castle, older than the school, with a view over the whole lake and the moor behind.": "Ein dachloser Turm auf der Landzunge nördlich der Burg, älter als die Schule, mit Blick über den ganzen See und das Moor dahinter."
+"A squat stone house by the harbour steps: a sergeant's table, a rack of cudgels, and behind an oak door a cell that smells of fish and old straw.": "Ein gedrungenes Steinhaus an der Hafentreppe: der Tisch eines Wachtmeisters, ein Ständer mit Knüppeln und hinter einer Eichentür eine Zelle, die nach Fisch und altem Stroh riecht."
+"The plank town by the Glasgrund, called Guldenbretter: hammering from dawn to dark, mud to the ankles, prospectors everywhere, and one stone house among the shacks.": "Die Bretterstadt am Glasgrund, Guldenbretter genannt: Hämmern vom Morgengrauen bis zur Dunkelheit, Schlamm bis zu den Knöcheln, überall Schürfer und ein einziges Steinhaus zwischen den Hütten."
+"The one stone building in Sturmhagen: the crystal guild weighs and buys here, behind a counter with a grille, and every shard needs its slip.": "Das einzige Steinhaus in Sturmhagen: Hier wiegt und kauft die Kristallgilde, hinter einem vergitterten Schalter, und jede Scherbe braucht ihren Schein."
+"Smoke, thin beer, a long table of prospectors, and rumours of the Glasgrund at every elbow.": "Rauch, dünnes Bier, ein langer Tisch voller Schürfer und an jedem Ellbogen Gerüchte über den Glasgrund."
+"The watch's tower at the town gate: a guardroom below, and down the stair a round cell with a grate in the floor.": "Der Turm der Wache am Stadttor: unten eine Wachstube, und die Treppe hinab eine runde Zelle mit einem Gitter im Boden."
+"The crystal field the century storm left: torn earth, glittering shard dust, tents and dug holes, and the princes' guards at the edge.": "Das Kristallfeld, das der Jahrhundertsturm hinterlassen hat: aufgerissene Erde, glitzernder Scherbenstaub, Zelte und Grabelöcher und am Rand die Wachen der Fürsten."
+"Old farms around a huge linden tree, and behind them a grove with offering stones. Strangers are met politely and without warmth.": "Alte Höfe um eine gewaltige Linde und dahinter ein Hain mit Opfersteinen. Fremden begegnet man höflich und ohne Wärme."
+"A forest village pressed against the Rabenforst, smelling of wet wood and peat smoke, its low farmhouses painted with runes against the storms.": "Ein Walddorf, an den Rabenforst gedrängt, es riecht nach nassem Holz und Torfrauch, die niedrigen Bauernhäuser sind mit Runen gegen die Stürme bemalt."
+"An old, dense forest of gnarled oak and dark spruce over the hills, dim at noon, crows overhead and something cracking in the undergrowth.": "Ein alter, dichter Wald aus knorrigen Eichen und dunklen Fichten über den Hügeln, mittags dämmrig, Krähen in der Höhe und etwas, das im Unterholz knackt."
+"A fog-bound bog of black water holes and sucking mud, smelling of rotten wood; at night lights dance where there is no path.": "Ein nebelverhangenes Moor aus schwarzen Wasserlöchern und saugendem Schlamm, es riecht nach faulem Holz; nachts tanzen Lichter, wo kein Pfad ist."
+"Crooked huts on stilts at the edge of the great bog, peat smoke under grey reed roofs, and silence toward strangers.": "Schiefe Pfahlhütten am Rand des großen Moors, Torfrauch unter grauen Schilfdächern und Schweigen gegenüber Fremden."
+"Count Albrecht von Dornhagen's castle on its hill: new mercenaries at an old gate, a chapel being rebuilt with church money, and debts in every room.": "Die Burg des Grafen Albrecht von Dornhagen auf ihrem Hügel: neue Söldner an einem alten Tor, eine Kapelle, die mit Kirchengeld wieder aufgebaut wird, und Schulden in jedem Raum."
+"Below the keep: wet stone, a chain in the wall, and a slit of light at the top that moves across the floor in a day.": "Unter dem Bergfried: nasser Stein, eine Kette in der Wand und oben ein Lichtschlitz, dessen Strahl im Lauf eines Tages über den Boden wandert."
+"The margrave's walled town on its river: a stone bridge with a toll house, a market square with a pillory, and banners with the margrave's colours.": "Die ummauerte Stadt des Markgrafen an ihrem Fluss: eine Steinbrücke mit Zollhaus, ein Marktplatz mit Pranger und Banner in den Farben des Markgrafen."
+"The town gaol under the council house: three cells, a turnkey who sells bread, and the noise of the market through the bars.": "Das Stadtgefängnis unter dem Rathaus: drei Zellen, ein Schließer, der Brot verkauft, und der Lärm des Marktes durch die Gitter."
+
+# cast.*.title
+"Rector of Sturmfels, teaches History of the Realms": "Rektorin von Sturmfels, lehrt Geschichte der Reiche"
+"teaches Formulae, head of Ironwind": "lehrt Formelkunde, Oberhaupt von Ironwind"
+"teaches Ember Arts, head of Emberhold": "lehrt Glutkunst, Oberhaupt von Emberhold"
+"teaches Wardcraft, head of Wardstone": "lehrt Schutzkunst, Oberhaupt von Wardstone"
+"teaches Lifeflow and Healing and Brewing, head of Wellspring": "lehrt Lebensfluss und Heilkunde sowie Brauen, Oberhaupt von Wellspring"
+"teaches Storm Lore and Crystal Lore, head of Farsight": "lehrt Sturmkunde und Kristallkunde, Oberhaupt von Farsight"
+"grounds warden, teaches Beast Lore": "Wildhüter, lehrt Tierkunde"
+"caretaker, keeps the curfew": "Hausmeisterin, wacht über die Sperrstunde"
+"Wardstone prefect, twenty-one": "Präfektin von Wardstone, einundzwanzig"
+"Ironwind prefect, twenty-one, captain of the duelling team": "Präfekt von Ironwind, einundzwanzig, Kapitän der Duellmannschaft"
+"Emberhold prefect, twenty": "Präfektin von Emberhold, zwanzig"
+"Wellspring prefect, twenty-one": "Präfekt von Wellspring, einundzwanzig"
+"Farsight prefect, twenty-one": "Präfektin von Farsight, einundzwanzig"
+"first-year, storm-born, from Lindenheim": "Erstjahr, sturmgeboren, aus Lindenheim"
+"first-year, nephew of Count Albrecht von Dornhagen": "Erstjahr, Neffe des Grafen Albrecht von Dornhagen"
+"first-year, guild child from Sturmhagen": "Erstjahr, Gildenkind aus Sturmhagen"
+"first-year, ward of the Church of the First Storm": "Erstjahr, Mündel der Kirche des Ersten Sturms"
+"first-year, merchant's daughter from the League": "Erstjahr, Kaufmannstochter aus der Liga"
+"first-year, quiet, draws without trying": "Erstjahr, still, schöpft ohne Mühe"
+"first-year, baker's son from Kesselhaven": "Erstjahr, Bäckerssohn aus Kesselhaven"
+"first-year, wants to duel everyone": "Erstjahr, will sich mit allen duellieren"
+
+# cast.*.description
+"A tall woman of sixty with iron-grey braids, a scar of storm-burn across one hand, and a voice that fills the hall without rising": "Eine große Frau von sechzig Jahren mit eisengrauen Zöpfen, einer Sturmbrandnarbe quer über einer Hand und einer Stimme, die die Halle füllt, ohne laut zu werden"
+"A broad, red-bearded man in a duelling coat, loud and jovial in front of a class and a different man behind a closed door": "Ein breiter, rotbärtiger Mann im Duellrock, laut und jovial vor der Klasse und ein anderer Mensch hinter verschlossener Tür"
+"Elegant and sharp-tongued, with gloves she never takes off, a ring for every city of the League, and a smile she keeps while she cuts": "Elegant und scharfzüngig, mit Handschuhen, die sie nie auszieht, einem Ring für jede Stadt der Liga und einem Lächeln, das sie behält, während sie austeilt"
+"A former church warden in a plain grey habit, soft-spoken, who watches more than he speaks and hardly seems to blink": "Ein ehemaliger Kirchenwächter in schlichter grauer Kutte, leise, der mehr beobachtet als spricht und kaum zu blinzeln scheint"
+"Small, round and fast, sleeves always rolled up, smelling of herbs and lake water, with a laugh you hear two corridors away and tired eyes": "Klein, rund und flink, die Ärmel immer hochgekrempelt, riecht nach Kräutern und Seewasser, mit einem Lachen, das man zwei Gänge weit hört, und müden Augen"
+"A thin, pale man with ink on his fingers and spectacles of crystal glass, who speaks as if every sentence were a secret and looks through people": "Ein dünner, blasser Mann mit Tinte an den Fingern und einer Brille aus Kristallglas, der spricht, als wäre jeder Satz ein Geheimnis, und durch Menschen hindurchsieht"
+"A huge, slow-spoken man in an oilskin coat with a burned beard and a storm-hound at his heels": "Ein riesiger Mann mit bedächtiger Rede im Ölzeugmantel, mit versengtem Bart und einem Sturmhund bei Fuß"
+"A bony old woman with a ring of keys, felt slippers that make no sound, and a lantern that always seems to be pointed at you": "Eine knochige alte Frau mit einem Schlüsselbund, lautlosen Filzpantoffeln und einer Laterne, die immer auf dich gerichtet zu sein scheint"
+"A tall, freckled young woman of twenty-one with a prefect's badge polished to a shine and a notebook full of names": "Eine große, sommersprossige junge Frau von einundzwanzig mit blank poliertem Präfektenabzeichen und einem Notizbuch voller Namen"
+"A broad, close-cropped young man of twenty-one with a crooked nose from an old duel and a voice made for parade grounds": "Ein breiter, kurzgeschorener junger Mann von einundzwanzig mit einer schiefen Nase von einem alten Duell und einer Stimme wie für den Exerzierplatz"
+"A neat, sharp-eyed young woman of twenty in gloves like her head of Circle, who keeps accounts of favours owed": "Eine adrette junge Frau von zwanzig mit scharfem Blick, die Handschuhe trägt wie ihre Zirkelvorsteherin und Buch über geschuldete Gefallen führt"
+"A lanky, soft-spoken young man of twenty-one with herb-stained cuffs who spends his free hours in the infirmary": "Ein schlaksiger, leiser junger Mann von einundzwanzig mit kräuterfleckigen Manschetten, der seine freien Stunden im Krankensaal verbringt"
+"A pale, composed young woman of twenty-one who wears crystal spectacles since the storm-glass flared in her face": "Eine blasse, gefasste junge Frau von einundzwanzig, die eine Kristallbrille trägt, seit ihr das Sturmglas ins Gesicht geflammt ist"
+"A sturdy young farm woman with sunburned cheeks, a patched coat and a stare that dares anyone to say something": "Eine kräftige junge Bäuerin mit sonnenverbrannten Wangen, einem geflickten Mantel und einem Blick, der jeden herausfordert, etwas zu sagen"
+"A pale, beautifully dressed young man who talks as if he owned the castle and looks as if he had never slept in it": "Ein blasser, prächtig gekleideter junger Mann, der redet, als gehöre ihm die Burg, und aussieht, als hätte er nie darin geschlafen"
+"A small, quick young woman with ink-stained fingers who prices everything she looks at, including people": "Eine kleine, flinke junge Frau mit tintenfleckigen Fingern, die alles schätzt, was sie ansieht, Menschen eingeschlossen"
+"A serious, thin young man in a church-grey coat who prays before meals and blushes when anyone notices": "Ein ernster, dünner junger Mann in kirchengrauem Mantel, der vor dem Essen betet und errötet, wenn es jemand bemerkt"
+"A bright, laughing young woman in a coat slightly too fine for her, who makes friends in a minute and tells a different story to each": "Eine heitere, lachende junge Frau in einem Mantel, der etwas zu fein für sie ist, die in einer Minute Freunde findet und jedem eine andere Geschichte erzählt"
+"A dark-haired young man who hardly speaks, whose hair stands up when a storm is near and who is always cold": "Ein dunkelhaariger junger Mann, der kaum spricht, dem die Haare zu Berge stehen, wenn ein Sturm naht, und der immer friert"
+"A broad, soft-faced young man with flour in the seams of his coat, the first of his family to get in, and terrified of being sent home": "Ein breiter junger Mann mit weichem Gesicht und Mehl in den Nähten seines Mantels, der Erste seiner Familie, der aufgenommen wurde, und voller Angst, nach Hause geschickt zu werden"
+"A wiry young woman with a cropped head and a split lip, who walks like a fencer and grins at trouble": "Eine drahtige junge Frau mit kurzgeschorenem Kopf und aufgeplatzter Lippe, die geht wie eine Fechterin und Ärger entgegengrinst"

@@ -130,6 +130,7 @@ def agenda(content: Content, day: int, minute: int) -> Agenda | None:
 
 
 YEAR_NAMES = {2: "second-year", 3: "third-year", 4: "fourth-year", 5: "fifth-year"}
+YEAR_NAMES_DE = {2: "Zweitjahr", 3: "Drittjahr", 4: "Viertjahr", 5: "Fünftjahr"}  # decision 308: German titles
 
 
 GONE = "gone"  # the place of someone who died or vanished; no place of the content (decision 282)
@@ -137,7 +138,10 @@ GONE = "gone"  # the place of someone who died or vanished; no place of the cont
 
 def title_in_year(title: str, year: int) -> str:
     """"first-year, storm-born" in the second year is "second-year, storm-born" (decision 281)."""
-    return title.replace("first-year", YEAR_NAMES.get(year, f"year-{year}")) if year > 1 else title
+    if year <= 1:
+        return title
+    return title.replace("first-year", YEAR_NAMES.get(year, f"year-{year}")).replace(
+        "Erstjahr", YEAR_NAMES_DE.get(year, f"{year}. Jahr"))
 
 
 def where(content: Content, member: CastMember, day: int, minute: int) -> str:

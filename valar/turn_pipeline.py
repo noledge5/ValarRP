@@ -117,7 +117,7 @@ from valar.models import (
     TurnResult,
 )
 from valar.resolve import campaign_wiki
-from valar.setting import SETTING
+from valar.setting import SETTING, TRANSLATED, shown
 from valar.texts import t
 from valar.turns import RequestIdConflict, stored_action
 from valar.wiki import Wiki, default_wiki
@@ -311,6 +311,10 @@ def load_story_prompt(path: Path = PROMPT_PATH, world: str | None = None) -> str
     if world is None:
         world = WORLD_TEXT if WORLD_TEXT is not None else SETTING.world
     text = text if "[[" in text else text + SPEAKER_RULE
+    skill_names = {skill.name for skill in rules.SKILLS.values()}
+    for english, german in TRANSLATED.items():  # decision 308: the prompt names the skills as the reply must
+        if german in skill_names and english != german:
+            text = re.sub(rf"(?<![\w-]){re.escape(english)}(?![\w-])", german, text)
     return text.replace("{world}", world or "-").replace(
         "{language}", SETTING.rules.language)
 
@@ -449,7 +453,7 @@ class Storyteller(GameMaster):
         turn = self._submit_step(request_id, "a", SubmitRoll(value=value), status.revision, None)
         if turn.status == "rejected":
             return GmResult(request_id, None, turn)
-        talk = skill in CONFESSION_SKILLS or not rules.SKILLS  # a secret is talked out of someone, never groped out
+        talk = skill in {shown(n) for n in CONFESSION_SKILLS} or not rules.SKILLS  # a secret is talked out of someone, never groped out
         confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk \
             and not (laid and HANDS_NO_FAVOUR) else None
         return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid)
@@ -1432,7 +1436,7 @@ PLAIN_VERBS = {"push", "snap", "spark", "glow", "warmth", "flare", "seal", "calm
 
 
 def _skill_named(name: str) -> str | None:
-    return next((key for key, skill in rules.SKILLS.items() if skill.name == name), None)
+    return next((key for key, skill in rules.SKILLS.items() if skill.name in (name, shown(name))), None)
 
 
 def _named_in(name: str, text: str) -> bool:
