@@ -100,3 +100,12 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 
 /* decision 306: a short speech tag inside the box, quieter than the spoken words */
 .spricht .tag { font-size: .88em; opacity: .7; }
+
+/* Decision 309: smaller portraits beside the words; a click shows any picture large. */
+.erzaehlung .bild{width:3.5rem;height:3.5rem}
+@media (max-width:600px){.erzaehlung .bild{width:3rem;height:3rem}}
+a.gross{display:block;flex:none;line-height:0;cursor:zoom-in}
+.erzaehlung .rede a.gross{align-self:flex-start}
+dialog.bild-gross{padding:0;border:0;background:transparent;max-width:94vw;max-height:94vh;overflow:visible;cursor:zoom-out}
+dialog.bild-gross::backdrop{background:rgba(0,0,0,.8)}
+dialog.bild-gross img{display:block;width:min(94vw,48rem);max-height:94vh;height:auto;object-fit:contain;border-radius:.4rem;box-shadow:0 .5rem 2rem rgba(0,0,0,.5)}

@@ -1037,3 +1037,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        the storyteller's prompt, also the author's own version, follow the German names. Titles grow with the year in
        German too ("Erstjahr" becomes "Zweitjahr").
      - A save begun in English keeps what it already stored (marks, appointments) in English.
+
+309. **Pictures survive a sleeping PC, and portraits are small until clicked** (the author: "images from comfy still
+     dont work. make portraits smaller but clickable to show bigger").
+     - A ComfyUI that cannot be reached (the PC off or asleep: "No route to host") no longer costs a picture one of its
+       three tries. Before, a few turns with the PC away gave up on everyone present until the next restart; now the
+       painter rests for two minutes and asks again on the next turn. Only a real failure counts.
+     - The portrait beside the words is smaller (3.5 rem, 3 on a phone). Portraits and place pictures are links: a
+       click shows the picture large over the page, a click or Escape closes it; without JavaScript the link opens it.
+     - New pictures are kept larger so they hold up when shown large: portraits 768 px, places 1024 px wide. Older
+       ones stay as they are until painted again.

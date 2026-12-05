@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import Callable
 
 COMFY_URL = ""  # e.g. http://192.168.1.179:8188 (the PC in the home network); empty: no pictures
-PORTRAIT_PX = 384  # the side of a portrait as kept
-PLACE_PX = 640  # the width of a place picture as kept
+PORTRAIT_PX = 768  # the side of a portrait as kept (decision 309: big enough to be shown large)
+PLACE_PX = 1024  # the width of a place picture as kept (decision 309)
 STYLE = ("A real photograph, not a painting or illustration: natural light, true-to-life skin, hair, cloth and stone,"
          " shot on a full-frame camera with a 50 mm lens, shallow depth of field, fine film grain. No text, no frame,"
          " no border.")  # decision 303: photographs, no longer oil paintings
@@ -225,7 +225,8 @@ class Painter:
                 self.last_problem = f"{wish.kind}/{wish.key}: {error}"
                 print(f"Pictures: {self.last_problem}", file=sys.stderr)
                 with self.lock:
-                    self.tries[(wish.kind, wish.key)] = self.tries.get((wish.kind, wish.key), 0) + 1
+                    if not isinstance(error, OSError):  # decision 309: ComfyUI away (the PC asleep) costs no try
+                        self.tries[(wish.kind, wish.key)] = self.tries.get((wish.kind, wish.key), 0) + 1
                     if isinstance(error, OSError):  # not reachable: let it rest, and drop what waits
                         self.down_until = self.now() + DOWN_SECONDS
                         while not self.wishes.empty():

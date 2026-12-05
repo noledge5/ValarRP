@@ -767,5 +767,28 @@ function initCreate() {
   update();
 }
 
+// Decision 309: a click on a portrait or a place shows the picture large; a click or Escape closes it.
+// Without JavaScript the link opens the picture on its own.
+function initPictures() {
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest && event.target.closest("a.gross");
+    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    let box = document.querySelector("dialog.bild-gross");
+    if (!box) {
+      box = document.createElement("dialog");
+      box.className = "bild-gross";
+      box.append(document.createElement("img"));
+      box.addEventListener("click", () => box.close());
+      document.body.append(box);
+    }
+    const picture = box.querySelector("img");
+    picture.src = link.href;
+    picture.alt = link.getAttribute("aria-label") || "";
+    box.showModal();
+  });
+}
+
 initPlay();
 initCreate();
+initPictures();

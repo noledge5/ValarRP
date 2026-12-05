@@ -290,7 +290,8 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
         painted = place_picture(place.location_id)  # decision 304: the place's photograph in the story itself
         if painted is not None:
             src = picture_url(painted, f"/bild/ort/{place.location_id}")
-            shown = f'<img class="kapitel-bild" src="{e(src)}" alt="{e(place.name)}" loading="lazy">'
+            shown = (f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(place.name)}">'  # decision 309
+                     f'<img class="kapitel-bild" src="{e(src)}" alt="{e(place.name)}" loading="lazy"></a>')
     return f'<h2 class="kapitel"><span>{e(" · ".join(parts))}</span></h2>{shown}' if parts else ""
 
 
@@ -569,7 +570,8 @@ def render_speech(text: str, who: tuple[str, str] | None) -> str:
         name = f'<b class="wer">{e(who[1])}</b>'
     else:
         src = picture_url(painted, f"/bild/{who[0]}")
-        picture = f'<img class="bild" src="{e(src)}" alt="{e(who[1])}" width="96" height="96">'
+        picture = (f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(who[1])}">'  # decision 309
+                   f'<img class="bild" src="{e(src)}" alt="{e(who[1])}" width="56" height="56"></a>')
         name = f'<b class="wer">{e(who[1])}</b>'
     words, pos = [], 0
     for start, end in quotes(text):  # decision 306: a short tag in the box is quieter than the words
@@ -812,7 +814,8 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     painted = place_picture(seen.location_id)
     if painted is not None:  # decision 302
         src = picture_url(painted, f"/bild/ort/{seen.location_id}")
-        parts.append(f'<img class="ort-bild" src="{e(src)}" alt="{e(seen.name)}" loading="lazy">')
+        parts.append(f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(seen.name)}">'  # decision 309
+                     f'<img class="ort-bild" src="{e(src)}" alt="{e(seen.name)}" loading="lazy"></a>')
     if parent:
         parts.append(f'<p class="klein">{u("in {place}", place=e(parent.name))}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")

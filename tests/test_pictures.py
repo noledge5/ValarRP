@@ -96,6 +96,30 @@ def test_no_address_no_pictures_and_a_silent_comfyui_is_left_alone(tmp_path, mon
     assert "refused the workflow" in refused.last_problem and refused.down_until == 0
 
 
+def test_a_comfyui_away_for_a_while_costs_no_tries(tmp_path, monkeypatch):  # decision 309
+    monkeypatch.setattr(pictures, "COMFY_URL", "http://comfy.test:8188")
+    clock = [0.0]
+    comfy = FakeComfy(down=True)
+    painter = pictures.Painter(tmp_path, opener=comfy, now=lambda: clock[0])
+    for _ in range(pictures.MAX_TRIES + 2):  # the PC asleep through several turns
+        clock[0] += pictures.DOWN_SECONDS + 1
+        assert painter.ask("leute", "wendel", "Wendel.")
+        wait(painter)
+    comfy.down = False
+    clock[0] += pictures.DOWN_SECONDS + 1
+    assert painter.ask("leute", "wendel", "Wendel.")
+    wait(painter)
+    assert painter.picture("leute", "wendel") is not None
+
+
+def test_a_portrait_is_a_link_to_the_picture_large(tmp_path, monkeypatch):  # decision 309
+    (tmp_path / "leute").mkdir()
+    (tmp_path / "leute" / "wendel.webp").write_bytes(WEBP)
+    monkeypatch.setattr(webview, "OWN_PICTURES", tmp_path)
+    html = webview.render_speech("“Morning.”", ("wendel", "Wendel"))
+    assert '<a class="gross" href="/bild/wendel' in html and '<img class="bild"' in html
+
+
 def test_play_asks_for_the_place_and_the_pages_show_it(tmp_path, test_wiki, monkeypatch):
     comfy = FakeComfy()
     app = make_app(tmp_path / "daten", test_wiki)
