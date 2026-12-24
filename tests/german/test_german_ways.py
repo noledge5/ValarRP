@@ -256,3 +256,22 @@ def test_who_listens_at_a_locked_door_stands_before_it(conn):
     assert "The locked door to Old Wing is there" in transport.requests[0]["body"]["messages"][1]["content"]
     put(conn, "practice_hall")
     assert game._heads_for("Ich gehe zum alten Flügel und knacke das Schloss.") is None
+
+
+def rolled(conn, text, **roll):
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall', money_pennies = 600 WHERE npc_id = 'dornhagen'")
+    proposal = {"skill": "Überreden", "difficulty": "average", "against": None, "reason": "Casimir überreden", "duration": "moment",
+                "win": "money", "item": None, "source": "Casimir von Dornhagen", "worth": 3, "loss": False, "formula": None} | roll
+    reply = chat(json.dumps({"text": "Du beugst dich vor und senkst die Stimme, bis nur er dich hört.", "changes": [], "roll": proposal}))
+    result = teller(conn, FakeTransport(reply)).play("t1", text)
+    assert result.turn is not None and result.turn.status == "awaiting_roll", result.corrections
+    return conn.execute("SELECT on_success_json FROM open_roll").fetchone()[0]
+
+
+def test_a_roll_for_a_loan_wins_no_money_beside_it(conn):
+    assert "add_money" not in rolled(conn, "Ich bitte Casimir, mir drei Groschen zu leihen.")
+
+
+def test_what_a_roll_wins_counts_in_the_coin_that_was_named(conn):
+    assert '"pennies": 30' in rolled(conn, "Ich wette mit Casimir um drei Groschen, dass ich den Turm hochklettere.").replace("\":3", "\": 3")

@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from valar import apply, queries, resolve, rules, schedule, speech
 from valar import said as said_in  # what the player's words mean in German (decision 310)
 from valar.changes import (
+    NUMBERS,
     Answer,
     CirclePoints,
     DuelChange,
@@ -149,6 +150,7 @@ NAP_WORDS = re.compile(  # sleep the character means to have now, by day a nap (
     r"(?<!n't )(?<!not )\b(?:go(?:es)?\s+(?:back\s+)?to\s+(?:sleep|bed)|(?:take|have)\s+a\s+(?:short\s+)?nap|nap|fall\s+asleep|turn\s+in"
     r"|(?:I|and|then)\s+sleep)\b(?!\s+with\b)", re.IGNORECASE)
 MONEY_WORDS = re.compile(r"\b(?:borrow|lend|loan|money|groschen|gulden|pfennigs?|penn(?:y|ies)|coins?|bet)\b", re.IGNORECASE)
+LOAN_WORDS = re.compile(r"\b(?:borrow(?:s|ed|ing)?|lend(?:s|ing)?|lent|loans?)\b", re.IGNORECASE)
 MAX_NAP = 90  # minutes
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|my room|sleeping quarters|common room)\b", re.IGNORECASE)
 # decision 299: laying hands on someone is a body act, rolled on the body, and success at it is no favour (the
@@ -1540,12 +1542,14 @@ class Storyteller(GameMaster):
             return None, t("no_skill", skill=proposal.skill)
         here, _ = self._here()
         gain = None
-        if proposal.win != "nothing":
+        words = f"{said} {proposal.reason}"
+        # a roll for a loan wins nothing: the loan is the money (297; measured: three Groschen "found", nothing owed, 326)
+        if proposal.win != "nothing" and not (proposal.win == "money" and _says(LOAN_WORDS, "LOAN", words)):
             source = FUND if (proposal.source or FOUND).strip().casefold() in (FOUND, FUND) else match(proposal.source, here)
             if source is not None:
                 item = _clean(proposal.item)[:60] if proposal.item and proposal.item.strip() else None
                 gain = Gain(kind="geld" if proposal.win == "money" or not item else "ware", source=source, item=item,
-                            pennies=proposal.worth)
+                            pennies=proposal.worth * _coin_said(proposal.worth, words))
         reason = _clean(proposal.reason)[:200]
         against = match(proposal.against, here)
         body = _skill_named(BODY_SKILL)
@@ -1803,12 +1807,19 @@ def _as_said(change, said: str):
     amount = getattr(change, "amount", 0)
     if not isinstance(change, (BorrowChange, Pay, Receive)) or not amount:
         return change
-    for coin, value in rules.CURRENCY:
-        if value > 1 and re.search(rf"\b{amount}\s+{coin}", said, re.IGNORECASE):
-            owed = getattr(change, "owed", None)
-            return change.model_copy(update={"amount": amount * value} | (
-                {"owed": owed * value} if owed and owed < amount * value else {}))
+    value = _coin_said(amount, said)
+    if value > 1:
+        owed = getattr(change, "owed", None)
+        return change.model_copy(update={"amount": amount * value} | (
+            {"owed": owed * value} if owed and owed < amount * value else {}))
     return change
+
+
+def _coin_said(amount: int, said: str) -> int:
+    """What one of these coins is worth where the words name that many of them, in figures or in words; else 1."""
+    counts = "|".join([str(amount), *(word for word, number in NUMBERS.items() if number == amount)])
+    return next((value for coin, value in rules.CURRENCY
+                 if value > 1 and re.search(rf"\b(?:{counts})\s+{coin}", said, re.IGNORECASE)), 1)
 
 
 def _story(text: str) -> str:

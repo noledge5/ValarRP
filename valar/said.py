@@ -162,6 +162,7 @@ NAP = _rx(r"\b(?:einschlafen|einzuschlafen|nickerchen|schläfchen|hinlegen|hinzu
           r"|(?:geh|gehe|falle|fall|krieche|will|möchte|muss)\s+(?:(?!mit\b)\w+\s+){0,4}?(?:ins|zu)\s+bett(?!\s+mit\b)"
           r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,4}?schlafen"
           r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
+LOAN = _rx(r"\b(?:(?:aus|ver)?(?:leihe?|leihen|leihst|leiht|zuleihen)|auszuleihen|geliehen|borge?|borgen|kredit|darlehen|pumpe\s+(?:ihn|sie|mir)\b.*\ban)\b(?!\s+(?:ein|das)\s+buch)")
 AT_DOOR = _rx(r"\b(?:lausche?|horche?|(?:sehe|schaue|gucke|betrachte|untersuche)\b[^.!?;]*\btür|klopfe?)\b")
 GET_IN = _rx(r"\b(?:knacke?|öffne|aufbreche|breche?|hinein|rein|betrete|schlüpfe?|schlosse?s?|dietrich|einbreche)\b")
 SPEAKS = _rx(r"\?|[„“”\"][^„“”\"]{2,}[“”\"]|\b(?:(?:frage|frag)(?!\s+(?:mich|ich\s+mich)\b)|erkundige|bitte|sage|sag|erzähle|erzähl|verspreche"

@@ -1207,3 +1207,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Whoever listens at a locked door or looks at it stands before it; nothing is rolled for that. To pick or open it is the
        lock's roll as before. (Changes 316, where the code left the walk to the reply.)
      - An answer (324) is not set in when the person already speaks without a mark. Two refusals were still half English.
+
+326. **What a roll wins counts in the coin that was named, and a roll for a loan wins no money.** Measured on the bench: the
+     die decided about three Groschen, and success would have "found" 3 Pfennig with nothing owed.
+     - A bare number at stake takes the coin of the player's words or the roll's reason, in figures or in words (completes
+       321, where only figures counted).
+     - When the words are about lending, success wins nothing by itself: the loan is made in the outcome, with its debt (297).
