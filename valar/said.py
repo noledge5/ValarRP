@@ -157,12 +157,15 @@ NAP = _rx(r"\b(?:einschlafen|einzuschlafen|nickerchen|schläfchen|hinlegen|hinzu
           r"|(?:geh|gehe|falle|fall|krieche|will|möchte|muss)\s+(?:(?!mit\b)\w+\s+){0,4}?(?:ins|zu)\s+bett(?!\s+mit\b)"
           r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,4}?schlafen"
           r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
+SPEAKS = _rx(r"\?|[„“”\"][^„“”\"]{2,}[“”\"]|\b(?:(?:frage|frag)(?!\s+(?:mich|ich\s+mich)\b)|erkundige|bitte|sage|sag|erzähle|erzähl|verspreche"
+             r"|antworte|begrüße|grüße|rede\s+mit|spreche|unterhalte|entschuldige)\b")
 MORNING = _rx(r"(?<!guten )(?<!heute )(?<!jeden )(?<!der )(?<!dieser )(?<!diesen )\bmorgen\b|\bnächsten\s+(?:tag|morgen)\b|\bnach\s+dem\s+frühstück\b"
               r"|\bin\s+der\s+früh\b|\bmorgens\b")
 WAIT = _rx(r"\b(?:warte|wart|warten|wartet|abwarten|abzuwarten|bis|ende|vorbei|überspringe|überspringen|absitzen|aussitzen|sitze\b.*\bab"
            r"|bleibe\s+(?:sitzen|einfach))\b")
 BED = _rx(r"\b(?:schlafsaal|schlafsäle|schlafraum|schlafräume|schlafkammer|kammer|schlafgemach|turmzimmer|schlafzimmer|bett|betten|gemeinschaftsraum|zirkelraum"
           r"|(?:mein|dein|sein|ihr)(?:em|en)?\s+zimmer)\b")
+TO_BED = _rx(r"\b(?:schlafsaal|bett|schlafen|kammer|zimmer|aufs\s+ohr)\b")  # by day: these go to their bed, "ich döse" does not
 LEARN = _rx(r"\b(?:er)?lern(?:e|en|t)?\b|\bpräge?\s+mir\b|\bbeibringen\b")
 _LEARN_NOT = _rx(r"\bkennen\b|\bkennenlernen\b|\b(?:zusammen|gemeinsam|miteinander|mit\s+(?:ihr|ihm|mir|dir|uns))\b")
 

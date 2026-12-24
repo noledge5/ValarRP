@@ -1,10 +1,12 @@
 """The player's words set out for a place, and the character arrives there (decision 318)."""
 
+import json
+
 import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.german.test_german_places import put, status
-from tests.helpers import FakeTransport
+from tests.helpers import FakeTransport, chat
 from valar import turn_pipeline
 
 
@@ -166,6 +168,9 @@ def test_sentences_of_the_last_turns_do_not_come_back(conn):
     said = "[[Wendel Pfaff]]„Der Nebel über dem See hat sich zu zähen Schwaden aufgelöst.“"
     assert turn_pipeline._unrepeated(f"{old} {new}", f"You: x\n{old}") == new
     assert turn_pipeline._unrepeated(f"{said} {new}", old) == f"{said} {new}"
+    assert turn_pipeline._unrepeated(f"{said} {old} {new}", old) == f"{said} {new}"
+    half = "Drinnen sitzt „der Graf“ mit verschränkten Armen an dem langen Tisch. "
+    assert turn_pipeline._unrepeated(half + new, half) == half + new  # only whole sentences go
     assert turn_pipeline._unrepeated(old, old) == old  # nothing would be left
     game = teller(conn, FakeTransport(story(old), story(f"{old} {new}")))
     game.play("t1", "Ich sehe mich um.")
@@ -174,3 +179,47 @@ def test_sentences_of_the_last_turns_do_not_come_back(conn):
 
 def test_a_marked_name_with_an_s_is_a_genitive():
     assert turn_pipeline._story("[[Ida Kessler]]s Finger zucken über den Einband.").startswith("Ida Kesslers Finger zucken")
+
+
+ASKED = "Du setzt dich zu Wendel an den Tisch. Er legt den Löffel hin und sieht dich lange an."
+
+
+def ask(conn, text, answer, narrated=ASKED):
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'pfaff'")
+    transport = FakeTransport(chat(json.dumps({"text": narrated, "changes": [], "roll": None, "answer": answer})))
+    return teller(conn, transport).play("t1", text).narration, transport.requests[0]["body"]
+
+
+def test_whoever_is_asked_answers(conn):
+    told, body = ask(conn, "Ich frage Wendel, was ich ihm schulde.", {"who": "Wendel", "words": "„Fünf Groschen. Bis Dienstag.“"})
+    assert told == ASKED + " [[Wendel Pfaff]]„Fünf Groschen. Bis Dienstag.“"
+    schema = body["response_format"]["json_schema"]["schema"]
+    assert "answer" in schema["required"] and schema["properties"]["answer"]["type"] == "object"
+
+
+@pytest.mark.parametrize("answer, narrated", [
+    (None, ASKED), ({"who": "Wendel", "words": ""}, ASKED), ({"who": "ich", "words": "Was schulde ich dir?"}, ASKED),
+    ({"who": "Wendel", "words": "Fünf Groschen, das weißt du."}, ASKED + " [[Wendel Pfaff]]„Zu viel.“"), ("kaputt", ASKED),
+])
+def test_an_answer_that_is_there_or_empty_changes_nothing(conn, answer, narrated):
+    assert ask(conn, "Ich frage Wendel, was ich ihm schulde.", answer, narrated)[0] == narrated
+
+
+def test_without_talk_no_answer_is_asked_for(conn):
+    told, body = ask(conn, "Ich sehe aus dem Fenster.", {"who": "Wendel", "words": "Ja, ja, ist gut."})
+    assert told == ASKED and "answer" not in body["response_format"]["json_schema"]["schema"]["properties"]
+
+
+def test_by_day_to_bed_is_a_nap_in_ones_bed(conn):
+    at(conn, "library", DAY)
+    before = status(conn).clock
+    teller(conn, FakeTransport(story("Du gehst hinauf in den Schlafsaal, legst dich hin und schläfst eine Weile."))).play(
+        "t1", "Ich gehe ins Bett.")
+    now = status(conn)
+    assert now.location_id == "wardstone_room" and now.clock.day == before.day and now.clock.time > before.time
+
+
+def test_a_name_in_a_sentence_is_no_speaker():
+    told = turn_pipeline._story("[[ein älterer Student]]„Wieder spät dran?“Drinnen sitzt [[Casimir von Dornhagen]] mit verschränkten Armen am Tisch.")
+    assert told == "[[ein älterer Student]]„Wieder spät dran?“ Drinnen sitzt Casimir von Dornhagen mit verschränkten Armen am Tisch."

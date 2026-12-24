@@ -1183,3 +1183,16 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        and in an outcome those of its run-up. Speech stays: people may say a thing twice. When less than 80 characters
        would be left, the story stays as it is.
      - "[[Ida Kessler]]s Finger" is a genitive, not a speaker.
+
+324. **Whoever is asked answers in the same turn.** Measured: in 8 to 11 of 40 turns that asked or told someone something,
+     the story ended before the person spoke, and the player had to ask again. Saying so in the task changed little (9 of 40).
+     - When the player's words speak to someone, the reply has one more field in front of the story: who answers, and their
+       words. The model settles that first. Where the story then stops before it, the code sets the words behind it, with
+       the speaker's mark. An empty answer means the person stays silent. With it 39 of 40 turns had an answer (DeepSeek v4
+       Flash and Mistral Small, five German questions; the one left was an invalid reply).
+     - With a roll the story still ends before the answer.
+     - "Ich gehe ins Bett" by day walks to the bed and lets the nap pass even when the reply forgets it (completes 317).
+     - A marked name in the middle of a sentence ("Drinnen sitzt [[Ida Kessler]] am Tisch") is no speaker.
+     - The code's own notes (descriptions) are no longer part of the schema a provider gets.
+     - Tried in a play of nine days: after a week Ida still knew the sister's name, her illness and the promised moonstone,
+       and Wendel his five Groschen and the day they are due (DeepSeek v4 Flash).

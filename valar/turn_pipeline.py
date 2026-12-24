@@ -23,6 +23,7 @@ from pydantic import BaseModel
 from valar import apply, queries, resolve, rules, schedule, speech
 from valar import said as said_in  # what the player's words mean in German (decision 310)
 from valar.changes import (
+    Answer,
     CirclePoints,
     DuelChange,
     MakeAppointment,
@@ -311,6 +312,11 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
 
 
 WALK_WORDS = (r"(?:go|walk|run|head|hurry|stroll|climb|sneak|creep|return|wander|march|stride|ride|slip|set out|make my way|lead|take|follow)")
+TALK_WORDS = re.compile(r"\?|[“”„\"][^“”„\"]{2,}[“”\"]|\b(?:ask|asks|tell|tells|say|says|talk to|speak to|promise|beg|greet)\b", re.IGNORECASE)
+REPLIES = ('The player\'s words speak to someone. First decide in "answer" who answers and their very words (an answer, a lie,'
+           ' a dodge or a no; "" when they really stay silent), true to what they know and remember. Then tell the story up'
+           ' to these words and what comes with them; never stop before them. Only where you propose a roll does the story'
+           ' end before the answer.')
 HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
              " sentence or two and play the arrival there; someone they want along may refuse or come later.")
 SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, nowhere else."
@@ -406,7 +412,8 @@ class Storyteller(GameMaster):
         built = self._context(text, memory.last_narration)
         can_roll = self._status().open_roll is None
         magic = can_roll and (uses_magic(text) or self._status().duel is not None)  # a duel's turn is a roll (268)
-        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic)
+        speaks = can_roll and self._speaks(text)
+        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, speaks=speaks)
         appointment = self._appointment(text) if can_roll else None
         struck = self._struck(text) if can_roll and not magic else ""
         if struck:
@@ -434,6 +441,8 @@ class Storyteller(GameMaster):
         if bedtime:  # measured: a small model told the night and forgot the sleep; the clock stood at six in the evening (320)
             lines.append("The character goes to bed for the night: the code takes them to their bed and lets the night pass."
                          " Tell how the day ends and how they fall asleep, nothing of the morning.")
+        if speaks:  # measured: the story ended before the answer (324)
+            lines.append(REPLIES)
         purses = self._purses(text) if can_roll else ""
         if purses:
             lines.append(purses)
@@ -464,8 +473,8 @@ class Storyteller(GameMaster):
         rolls = can_roll and reply.value.roll is not None
         if goal is not None and (not rolls or self._patrolled(goal)):
             changes = self._arriving(changes, goal)
-        if bedtime and not rolls:
-            changes = self._to_bed(changes)
+        if (bedtime or nap is not None) and not rolls:  # by day too: they lay down in the tower and stood at the lake (324)
+            changes = self._to_bed(changes, walk=bedtime or _says(BED_WORDS, "TO_BED", SPEECH.sub(" ", text)))
         applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text,
                               appointment=appointment, ending=ending, rolling=can_roll and reply.value.roll is not None)
         ideas = _suggestions(reply.value.ideas)
@@ -498,6 +507,8 @@ class Storyteller(GameMaster):
                 else:  # awaiting the roll: the code announces it (decision 233)
                     announce = _announcement(turn)
                     story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
+        if turn is None and speaks:
+            story = self._answered(story, reply.value.answer)[:NARRATION_CHARS]
         rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if (
             turn and turn.status != "rejected" and turn is not applied.opened) else []
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
@@ -1088,6 +1099,27 @@ class Storyteller(GameMaster):
                 return key
         return None
 
+    def _speaks(self, said: str) -> bool:
+        """The player's own words speak to someone who is here or whom they go to find (decision 324)."""
+        return bool(_says(TALK_WORDS, "SPEAKS", said) and (self._here()[0] or self._heads_for(said)))
+
+    def _answered(self, story: str, answer: Answer | None) -> str:
+        """The story with the answer the model settled on, where the story stopped before it (decision 324)."""
+        words = _clean(answer.words).strip(speech.QUOTE + " ") if answer is not None else ""
+        words = speech.ANY_MARK.sub("", words).strip(speech.QUOTE + " ")
+        if len(words) < 2 or words[:25].casefold() in story.casefold():
+            return story
+        everyone = {row["npc_id"]: row["name"] for row in self.conn.execute(
+            "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+        known = match(answer.who, everyone)
+        who = everyone[known] if known else _clean(answer.who).strip("[] ")
+        said = {name.casefold() for name in speech.MARK.findall(story)}
+        parts = {part for part in who.casefold().split() if len(part) >= 3 and part not in NAME_FILLERS}
+        if not who or placeholder(who) or any(parts & set(name.split()) for name in said) or _means_character(
+                who, self._status().name):
+            return story
+        return f"{story} [[{who}]]{speech.OPENING}{words}{speech.CLOSING}"
+
     def _seeks(self, plain: str) -> tuple[str, str] | None:
         """Name and place of a person of the cast the player's own words go to find (decision 322)."""
         for row in self.conn.execute("SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL",
@@ -1123,11 +1155,11 @@ class Storyteller(GameMaster):
         minute = schedule.minute_of(self._status().clock.time)
         return minute >= EARLY_BED or minute < rules.WAKE_MINUTE_OF_DAY
 
-    def _to_bed(self, changes: tuple) -> tuple:
+    def _to_bed(self, changes: tuple, walk: bool = True) -> tuple:
         """The changes with the walk to bed and the sleep, where the reply forgot them. Away from the college they sleep
         where they are."""
         kept = tuple(change for change in changes if not isinstance(change, (TimePasses, GoToSleep)))
-        bed = None if self.content.away(self._status().location_id) else self._bed()
+        bed = None if not walk or self.content.away(self._status().location_id) else self._bed()
         if bed is not None and not any(isinstance(change, MoveTo) for change in kept):
             kept = (MoveTo(to=self.content.locations[bed].name), *kept)
         return (*kept, GoToSleep())
@@ -1559,7 +1591,8 @@ class Storyteller(GameMaster):
 
     # --- the reply form and the record ---
 
-    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False):
+    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
+                    speaks: bool = False):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
@@ -1573,14 +1606,15 @@ class Storyteller(GameMaster):
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
                           and not (model is DuelChange and not rules.FORMULAS))
-        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll)
+        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
         allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
         forms = [line for line in CHANGE_FORMS if allowed is None or any(f'"type": "{kind}"' in line for kind in allowed)]
         lines = [
             *([SPEECH_FORM] if said_in.GERMAN else []),
-            'Answer with {"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
+            'Answer with {' + ('"answer": {"who": "name", "words": "…"}, ' if speaks else "")
+            + '"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
             + "}. " + TEXT_FORM,  # decision 300: no ideas asked for; the page shows none
             "Forms in changes:", *forms,
             "People here: " + (", ".join(people) or "nobody"),
@@ -1765,11 +1799,15 @@ MIN_LEFT = 80  # characters of story that must be left, else the copy stays
 def _unrepeated(story: str, earlier: str) -> str:
     """The story without sentences of narration that stand word for word in the last turns (decision 323). Speech is
     never cut: people may say a thing twice."""
-    def cut(part: str) -> str:
-        return _SENTENCE.sub(lambda m: "" if len(m[0].strip()) >= MIN_COPIED and m[0].strip() in earlier else m[0], part)
-
     parts = re.split(r"(\[\[[^\[\]]*\]\]\s*|„[^“]*“|“[^”]*”|\"[^\"]*\")", story)
-    new = "".join(part if i % 2 else cut(part) for i, part in enumerate(parts)).strip()
+    before = ""  # what stood before this piece: behind half a sentence nothing is cut
+    for i in range(0, len(parts), 2):
+        def cut(found: re.Match[str], lead: str = before) -> str:
+            whole = found.start() > 0 or not lead or lead[-1] in ".!?…“”\""
+            return "" if whole and len(found[0].strip()) >= MIN_COPIED and found[0].strip() in earlier else found[0]
+        before = "".join(parts[max(i - 1, 0):i + 2]).rstrip()
+        parts[i] = _SENTENCE.sub(cut, parts[i])
+    new = re.sub(rf"(?<={speech.CLOSING})(?=\w)", " ", "".join(parts)).strip()
     return new if len(new) >= MIN_LEFT else story
 
 

@@ -856,7 +856,7 @@ def provider_schema(schema: dict) -> dict:
             return walk(defs[name], seen + (name,))
         flat: dict = {}
         for key, value in node.items():
-            if key in _DROPPED_KEYS:
+            if key in _DROPPED_KEYS or (key == "description" and isinstance(value, str)):  # the code's own notes (324)
                 continue
             if key == "oneOf":
                 flat["anyOf"] = walk(value, seen)

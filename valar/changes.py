@@ -8,7 +8,7 @@ import typing
 from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError, create_model, model_validator
-from pydantic.json_schema import SkipJsonSchema
+from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from valar import rules
 from valar.wiki import slug
@@ -372,6 +372,22 @@ def _usable_ideas(value):
     return tuple(kept[:3])
 
 
+class Answer(BaseModel):
+    """What the one spoken to says, decided before the story is written (decision 324)."""
+
+    model_config = _STRICT
+    who: str = Field(min_length=1, max_length=80)
+    words: str = Field(max_length=400)
+
+
+def _usable_answer(value):
+    """An answer that cannot be read is no reason to lose the turn."""
+    try:
+        return Answer.model_validate(value) if value else None
+    except ValidationError:
+        return None
+
+
 class StoryReply(BaseModel):
     model_config = _STRICT
     # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
@@ -380,6 +396,8 @@ class StoryReply(BaseModel):
     roll: RollProposal | None = None
     # not in the schema a provider gets: small models wrote ideas nobody sees, before the story (decision 321)
     ideas: SkipJsonSchema[Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)]] = Field(default=(), max_length=3)
+
+    answer: SkipJsonSchema[Annotated[Answer | None, BeforeValidator(_usable_answer)]] = None  # asked for by `speaks`
 
     @model_validator(mode="before")
     @classmethod
@@ -415,7 +433,8 @@ class MagicReply(StoryReply):
 
 
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
-                  kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False) -> TypeAdapter:
+                  kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
+                  speaks: bool = False) -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
     places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field."""
     members = []
@@ -432,6 +451,8 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
         fields["roll"] = (proposal | None, None)
     else:
         fields["roll"] = (None, None)
+    if speaks:  # in the schema it must be there; a reply without it still counts
+        fields["answer"] = (Annotated[Answer | None, BeforeValidator(_usable_answer), WithJsonSchema(Answer.model_json_schema())], None)
     base = MagicReply if roll and must_roll else StoryReply
     return TypeAdapter(create_model("StoryReply", __base__=base, **fields))
 
