@@ -1,6 +1,6 @@
 """Vectors for recall (decision 288): a second ranking by meaning beside the full-text search of decision 283.
 
-Every record of the recall index gets an embedding (OpenRouter, text-embedding-3-small at 512 dimensions by default),
+Every record of the recall index gets an embedding (OpenRouter, text-embedding-3-large at 512 dimensions by default),
 stored in `recall_vec` of the save, normalized, so a dot product is the cosine. New records are embedded at the start
 of a turn, a batch at a time; edited or deleted ones are noticed by a checksum and a sweep. Each turn the player's input
 is embedded once and compared with the vectors of the character's records, in plain Python (no numpy: a save holds
@@ -92,7 +92,8 @@ def _crc(text: str) -> int:
 def sync(conn: sqlite3.Connection, embedder: Embedder, campaign_id: str, limit: int = PER_TURN) -> int:
     """Embeds records of this game that have no vector of this model yet (newest first); drops vectors whose record is
     gone. Returns how many were embedded."""
-    conn.execute("DELETE FROM recall_vec WHERE campaign_id = ? AND record NOT IN (SELECT rowid FROM recall)", (campaign_id,))
+    conn.execute("DELETE FROM recall_vec WHERE campaign_id = ? AND (model != ? OR record NOT IN (SELECT rowid FROM recall))",
+                 (campaign_id, embedder.model))  # another model's vectors are never compared with this one's
     rows = conn.execute(
         "SELECT rowid, text FROM recall WHERE campaign_id = ? AND rowid NOT IN"
         " (SELECT record FROM recall_vec WHERE model = ?) ORDER BY rowid DESC LIMIT ?",

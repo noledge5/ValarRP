@@ -71,6 +71,14 @@ def test_which_embedder(conn):
     routed = settings.model_copy(update={"provider": (settings.provider[0].model_copy(
         update={"base_url": "https://openrouter.ai/api/v1"}),)})
     client = llm.ModelClient(routed, llm.Ledger(conn), transport=FakeTransport(), environ={"FREI_KEY": "k"})
-    assert vectors.embedder_for(client).settings.model == "openai/text-embedding-3-small"
+    assert vectors.embedder_for(client).settings.model == "openai/text-embedding-3-large"
     off = routed.model_copy(update={"embedding": llm.EmbeddingSettings(model="")})
     assert vectors.embedder_for(llm.ModelClient(off, llm.Ledger(conn), environ={"FREI_KEY": "k"})) is None
+
+
+def test_vectors_of_another_model_go(world):  # decision 330
+    found = embedder(FakeTransport())
+    vectors.sync(world, found, CAMPAIGN)
+    world.execute("INSERT INTO recall_vec SELECT record, campaign_id, 'old@512', crc, vec FROM recall_vec")
+    vectors.sync(world, found, CAMPAIGN)
+    assert {row[0] for row in world.execute("SELECT DISTINCT model FROM recall_vec")} == {found.model}

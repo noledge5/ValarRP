@@ -1245,3 +1245,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      cost): no crash, no negative money, nobody in a place that does not exist; the only turns lost were those whose replies
      held no story at all. A small version runs with the German tests. Mended on the way: half a speaker's mark ("[[")
      no longer shows in the story, and an error while a turn is being answered always frees the lock of the turns.
+
+330. **The better model of meaning for recall.** Changes 288 and 314. The default is `openai/text-embedding-3-large` at the same
+     512 dimensions, so a save grows no faster and a turn takes no longer.
+     - Measured with the whole recall (words and meaning, four hits) on 155 German scenes among 340 real ones: asked in the
+       words of the scene 128 before, 136 now; asked in other words 81 before, 108 now. 314 had found the gain too small
+       for embedding every save again; hidden among other scenes it is not.
+     - Direct questions are found among 1,200 scenes 15 of 15 times, in at most 5 ms beside the request for the vector.
+     - It costs about 8 cents per 1,000 turns instead of 1. An older save is embedded again beside the reading, 256 records
+       a turn; until then words find what has no vector yet. Vectors of another model are dropped. An `[embedding]` section
+       in the model settings still wins.
