@@ -12,6 +12,7 @@ OPENING, CLOSING = ("„", "“") if SETTING.rules.language == "German" else ("�
 QUOTE = "\"“”„‘’'«»"
 MARK = re.compile(rf"\[\[([^\[\]\n]{{1,80}})\]\]\s*(?=[{QUOTE}])")  # [[Name]]“…”
 ANY_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
+_STRAY = re.compile(r"(\[\[[^\[\]\n]{1,80}\]\])|\[\[|\]\]")  # a whole mark stays, half a one goes (decision 329)
 _INSIDE = re.compile(rf"(?<=[\w,;–-] )\[\[([^\[\]\n]{{1,80}})\]\](?!\s*[{QUOTE}])")  # "Drinnen sitzt [[Ida Kessler]] am Tisch"
 _HEADING = re.compile(rf"(?:(?<=\n)|(?<=[.!?…:”“\"»] )|^)\[\[([^\[\]\n]{{1,80}})\]\](?::\s*|\s*\n?)(?=[^\s{QUOTE}\[])", re.MULTILINE)
 _SENTENCE = re.compile(r"[^.!?…]+[.!?…]+[”“\"»]?\s*|[^.!?…]+$")
@@ -27,6 +28,7 @@ def tidy(text: str, opening: str = OPENING, closing: str = CLOSING) -> str:
     """The narration with every mark right before a quotation mark, or gone. A mark used as a heading moves to the next
     spoken line of its paragraph; without one, short sentences before the narrator takes over ("Ernst? Er zögert")
     are what was said and get their quotation marks."""
+    text = _STRAY.sub(lambda m: m.group(1) or "", text)
     text = _INSIDE.sub(r"\1", text)  # a name in the middle of a sentence is no speaker (decision 324)
     text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w)", " ", text)  # "dran?“Drinnen"
     return "\n".join(_paragraph(line, opening, closing) for line in text.split("\n"))

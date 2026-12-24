@@ -798,11 +798,13 @@ class App:
                     conn, player_id, as_json, output=out.getvalue(), current=request_id, said=line, notice=problem
                 )
                 jobs = master.later if self.aside and master is not None else None
-        finally:
-            if not jobs:
-                self.lock.release()
+        except BaseException:  # whatever failed, even closing the save: the next turn must be able to begin
+            self.lock.release()
+            raise
         if jobs:  # the lock goes on to the thread: no other turn slips in between
             self.start_catch_up(player_id, request_id, jobs)
+        else:
+            self.lock.release()
         return response
 
     def start_catch_up(self, player_id: str, request_id: str, jobs: list[tuple[str, tuple]]) -> None:

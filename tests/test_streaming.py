@@ -88,3 +88,21 @@ def test_what_the_player_need_not_wait_for_runs_after_the_reply_and_before_the_n
     go.set()
     assert app.lock.acquire(timeout=5) and done == [1]
     app.lock.release()
+
+
+def test_a_turn_that_breaks_leaves_the_lock_free(game_db, data_dir, test_wiki, monkeypatch):  # decision 329
+    app = make_app(data_dir, test_wiki, FakeTransport(decide(TO_TOWN), tell("Du gehst.")))
+    app.aside = True
+    browser = Browser(app)
+    page = browser.get(f"/spiel/{PLAYER}")
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("no page")
+
+    monkeypatch.setattr(app, "play_response", broken)
+    try:
+        browser.call("POST", f"/spiel/{PLAYER}/zug", {"request_id": page.request_id(), "eingabe": "Ich gehe."})
+    except RuntimeError:
+        pass
+    assert app.lock.acquire(timeout=5)
+    app.lock.release()

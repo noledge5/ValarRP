@@ -1240,3 +1240,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Whoever is looked for is met where they are when the character gets there, not where they were on leaving.
      - "In den Gemeinschaftsraum", "in mein Zimmer" without a Circle's name is the character's own.
      - After curfew the way is the patrol's (256); there the task stays silent on who is at the other end.
+
+329. **Nonsense breaks nothing.** 1,200 turns of random German input against random and broken replies (no model, no
+     cost): no crash, no negative money, nobody in a place that does not exist; the only turns lost were those whose replies
+     held no story at all. A small version runs with the German tests. Mended on the way: half a speaker's mark ("[[")
+     no longer shows in the story, and an error while a turn is being answered always frees the lock of the turns.
