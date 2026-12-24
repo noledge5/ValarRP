@@ -1270,3 +1270,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The web app was stormed without a model: 2,169 posts to every form with scripts, over-long and broken text, every
        page and link after it. No server error, no script got through, no key showed, foreign hosts and origins stayed out,
        no path left the vault.
+
+333. **A turn asked again keeps its hints.** When a model twice leaves out the roll for magic, the turn is asked for again
+     without that rule (256). That second task knew only the timetable; now it carries every hint of the turn: where the
+     words set out for, who is there, who answers, what people have in their purses.

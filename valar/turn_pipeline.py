@@ -437,6 +437,7 @@ class Storyteller(GameMaster):
         magic = can_roll and (uses_magic(text) or self._status().duel is not None)  # a duel's turn is a roll (268)
         speaks = can_roll and self._speaks(text)
         adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, speaks=speaks)
+        form = len(lines)  # what follows are the hints of this turn
         appointment = self._appointment(text) if can_roll else None
         struck = self._struck(text) if can_roll and not magic else ""
         if struck:
@@ -482,13 +483,8 @@ class Storyteller(GameMaster):
             if not magic or error.code != "invalid_reply":
                 raise
             # decision 256: a model that will not roll for magic still gets its turn, without the rule
-            adapter, lines = self._reply_form(roll=can_roll)
-            if appointment is not None:
-                lines.append(self._appointment_line(*appointment))
-            if ending is not None:
-                lines.append(f"Timetable: the player's words wait for the end of {ending.what} ({ending.end}). The clock"
-                             f" runs on to {ending.end}: tell the rest of it in a sentence and play what comes after;"
-                             " propose no time.")
+            adapter, plain = self._reply_form(roll=can_roll, speaks=speaks)
+            lines = plain + lines[form:]  # with all the hints of this turn (decision 333)
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),

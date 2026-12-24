@@ -314,3 +314,14 @@ def test_a_lesson_names_its_teacher_and_who_sits_there(conn):  # decision 332
     there = [n.name for n in queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER).npcs]
     met = line.split("There when they arrive: ")[1]
     assert met.startswith("Magister Ruprecht Kaltenbach") and "Magister Ruprecht Kaltenbach" in there and all(name in met for name in there)
+
+
+def test_a_turn_asked_again_without_its_roll_keeps_its_hints(conn):  # decision 333
+    at(conn, "library", DAY)
+    transport = FakeTransport(*[story("Der See liegt still, und ein Funke tanzt über das Wasser.") for _ in range(8)])
+    teller(conn, transport).play("t1", "Ich gehe zum See und zaubere einen Funken.")
+    asked = [r["body"]["messages"] for r in transport.requests]
+    first, last = asked[0][1]["content"], asked[-1][1]["content"]
+    assert len(asked) > 1 and first != last
+    assert "set out for Shingle Shore" in last and "Nobody with a name is there" in last
+    assert status(conn).location_id == "lake_shore"
