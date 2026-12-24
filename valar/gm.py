@@ -43,6 +43,7 @@ from valar.models import (
     Gather,
     Gain,
     GiveItem,
+    BorrowMoney,
     GiveMoney,
     IntroduceNpc,
     JoinCircle,
@@ -1193,6 +1194,10 @@ class GameMaster:
                 return f"{npcs.get(action.npc_id, action.npc_id)} {'dies' if action.how == 'dead' else 'vanishes'}: {action.why}"
             case Appoint():  # decision 265
                 return f"appointment on day {action.day}, {action.start // 60:02d}:{action.start % 60:02d}: {action.what}"
+            case GiveMoney():
+                return f"pay {rules.format_money(action.pennies)}"
+            case BorrowMoney():  # decision 320
+                return f"borrow {rules.format_money(action.pennies)} from {npcs.get(action.npc_id, action.npc_id)}"
             case LearnFormula():  # decision 255
                 formula = rules.FORMULAS.get(action.formula_id)
                 return f"learn the formula {formula.name if formula else action.formula_id}"

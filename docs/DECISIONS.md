@@ -1145,3 +1145,24 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A text that is too long is cut (behind a whole sentence) without a second call; words behind the JSON are ignored;
        a story found where a field's name belongs is taken from there. On the second try a broken end, an unknown field
        or one broken change no longer costs the story. Without a story the reply stays invalid.
+
+320. **Story and state stay together with a small model too.** Completes 317 and 318. Found playing four days in German with
+     DeepSeek v4 Flash and Mistral Small.
+     - Whoever says they go to bed in the evening sleeps: the code walks them to their bed and lets the night pass when
+       the reply forgets it. Away from the college they sleep where they are. Mistral had told the night and gone on at
+       breakfast while the clock stood at six in the evening.
+     - A move that ends on the way to the place the player named is taken for the way there.
+     - When the player's words are about money, the model is told what the character and the people here have. Someone who
+       has less than asked lends what they have, and the page says so; before, the story lent five Groschen and the code
+       refused the loan. Nobody with an empty purse lends anything.
+     - Refusals are told in German in a German game (before: "borrow_money (… does not have that much to lend)").
+     - Leftovers of broken JSON at the start of a story are removed.
+
+321. **The cast has money, and a coin is the coin that was named.** Changes 297.
+     - 18 of the 21 people of the first cast had no money at all, so there was nothing to borrow, win or steal. Each has a
+       purse that fits them now (a baker's son 6 Groschen, the rector 15 Gulden). At the start of a week everyone of the
+       cast has at least that much again, in older saves too.
+     - A bare number in the reply counts in the coin the player named: "5 Groschen" came back as 5, which is 5 Pfennig.
+     - "Ich gehe frühstücken" goes to breakfast like "zum Frühstück".
+     - The ideas nobody sees (300) are no longer in the schema a provider gets. Small models wrote them, and the player
+       waited for it. With this and 319, Mistral Small gave 31 of 32 turns.

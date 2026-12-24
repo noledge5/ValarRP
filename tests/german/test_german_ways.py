@@ -5,6 +5,7 @@ import pytest
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.german.test_german_places import put, status
 from tests.helpers import FakeTransport
+from valar import turn_pipeline
 
 
 def at(conn, place, day_minutes, circle="wardstone"):
@@ -41,9 +42,61 @@ def test_the_code_goes_there_when_the_reply_forgets_the_move(conn):
 
 def test_another_move_of_the_reply_counts(conn):
     at(conn, "library", DAY)
-    transport = FakeTransport(story("Im Hof hält dich jemand am Ärmel fest.", [{"type": "move", "to": "Gate Court"}]))
+    transport = FakeTransport(story("Dir ist kalt, und du drehst um zum Krankensaal.", [{"type": "move", "to": "Krankensaal"}]))
     teller(conn, transport).play("t1", "Ich gehe zum See.")
-    assert status(conn).location_id == "sturmfels"
+    assert status(conn).location_id == "infirmary"
+
+
+def test_a_stop_on_the_way_is_the_way(conn):
+    at(conn, "library", DAY)
+    transport = FakeTransport(story("Du trittst in den Hof hinaus, der Wind ist kalt.", [{"type": "move", "to": "Gate Court"}]))
+    teller(conn, transport).play("t1", "Ich gehe zum See.")
+    assert status(conn).location_id == "lake_shore"
+
+
+def test_going_to_bed_ends_the_day_when_the_reply_forgets_it(conn):
+    at(conn, "storm_hall", DAY + 5 * 60)  # 20:00
+    transport = FakeTransport(story("Du steigst die Treppe hinauf und löschst die Kerze."))
+    teller(conn, transport).play("t1", "Ich gehe schlafen.")
+    assert "goes to bed for the night" in transport.requests[0]["body"]["messages"][1]["content"]
+    now = status(conn)
+    assert (now.location_id, now.clock.day, now.clock.time) == ("wardstone_room", 3, "06:30")
+
+
+def test_in_the_evening_nobody_is_sent_to_bed_for_talking_of_it(conn):
+    at(conn, "storm_hall", DAY + 5 * 60)
+    transport = FakeTransport(story("Sie lacht und schüttelt den Kopf über dich."))
+    teller(conn, transport).play("t1", "Ich frage Ida, warum sie nicht schlafen kann.")
+    assert status(conn).clock.day == 2
+
+
+def test_nobody_lends_more_than_they_have(conn):
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall', money_pennies = 20 WHERE npc_id = 'pfaff'")
+    before = conn.execute("SELECT money_pennies FROM player").fetchone()[0]
+    transport = FakeTransport(story("Wendel kramt in der Tasche und zählt.", [
+        {"type": "borrow", "lender": "Wendel Pfaff", "amount": "5 Groschen", "due": "übermorgen"}]))
+    result = teller(conn, transport).play("t1", "Ich leihe mir von Wendel 5 Groschen.")
+    assert "people here have Wendel Pfaff" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert conn.execute("SELECT money_pennies FROM player").fetchone()[0] == before + 20
+    assert len(result.corrections) == 1 and result.corrections[0].startswith("Gekürzt: Wendel Pfaff gibt nur")
+
+
+def test_a_refusal_is_told_in_german(conn):
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall', money_pennies = 0 WHERE npc_id = 'pfaff'")
+    transport = FakeTransport(story("Wendel kramt in der Tasche und zählt.", [
+        {"type": "borrow", "lender": "Wendel Pfaff", "amount": "5 Pfennig"}]))
+    result = teller(conn, transport).play("t1", "Ich leihe mir von Wendel etwas.")
+    assert result.corrections == ("Nicht geschehen: 5 Pfennig von Wendel Pfaff leihen (so viel Geld ist nicht da)",)
+
+
+@pytest.mark.parametrize("raw, told", [
+    ("}Ida blickt auf.", "Ida blickt auf."), ("[[Ida Kessler]]„Ja.“", "[[Ida Kessler]]„Ja.“"),
+    ("Ida Kessler s Finger zucken.", "Ida Kesslers Finger zucken."), ("{ \n Der Wind.", "Der Wind."),
+])
+def test_what_is_left_of_broken_json_is_not_shown(raw, told):
+    assert turn_pipeline._story(raw) == told
 
 
 def test_the_named_place_grows_no_twin_even_with_a_neighbour(conn):
@@ -60,3 +113,20 @@ def test_after_curfew_the_way_is_the_dies_and_the_story_is_told_so(conn):
     teller(conn, transport).play("t1", "Ich schleiche in die Bibliothek.")
     assert "whether the character reaches Library unseen is the die's" in transport.requests[0]["body"]["messages"][1]["content"]
     assert status(conn).location_id == "wardstone_room" and "schleichen" in status(conn).open_roll.reason
+
+
+def test_five_groschen_are_not_five_pfennig(conn):
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall', money_pennies = 60 WHERE npc_id = 'pfaff'")
+    transport = FakeTransport(story("Wendel zählt dir die Münzen in die Hand.", [
+        {"type": "borrow", "lender": "Wendel Pfaff", "amount": 5, "owed": 6}]))
+    teller(conn, transport).play("t1", "Ich leihe mir von Wendel 5 Groschen.")
+    assert tuple(conn.execute("SELECT lent, owed FROM debt").fetchone()) == (50, 60)
+
+
+def test_breakfast_is_also_a_verb(conn):
+    at(conn, "wardstone_room", 36 * 60 + 30)  # day 3, 06:30
+    transport = FakeTransport(story("Der Haferbrei dampft, und die Halle summt."))
+    teller(conn, transport).play("t1", "Ich gehe frühstücken.")
+    now = status(conn)
+    assert now.location_id == "storm_hall" and now.clock.time >= "07:00"

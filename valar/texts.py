@@ -47,7 +47,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "failed_gives": "{who} gibt nichts, der Versuch ist gescheitert",
         "no_place": "gehen nach „{to}“ (diesen Ort gibt es nicht)",
         "not_in_pack": "„{item}“ abgeben (nicht im Gepäck)",
-        "no_circle": "„{name}“ beitreten (diesen Kreis gibt es nicht)",
+        "no_circle": "„{name}“ beitreten (diesen Zirkel gibt es nicht)",
         "unknown_change": "unbekannte Änderung",
         "gone_needs_failure": "„{who}“ stirbt oder verschwindet (nur als Preis eines gescheiterten Wurfs)",
         "found_needs_win": "„{who}“ wird wiedergefunden (nur als Gewinn eines Wurfs)",

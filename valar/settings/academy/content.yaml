@@ -616,6 +616,7 @@ cast:
   free: library
   attributes: {STR: 9, DEX: 10, CON: 12, INT: 16, WIS: 17, CHA: 15}
   skills: {SKILL-103: 60, SKILL-201: 65, SKILL-207: 80, SKILL-301: 60, SKILL-304: 70}
+  money_pennies: 1500
 - npc_id: kaltenbach
   name: "Magister Ruprecht Kaltenbach"
   pronouns: he
@@ -634,6 +635,7 @@ cast:
   free: practice_hall
   attributes: {STR: 15, DEX: 11, CON: 15, INT: 13, WIS: 10, CHA: 13}
   skills: {SKILL-101: 70, SKILL-201: 60, SKILL-303: 55, SKILL-304: 40, SKILL-401: 50}
+  money_pennies: 600
 - npc_id: funck
   name: "Magistra Leonore Funck"
   pronouns: she
@@ -652,6 +654,7 @@ cast:
   free: emberhold_room
   attributes: {STR: 9, DEX: 13, CON: 13, INT: 14, WIS: 12, CHA: 16}
   skills: {SKILL-102: 75, SKILL-201: 50, SKILL-301: 60, SKILL-302: 50, SKILL-304: 55}
+  money_pennies: 600
 - npc_id: hartig
   name: "Brother Anselm Hartig"
   pronouns: he
@@ -670,6 +673,7 @@ cast:
   free: wardstone_room
   attributes: {STR: 12, DEX: 11, CON: 14, INT: 13, WIS: 16, CHA: 11}
   skills: {SKILL-103: 75, SKILL-207: 45, SKILL-302: 40, SKILL-304: 65, SKILL-404: 60}
+  money_pennies: 60
 - npc_id: holm
   name: "Mother Wiebke Holm"
   pronouns: she
@@ -688,6 +692,7 @@ cast:
   free: brewing_cellar
   attributes: {STR: 10, DEX: 13, CON: 12, INT: 14, WIS: 16, CHA: 13}
   skills: {SKILL-104: 75, SKILL-204: 75, SKILL-205: 80, SKILL-206: 40, SKILL-304: 50}
+  money_pennies: 250
 - npc_id: weil
   name: "Magister Konstantin Weil"
   pronouns: he
@@ -706,6 +711,7 @@ cast:
   free: library
   attributes: {STR: 8, DEX: 11, CON: 11, INT: 17, WIS: 15, CHA: 10}
   skills: {SKILL-105: 75, SKILL-201: 65, SKILL-202: 80, SKILL-203: 85, SKILL-302: 45}
+  money_pennies: 450
 - npc_id: moorbeck
   name: "Jost Moorbeck"
   pronouns: he
@@ -722,6 +728,7 @@ cast:
   home: beast_yard
   attributes: {STR: 17, DEX: 10, CON: 16, INT: 10, WIS: 14, CHA: 9}
   skills: {SKILL-206: 75, SKILL-303: 45, SKILL-401: 60, SKILL-404: 55}
+  money_pennies: 120
 - npc_id: grimm
   name: "Ottilie Grimm"
   pronouns: she
@@ -738,6 +745,7 @@ cast:
   home: sturmfels
   attributes: {STR: 8, DEX: 12, CON: 11, INT: 12, WIS: 15, CHA: 7}
   skills: {SKILL-304: 50, SKILL-403: 55, SKILL-404: 70, SKILL-406: 60}
+  money_pennies: 90
 - npc_id: vossberg
   name: "Henrike Vossberg"
   pronouns: she
@@ -755,6 +763,7 @@ cast:
   free: sturmfels
   attributes: {STR: 11, DEX: 11, CON: 12, INT: 13, WIS: 13, CHA: 12}
   skills: {SKILL-103: 40, SKILL-301: 30, SKILL-304: 40, SKILL-404: 40}
+  money_pennies: 160
 - npc_id: asmus
   name: "Konrad Asmus"
   pronouns: he
@@ -773,6 +782,7 @@ cast:
   free: practice_hall
   attributes: {STR: 14, DEX: 12, CON: 13, INT: 10, WIS: 10, CHA: 12}
   skills: {SKILL-101: 45, SKILL-303: 35, SKILL-304: 30, SKILL-401: 40}
+  money_pennies: 320
 - npc_id: sommerfeld
   name: "Grete Sommerfeld"
   pronouns: she
@@ -790,6 +800,7 @@ cast:
   free: sturmfels
   attributes: {STR: 9, DEX: 12, CON: 11, INT: 13, WIS: 11, CHA: 15}
   skills: {SKILL-102: 40, SKILL-301: 40, SKILL-302: 30, SKILL-304: 35}
+  money_pennies: 90
 - npc_id: kehr
   name: "Tilo Kehr"
   pronouns: he
@@ -807,6 +818,7 @@ cast:
   free: infirmary
   attributes: {STR: 10, DEX: 12, CON: 12, INT: 13, WIS: 15, CHA: 11}
   skills: {SKILL-104: 45, SKILL-204: 35, SKILL-205: 40, SKILL-304: 30}
+  money_pennies: 80
 - npc_id: marquardt
   name: "Ilse Marquardt"
   pronouns: she
@@ -824,6 +836,7 @@ cast:
   free: storm_tower
   attributes: {STR: 8, DEX: 11, CON: 10, INT: 15, WIS: 14, CHA: 10}
   skills: {SKILL-105: 45, SKILL-202: 35, SKILL-203: 40, SKILL-304: 30}
+  money_pennies: 140
 - npc_id: achterberg
   name: "Lene Achterberg"
   pronouns: she
@@ -842,6 +855,7 @@ cast:
   free: beast_yard
   attributes: {STR: 13, DEX: 11, CON: 14, INT: 10, WIS: 13, CHA: 10}
   skills: {SKILL-104: 20, SKILL-206: 20, SKILL-303: 15, SKILL-401: 25}
+  money_pennies: 40
 - npc_id: dornhagen
   name: "Casimir von Dornhagen"
   pronouns: he
@@ -898,6 +912,7 @@ cast:
   free: library
   attributes: {STR: 10, DEX: 10, CON: 12, INT: 13, WIS: 14, CHA: 10}
   skills: {SKILL-103: 20, SKILL-207: 20, SKILL-304: 20, SKILL-404: 15}
+  money_pennies: 30
 - npc_id: lorch
   name: "Fenna Lorch"
   pronouns: she
@@ -935,6 +950,7 @@ cast:
   free: storm_tower
   attributes: {STR: 9, DEX: 11, CON: 9, INT: 14, WIS: 15, CHA: 8}
   skills: {SKILL-105: 30, SKILL-203: 20, SKILL-403: 20}
+  money_pennies: 50
 - npc_id: pfaff
   name: "Wendel Pfaff"
   pronouns: he
@@ -953,6 +969,7 @@ cast:
   free: storm_hall
   attributes: {STR: 12, DEX: 9, CON: 13, INT: 10, WIS: 12, CHA: 13}
   skills: {SKILL-103: 15, SKILL-204: 20, SKILL-205: 15, SKILL-301: 15}
+  money_pennies: 60
 - npc_id: eck
   name: "Rosamund Eck"
   pronouns: she
@@ -971,6 +988,7 @@ cast:
   free: practice_hall
   attributes: {STR: 13, DEX: 15, CON: 12, INT: 10, WIS: 10, CHA: 11}
   skills: {SKILL-101: 25, SKILL-303: 20, SKILL-401: 25, SKILL-402: 30}
+  money_pennies: 110
 timetable:
 - what: Formulae
   start: "08:30"

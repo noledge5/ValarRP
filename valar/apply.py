@@ -809,6 +809,9 @@ def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -
             conn.execute("INSERT OR REPLACE INTO cup_winner (campaign_id, year, circle_id, points) VALUES (?, ?, ?, ?)",
                          (campaign_id, effect.cup_year, effect.cup_winner, points[0] if points else 0))
         conn.execute("UPDATE circle_points SET points = 0 WHERE campaign_id = ?", (campaign_id,))
+    for npc_id, pennies in effect.purses.items():  # decision 321
+        conn.execute("UPDATE npc SET money_pennies = MAX(money_pennies, ?) WHERE campaign_id = ? AND npc_id = ?",
+                     (pennies, campaign_id, npc_id))
     for circle_id, points in effect.points.items():  # decision 256
         _award_points(conn, campaign_id, circle_id, points)
     for day in effect.players:

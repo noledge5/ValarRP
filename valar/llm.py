@@ -986,7 +986,11 @@ def _problems(error: ValidationError) -> str:
 def _correction(error: ValidationError) -> str:
     """Der Hinweis für den einen Wiederholungsversuch: was am JSON nicht passte, ohne die Eingabe zu wiederholen."""
     # decision 294: in English like every instruction (the game is English, decision 292)
-    return f"The reply does not fit the schema ({_problems(error)}). Reply only with valid JSON that fits the schema."
+    hint = ""
+    if any(e["loc"] == ("text",) for e in error.errors()):  # measured: "text": [[null]] twice in a row (decision 319)
+        hint = (' "text" must hold the whole story as one string in double quotes; it opens with a word of narration, never'
+                " with a bracket.")
+    return f"The reply does not fit the schema ({_problems(error)}).{hint} Reply only with valid JSON that fits the schema."
 
 
 def _error_body(response: HttpResponse) -> str | None:

@@ -161,7 +161,7 @@ MORNING = _rx(r"(?<!guten )(?<!heute )(?<!jeden )(?<!der )(?<!dieser )(?<!diesen
               r"|\bin\s+der\s+früh\b|\bmorgens\b")
 WAIT = _rx(r"\b(?:warte|wart|warten|wartet|abwarten|abzuwarten|bis|ende|vorbei|überspringe|überspringen|absitzen|aussitzen|sitze\b.*\bab"
            r"|bleibe\s+(?:sitzen|einfach))\b")
-BED = _rx(r"\b(?:schlafsaal|schlafsäle|schlafraum|schlafräume|schlafkammer|schlafzimmer|bett|betten|gemeinschaftsraum|zirkelraum"
+BED = _rx(r"\b(?:schlafsaal|schlafsäle|schlafraum|schlafräume|schlafkammer|kammer|schlafgemach|turmzimmer|schlafzimmer|bett|betten|gemeinschaftsraum|zirkelraum"
           r"|(?:mein|dein|sein|ihr)(?:em|en)?\s+zimmer)\b")
 LEARN = _rx(r"\b(?:er)?lern(?:e|en|t)?\b|\bpräge?\s+mir\b|\bbeibringen\b")
 _LEARN_NOT = _rx(r"\bkennen\b|\bkennenlernen\b|\b(?:zusammen|gemeinsam|miteinander|mit\s+(?:ihr|ihm|mir|dir|uns))\b")
@@ -183,12 +183,12 @@ NOT_ATTENDING = (r"(?:vor|nach|statt|anstatt|ohne|außer|schwänze|schwänzen|sc
 _DROPPED = r"(?:ausfallen|sausen|weg|aus|hinter\s+mir|links\s+liegen)"
 _TALK = _rx(r"\b(?:frage|fragen|erkundige|schlage|sage|bitte|verspreche|erzähle|erwähne|rede|spreche|unterhalte|denke|erinnere|überlege|plane"
             r"|lese|beschwere|verabrede|lade|freue|weiß|erkläre|wünsche|träume)\b")
-_GO = _rx(r"\b(?:gehe?|gehen|laufe?|eile?|renne?|komme?|kommen|besuche?|besuchen|begebe|begleite|folge|mache?\s+mich|nehme|setze\s+mich|esse|will|möchte"
+_GO = _rx(r"\b(?:gehe?|gehen|laufe?|eile?|renne?|komme?|kommen|besuche?|besuchen|begebe|begleite|folge|mache?\s+mich|nehme|setze\s+mich|esse|will|möchte|frühstücke"
           r"|schleiche|trotte|kehre)\b")
 # names of lessons that are also everyday words: only where the sentence goes there
 EVERYDAY_LESSONS = {"brauen"}
 COMMON_FIRST = {"geschichte", "freier", "eröffnungsfest", "ankunft"}
-ALIASES = {"abendessen": ("abendbrot", "abendmahl", "nachtmahl"), "mittagessen": ("mittagstisch", "mittag"), "frühstück": ("morgenmahl",)}
+ALIASES = {"abendessen": ("abendbrot", "abendmahl", "nachtmahl", "abend essen", "abendessen gehen"), "mittagessen": ("mittagstisch", "mittag", "mittag essen"), "frühstück": ("morgenmahl", "frühstücken", "frühstücke")}
 
 
 def _named(names, text: str):
@@ -262,6 +262,8 @@ def day_ahead(said: str) -> int | None:
         return None if count is None else count * (7 if found.group(2).startswith("woche") else 1)
     return None
 
+
+MONEY = _rx(r"\b(?:leihe?|leihst|ausleihen|leihen|borge|borgen|pumpe?|geld|groschen|gulden|pfennige?n?|münzen?|spendier\w*|wette|wetten)\b")
 
 # --- the way to a place (decision 318) ---
 

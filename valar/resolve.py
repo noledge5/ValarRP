@@ -1417,6 +1417,9 @@ def _day_changes(
             home = content.families.get(family[who] or "")
             allowance = home.allowance_pennies if home and content.weekdays and schedule.weekday(content, day) == 1 else 0
             players.append(PlayerDay(player_id=who, ate=ate, hunger=hunger[who], allowance=allowance))
+        # decision 321: the cast has its own money again at the start of the week, so there is something to borrow or win
+        purses = {m.npc_id: m.money_pennies for m in content.cast if m.money_pennies} \
+            if content.weekdays and schedule.weekday(content, day) == 1 else {}
         roll = rules.weather_roll(campaign["seed"], day)
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
@@ -1430,7 +1433,7 @@ def _day_changes(
             cup_year = year - 1
             cup_winner = next((key for key, c in content.circles.items() if c.name == standings[0][0]), None) \
                 if standings and standings[0][1] > 0 else None
-        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players),
+        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players), purses=purses,
                               points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner))
     return days
 

@@ -852,6 +852,7 @@ class DayChange(BaseModel):
     weather_roll: int = Field(ge=1, le=20)
     weather: str = Field(min_length=1)
     players: tuple[PlayerDay, ...] = ()
+    purses: dict[str, int] = {}  # what people of the cast have again at the start of the week (decision 321)
     points: dict[str, int] = {}  # Circle points the other students won that day (decision 256)
     cup_year: int | None = None  # a new school year begins: the Cup of this year is awarded and reset (decision 266)
     cup_winner: str | None = None

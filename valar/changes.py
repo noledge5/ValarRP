@@ -8,6 +8,7 @@ import typing
 from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError, create_model, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from valar import rules
 from valar.wiki import slug
@@ -377,7 +378,8 @@ class StoryReply(BaseModel):
     text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
     changes: Annotated[tuple[Change, ...], FirstChanges] = Field(default=(), max_length=MAX_CHANGES)
     roll: RollProposal | None = None
-    ideas: Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)] = Field(default=(), max_length=3)
+    # not in the schema a provider gets: small models wrote ideas nobody sees, before the story (decision 321)
+    ideas: SkipJsonSchema[Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)]] = Field(default=(), max_length=3)
 
     @model_validator(mode="before")
     @classmethod
