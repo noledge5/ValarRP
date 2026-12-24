@@ -1127,3 +1127,21 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        model proposes on its own by day stays refused.
      - Ideas in a reply that do not fit are dropped (nobody sees them since 300) instead of failing the reply: one such
        turn cost a second call.
+
+318. **Who sets out arrives.** Completes 254 and 258. Measured with DeepSeek v4 Flash and six ways of saying it: in 4 of 18
+     turns the story walked to the lake while the character stayed in the library, and the next turns were played at the
+     wrong place.
+     - When the player's own words set out for a known place near by ("Ich gehe zum See", "I walk to the library"; not
+       tomorrow, not "wenn", not in talk), the model is told that the code takes them there, and the code does it when the
+       reply forgets. Another move in the reply counts instead; a roll in the reply comes first. Measured: 18 of 18
+       arrived, one of them at a twin of the place, which is prevented now.
+     - After curfew the model is told that the way is the die's, so the story no longer arrives before the roll. A locked
+       place is left to the reply: whoever only looks at the door does not break in.
+
+319. **A small fault does not throw a story away.** Changes 252 and 297. Measured with Mistral Small, a small and cheap
+     model: 5 to 9 of 18 turns were lost because both tries were refused.
+     - The cause: the story opened with a speaker's mark set before the quotation mark, and the JSON broke. One sentence
+       in the task ("text" opens with narration) helps: 20 of 20 first replies valid instead of 17 of 20.
+     - A text that is too long is cut (behind a whole sentence) without a second call; words behind the JSON are ignored;
+       a story found where a field's name belongs is taken from there. On the second try a broken end, an unknown field
+       or one broken change no longer costs the story. Without a story the reply stays invalid.

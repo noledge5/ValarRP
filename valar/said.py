@@ -263,6 +263,31 @@ def day_ahead(said: str) -> int | None:
     return None
 
 
+# --- the way to a place (decision 318) ---
+
+_WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
+            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|treffe|will|möchte)\b")
+_LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
+_IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
+_TO = r"(?:in|ins|zum|zur|nach|an|ans|auf|aufs|zu|bis)\s+(?:(?:der|die|das|den|dem)\s+)?$"
+
+
+def heads_for(names: tuple[str, ...], plain: str) -> bool:
+    """The character sets out for a place that German speech calls one of `names`, now, not as a plan or in talk."""
+    start = 0
+    for end in [*(m.start() for m in _END.finditer(plain)), len(plain)]:
+        clause, start = plain[start:end], end
+        for name in names:
+            found = phrase(name).search(clause.casefold())
+            if found is None:
+                continue
+            lead = clause[:found.start()]
+            if (not _IF.search(plain) and _WALK.search(clause) and re.search(rf"\b{_TO}", lead, re.IGNORECASE)
+                    and not _LATER.search(clause) and not _TALK.search(lead)):
+                return True
+    return False
+
+
 # --- phrases ---
 
 _ENDING = re.compile(r"(?:en|em|er|es|e|n|s)$")

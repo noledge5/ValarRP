@@ -308,6 +308,11 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
     return (Storyteller if pipeline == "one_call" else GameMaster)(conn, client, **kwargs)
 
 
+WALK_WORDS = (r"(?:go|walk|run|head|hurry|stroll|climb|sneak|creep|return|wander|march|stride|ride|slip|set out|make my way|lead|take|follow)")
+HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
+             " sentence or two and play the arrival there; someone they want along may refuse or come later.")
+HEADS_PAST = ("It is after curfew: whether the character reaches {place} unseen is the die's, and the code rolls it. Tell only"
+              " how they set out, nothing of the way or the arrival, and propose no roll.")
 WORD_REACH = 120  # minutes on the way: so far a German word for a place means the written place (decision 316)
 PLACE_LEAD = re.compile(r"^(?:(?:in|an|am|im|auf|zu|zum|zur|ins|ans|nach|vor|bei|beim)\s+)?(?:(?:der|die|das|den|dem)\s+)?")
 
@@ -327,6 +332,8 @@ SPEAKER_RULE_GERMAN = (  # decision 312: with German quotation marks, and no mar
     " stands in quotation marks, opened with „ and closed with “ where the speech ends; narration stays outside them."
     " Never write a mark without the quotation marks. Mark every quote, also a second one by the same person. The"
     " reader never sees the marks; they only put the right face beside the words.")
+# measured: small models set a speaker's mark at the start of the story before the quotation mark, and the reply broke (319)
+TEXT_FORM = '"text" is one JSON string in double quotes: it opens with a sentence of narration, never with a mark.'
 SPEECH_FORM = ('In "text", every spoken line stands in „…“ with its speaker right before it: [[Name]]„Gesprochenes.“'
                " Narration stays outside the quotation marks and never follows a [[Name]] directly.")
 
@@ -418,6 +425,10 @@ class Storyteller(GameMaster):
         if ending is not None:  # "After the lesson I ask Funck …" (measured, 258)
             lines.append(f"Timetable: the player's words wait for the end of {ending.what} ({ending.end}). The clock runs on"
                          f" to {ending.end}: tell the rest of it in a sentence and play what comes after; propose no time.")
+        goal = self._heads_for(text) if can_roll and appointment is None and ending is None and nap is None else None
+        self._goal = goal
+        if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
+            lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name))
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
@@ -435,7 +446,11 @@ class Storyteller(GameMaster):
         story = _story(reply.value.text)
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
                                        "recalled": len(memory.recalled)}
-        applied = self._apply(request_id, reply.value.changes, check=None, manifest=manifest, said=text,
+        changes = reply.value.changes
+        if goal is not None and not (can_roll and reply.value.roll is not None and not self._patrolled(goal)) and not any(
+                isinstance(change, (MoveTo, GoToSleep)) for change in changes):
+            changes = (MoveTo(to=self.content.locations[goal].name), *changes)
+        applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text,
                               appointment=appointment, ending=ending, rolling=can_roll and reply.value.roll is not None)
         ideas = _suggestions(reply.value.ideas)
 
@@ -861,6 +876,9 @@ class Storyteller(GameMaster):
         match change:
             case MoveTo():
                 destination = self._place_named(change.to, change.near if change.new_place else None)
+                if destination is None and change.new_place and getattr(self, "_goal", None) is not None:
+                    # the place the player's words named, described as if it were new (measured, 318)
+                    destination = self._goal if self._place_named(change.to) == self._goal else None
                 if destination is None:  # "the History room": the place where that subject is taught (254)
                     subjects = {entry.location_id: entry.what for entry in self.content.timetable if entry.kind == "class"}
                     destination = match(change.to.lower().replace(" room", "").replace(" class", ""), subjects)
@@ -1012,6 +1030,42 @@ class Storyteller(GameMaster):
                     return None, t("no_circle", name=change.name)
                 return JoinCircle(circle_id=circle_id), ""
         return None, t("unknown_change")
+
+    def _heads_for(self, said: str) -> str | None:
+        """The place the player's own words set out for ("I walk to the library", "Ich gehe zum See"), when it is known,
+        elsewhere and near (decision 318)."""
+        plain = SPEECH.sub(" ", said)
+        content = self.content
+        here = self._status().location_id
+        words = german_words("places")
+        found: list[tuple[int, str]] = []
+        for key, place in content.locations.items():
+            if key == here or (place.grown and place.parent_id != content.anchor(here)):
+                continue
+            name = re.escape(place.name)
+            if re.search(rf"\b{WALK_WORDS}\b[^.!?;]*\b(?:to|into|for|down to|up to)\s+(?:the\s+)?{name}\b", plain, re.IGNORECASE):
+                found.append((len(place.name), key))
+            elif said_in.GERMAN:
+                found += [(len(name), key) for name in (place.name, *words.get(key, ())) if said_in.heads_for((name,), plain)]
+        locked = self._locked()  # there the reply says whether they want in or only look at the door (decision 316)
+        for _, key in sorted(found, reverse=True):
+            if key in locked:
+                return None
+            minutes = content.path_minutes(here, key)
+            if minutes is not None and minutes <= WORD_REACH:
+                return key
+        return None
+
+    def _patrolled(self, goal: str) -> bool:
+        """The way there is the patrol's: after curfew, inside the college, not to their own common room (decision 256)."""
+        content, status = self.content, self._status()
+        circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                                   (self.campaign_id, self.player_id)).fetchone()["circle"]
+        here = status.location_id
+        return (content.patrol is not None and circle in content.circles
+                and schedule.curfew(content, schedule.minute_of(status.clock.time))
+                and content.anchor(goal) not in (content.circles[circle].common_room, content.anchor(here))
+                and not (content.away(here) and content.away(goal)))
 
     def _nap(self, said: str) -> int | None:
         """The minutes a nap takes when the player's own words mean to sleep by day, up to the next thing on their
@@ -1425,7 +1479,7 @@ class Storyteller(GameMaster):
         lines = [
             *([SPEECH_FORM] if said_in.GERMAN else []),
             'Answer with {"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
-            + "}.",  # decision 300: no ideas asked for; the page shows none
+            + "}. " + TEXT_FORM,  # decision 300: no ideas asked for; the page shows none
             "Forms in changes:", *forms,
             "People here: " + (", ".join(people) or "nobody"),
         ]

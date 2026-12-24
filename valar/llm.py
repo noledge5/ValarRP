@@ -413,7 +413,7 @@ class ModelClient:
                 raise ModelError("budget", f"Monthly budget of {self.settings.budget.stop_eur:g} € reached.")
             answer = self._call(provider, key, month, conversation, adapter, schema_name, attempt)
             try:
-                value = adapter.validate_json(_strip_fences(answer.text or ""))
+                value = _read(adapter, _strip_fences(answer.text or ""), last=attempt == 2)
             except ValidationError as error:
                 answer.log("invalid", error=_redact(_problems(error), key))
                 self.ledger.record(
@@ -869,6 +869,114 @@ def _strip_fences(text: str) -> str:
     """Kleine Modelle setzen JSON gern in ```json … ```; der Inhalt zählt."""
     match = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, flags=re.DOTALL)
     return match.group(1) if match else text
+
+
+MAX_REPAIRS = 6  # rounds; a reply that needs more is asked again
+
+
+def _read(adapter: TypeAdapter[T], text: str, *, last: bool) -> T:
+    """The reply as the schema wants it. What is only too long is cut without a second call (decision 319; measured: a
+    small model's description of 230 instead of 200 characters threw whole turns away). On the `last` try the story also
+    survives a field nobody asked for, a broken end of the JSON or a broken entry of a list. Raises the first
+    ValidationError when that does not help."""
+    try:
+        return adapter.validate_json(text)
+    except ValidationError as error:
+        first = problem = error
+    if any(e["type"] == "json_invalid" for e in first.errors()):
+        data, whole = _salvaged(text)
+        if not data or not (whole or last):
+            raise first
+    else:
+        data = json.loads(text)
+    if not isinstance(data, dict):
+        raise first
+    for _ in range(MAX_REPAIRS):
+        try:
+            return adapter.validate_json(json.dumps(data))
+        except ValidationError as error:
+            problem = error
+        if not _mended(data, problem, last):
+            break
+    raise first
+
+
+def _salvaged(text: str) -> tuple[dict, bool]:
+    """The top-level fields of a JSON object that can still be read, and whether the object was whole (only something
+    behind it was too much)."""
+    decoder, found = json.JSONDecoder(strict=False), {}
+    at = text.find("{")
+    if at < 0:
+        return {}, False
+    try:
+        data, _ = decoder.raw_decode(text, at)
+        return (data, True) if isinstance(data, dict) else ({}, False)
+    except (ValueError, RecursionError):
+        pass
+    at += 1
+    try:
+        while True:
+            at = _blank(text, at)
+            key, at = decoder.raw_decode(text, at)
+            at = _blank(text, at)
+            if not isinstance(key, str) or text[at : at + 1] != ":":
+                break
+            found[key], at = decoder.raw_decode(text, _blank(text, at + 1))
+            at = _blank(text, at)
+            if text[at : at + 1] != ",":
+                break
+            at += 1
+    except (ValueError, RecursionError):
+        pass
+    return found, False
+
+
+def _blank(text: str, at: int) -> int:
+    while at < len(text) and text[at].isspace():
+        at += 1
+    return at
+
+
+def _mended(data: dict, problem: ValidationError, last: bool) -> bool:
+    """Mends in place what the errors name; False when nothing could be done."""
+    done, drop = False, set()
+    for error in problem.errors():
+        holder, key = _at(data, error["loc"])
+        if holder is None:
+            continue
+        value, limit = holder[key], (error.get("ctx") or {}).get("max_length")
+        if error["type"] == "string_too_long" and isinstance(value, str):
+            holder[key] = _shorter(value, limit)
+        elif last and error["type"] == "extra_forbidden" and isinstance(holder, dict) and "text" in data:  # a story is at stake
+            del holder[key]
+        elif last and len(error["loc"]) > 1 and isinstance(error["loc"][1], int) and isinstance(data.get(error["loc"][0]), list):
+            drop.add(error["loc"][:2])
+            continue
+        else:
+            continue
+        done = True
+    for field, number in sorted(drop, key=lambda one: -one[1]):
+        if number < len(data[field]):
+            del data[field][number]
+            done = True
+    return done
+
+
+def _at(data, loc: tuple) -> tuple[dict | list | None, str | int | None]:
+    """Holder and key of the value an error names. Pydantic puts the kind of a union into the path; it is no key."""
+    holder, key = None, None
+    here = data
+    for part in loc:
+        if isinstance(here, dict) and part in here or isinstance(here, list) and isinstance(part, int) and part < len(here):
+            holder, key, here = here, part, here[part]
+    return holder, key
+
+
+def _shorter(text: str, limit: int) -> str:
+    """Cut to `limit`, a long text behind its last whole sentence."""
+    cut = text[:limit]
+    end = max(cut.rfind(mark) for mark in (". ", "! ", "? ", ".“", "!“", "?“", '."', ".\n"))
+    return cut[: end + 2].rstrip() if end > limit // 2 else cut
 
 
 def _problems(error: ValidationError) -> str:

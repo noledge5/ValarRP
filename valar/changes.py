@@ -379,6 +379,18 @@ class StoryReply(BaseModel):
     roll: RollProposal | None = None
     ideas: Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)] = Field(default=(), max_length=3)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _story_as_key(cls, data):
+        """Measured with a small model: "text": [[null]] with the story behind it as the name of a field, because the
+        speaker's mark came before the quotation mark (decision 319). The story is taken from where it stands."""
+        if isinstance(data, dict) and not isinstance(data.get("text"), str):
+            strays = [key for key in data if isinstance(key, str) and len(key) > 100]
+            if strays:
+                told = [part for key in strays for part in (key, data[key]) if isinstance(part, str) and part.strip()]
+                return {k: v for k, v in data.items() if k not in strays} | {"text": "\n".join(told)}
+        return data
+
     @model_validator(mode="after")
     def _one_script(self) -> "StoryReply":
         if FOREIGN_SCRIPT.search(self.model_dump_json()):
