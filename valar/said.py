@@ -290,6 +290,23 @@ def heads_for(names: tuple[str, ...], plain: str) -> bool:
     return False
 
 
+_SEEK = _rx(r"\b(?:suche?|besuche?|finde?|(?:gehe?|laufe?|eile?|renne?|schlendere?|schleiche?|kehre)\s+(?:\w+\s+){0,3}?(?:zu|zum|zur))\b")
+_SEARCHED = _rx(r"\b(?:durchsuche|suche\s+(?:streit|nach\s+(?:worten|spuren|beweisen|hinweisen)))\b")
+
+
+def seeks(name: str, plain: str) -> bool:
+    """The character goes to find this person ("Ich suche Wendel", "Ich gehe zu Ida"), now, not in talk (decision 322)."""
+    start = 0
+    for end in [*(m.start() for m in _END.finditer(plain)), len(plain)]:
+        clause, start = plain[start:end], end
+        found = _SEEK.search(clause)
+        if (found and names(name, clause[found.end():]) and not _IF.search(plain) and not _LATER.search(clause)
+                and not _SEARCHED.search(clause) and not _TALK.search(clause[:found.start()])
+                and not re.search(rf"'s|\b{re.escape(name)}s\b", clause)):
+            return True
+    return False
+
+
 # --- phrases ---
 
 _ENDING = re.compile(r"(?:en|em|er|es|e|n|s)$")

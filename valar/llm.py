@@ -615,9 +615,12 @@ def story_text(partial: str) -> str | None:
     return "".join(out)
 
 
+MAX_BLANK = 400  # characters of nothing: a small model that writes only blanks until its limit is cut off (decision 319)
+
+
 def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
     """Reads an OpenAI-style event stream: the whole content and the usage; on_text gets the story so far."""
-    content, usage, shown = [], {}, None
+    content, usage, shown, blank, piece = [], {}, None, 0, None
     for raw in lines:
         line = raw.decode("utf-8", errors="replace").strip()
         if not line.startswith("data:"):
@@ -640,6 +643,9 @@ def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
         if text is not None and text != shown:
             shown = text
             on_text(text)
+        blank = blank + len(piece) if piece and not piece.strip() else 0 if piece else blank
+        if blank > MAX_BLANK:
+            break
     return "".join(content), usage
 
 
@@ -902,8 +908,7 @@ def _read(adapter: TypeAdapter[T], text: str, *, last: bool) -> T:
 
 
 def _salvaged(text: str) -> tuple[dict, bool]:
-    """The top-level fields of a JSON object that can still be read, and whether the object was whole (only something
-    behind it was too much)."""
+    """The top-level fields of a JSON object that can still be read, and whether nothing that counts was lost."""
     decoder, found = json.JSONDecoder(strict=False), {}
     at = text.find("{")
     if at < 0:
@@ -914,21 +919,27 @@ def _salvaged(text: str) -> tuple[dict, bool]:
     except (ValueError, RecursionError):
         pass
     at += 1
+    done = at
     try:
         while True:
             at = _blank(text, at)
             key, at = decoder.raw_decode(text, at)
             at = _blank(text, at)
             if not isinstance(key, str) or text[at : at + 1] != ":":
+                if isinstance(key, str) and len(key) > 100:  # the story without a name, whole (measured, decision 319)
+                    found[key], done = None, at
                 break
             found[key], at = decoder.raw_decode(text, _blank(text, at + 1))
             at = _blank(text, at)
+            done = at
             if text[at : at + 1] != ",":
                 break
             at += 1
     except (ValueError, RecursionError):
         pass
-    return found, False
+    # changes and a story are whole, and what broke off behind them was no roll: nothing is lost
+    whole = "changes" in found and len(found) > 1 and '"roll' not in text[done:] and '"text' not in text[done:]
+    return found, whole
 
 
 def _blank(text: str, at: int) -> int:

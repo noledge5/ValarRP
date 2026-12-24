@@ -1142,6 +1142,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      model: 5 to 9 of 18 turns were lost because both tries were refused.
      - The cause: the story opened with a speaker's mark set before the quotation mark, and the JSON broke. One sentence
        in the task ("text" opens with narration) helps: 20 of 20 first replies valid instead of 17 of 20.
+     - Where the mark still comes first, the reply reads "text": [[true]], "the whole story": the story is put together
+       from the pieces behind it. A reply that goes on writing blanks is cut off.
      - A text that is too long is cut (behind a whole sentence) without a second call; words behind the JSON are ignored;
        a story found where a field's name belongs is taken from there. On the second try a broken end, an unknown field
        or one broken change no longer costs the story. Without a story the reply stays invalid.
@@ -1166,3 +1168,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - "Ich gehe frühstücken" goes to breakfast like "zum Frühstück".
      - The ideas nobody sees (300) are no longer in the schema a provider gets. Small models wrote them, and the player
        waited for it. With this and 319, Mistral Small gave 31 of 32 turns.
+
+322. **Whoever is sought is met where they are.** Completes 318. Measured: "Ich suche Wendel und zahle ihm die 5 Groschen
+     zurück" was played in a kitchen the story made up; the money left the purse, was paid to nobody, and the debt stood.
+     - When the player's own words go to find someone the game knows ("Ich suche Wendel", "I look for Ida"), the code takes
+       the character to where that person is at this hour, within two hours' way, and tells the model so.
+     - A payment to "nobody" goes to the one person here the player's words name.
+     - The form for a loan no longer shows interest nobody spoke of (an example of 6 for 5 Groschen was copied).

@@ -231,7 +231,7 @@ CHANGE_FORMS = (
         f'"2 {name}"' for name, _ in rules.CURRENCY) + f" (a bare number is {rules.CURRENCY[-1][0]}).",
     f'- {{"type": "pay", "amount": "2 {rules.CURRENCY[-2][0] if len(rules.CURRENCY) > 1 else rules.CURRENCY[0][0]}",'
     ' "to": "name" or null, "reason": "short"}: paying a lender back is pay to them',
-    '- {"type": "borrow", "lender": "name here", "amount": "5 Groschen", "owed": "6 Groschen", "due": "in a week" or "day 12" or a'
+    '- {"type": "borrow", "lender": "name here", "amount": "5 Groschen", "owed": null, "due": "in a week" or "day 12" or a'
     ' weekday, "terms": "short (what happens if it is late, what was pledged)"}: a loan the lender agreed to; owed is'
     ' what must come back. The loan is the money: no receive beside it, and a roll for whether they lend wins nothing',
     '- {"type": "sentence", "penalty": "fine" or "stocks" or "cell", "amount": "1 Groschen", "hours": 4, "reason":'
@@ -313,6 +313,8 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
 WALK_WORDS = (r"(?:go|walk|run|head|hurry|stroll|climb|sneak|creep|return|wander|march|stride|ride|slip|set out|make my way|lead|take|follow)")
 HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
              " sentence or two and play the arrival there; someone they want along may refuse or come later.")
+SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, nowhere else."
+SEEK_WORDS = r"(?:look(?:ing)? for|search for|find|seek out|visit|go(?:es)? (?:over )?to|walk (?:over )?to|run to|head to|return to)"
 HEADS_PAST = ("It is after curfew: whether the character reaches {place} unseen is the die's, and the code rolls it. Tell only"
               " how they set out, nothing of the way or the arrival, and propose no roll.")
 WORD_REACH = 120  # minutes on the way: so far a German word for a place means the written place (decision 316)
@@ -438,7 +440,8 @@ class Storyteller(GameMaster):
         goal = self._heads_for(text) if free and not bedtime else None
         self._goal = goal
         if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
-            lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name))
+            lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name)
+                         + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else ""))
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
@@ -958,7 +961,11 @@ class Storyteller(GameMaster):
                 return Sentence(penalty=change.penalty, pennies=change.amount, hours=change.hours,
                                 reason=_clean(change.reason)[:120]), ""
             case Pay():
-                return GiveMoney(pennies=change.amount, npc_id=match(change.to, here), reason=_clean(change.reason)[:120]), ""
+                to = match(change.to, here)
+                if to is None:  # paid to "nobody" while the player pays someone here: the debt stood on (measured, 322)
+                    named = [key for key, name in here.items() if _named_in(name, getattr(self, "_said", "") or "")]
+                    to = named[0] if len(named) == 1 else None
+                return GiveMoney(pennies=change.amount, npc_id=to, reason=_clean(change.reason)[:120]), ""
             case Receive():
                 if placeholder(change.giver):
                     return None, ""
@@ -1067,12 +1074,32 @@ class Storyteller(GameMaster):
             elif said_in.GERMAN:
                 found += [(len(name), key) for name in (place.name, *words.get(key, ())) if said_in.heads_for((name,), plain)]
         locked = self._locked()  # there the reply says whether they want in or only look at the door (decision 316)
+        self._sought = None
+        if not found:  # decision 322: "Ich suche Wendel": they are where the game has them, not where the story puts them
+            sought = self._seeks(plain)
+            if sought is not None and sought[1] != here:
+                self._sought, key = sought
+                found.append((0, key))
         for _, key in sorted(found, reverse=True):
             if key in locked:
                 return None
             minutes = content.path_minutes(here, key)
             if minutes is not None and minutes <= WORD_REACH:
                 return key
+        return None
+
+    def _seeks(self, plain: str) -> tuple[str, str] | None:
+        """Name and place of a person of the cast the player's own words go to find (decision 322)."""
+        for row in self.conn.execute("SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL",
+                                     (self.campaign_id,)):
+            if row["location_id"] not in self.content.locations:
+                continue
+            for part in row["name"].split():
+                if len(part) < 3 or part.casefold() in NAME_FILLERS:
+                    continue
+                if re.search(rf"\b{SEEK_WORDS}\s+(?:\w+\s+)?{re.escape(part)}\b(?!['’])", plain, re.IGNORECASE) or (
+                        said_in.GERMAN and said_in.seeks(part, plain)):
+                    return row["name"], row["location_id"]
         return None
 
     def _arriving(self, changes: tuple, goal: str) -> tuple:

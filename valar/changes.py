@@ -387,10 +387,13 @@ class StoryReply(BaseModel):
         """Measured with a small model: "text": [[null]] with the story behind it as the name of a field, because the
         speaker's mark came before the quotation mark (decision 319). The story is taken from where it stands."""
         if isinstance(data, dict) and not isinstance(data.get("text"), str):
-            strays = [key for key in data if isinstance(key, str) and len(key) > 100]
-            if strays:
+            strays = [key for key in data if key not in cls.model_fields]
+            if any(len(key) > 100 for key in strays) or any(isinstance(data[key], str) and len(data[key]) > 100 for key in strays):
                 told = [part for key in strays for part in (key, data[key]) if isinstance(part, str) and part.strip()]
-                return {k: v for k, v in data.items() if k not in strays} | {"text": "\n".join(told)}
+                text = "\n".join(re.sub(r"\s{2,}", " ", part) for part in told if re.search(r"[.!?…“”]", part))
+                end = max(text.rfind(mark, 0, MAX_TEXT) for mark in (". ", "! ", "? ", "“", "\n"))
+                text = text if len(text) <= MAX_TEXT else text[: end + 1 if end > MIN_TEXT else MAX_TEXT]
+                return {k: v for k, v in data.items() if k not in strays} | {"text": text}
         return data
 
     @model_validator(mode="after")

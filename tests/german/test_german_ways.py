@@ -130,3 +130,31 @@ def test_breakfast_is_also_a_verb(conn):
     teller(conn, transport).play("t1", "Ich gehe frühstücken.")
     now = status(conn)
     assert now.location_id == "storm_hall" and now.clock.time >= "07:00"
+
+
+@pytest.mark.parametrize("words, who", [
+    ("Ich suche Wendel und zahle ihm die Groschen zurück.", "Wendel Pfaff"), ("Ich gehe zu Wendel.", "Wendel Pfaff"),
+    ("Ich gehe jetzt schnell zu Wendel Pfaff hinüber.", "Wendel Pfaff"), ("Ich frage Ida nach Wendel.", None),
+    ("Ich suche Wendels Mütze.", None), ("Ich suche morgen Wendel auf.", None), ("Ich suche Streit mit Wendel.", None),
+    ("Ich denke an Wendel.", None),
+])
+def test_whom_the_words_go_to_find(conn, words, who):
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'beast_yard' WHERE npc_id = 'pfaff'")
+    game = teller(conn, FakeTransport())
+    assert game._heads_for(words) == ("beast_yard" if who else None) and game._sought == who
+
+
+def test_whoever_is_sought_is_met_where_they_are_and_gets_their_money_back(conn):
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall', money_pennies = 60 WHERE npc_id = 'pfaff'")
+    teller(conn, FakeTransport(story("Wendel zählt dir die Münzen in die Hand.", [
+        {"type": "borrow", "lender": "Wendel Pfaff", "amount": "5 Groschen"}]))).play("t1", "Ich leihe mir von Wendel 5 Groschen.")
+    put(conn, "library")
+    where = conn.execute("SELECT location_id FROM npc WHERE npc_id = 'pfaff'").fetchone()[0]  # his timetable took him on
+    transport = FakeTransport(story("Wendel nimmt die Münzen und nickt dir zu.", [
+        {"type": "pay", "amount": "5 Groschen", "to": None, "reason": "zurück"}]))
+    teller(conn, transport).play("t2", "Ich suche Wendel und zahle ihm die 5 Groschen zurück.")
+    assert "Wendel Pfaff, whom they look for, is there" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert status(conn).location_id == where != "library"
+    assert conn.execute("SELECT owed FROM debt").fetchone()[0] == 0
