@@ -1803,7 +1803,7 @@ def _unrepeated(story: str, earlier: str) -> str:
     before = ""  # what stood before this piece: behind half a sentence nothing is cut
     for i in range(0, len(parts), 2):
         def cut(found: re.Match[str], lead: str = before) -> str:
-            whole = found.start() > 0 or not lead or lead[-1] in ".!?…“”\""
+            whole = found.start() > 0 or not lead or re.search(r"[.!?…][“”\"]?$", lead)
             return "" if whole and len(found[0].strip()) >= MIN_COPIED and found[0].strip() in earlier else found[0]
         before = "".join(parts[max(i - 1, 0):i + 2]).rstrip()
         parts[i] = _SENTENCE.sub(cut, parts[i])
