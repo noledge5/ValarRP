@@ -7,7 +7,7 @@ import pytest
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.german.test_german_places import put, status
 from tests.helpers import FakeTransport, chat
-from valar import turn_pipeline
+from valar import queries, turn_pipeline
 
 
 def at(conn, place, day_minutes, circle="wardstone"):
@@ -144,7 +144,8 @@ def test_whom_the_words_go_to_find(conn, words, who):
     at(conn, "library", DAY)
     conn.execute("UPDATE npc SET location_id = 'beast_yard' WHERE npc_id = 'pfaff'")
     game = teller(conn, FakeTransport())
-    assert game._heads_for(words) == ("beast_yard" if who else None) and game._sought == who
+    # his timetable takes him to the cellar while the character walks: they meet him there (decision 328)
+    assert game._heads_for(words) == ("brewing_cellar" if who else None) and game._sought == who
 
 
 def test_whoever_is_sought_is_met_where_they_are_and_gets_their_money_back(conn):
@@ -275,3 +276,30 @@ def test_a_roll_for_a_loan_wins_no_money_beside_it(conn):
 
 def test_what_a_roll_wins_counts_in_the_coin_that_was_named(conn):
     assert '"pennies": 30' in rolled(conn, "Ich wette mit Casimir um drei Groschen, dass ich den Turm hochklettere.").replace("\":3", "\": 3")
+
+
+def test_the_reply_is_told_who_is_there_on_arrival(conn):
+    at(conn, "library", 22 * 60 + 30)  # day 2, 16:30
+    transport = FakeTransport(story("Du trittst in den Übungssaal."))
+    game = teller(conn, transport)
+    game.play("t1", "Ich gehe in den Übungssaal.")
+    asked = transport.requests[0]["body"]["messages"][1]["content"]
+    line = next(line for line in asked.splitlines() if "There when they arrive" in line)
+    here = [n.name for n in queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER).npcs]
+    assert here and all(name in line for name in here) and "Ida Kessler" not in line
+
+
+def test_nobody_waits_at_the_lake(conn):
+    at(conn, "library", 22 * 60 + 30)
+    transport = FakeTransport(story("Der See liegt still."))
+    teller(conn, transport).play("t1", "Ich gehe zum See.")
+    assert "Nobody with a name is there when they arrive" in transport.requests[0]["body"]["messages"][1]["content"]
+
+
+@pytest.mark.parametrize("words, place", [
+    ("Ich gehe in den Gemeinschaftsraum und setze mich ans Feuer.", "wardstone_room"), ("Ich gehe in mein Zimmer.", "wardstone_room"),
+    ("Ich gehe in den Gemeinschaftsraum von Emberhold.", "emberhold_room"), ("Ich frage Ida nach ihrem Zimmer.", None), ("Ich gehe in Idas Zimmer.", None),
+])
+def test_the_common_room_is_their_own(conn, words, place):
+    at(conn, "library", DAY)
+    assert teller(conn, FakeTransport())._heads_for(words) == place

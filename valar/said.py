@@ -171,6 +171,8 @@ MORNING = _rx(r"(?<!guten )(?<!heute )(?<!jeden )(?<!der )(?<!dieser )(?<!diesen
               r"|\bin\s+der\s+früh\b|\bmorgens\b")
 WAIT = _rx(r"\b(?:warte|wart|warten|wartet|abwarten|abzuwarten|bis|ende|vorbei|überspringe|überspringen|absitzen|aussitzen|sitze\b.*\bab"
            r"|bleibe\s+(?:sitzen|einfach))\b")
+OWN_ROOM = ("Gemeinschaftsraum", "Zirkelraum", "Schlafsaal", "Zimmer")
+_OWN = _rx(r"\b(?:den|meinen|unseren|unsern|mein|unser)\s+(?:gemeinschaftsraum|zirkelraum|schlafsaal|zimmer)\b(?!\s+(?:von|vom|der|des)\b)")
 BED = _rx(r"\b(?:schlafsaal|schlafsäle|schlafraum|schlafräume|schlafkammer|kammer|schlafgemach|turmzimmer|schlafzimmer|bett|betten|gemeinschaftsraum|zirkelraum"
           r"|(?:mein|dein|sein|ihr)(?:em|en)?\s+zimmer)\b")
 TO_BED = _rx(r"\b(?:schlafsaal|bett|schlafen|kammer|zimmer|aufs\s+ohr)\b")  # by day: these go to their bed, "ich döse" does not
@@ -282,7 +284,7 @@ _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spa
             r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|treffe|will|möchte)\b")
 _LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
 _IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
-_TO = r"(?:in|ins|zum|zur|nach|an|ans|auf|aufs|zu|bis)\s+(?:(?:der|die|das|den|dem)\s+)?$"
+_TO = r"(?:in|ins|zum|zur|nach|an|ans|auf|aufs|zu|bis)\s+(?:(?:der|die|das|den|dem|mein(?:e[nmr]?)?|unse?r(?:e[nmr]?)?)\s+)?$"
 
 
 def heads_for(names: tuple[str, ...], plain: str) -> bool:
@@ -303,6 +305,11 @@ def heads_for(names: tuple[str, ...], plain: str) -> bool:
 
 _SEEK = _rx(r"\b(?:suche?|besuche?|finde?|(?:gehe?|laufe?|eile?|renne?|schlendere?|schleiche?|kehre)\s+(?:\w+\s+){0,3}?(?:zu|zum|zur))\b")
 _SEARCHED = _rx(r"\b(?:durchsuche|suche\s+(?:streit|nach\s+(?:worten|spuren|beweisen|hinweisen)))\b")
+
+
+def to_own_room(plain: str) -> bool:
+    """"Ich gehe in den Gemeinschaftsraum": the one of their own Circle; not "in Idas Zimmer" (decision 328)."""
+    return bool(_OWN.search(plain)) and heads_for(OWN_ROOM, plain)
 
 
 def seeks(name: str, plain: str) -> bool:

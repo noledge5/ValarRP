@@ -1226,3 +1226,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - On a phone the header and the buttons "Handlung", "Rede", "Notiz" no longer break inside a word.
      - What follows a speaker's mark behind a colon is speech ("und sagt: [[Casimir]]Du suchst mich?" showed the name and the
        words run together).
+
+328. **Who arrives is told who is there.** Completes 318 and 322.
+     - The turn that walked somewhere named the place and not the people there, so the model guessed. Ten walks at ten
+       hours with Mistral Small: in one of ten someone stood who was really there; in five only people from the place
+       just left, or from elsewhere, spoke. Now the task names those the timetable has there on arrival, with a line on
+       each (at most six; first those the character knows, then their own Circle), who walks along, and that no other
+       named person is there. The same ten walks: the people of the place in nine of ten with Mistral Small and with
+       DeepSeek v4 Flash (the tenth is the empty shore). Someone from elsewhere still spoke in two of twenty, both
+       with Mistral.
+     - In a full hall the others are named as "further off", because Mistral greeted thirteen people in one arrival.
+       This last wording has not been tried with a model yet.
+     - Whoever is looked for is met where they are when the character gets there, not where they were on leaving.
+     - "In den Gemeinschaftsraum", "in mein Zimmer" without a Circle's name is the character's own.
+     - After curfew the way is the patrol's (256); there the task stays silent on who is at the other end.

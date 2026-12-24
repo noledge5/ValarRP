@@ -334,6 +334,10 @@ REPLIES = ('The player\'s words speak to someone. First decide in "answer" who a
            ' end before the answer.')
 HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
              " sentence or two and play the arrival there; someone they want along may refuse or come later.")
+THERE = (" There when they arrive: {who}. Of the others with a name nobody is there but who walks along from here: they may be"
+         " spoken of or missed, but they do not stand, speak or act there.")
+NOBODY_THERE = " Nobody with a name is there when they arrive, but who walks along from here."
+MAX_THERE = 6  # people described on arrival; the rest by name
 SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, nowhere else."
 AT_THE_DOOR = " The locked door to {place} is there: they stand before it and stay outside; propose no move behind it."
 AT_DOOR = re.compile(r"\b(?:listen|eavesdrop|knock|(?:look at|examine|study|inspect)\b[^.!?;]*\bdoor)\b", re.IGNORECASE)
@@ -341,6 +345,7 @@ GET_IN = re.compile(r"\b(?:pick|open|break|force|enter|slip in|get in|inside|unl
 SEEK_WORDS = r"(?:look(?:ing)? for|search for|find|seek out|visit|go(?:es)? (?:over )?to|walk (?:over )?to|run to|head to|return to)"
 HEADS_PAST = ("It is after curfew: whether the character reaches {place} unseen is the die's, and the code rolls it. Tell only"
               " how they set out, nothing of the way or the arrival, and propose no roll.")
+OWN_ROOM = r"(?:common room|dormitory|dorm|room)"
 WORD_REACH = 120  # minutes on the way: so far a German word for a place means the written place (decision 316)
 PLACE_LEAD = re.compile(r"^(?:(?:in|an|am|im|auf|zu|zum|zur|ins|ans|nach|vor|bei|beim)\s+)?(?:(?:der|die|das|den|dem)\s+)?")
 
@@ -468,6 +473,7 @@ class Storyteller(GameMaster):
         self._goal = goal
         if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
             lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name)
+                         + self._there(goal)
                          + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else "")
                          + (AT_THE_DOOR.format(place=self.content.locations[self._door].name) if self._door else ""))
         try:
@@ -1104,10 +1110,19 @@ class Storyteller(GameMaster):
                 found.append((len(place.name), key))
             elif said_in.GERMAN:
                 found += [(len(name), key) for name in (place.name, *words.get(key, ())) if said_in.heads_for((name,), plain)]
+        circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                                   (self.campaign_id, self.player_id)).fetchone()["circle"]
+        room = self.content.circles[circle].common_room if circle in self.content.circles else None
+        if not found and room not in (None, here) and (  # "the common room" is the one of their own Circle (328)
+                re.search(rf"\b{WALK_WORDS}\b[^.!?;]*\b(?:to|into)\s+(?:the|my|our)\s+{OWN_ROOM}\b", plain, re.IGNORECASE)
+                or (said_in.GERMAN and said_in.to_own_room(plain))):
+            found.append((0, room))
         locked = self._locked()  # there the reply says whether they want in or only look at the door (decision 316)
         self._sought = None
         if not found:  # decision 322: "Ich suche Wendel": they are where the game has them, not where the story puts them
             sought = self._seeks(plain)
+            if sought is not None and sought[1] != here:  # by the time one gets there they may have gone on (328)
+                sought = sought[0], self._met_at(*sought)
             if sought is not None and sought[1] != here:
                 self._sought, key = sought
                 found.append((0, key))
@@ -1125,6 +1140,44 @@ class Storyteller(GameMaster):
             if minutes is not None and minutes <= WORD_REACH:
                 return key
         return None
+
+    def _met_at(self, name: str, place: str) -> str:
+        """Where the one looked for is when the character gets there."""
+        row = self.conn.execute("SELECT npc_id FROM npc WHERE campaign_id = ? AND name = ? AND gone IS NULL",
+                                (self.campaign_id, name)).fetchone()
+        minutes = self.content.path_minutes(self._status().location_id, place)
+        if row is None or minutes is None:
+            return place
+        return resolve.places_after(self.conn, self.campaign_id, self.content, minutes).get(row["npc_id"], place)
+
+    def _there(self, goal: str) -> str:
+        """Who is met on arrival, so the story does not guess (measured: in 1 of 10 arrivals someone stood who was really
+        there, with this in 9 of 10, decision 328)."""
+        if self._patrolled(goal):
+            return ""
+        minutes = self.content.path_minutes(self._status().location_id, goal) or 0
+        there = {key for key, place in resolve.places_after(self.conn, self.campaign_id, self.content, minutes).items()
+                 if place == goal}
+        pronouns = {member.npc_id: member.pronouns for member in self.content.cast if member.pronouns}
+        along, met, more = [], [], []
+        # in a full hall those the character knows come first, then their own Circle
+        for row in self.conn.execute(
+                "SELECT n.npc_id, n.name, n.description, n.follows FROM npc n JOIN player p ON p.campaign_id = n.campaign_id"
+                " AND p.player_id = ? LEFT JOIN npc_bond b ON b.campaign_id = n.campaign_id AND b.npc_id = n.npc_id"
+                " AND b.player_id = p.player_id WHERE n.campaign_id = ? AND n.gone IS NULL"
+                " ORDER BY b.npc_id IS NULL, n.circle IS NOT p.circle, n.name", (self.player_id, self.campaign_id)):
+            if row["follows"] == self.player_id:
+                along.append(row["name"])
+            elif row["npc_id"] in there:
+                about = "; ".join(part for part in (pronouns.get(row["npc_id"]), _clean(row["description"] or "")[:160]) if part)
+                if len(met) < MAX_THERE:
+                    met.append(f"{row['name']} ({about})" if about else row["name"])
+                else:
+                    more.append(row["name"])
+        if more:  # a full hall is no roll call (measured: thirteen names in one arrival)
+            met.append(f"further off, to be named only if it matters: {', '.join(more)}")
+        return ((f" With the character: {', '.join(along)}." if along else "")
+                + (THERE.format(who="; ".join(met)) if met else NOBODY_THERE))
 
     def _speaks(self, said: str) -> bool:
         """The player's own words speak to someone who is here or whom they go to find (decision 324)."""

@@ -490,6 +490,16 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
     return moves
 
 
+def places_after(conn: sqlite3.Connection, campaign_id: str, content: Content, minutes: int) -> dict[str, str]:
+    """Where everyone who can be met is once `minutes` have passed: who is there when the character arrives (328)."""
+    places = {row["npc_id"]: row["location_id"] for row in conn.execute(
+        "SELECT npc_id, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL", (campaign_id,))}
+    if minutes:
+        places |= {move.npc_id: move.location_id for move in _cast_moves(
+            conn, campaign_id, content, [AdvanceTime(minutes=minutes)]) if move.npc_id in places}
+    return places
+
+
 def _resolve(
     conn: sqlite3.Connection,
     campaign_id: str,
