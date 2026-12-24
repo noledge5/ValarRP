@@ -1255,3 +1255,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - It costs about 8 cents per 1,000 turns instead of 1. An older save is embedded again beside the reading, 256 records
        a turn; until then words find what has no vector yet. Vectors of another model are dropped. An `[embedding]` section
        in the model settings still wins.
+
+331. **A scene is remembered by its moment.** Changes 288. A long record is embedded in pieces of a few sentences (with what
+     the player did before each), and what comes back is the piece that was meant with what stands around it, up to 750
+     characters; before, a hit by meaning alone brought the beginning of its story. Recalled lines may take 600 tokens (350).
+     - Measured on the 155 German scenes of 330, each now standing somewhere inside a real narration. Found, asked in the
+       words of the scene / in other words: 106 / 58 before, 120 / 90 now. At least half of the moment stands in the prompt:
+       41 / 22 before, 111 / 82 now. A turn sends about 270 tokens more, 3 percent.
+     - Schema 37: the table of vectors is made anew; vectors come from the texts, so nothing is lost. A save opened with this
+       version cannot go back to an older one.

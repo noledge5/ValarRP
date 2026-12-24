@@ -51,7 +51,7 @@ def test_only_what_is_new_is_embedded_and_what_is_gone_or_changed_is_dropped(wor
     vectors.sync(world, found, CAMPAIGN)
     assert world.execute("SELECT COUNT(*) FROM recall_vec").fetchone()[0] == 2
     world.execute("UPDATE recall_vec SET crc = 0")  # as if the text had been edited since
-    assert vectors.rank(world, found, CAMPAIGN, PLAYER, "porridge") == []
+    assert vectors.rank(world, found, CAMPAIGN, PLAYER, "porridge") == {}
     assert world.execute("SELECT COUNT(*) FROM recall_vec").fetchone()[0] < 2  # embedded again next time
 
 
@@ -79,6 +79,41 @@ def test_which_embedder(conn):
 def test_vectors_of_another_model_go(world):  # decision 330
     found = embedder(FakeTransport())
     vectors.sync(world, found, CAMPAIGN)
-    world.execute("INSERT INTO recall_vec SELECT record, campaign_id, 'old@512', crc, vec FROM recall_vec")
+    world.execute("INSERT INTO recall_vec SELECT record, piece, campaign_id, 'old@512', crc, vec FROM recall_vec")
     vectors.sync(world, found, CAMPAIGN)
     assert {row[0] for row in world.execute("SELECT DISTINCT model FROM recall_vec")} == {found.model}
+
+
+def scene(conn, words, story):
+    return conn.execute("INSERT INTO exchange (campaign_id, request_id, player_id, player_input, narration) VALUES (?, ?, ?, ?, ?)",
+                        (CAMPAIGN, f"r{len(story)}", PLAYER, words, story)).lastrowid
+
+
+def test_a_long_scene_is_found_and_shown_by_the_piece_that_was_meant(world):  # decision 331
+    filler = "The rain runs down the high windows and nobody in the long hall says a word about it. "
+    scene(world, "I sit down.", filler * 5 + "Ilse whispers that the claws of the beast behind the stall left marks on her arm. " + filler * 5)
+    transport = FakeTransport()
+    transport.synonyms = SYNONYMS
+    found = embedder(transport)
+    vectors.sync(world, found, CAMPAIGN)
+    assert world.execute("SELECT MAX(piece) FROM recall_vec").fetchone()[0] >= 2
+    asked = "marks animal arm Ilse"
+    hits = recall.recall(world, CAMPAIGN, PLAYER, asked, start_minute=START, vector=vectors.rank(world, found, CAMPAIGN, PLAYER, asked))
+    shown = next(hit.text for hit in hits if hit.source == "exchange")
+    assert "Ilse whispers" in shown and shown.startswith("…") and shown.endswith("…") and len(shown) <= recall.WIDE + 2
+
+
+@pytest.mark.parametrize("text", ["", "Short.", "One long sentence without an end " * 40, "A. " * 700, "Yes! " + "word " * 300 + "End."])
+def test_pieces_lose_nothing(text):
+    assert " ".join(" ".join(vectors.pieces(text)).split()) == " ".join(text.split())
+
+
+def test_an_older_save_loses_its_vectors_and_nothing_else(world):  # decision 331
+    from valar import db
+    world.executescript("DROP TABLE recall_vec; CREATE TABLE recall_vec (record INTEGER NOT NULL, campaign_id TEXT NOT NULL,"
+                        " model TEXT NOT NULL, crc INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY (record, model)) STRICT;"
+                        " PRAGMA user_version = 36;")
+    notes = world.execute("SELECT COUNT(*) FROM recall").fetchone()[0]
+    db.init_schema(world)
+    assert world.execute("SELECT COUNT(*) FROM recall").fetchone()[0] == notes
+    assert vectors.sync(world, embedder(FakeTransport()), CAMPAIGN) == notes

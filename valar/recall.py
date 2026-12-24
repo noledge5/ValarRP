@@ -14,13 +14,13 @@ reach the prompt only through their exact gates (context._threads).
 import math
 import re
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 
-from valar import rules
+from valar import rules, vectors
 from valar.said import GERMAN
 
-RECALL_BUDGET = 350  # tokens of recalled lines in a prompt
+RECALL_BUDGET = 600  # tokens of recalled lines in a prompt (decision 331; 350 before)
 RECALL_MAX = 4
 POOL = 24  # best BM25 hits considered before the ranking
 RRF_K = 60  # Reciprocal Rank Fusion of words and vectors (decision 288)
@@ -29,6 +29,7 @@ RRF_K = 60  # Reciprocal Rank Fusion of words and vectors (decision 288)
 VECTOR_WEIGHT = 1.5 if GERMAN else 0.5
 UNKNOWN_RECENCY = 1.0  # a record without a game time (indexed from an older save) is not pushed back
 SNIPPET_TOKENS = 40  # a long record comes back as a window around the words that matched
+WIDE = 750  # characters: a hit by meaning comes with what stands around the piece that was meant (decision 331)
 LONG = 300  # characters: longer records come back as a snippet
 MAX_TERMS = 12
 MIN_TERM = 3
@@ -109,10 +110,10 @@ def _german_stem(word: str) -> str:
 
 def recall(conn: sqlite3.Connection, campaign_id: str, player_id: str, query: str, *, start_minute: int,
            before_exchange: int | None = None, seen: str = "", budget: int = RECALL_BUDGET,
-           limit: int = RECALL_MAX, vector: Sequence[int] | None = None) -> list[Recalled]:
+           limit: int = RECALL_MAX, vector: Mapping[int, int] | None = None) -> list[Recalled]:
     """The older records that best match `query`. `before_exchange`: exchanges from this id on are in the prompt
     word for word already. `seen`: the prompt so far; a record already standing in it is not repeated. `vector`:
-    recall rowids ranked by meaning (vectors.rank, decision 288), fused with the BM25 ranking by Reciprocal Rank
+    recall rowids ranked by meaning, each with the piece that came closest (vectors.rank, decisions 288, 331), fused with the BM25 ranking by Reciprocal Rank
     Fusion; without it, words alone."""
     words = terms(query)
     if limit <= 0 or (not words and not vector):
@@ -155,8 +156,10 @@ def recall(conn: sqlite3.Connection, campaign_id: str, player_id: str, query: st
         whole = row["text"].split("\n", 1)[-1] if source == "exchange" else row["text"]  # an exchange: its story
         if len(row["text"]) <= LONG:
             text = row["text"]
-        else:  # a window around the matched words; a hit by meaning alone: the beginning of its story
-            text = row["cut"] or (whole[:LONG].rsplit(" ", 1)[0] + "…")
+        elif vector and rowid in vector:  # the piece that means what was asked (decision 331)
+            text = _piece(source, row["text"], vector[rowid], WIDE)
+        else:  # a window around the matched words
+            text = row["cut"]
         text = " ".join(text.split())
         if _fold(text)[:60] in folded or _fold(whole)[:60] in folded:
             continue
@@ -177,6 +180,23 @@ def recall(conn: sqlite3.Connection, campaign_id: str, player_id: str, query: st
         if len(out) >= limit:
             break
     return out
+
+
+def _piece(source: str, text: str, number: int, size: int) -> str:
+    """The piece that came closest, with what stands around it up to `size` characters."""
+    parts = vectors.split(source, text)[1]
+    first = last = min(number, len(parts) - 1)
+    room = size - len(parts[first])
+    while room > 0:
+        after = len(parts[last + 1]) if last + 1 < len(parts) else size
+        before = len(parts[first - 1]) if first else size
+        if min(after, before) > room:
+            break
+        if after <= before or before > room:
+            last, room = last + 1, room - after
+        else:
+            first, room = first - 1, room - before
+    return ("…" if first else "") + " ".join(parts[first:last + 1]) + ("…" if last < len(parts) - 1 else "")
 
 
 def _fold(text: str) -> str:

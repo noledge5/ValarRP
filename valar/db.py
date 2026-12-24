@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 36
+SCHEMA_VERSION = 37
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -547,8 +547,9 @@ SCHEMA += OWN_THREAD
 MIGRATIONS[26] = OWN_THREAD
 # decision 288: a vector per recall record (`record` = rowid in `recall`) and model, normalized float32, with the
 # checksum of the text it was made from
-RECALL_VEC = ("CREATE TABLE IF NOT EXISTS recall_vec (record INTEGER NOT NULL, campaign_id TEXT NOT NULL,"
-              " model TEXT NOT NULL, crc INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY (record, model)) STRICT;"
+RECALL_VEC = ("CREATE TABLE IF NOT EXISTS recall_vec (record INTEGER NOT NULL, piece INTEGER NOT NULL DEFAULT 0,"
+              " campaign_id TEXT NOT NULL, model TEXT NOT NULL, crc INTEGER NOT NULL, vec BLOB NOT NULL,"
+              " PRIMARY KEY (record, piece, model)) STRICT;"
               " CREATE INDEX IF NOT EXISTS recall_vec_campaign ON recall_vec (campaign_id, model);")
 SCHEMA += RECALL_VEC
 MIGRATIONS[27] = RECALL_VEC
@@ -669,6 +670,8 @@ CREATE TABLE IF NOT EXISTS chapter (
 """
 SCHEMA += CHAPTER
 MIGRATIONS[35] = CHAPTER
+# decision 331: a long record has a vector for each of its pieces. Vectors are made anew from the texts, nothing is lost
+MIGRATIONS[36] = "DROP TABLE IF EXISTS recall_vec;" + RECALL_VEC
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

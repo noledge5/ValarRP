@@ -402,7 +402,7 @@ class GameMaster:
             except RequestIdConflict:
                 continue
 
-    def _vector_hits(self, text: str) -> list[int] | None:
+    def _vector_hits(self, text: str) -> dict[int, int] | None:
         """Decision 288: the records closest in meaning to the input, after embedding what is new; None without
         vectors (no key, an error), and recall goes on with words alone. Asked once per input."""
         if text == OPENING_INPUT or not text.strip():
