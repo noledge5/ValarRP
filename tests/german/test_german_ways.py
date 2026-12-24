@@ -303,3 +303,14 @@ def test_nobody_waits_at_the_lake(conn):
 def test_the_common_room_is_their_own(conn, words, place):
     at(conn, "library", DAY)
     assert teller(conn, FakeTransport())._heads_for(words) == place
+
+
+def test_a_lesson_names_its_teacher_and_who_sits_there(conn):  # decision 332
+    at(conn, "library", 14 * 60 + 20)  # day 2, 08:20: Formelkunde at 08:30
+    transport = FakeTransport(story("Die Tür zum Formelsaal steht offen."))
+    teller(conn, transport).play("t1", "Ich gehe in die Formelkunde.")
+    asked = transport.requests[0]["body"]["messages"][1]["content"]
+    line = next(line for line in asked.splitlines() if line.startswith("Timetable: the player's words name"))
+    there = [n.name for n in queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER).npcs]
+    met = line.split("There when they arrive: ")[1]
+    assert met.startswith("Magister Ruprecht Kaltenbach") and "Magister Ruprecht Kaltenbach" in there and all(name in met for name in there)

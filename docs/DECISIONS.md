@@ -1264,3 +1264,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        41 / 22 before, 111 / 82 now. A turn sends about 270 tokens more, 3 percent.
      - Schema 37: the table of vectors is made anew; vectors come from the texts, so nothing is lost. A save opened with this
        version cannot go back to an older one.
+
+332. **A lesson or meal the player goes to names who is there.** Extends 328 to the timetable (258, 265): the task names the
+     teacher first, then those the character knows and their own Circle. The same rule as 328, not measured apart.
+     - The web app was stormed without a model: 2,169 posts to every form with scripts, over-long and broken text, every
+       page and link after it. No server error, no script got through, no key showed, foreign hosts and origins stayed out,
+       no path left the vault.

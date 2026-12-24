@@ -1150,12 +1150,12 @@ class Storyteller(GameMaster):
             return place
         return resolve.places_after(self.conn, self.campaign_id, self.content, minutes).get(row["npc_id"], place)
 
-    def _there(self, goal: str) -> str:
+    def _there(self, goal: str, wait: int = 0, first: str | None = None) -> str:
         """Who is met on arrival, so the story does not guess (measured: in 1 of 10 arrivals someone stood who was really
         there, with this in 9 of 10, decision 328)."""
-        if self._patrolled(goal):
+        if not wait and self._patrolled(goal):
             return ""
-        minutes = self.content.path_minutes(self._status().location_id, goal) or 0
+        minutes = max(wait, self.content.path_minutes(self._status().location_id, goal) or 0)
         there = {key for key, place in resolve.places_after(self.conn, self.campaign_id, self.content, minutes).items()
                  if place == goal}
         pronouns = {member.npc_id: member.pronouns for member in self.content.cast if member.pronouns}
@@ -1165,7 +1165,8 @@ class Storyteller(GameMaster):
                 "SELECT n.npc_id, n.name, n.description, n.follows FROM npc n JOIN player p ON p.campaign_id = n.campaign_id"
                 " AND p.player_id = ? LEFT JOIN npc_bond b ON b.campaign_id = n.campaign_id AND b.npc_id = n.npc_id"
                 " AND b.player_id = p.player_id WHERE n.campaign_id = ? AND n.gone IS NULL"
-                " ORDER BY b.npc_id IS NULL, n.circle IS NOT p.circle, n.name", (self.player_id, self.campaign_id)):
+                " ORDER BY n.npc_id IS NOT ?, b.npc_id IS NULL, n.circle IS NOT p.circle, n.name",
+                (self.player_id, self.campaign_id, first)):
             if row["follows"] == self.player_id:
                 along.append(row["name"])
             elif row["npc_id"] in there:
@@ -1421,7 +1422,7 @@ class Storyteller(GameMaster):
         return None
 
     def _appointment_line(self, entry: ScheduleEntry, wait: int) -> str:
-        return self._appointment_text(entry, wait) + "".join(
+        return self._appointment_text(entry, wait) + self._there(entry.location_id, wait, entry.teacher) + "".join(
             f" It teaches {', '.join(rules.FORMULAS[f].name for f in entry.teaches if f in rules.FORMULAS)} (these"
             " names exactly)." for _ in [0] if any(f in rules.FORMULAS for f in entry.teaches))
 
