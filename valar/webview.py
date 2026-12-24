@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from valar import apply, cli, days, gm, journal, queries, resolve, rules, schedule
+from valar import speech as voices
 from valar.models import TurnResult
 from valar.turns import stored_result
 from valar.ui import german, u
@@ -203,7 +204,7 @@ def render_story(
         diary = days.journal(session.conn, session.campaign_id, session.player_id)
         if diary:
             story.insert(0, f'<aside class="bisher"><small>{u("Previously, day {day}", day=diary[0][0])}</small>'
-                            f'<p>{e(unmarked(diary[0][1]))}</p></aside>')
+                            f'<p>{e(voices.unmarked(diary[0][1]))}</p></aside>')
     if more:
         oldest = rows[-1]["exchange_id"]
         story.insert(
@@ -425,21 +426,15 @@ def _nearest(masked: str, quote_at: int, cast: Iterable, lo: int, hi: int) -> tu
     return best
 
 
-SPEAKER_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]\s*(?=[\"“”„‘’'«»])")  # decision 306: [[Name]]“…”
-_OTHER_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
 MAX_TAG_WORDS = 10  # a tag this short ("Lene says, and turns.") stays in the box, quieter; longer prose leaves it
-
-
-def unmarked(text: str) -> str:
-    """The narration without the storyteller's speaker marks (decision 306), as a reader sees it."""
-    return _OTHER_MARK.sub(r"\1", SPEAKER_MARK.sub("", text))
 
 
 def _marks(text: str) -> tuple[str, dict[int, str]]:
     """The paragraph without marks, and who the storyteller marked as speaking at each quote's start."""
-    text = _OTHER_MARK.sub(lambda m: m.group(0) if SPEAKER_MARK.match(text, m.start()) else m.group(1), text)
+    text = voices.tidy(text)
+    text = voices.ANY_MARK.sub(lambda m: m.group(0) if voices.MARK.match(text, m.start()) else m.group(1), text)
     marks, out, pos = {}, [], 0
-    for found in SPEAKER_MARK.finditer(text):
+    for found in voices.MARK.finditer(text):
         out.append(text[pos:found.start()])
         marks[sum(map(len, out))] = found.group(1).strip()
         pos = found.end()

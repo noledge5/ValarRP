@@ -143,9 +143,30 @@ def test_1_openrouter_only_routes_to_providers_with_the_format(conn, game, base_
     assert transport.requests[0]["body"].get("provider") == expected
 
 
+@pytest.mark.parametrize("model, expected", [
+    ("deepseek/deepseek-v4-flash", {"enabled": False}),
+    ("z-ai/glm-5.3-flash", {"effort": "low"}),
+    ("x-ai/grok-4.7", {"effort": "low"}),
+    ("mistralai/mistral-large-2512", None),
+])
+def test_1_while_the_player_waits_the_model_thinks_less(conn, game, model, expected):  # decision 311
+    assert llm.thinking(model, "zug") == expected
+    assert llm.thinking(model, "tag") == expected
+    assert llm.thinking(model, "eigene") == (None if expected is None else {"effort": "low"})
+
+
+def test_1_a_model_that_refuses_the_wish_to_think_less_is_asked_again_without_it(conn, game, monkeypatch):
+    monkeypatch.setattr(llm, "NO_REASONING_FIELD", set())
+    settings = llm.ModelSettings(provider=(provider(base_url="https://openrouter.ai/api/v1", model="x-ai/grok-4.7"),))
+    transport = FakeTransport(llm.HttpResponse(400, b'{"error":{"message":"Reasoning is mandatory"}}'), chat(SLEEP), chat(SLEEP))
+    ask(conn, transport, settings=settings)
+    ask(conn, transport, settings=settings)
+    assert ["reasoning" in r["body"] for r in transport.requests] == [True, False, False]
+
+
 @pytest.mark.parametrize("base_url, model, expected", [
     ("https://openrouter.ai/api/v1", "x-ai/grok-4.7", {"effort": "low"}),
-    ("https://openrouter.ai/api/v1", "deepseek/deepseek-v4-flash", None),
+    ("https://openrouter.ai/api/v1", "deepseek/deepseek-v4-flash", {"enabled": False}),
     ("https://frei.example/v1", "x-ai/grok-4.7", None),
 ])
 def test_1_grok_on_openrouter_thinks_less(conn, game, base_url, model, expected):  # decision 272

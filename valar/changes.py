@@ -22,7 +22,10 @@ MAX_TEXT = 2000
 
 
 NUMBERS = {"one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
-           "nine": 9, "ten": 10, "twelve": 12}
+           "nine": 9, "ten": 10, "twelve": 12,
+           # a German reply counts in German (decision 310)
+           "ein": 1, "eine": 1, "einen": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
+           "neun": 9, "zehn": 10, "zwölf": 12}
 
 
 def _hours(value):
@@ -34,7 +37,8 @@ def _hours(value):
         said = value.strip().casefold()
         found = re.search(r"\d+", said)
         count = int(found.group()) if found else next((n for word, n in NUMBERS.items() if re.search(rf"\b{word}\b", said)), 0)
-        unit = 24 if "day" in said else 12 if "night" in said else 1  # a night in the cell is twelve hours
+        unit = (7 * 24 if "week" in said or "woche" in said else 24 if "day" in said or "tag" in said
+                else 12 if "night" in said or "nacht" in said else 1)  # a night in the cell is twelve hours
         return (count or (1 if unit > 1 else 0)) * unit
     return value
 

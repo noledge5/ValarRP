@@ -261,6 +261,20 @@ def german_table(folder: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in (_read(path) or {}).items()} if path.is_file() else {}
 
 
+WORDS_FILE = "german_words.yaml"
+
+
+@cache
+def german_words(kind: str, name: str | None = None) -> dict[str, tuple[str, ...]]:
+    """German words for what the storyteller reads in English (decision 310): kind "threads" or "wiki", key -> words.
+    Empty in an English game."""
+    if SETTING.rules.language != "German":
+        return {}
+    path = SETTINGS_DIR / (name or SETTING.name) / WORDS_FILE
+    data = (_read(path) or {}).get(kind) or {} if path.is_file() else {}
+    return {str(key): tuple(str(word) for word in words) for key, words in data.items()}
+
+
 def own_data_dir() -> Path | None:
     """Where the engine room keeps the author's own data files (decision 301), if the data folder is known."""
     folder = os.environ.get(DATA_ENV)

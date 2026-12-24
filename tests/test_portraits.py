@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.test_web import PLAYER, Browser, data_dir, game_db, make_app, test_wiki  # noqa: F401 (fixtures)
-from valar import webview
+from valar import speech, webview
 
 CAST = [
     SimpleNamespace(npc_id="kaltenbach", name="Magister Ruprecht Kaltenbach"),
@@ -72,7 +72,7 @@ def test_the_box_holds_the_words_and_the_storytellers_mark_names_the_speaker(): 
         part("speech", "“now.”", "dornhagen"),  # longer prose between two quotes leaves the box
     ]
     assert webview.dialogue_parts("[[the caretaker]]“Boots.”", CAST) == [("speech", "“Boots.”", ("", "the caretaker"))]
-    assert webview.unmarked("[[Lene]]“Hi.” [[Lene]] waves.") == "“Hi.” Lene waves."
+    assert speech.unmarked("[[Lene]]“Hi.” [[Lene]] waves.") == "“Hi.” Lene waves."
     html = webview.render_paragraph("“Wait,” Lene says. “I'm coming.”", CAST)
     assert '<span class="tag">Lene says.</span>' in html
 

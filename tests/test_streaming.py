@@ -66,3 +66,25 @@ def test_without_a_stream_the_turn_answers_as_before(game_db, data_dir, test_wik
     result = browser.call("POST", f"/spiel/{PLAYER}/zug", {"request_id": page.request_id(), "eingabe": "Ich gehe."},
                           headers={"HTTP_ACCEPT": "text/event-stream"})
     assert events(result.text)[-1][0] == "done"
+
+
+def test_what_the_player_need_not_wait_for_runs_after_the_reply_and_before_the_next_turn(game_db, data_dir, test_wiki,
+                                                                                        monkeypatch):  # decision 311
+    import threading
+    from valar import gm
+    go, done = threading.Event(), []
+
+    def slow(self, day):
+        assert go.wait(5)
+        done.append(day)
+
+    monkeypatch.setattr(gm.GameMaster, "_end_of_day", slow)
+    app = make_app(data_dir, test_wiki, FakeTransport(decide(TO_TOWN), tell("Du gehst.")))
+    app.aside = True
+    browser = Browser(app)
+    page = browser.get(f"/spiel/{PLAYER}")
+    result = browser.call("POST", f"/spiel/{PLAYER}/zug", {"request_id": page.request_id(), "eingabe": "Ich gehe."})
+    assert "Du gehst." in result.text and done == [] and app.lock.locked()  # answered; the next turn has to wait
+    go.set()
+    assert app.lock.acquire(timeout=5) and done == [1]
+    app.lock.release()

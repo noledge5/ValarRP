@@ -17,7 +17,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter
 
-from valar import rules
+from valar import rules, schedule
 from valar.content import Content
 from valar.llm import ModelClient
 from valar.models import Appoint, CloseNight, NoteState, SpreadWord
@@ -218,6 +218,8 @@ def messages(deeds: list[Deed], persons: dict[str, Person], content: Content,
         lines.append(f"- {p.name} ({role or 'no post'}). {p.edges} Attitude toward the character: "
                      f"{rules.ATTITUDE_NAMES[p.attitude]}.")
     lines += ["", "# Circles", ", ".join(c.name for c in content.circles.values())]
+    lines += ["", "# Places of the college", ", ".join(loc.name for key, loc in content.locations.items()
+                                                       if not loc.grown and not content.away(key))]
     staff = [p.name for p in persons.values() if p.role in IN_CHARGE]
     lines += ["", "# People in charge", ", ".join(staff) or "none"]
     return [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n".join(lines)}]
@@ -258,9 +260,14 @@ def plan(reply: Night, deeds: list[Deed], persons: dict[str, Person], content: C
     for summons in reply.summons[:MAX_SUMMONS]:
         npc_id = find(summons.who, {k: p for k, p in persons.items() if p.role in IN_CHARGE})
         location_id = places.get(_key(summons.place).removeprefix("the ")) or places.get(_key(summons.place))
-        if npc_id is None or location_id is None:
+        if npc_id is None:
             continue
         hour, minute = (int(x) for x in summons.at.split(":"))
+        if location_id is None:  # "the Rector's office" is no place of the world: come to where they are at that hour
+            member = next((m for m in content.cast if m.npc_id == npc_id), None)  # (measured, decision 313)
+            if member is None:
+                continue
+            location_id = schedule.where(content, member, day, hour * 60 + minute)
         actions.append(Appoint(npc_id=npc_id, location_id=location_id, day=day, start=hour * 60 + minute,
                                what=f"summoned: {summons.what}"[:120]))
     actions.append(CloseNight(upto_deed=deeds[-1].deed_id if deeds else 0, pressed=tuple(d.debt_id for d in debts),

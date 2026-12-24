@@ -1047,3 +1047,44 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        click shows the picture large over the page, a click or Escape closes it; without JavaScript the link opens it.
      - New pictures are kept larger so they hold up when shown large: portraits 768 px, places 1024 px wide. Older
        ones stay as they are until painted again.
+
+310. **The code understands German words** (the author plays in German: "Teste und verbesser alles … Immersiv,
+     persistent, realistisch"). Completes 305, 307 and 308. Measured: every pattern with which the code reads the
+     player's words was English, so in a German game the rules of 254, 256, 258, 289 and 299 were silently off; and
+     formulas whose German names are everyday words (Ruhe, Schein, Finden) forced a roll on magic where nobody cast
+     anything ("Ich lasse sie in Ruhe": two invalid replies, 21 s instead of 3 s).
+     - `valar/said.py` answers for German sentences: a blow, a touch, an intimate one, magic, sleep, waiting, tomorrow,
+       bed, learning, the way to a lesson or past it, "nach der Stunde", days, names. Separable verbs count ("schlage
+       vor" is no blow), and a formula with an everyday name is cast only with a casting word. A German game asks these
+       beside the English patterns; the word lists of the engine room stay and count in both. An English game is
+       unchanged.
+     - `valar/settings/academy/german_words.yaml`: German words that bring a thread or a wiki page into the scene, in
+       any case and number. The threads and pages themselves stay English (308).
+     - People are found by whole words of their name ("Kehr" no longer stands in every "zurückkehren").
+
+311. **Nobody waits for what they do not read** (the author: "100x schneller"). Changes 272 and 285.
+     - On OpenRouter, models that think are asked not to, or to think little, while the player waits
+       (`llm.TURN_THINKING`): DeepSeek off, Grok, GLM, Gemini, Qwen, Kimi, MiniMax and GPT-5 low. A model that refuses
+       the field is asked again without it, once per start. Measured on a turn of 7,800 tokens: DeepSeek v4.1 2.5 to
+       4 s instead of 8 to 14 s, GLM 1 to 3 s instead of 6 to 14 s; DeepSeek v4 no longer thinks for 15 to 30 s now
+       and then.
+     - The character's own questline, an NPC's secret, the day summary, the night and new vectors run after the reply,
+       in a thread that holds the lock of the turns: the next turn begins when they are done, so nothing is told
+       before the day is summed up. Measured: "Ich gehe ins Bett" answers after 4 s instead of 35 s. The first scene
+       no longer waits for the questline, and so cannot brush it yet. The command line and the tests do it all at once.
+
+312. **Speech stands in quotation marks.** Changes 306. Measured in German with DeepSeek: 2 of 7 marked lines had
+     quotation marks. The model took `[[Name]]` for a heading and copied its own bad form from the history.
+     - In a German game the rule for the marks shows German quotation marks, and one line beside the reply's form says
+       it again. Measured: DeepSeek v4 16 of 19, v4.1 36 of 36, Gemini Flash-Lite 9 of 9 with a clean history.
+     - The code tidies marks (`valar/speech.py`): one used as a heading moves to the spoken line that follows, and
+       short sentences before the narrator takes over get their quotation marks. The history of older saves is tidied
+       on its way to the model; the save keeps what was stored. While the story streams in, marks are hidden.
+
+313. **A blow is the die's, and a summons finds its place.**
+     - When the player's words strike or grope someone here, one line beside the task repeats that the die decides
+       (rules 14 and 15 of the prompt). Measured: three of three punches were told to the end without a roll; with the
+       line it was rolled. Nothing is forced: against someone who cannot resist no roll is needed. "Him" and "her"
+       count when only one person is here.
+     - The night is given the names of the college's places. A summons to a place the world does not have ("Rector's
+       office") is to where that person is at that hour, instead of being dropped.

@@ -46,7 +46,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, journal, keys, llm, pictures, queries, rewind, rules, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, journal, keys, llm, pictures, queries, rewind, rules, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -185,7 +185,9 @@ class App:
         environ: Mapping[str, str] = os.environ,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         with_vault: bool = False,  # decision 291: the world as notes in daten/vault, served over WebDAV
+        aside: bool = False,  # decision 311: summaries, secrets and the night run after the reply, beside the reading
     ) -> None:
+        self.aside = aside
         self.vault: vault.Vault | None = None
         self.dav = None
         self.data_dir = Path(data_dir)
@@ -719,7 +721,7 @@ class App:
 
         def work() -> None:
             try:
-                response = self.play(player_id, form, as_json=True, on_text=lambda text: events.put(("text", text)))
+                response = self.play(player_id, form, as_json=True, on_text=lambda text: events.put(("text", speech.live(text))))
                 events.put(("done", response.body))
             except HttpError as error:
                 events.put(("error", str(error)))
@@ -764,31 +766,67 @@ class App:
         self.journal.touch()  # gespielt wird jetzt: zählt für die Sitzung (Entscheidung 207)
         with self.lock:
             backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
-        with self.lock, closing(self._connect()) as conn:
-            campaign_id = self._player(conn, player_id)
-            self.sync_vault(conn, campaign_id)  # decision 291: the author's edits first
-            point = None
-            if not opening and not known_request(conn, campaign_id, request_id):  # decision 275
-                kind = "" if roll else (form.get("art") if form.get("art") in ("rede", "regie") else "handlung")
-                point = rewind.keep(self.db_path, player_id, rewind.Draft(text=text if not roll else "", kind=kind))
-            session, problem = self._session(conn, player_id, out, request_id)
-            if on_text is not None and session.game_master is not None:  # decision 270
-                session.game_master.client.on_text = on_text
+        self.lock.acquire()
+        jobs = None
+        try:
+            with closing(self._connect()) as conn:
+                campaign_id = self._player(conn, player_id)
+                self.sync_vault(conn, campaign_id)  # decision 291: the author's edits first
+                point = None
+                if not opening and not known_request(conn, campaign_id, request_id):  # decision 275
+                    kind = "" if roll else (form.get("art") if form.get("art") in ("rede", "regie") else "handlung")
+                    point = rewind.keep(self.db_path, player_id, rewind.Draft(text=text if not roll else "", kind=kind))
+                session, problem = self._session(conn, player_id, out, request_id)
+                master = session.game_master
+                if on_text is not None and master is not None:  # decision 270
+                    master.client.on_text = on_text
+                if self.aside and master is not None:  # decision 311
+                    master.later = []
+                try:
+                    if not opening:
+                        session.handle(line)
+                    elif session.game_master is not None and not has_exchanges(conn, campaign_id, player_id):
+                        session.show_game_master(session.game_master.opening)
+                except RequestIdConflict:
+                    problem = u("This form was already sent with a different input. Please reload the page.")
+                finally:
+                    if point is not None and not known_request(conn, campaign_id, request_id):
+                        rewind.drop(point)  # the input left no turn behind: nothing to take back
+                self.sync_vault(conn, campaign_id)  # decision 291: what the turn changed, into the notes
+                self.paint_here(session)  # decision 302: whoever and wherever is not painted yet, beside play
+                response = self.play_response(
+                    conn, player_id, as_json, output=out.getvalue(), current=request_id, said=line, notice=problem
+                )
+                jobs = master.later if self.aside and master is not None else None
+        finally:
+            if not jobs:
+                self.lock.release()
+        if jobs:  # the lock goes on to the thread: no other turn slips in between
+            self.start_catch_up(player_id, request_id, jobs)
+        return response
+
+    def start_catch_up(self, player_id: str, request_id: str, jobs: list[tuple[str, tuple]]) -> None:
+        """What the player need not wait for (decision 311), in a thread of its own. It is handed the lock of the
+        turns: the next turn begins only when this is done, so the day before it is summed up and no two write."""
+
+        def work() -> None:
             try:
-                if not opening:
-                    session.handle(line)
-                elif session.game_master is not None and not has_exchanges(conn, campaign_id, player_id):
-                    session.show_game_master(session.game_master.opening)
-            except RequestIdConflict:
-                problem = u("This form was already sent with a different input. Please reload the page.")
+                with closing(self._connect()) as conn:
+                    master, _ = self._game_master(conn, player_id, request_id)
+                    if master is not None:
+                        master.later = jobs
+                        master.catch_up()
+                        self.sync_vault(conn, self._campaign(conn, player_id))
+            except Exception:
+                traceback.print_exc()
             finally:
-                if point is not None and not known_request(conn, campaign_id, request_id):
-                    rewind.drop(point)  # the input left no turn behind: nothing to take back
-            self.sync_vault(conn, campaign_id)  # decision 291: what the turn changed, into the notes
-            self.paint_here(session)  # decision 302: whoever and wherever is not painted yet, beside play
-            return self.play_response(
-                conn, player_id, as_json, output=out.getvalue(), current=request_id, said=line, notice=problem
-            )
+                self.lock.release()
+
+        try:
+            threading.Thread(target=work, daemon=True).start()
+        except BaseException:
+            self.lock.release()
+            raise
 
     def play_page(
         self,
@@ -1678,7 +1716,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--modell", metavar="TOML", help="model settings (default: DATEN/modelle.toml)")
     args = parser.parse_args(argv)
-    app = App(args.daten, hosts=args.hosts.split(","), settings_path=args.modell, with_vault=True)
+    app = App(args.daten, hosts=args.hosts.split(","), settings_path=args.modell, with_vault=True, aside=True)
     with make_server(args.adresse, args.port, app, server_class=ThreadingWSGIServer) as server:
         print(f"ValarRP runs on http://{args.adresse}:{args.port}/ · allowed hosts: {', '.join(sorted(app.hosts))}", flush=True)
         try:

@@ -465,8 +465,10 @@ class ModelClient:
             }
         elif provider.output == "json_object":
             body["response_format"] = {"type": "json_object"}
-        if "openrouter.ai" in provider.base_url and provider.model.startswith(THINK_LESS):
-            body["reasoning"] = {"effort": "low"}  # decision 272: Grok thinks up to 70 s a turn otherwise
+        if "openrouter.ai" in provider.base_url and provider.model not in NO_REASONING_FIELD:
+            reasoning = thinking(provider.model, schema_name)
+            if reasoning is not None:
+                body["reasoning"] = reasoning
         if "response_format" in body and "openrouter.ai" in provider.base_url:
             # Nur Unteranbieter, die das Format können; sonst entscheidet der Zufall (Entscheidung 214).
             body["provider"] = {"require_parameters": True}
@@ -529,6 +531,11 @@ class ModelClient:
         if response.status in UNAVAILABLE:  # Entscheidungen 210, 213, 223: der nächste, dieser ruht
             failed("quota" if response.status == 429 else "error", status=response.status, error=_error_body(response))
             raise _Unavailable()
+        if response.status in (400, 404) and "reasoning" in body:
+            # decision 311: this model does not take the wish to think less; ask again without it, and remember it
+            failed("error", status=response.status, error=_error_body(response))
+            NO_REASONING_FIELD.add(provider.model)
+            return self._call(provider, key, month, messages, adapter, schema_name, attempt)
         if response.status != 200:
             failed("error", status=response.status, error=_error_body(response))
             raise _Failed(ModelError("provider_error", f"{provider.name}: error {response.status}."))
@@ -550,8 +557,26 @@ class ModelClient:
         )
 
 
-# Models that think long before they write; on OpenRouter they get low reasoning effort (decision 272).
-THINK_LESS = ("x-ai/",)
+# Models that think before they write; on OpenRouter they are asked to think less (decisions 272, 311).
+# While the player waits for the story (STREAMED), as the table says; the summaries, secrets and nights after it
+# too, for the next turn waits for them. Only the character's own questline, written once, is worth a little thought
+# (measured: left alone, it took up to 47 s). Measured on one turn of 7,800 tokens:
+# DeepSeek 0.7 to 1.9 s to the first word instead of 5 to 30 s, GLM about 1 s instead of up to 12.6 s.
+TURN_THINKING: dict[str, dict] = {
+    "deepseek/": {"enabled": False},
+    **{prefix: {"effort": "low"} for prefix in
+       ("x-ai/", "z-ai/", "google/gemini-", "qwen/", "moonshotai/", "minimax/", "openai/gpt-5")},
+}
+NO_REASONING_FIELD: set[str] = set()  # models that refused the field since the start
+
+
+def thinking(model: str, purpose: str) -> dict | None:
+    """What is asked of the model's thinking in this call (OpenRouter's `reasoning`), or None to leave it alone."""
+    found = next((wish for prefix, wish in TURN_THINKING.items() if model.startswith(prefix)), None)
+    if found is None:
+        return None
+    return {"effort": "low"} if purpose == "eigene" else dict(found)
+
 
 # --- Streaming (decision 270) ---
 
