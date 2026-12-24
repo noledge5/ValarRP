@@ -2,8 +2,10 @@
 
 Runs with VALAR_SETTING=academy. Content here is the academy's own data."""
 
+import json
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, clock, conn, story, teller, turn  # noqa: F401 (fixture)
-from tests.helpers import FakeTransport
+from tests.helpers import FakeTransport, chat
 from valar import queries
 from valar.content import CONTENT
 from valar.models import GivePoints, Move, Sleep, SubmitRoll
@@ -321,5 +323,27 @@ def test_after_the_feast_the_common_room_is_not_a_night_s_sleep_and_six_is_no_be
     assert status(conn).location_id == "ironwind_room" and clock(conn).day == 1
     setup(conn, "ironwind_room", 12 * 60, circle="ironwind")  # day 2, 06:00
     result = master.play("t2", "I lie awake and listen to the storm, then sleep.")
+    assert result.corrections == () and clock(conn).day == 2
+    assert "06:00" < clock(conn).time <= "07:30"  # a nap, not a second night (decision 317)
+
+
+def test_sleep_by_day_is_a_nap_and_the_story_is_told_so(conn):
+    setup(conn, "wardstone_room", 20 * 60 + 60, circle="wardstone")  # day 2, 15:00
+    before = clock(conn)
+    transport = FakeTransport(story("You lie down on the bed and doze for a while.", [{"type": "sleep"}]),
+                              story("You doze off and dream of the lake for a while.", [{"type": "sleep"}]))
+    result = teller(conn, transport).play("t1", "I go to sleep.")
+    task = transport.requests[0]["body"]["messages"][1]["content"]
+    assert f"It is {before.time}, broad day" in task and f"wakes at {clock(conn).time}, the same day" in task
+    assert result.corrections == () and clock(conn).day == before.day and clock(conn).time > before.time
+    result = teller(conn, transport).play("t2", "I look out of the window.")  # the model's own sleep stays refused
     assert result.corrections == ("Did not happen: a night's sleep in the middle of the day",)
-    assert clock(conn).time < "07:00"
+    assert "broad day" not in transport.requests[1]["body"]["messages"][1]["content"]
+
+
+def test_an_idea_that_does_not_fit_costs_no_second_call(conn):
+    reply = {"text": "The wind tears at the lanterns.", "changes": [], "roll": None,
+             "ideas": [{"kind": "action", "text": "x" * 300}, "nonsense", {"kind": "speech", "text": "Hello."}]}
+    transport = FakeTransport(chat(json.dumps(reply)))
+    assert teller(conn, transport).play("t1", "I look around.").narration == "The wind tears at the lanterns."
+    assert len(transport.requests) == 1

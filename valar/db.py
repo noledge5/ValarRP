@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -654,6 +654,21 @@ CREATE TABLE IF NOT EXISTS debt (
 SCHEMA += DEBT
 MIGRATIONS[33] = DEBT
 MIGRATIONS[34] = "ALTER TABLE player ADD COLUMN away_pressed INTEGER NOT NULL DEFAULT 0"  # decision 298
+# decision 315: what lies further back than the day summaries in a prompt, retold as one story so far
+CHAPTER = """
+CREATE TABLE IF NOT EXISTS chapter (
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    upto        INTEGER NOT NULL,  -- the last exchange it covers, as in day_summary
+    day         INTEGER NOT NULL CHECK (day >= 1),  -- the last day it covers
+    text        TEXT NOT NULL CHECK (length(text) <= 4000),
+    lasting     TEXT NOT NULL DEFAULT '',  -- one fact a line
+    PRIMARY KEY (campaign_id, player_id, upto),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+"""
+SCHEMA += CHAPTER
+MIGRATIONS[35] = CHAPTER
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

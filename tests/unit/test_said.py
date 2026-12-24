@@ -78,3 +78,13 @@ def test_days_names_and_learning():
     assert said.names("Ida", "Ich nehme Idas Buch") and not said.names("Kehr", "Ich will zurückkehren")
     assert said.learns("Ich lerne die Formel") and not said.learns("Ich lerne Casimir kennen")
     assert said.SLEEP.search("Ich gehe ins Bett") and said.MORNING.search("bis morgen") and not said.MORNING.search("Guten Morgen")
+
+
+@pytest.mark.parametrize("words, nap", [
+    ("Ich gehe schlafen.", True), ("Ich lege mich hin.", True), ("Ich mache ein Nickerchen.", True), ("Ich gehe jetzt ins Bett.", True),
+    ("Ich will jetzt endlich schlafen.", True), ("Ich setze mich aufs Bett.", False), ("Ich kann nicht schlafen.", False),
+    ("Ich gehe mit ihr ins Bett.", False), ("Ich schlafe mit ihr.", False), ("Ich sehe ihm beim Schlafen zu.", False),
+    ("Ich lasse sie schlafen.", False),
+])
+def test_sleep_the_character_means_to_have_now(words, nap):
+    assert bool(said.NAP.search(words)) is nap

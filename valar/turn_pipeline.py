@@ -118,7 +118,7 @@ from valar.models import (
     TurnResult,
 )
 from valar.resolve import campaign_wiki
-from valar.setting import SETTING, TRANSLATED, shown
+from valar.setting import SETTING, TRANSLATED, german_words, shown
 from valar.texts import t
 from valar.turns import RequestIdConflict, stored_action
 from valar.wiki import Wiki, default_wiki
@@ -143,6 +143,10 @@ FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # mea
 # decision 289: the player's own words to wait through an event ("I wait", "until the feast ends")
 WAIT_WORDS = re.compile(r"\b(?:wait|waits|waiting|until|till|ends?|finish|finishes|skip|rest of|sit through)\b",
                         re.IGNORECASE)
+NAP_WORDS = re.compile(  # sleep the character means to have now, by day a nap (decision 317)
+    r"\b(?:go(?:es)?\s+(?:back\s+)?to\s+(?:sleep|bed)|(?:take|have)\s+a\s+(?:short\s+)?nap|nap|fall\s+asleep|turn\s+in"
+    r"|(?:I|and|then)\s+sleep)\b(?!\s+with\b)", re.IGNORECASE)
+MAX_NAP = 90  # minutes
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|my room|sleeping quarters|common room)\b", re.IGNORECASE)
 # decision 299: laying hands on someone is a body act, rolled on the body, and success at it is no favour (the
 # author's play: a grope rolled as Persuasion, an 18, and the prefect let the hand stay and confessed a secret)
@@ -218,7 +222,8 @@ CHANGE_FORMS = (
     ' place that is not in the list but that a place like that plainly has (a latrine, a washroom, a stair, an alcove,'
     ' a store room, a balcony, a yard), "to" is its new name, "new_place" one sentence of what it is like, "near" the'
     ' listed place it lies off (null: here). The code keeps it as part of the world',
-    '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone comes along or stays behind',
+    '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone walks with the character from now on, also'
+    " to other places, or stops doing so (sitting, talking or eating together here is neither)",
     # decision 297: money as it is said (measured: "amount": 3 meant three Groschen and was read as three Pfennig)
     "Amounts of money as they are said, with the coin: " + ", ".join(
         f'"2 {name}"' for name, _ in rules.CURRENCY) + f" (a bare number is {rules.CURRENCY[-1][0]}).",
@@ -292,7 +297,8 @@ ROLL_FORM = (
 )
 FORMULA_FIELD = ' (with magic also "formula": "formula name" or null)'
 # decision 301: the plain instructions of the tasks, for the engine room
-OUTCOME_TASK = "Narrate the outcome exactly as the code decided it, and propose its changes."
+OUTCOME_TASK = ("Narrate the outcome exactly as the code decided it, and propose its changes. Go on from where the run-up"
+                " stopped, repeating none of it; never mention a roll, a die or luck with one.")
 OPENING_TASK = ("Put the character at once into a situation that asks for a decision now: someone asks, threatens, offers,"
                 " or something happens before their eyes. Do not list options; end with the open situation.")
 
@@ -301,6 +307,9 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
     """The game master the settings ask for (decision 252): `one_call` or the old `two_calls`."""
     return (Storyteller if pipeline == "one_call" else GameMaster)(conn, client, **kwargs)
 
+
+WORD_REACH = 120  # minutes on the way: so far a German word for a place means the written place (decision 316)
+PLACE_LEAD = re.compile(r"^(?:(?:in|an|am|im|auf|zu|zum|zur|ins|ans|nach|vor|bei|beim)\s+)?(?:(?:der|die|das|den|dem)\s+)?")
 
 PROMPT_TEXT: str | None = None  # the author's own storyteller prompt from the engine room (decision 301)
 WORLD_TEXT: str | None = None  # the author's own world text from the engine room
@@ -397,6 +406,15 @@ class Storyteller(GameMaster):
         note = self._not_now(text) if appointment is None and ending is None else None
         if note:  # "I go to Storm Lore" after it ended (measured, 258)
             lines.append(note)
+        nap = self._nap(text) if can_roll and appointment is None and ending is None else None
+        self._napping = nap
+        if nap is not None:  # measured: the story told a whole night, the clock stayed in the afternoon (317)
+            now = self._status().clock.time
+            wakes = schedule.minute_of(now) + nap
+            lines.append(f"It is {now}, broad day, no time for the night's sleep: the character sleeps only a short while and"
+                         f" wakes at {wakes // 60:02d}:{wakes % 60:02d}, the same day. Tell where they lie down (move there if it"
+                         " is another place), the nap and the waking, never a night or a morning. Propose sleep; the code"
+                         " lets that time pass.")
         if ending is not None:  # "After the lesson I ask Funck …" (measured, 258)
             lines.append(f"Timetable: the player's words wait for the end of {ending.what} ({ending.end}). The clock runs on"
                          f" to {ending.end}: tell the rest of it in a sentence and play what comes after; propose no time.")
@@ -842,8 +860,7 @@ class Storyteller(GameMaster):
         """The action for a hard change, with names matched; or None and why not."""
         match change:
             case MoveTo():
-                places = {key: location.name for key, location in self.content.locations.items()}
-                destination = match(change.to, places)
+                destination = self._place_named(change.to, change.near if change.new_place else None)
                 if destination is None:  # "the History room": the place where that subject is taught (254)
                     subjects = {entry.location_id: entry.what for entry in self.content.timetable if entry.kind == "class"}
                     destination = match(change.to.lower().replace(" room", "").replace(" class", ""), subjects)
@@ -932,6 +949,8 @@ class Storyteller(GameMaster):
                 early = minute >= EARLY_BED and _says(SLEEP_WORDS, "SLEEP", getattr(self, "_said", ""))  # "to bed early" (258)
                 # before waking, not in the curfew's last half hour (measured: asleep again at 06:00 for a day, 258)
                 if self.content.timetable and not (minute >= EVENING or early or minute < rules.WAKE_MINUTE_OF_DAY):
+                    if getattr(self, "_napping", None):  # decision 317
+                        return PassTime(minutes=self._napping), ""
                     return None, t("no_day_sleep")  # measured: a night's sleep at 08:35 skipped the school day
                 return Sleep(), ""
             case CirclePoints():  # decision 256
@@ -940,8 +959,7 @@ class Storyteller(GameMaster):
                     return None, "" if after_roll else t("not_here", who=change.by)
                 return GivePoints(npc_id=npc_id, points=change.amount, reason=_clean(change.reason)[:120]), ""
             case MakeAppointment():  # decision 265
-                places = {key: place.name for key, place in self.content.locations.items()}
-                location_id = match(change.place, places)
+                location_id = self._place_named(change.place)
                 if location_id is None:
                     return None, t("no_appointment_place", place=change.place)
                 day = self._day_named(change.day, schedule.minute_of(change.at))
@@ -994,6 +1012,42 @@ class Storyteller(GameMaster):
                     return None, t("no_circle", name=change.name)
                 return JoinCircle(circle_id=circle_id), ""
         return None, t("unknown_change")
+
+    def _nap(self, said: str) -> int | None:
+        """The minutes a nap takes when the player's own words mean to sleep by day, up to the next thing on their
+        timetable; None at night, in the evening, or when they mean no sleep (decision 317)."""
+        if not said or not self.content.timetable or not _says(NAP_WORDS, "NAP", SPEECH.sub(" ", said)):
+            return None
+        clock = self._status().clock
+        minute = schedule.minute_of(clock.time)
+        if minute >= EARLY_BED or minute < rules.WAKE_MINUTE_OF_DAY:
+            return None
+        found = schedule.agenda(self.content, clock.day, minute)
+        ahead = (schedule.minute_of(found.next.start) - minute
+                 if found is not None and found.next is not None and found.next_day is None else MAX_NAP)
+        return min(MAX_NAP, ahead) if ahead >= 10 else 10
+
+    def _place_named(self, said: str, near: str | None = None) -> str | None:
+        """The place a name means: a place's own name, or what German speech calls it ("Bibliothek", "zum Seetor";
+        decision 316). The German words hold only for places within WORD_REACH of the character: "die Halle" said in a
+        far town is not the Storm Hall. `near`: where a place the story wants to add lies; elsewhere it is a new one."""
+        content = self.content
+        places = {key: location.name for key, location in content.locations.items()}
+        found = match(said, places)
+        words = german_words("places")
+        if found is not None or not words or placeholder(said):
+            return found
+        plain = PLACE_LEAD.sub("", " ".join(said.casefold().split()))
+        meant = [key for key, names in words.items() if key in places and any(said_in.phrase(name).fullmatch(plain) for name in names)]
+        here = content.anchor(self._status().location_id)
+        beside = match(near, places) if near else None
+        for key in meant:
+            if beside is not None and content.anchor(beside) not in (key, here):
+                continue
+            minutes = 0 if key == here else content.path_minutes(here, key)
+            if minutes is not None and minutes <= WORD_REACH:
+                return key
+        return None
 
     def _day_named(self, said: str, start: int) -> int | None:
         """The game day a word names (decision 265): today, tomorrow, a weekday (the next one; today if still ahead),
@@ -1393,7 +1447,8 @@ class Storyteller(GameMaster):
             lines.append("Locked: " + ", ".join(f"{name} ({self.content.locations[key].lock.text})"
                                                  for key, name in locked.items())
                          + ": to get in, propose only the move there and narrate only up to the lock; the code rolls"
-                         " for it and the die decides whether they get in.")
+                         " for it and the die decides whether they get in. Looking at a locked door or listening at it is"
+                         " no move.")
         if choosing and (allowed is None or "circle" in allowed):
             lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
         if templates and (allowed is None or "new_person" in allowed):

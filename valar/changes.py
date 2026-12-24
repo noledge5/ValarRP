@@ -7,7 +7,7 @@ import re
 import typing
 from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError, create_model, model_validator
 
 from valar import rules
 from valar.wiki import slug
@@ -360,13 +360,24 @@ class Suggestion(BaseModel):
     text: str = Field(min_length=1, max_length=120)
 
 
+def _usable_ideas(value):
+    """Nobody sees the ideas any more (decision 300): one that does not fit is dropped, it never costs a second call."""
+    kept = []
+    for one in value if isinstance(value, (list, tuple)) else ():
+        try:
+            kept.append(Suggestion.model_validate(one))
+        except ValidationError:
+            continue
+    return tuple(kept[:3])
+
+
 class StoryReply(BaseModel):
     model_config = _STRICT
     # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
     text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
     changes: Annotated[tuple[Change, ...], FirstChanges] = Field(default=(), max_length=MAX_CHANGES)
     roll: RollProposal | None = None
-    ideas: tuple[Suggestion, ...] = Field(default=(), max_length=3)
+    ideas: Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)] = Field(default=(), max_length=3)
 
     @model_validator(mode="after")
     def _one_script(self) -> "StoryReply":

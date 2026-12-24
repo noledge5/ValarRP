@@ -918,6 +918,17 @@ def record_day_summary(
     )
 
 
+def record_chapter(
+    conn: sqlite3.Connection, *, campaign_id: str, player_id: str, upto: int, day: int, text: str, lasting: tuple[str, ...],
+) -> None:
+    """The story so far up to `upto` (decision 315). Memory of the model, not hard state."""
+    conn.execute(
+        "INSERT OR REPLACE INTO chapter (campaign_id, player_id, upto, day, text, lasting) VALUES (?, ?, ?, ?, ?, ?)",
+        (campaign_id, player_id, upto, day, text.strip()[:4000],
+         "\n".join(" ".join(line.split()) for line in lasting if line.strip())),
+    )
+
+
 def add_corrections(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, lines: tuple[str, ...]) -> None:
     """Adds correction lines to a stored exchange (decision 252). Memory of the model, not hard state."""
     if not lines:

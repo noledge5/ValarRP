@@ -18,12 +18,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from valar import rules
+from valar.said import GERMAN
 
 RECALL_BUDGET = 350  # tokens of recalled lines in a prompt
 RECALL_MAX = 4
 POOL = 24  # best BM25 hits considered before the ranking
 RRF_K = 60  # Reciprocal Rank Fusion of words and vectors (decision 288)
-VECTOR_WEIGHT = 0.5  # the ranking by meaning counts half (measured, decision 288)
+# the ranking by meaning counts half in English (measured, decision 288), one and a half times in German, where the
+# words hide in compounds and forms (measured, decision 314)
+VECTOR_WEIGHT = 1.5 if GERMAN else 0.5
 UNKNOWN_RECENCY = 1.0  # a record without a game time (indexed from an older save) is not pushed back
 SNIPPET_TOKENS = 40  # a long record comes back as a window around the words that matched
 LONG = 300  # characters: longer records come back as a snippet
@@ -47,6 +50,26 @@ STOPWORDS = frozenset(
 )
 
 
+# German fillers, and the frame of a question about the past ("Weißt du noch, wie …"); decision 314
+GERMAN_STOPWORDS = frozenset(
+    "aber alle allem allen aller alles als also am an ander andere anderem anderen anderer anderes auch auf aus bei beim bin"
+    " bis bist da dabei dadurch dafür daher damals damit danach dann daran darauf daraus darin darum darüber das dass davon"
+    " davor dazu dein deine deinem deinen deiner deines dem den denn der deren des dessen dich die dies diese diesem diesen"
+    " dieser dieses dir doch dort drei du durch ein eine einem einen einer eines einfach einmal er es etwas euch euer eure für"
+    " gar ganz gegen genau gerade gern gerne gewesen hab habe haben hast hat hatte hatten hattest hier hin hinter ich ihm ihn"
+    " ihnen ihr ihre ihrem ihren ihrer ihres im immer in ins irgendwie ist ja jede jedem jeden jeder jedes jemand jene jenem"
+    " jenen jener jenes jetzt kann kannst kein keine keinem keinen keiner können könnte könntest konnte leise man manche mehr"
+    " mein meine meinem meinen meiner meines mich mir mit muss musste nach neben nicht nichts noch nun nur ob oben oder ohne"
+    " schon sehr sein seine seinem seinen seiner seines seit selbst sich sie sind so sogar soll sollte sondern sonst über um"
+    " und uns unser unsere unserem unseren unserer unter viel vom von vor wann war waren warst warum was weil weiter welche"
+    " welchem welchen welcher welches wenn wer werde werden wem wen wessen wie wieder wieso will willst wir wird wirst wo"
+    " wohin woher wollen wollte worden wurde wurden würde zu zum zur zwei zwischen"
+    " bitte dachte denke denken denkst echt eigentlich erinnere erinnern erinnerst erinnert erzähl erzähle frag frage fragen"
+    " geh gehe gehen gesagt gib halt kommt komme kommen mach mache machen mal mag nimm nehme sag sage sagen sagt sagte schau"
+    " schaue sehe sehen siehst tun weiß weißt wissen wohl ziemlich zurück ding dinge mann sache moment".split()
+)
+
+
 @dataclass(frozen=True)
 class Recalled:
     source: str  # exchange, note, bond, place, lore (decision 289), talk, day
@@ -63,10 +86,25 @@ class Recalled:
 def terms(text: str) -> list[str]:
     """The words of a player input worth searching for: no filler, no numbers, each once."""
     found: list[str] = []
-    for word in re.findall(r"\w+", text.casefold()):
-        if len(word) >= MIN_TERM and not word.isdigit() and word not in STOPWORDS and word not in found:
-            found.append(word)
+    fillers = STOPWORDS | GERMAN_STOPWORDS if GERMAN else STOPWORDS
+    for word in re.findall(r"\w+", text.lower()):
+        if len(word) >= MIN_TERM and not word.isdigit() and word not in fillers:
+            word = _german_stem(word) if GERMAN else word
+            if word not in found:
+                found.append(word)
     return found[:MAX_TERMS]
+
+
+_ENDINGS = re.compile(r"(?:ern|est|end|en|em|er|es|et|te|st|e|n|s|t)$")
+
+
+def _german_stem(word: str) -> str:
+    """The beginning of a German word that its forms and compounds share: "Kristallen" -> "kristall", searched as a
+    prefix, so it also finds "Kristallkammer" (decision 314). Short words stay whole."""
+    if word.startswith("ge") and len(word) > 7 and word.endswith(("t", "en")):  # "geschlagen", "gesprochen"
+        word = word[2:] if word[2:3] not in "aeiou" else word
+    stem = _ENDINGS.sub("", word) if len(word) > 5 else word
+    return stem if len(stem) >= 4 else word
 
 
 def recall(conn: sqlite3.Connection, campaign_id: str, player_id: str, query: str, *, start_minute: int,
@@ -82,7 +120,9 @@ def recall(conn: sqlite3.Connection, campaign_id: str, player_id: str, query: st
     rows: dict[int, sqlite3.Row] = {}
     lexical: list[int] = []
     if words:
-        match = " OR ".join('"' + word + '"' for word in words)  # quoted: FTS5 syntax in the input never acts
+        # quoted: FTS5 syntax in the input never acts. A prefix only where the word is long enough to mean something
+        # ("ida" is not "idar")
+        match = " OR ".join('"' + word + ('"*' if GERMAN and len(word) >= 4 else '"') for word in words)
         for row in conn.execute(
             "SELECT rowid, source, minutes, day, text, snippet(recall, 0, '', '', '…', ?) AS cut FROM recall"
             " WHERE recall MATCH ? AND campaign_id = ? AND player_id IN (?, '') ORDER BY bm25(recall), rowid DESC"

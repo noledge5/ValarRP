@@ -293,6 +293,7 @@ class _Memory:
     lasting: list[str] = field(default_factory=list)
     last_narration: str = ""
     first_verbatim: int | None = None  # the oldest exchange in the history, word for word (decision 283)
+    story: str = ""  # what lies before those days, retold (decision 315)
     recalled: list[str] = field(default_factory=list)  # older moments the input touches (decision 283)
 
 
@@ -381,6 +382,7 @@ class GameMaster:
             return
         try:
             days.summarize(self.conn, self.client, self.campaign_id, self.player_id, day)
+            days.retell(self.conn, self.client, self.campaign_id, self.player_id)  # decision 315
         except ModelError:
             pass
         self._night()
@@ -410,7 +412,9 @@ class GameMaster:
         hits = None
         if self._vectors() is not None:
             try:
-                vectors.sync(self.conn, self._embedder, self.campaign_id)
+                # a long backlog (an older save) is embedded beside the reading, not before the turn (decision 311)
+                vectors.sync(self.conn, self._embedder, self.campaign_id,
+                             vectors.PER_TURN if self.later is None else vectors.BATCH)
                 hits = vectors.rank(self.conn, self._embedder, self.campaign_id, self.player_id, text)
             except vectors.EmbedError:
                 hits = None
@@ -831,7 +835,7 @@ class GameMaster:
             (self.campaign_id, self.player_id),
         ).fetchall()
         rows = [row for row in rows if row["request_id"] != exclude]
-        memory = _Memory(days=summed.days, lasting=summed.lasting)
+        memory = _Memory(days=summed.days, lasting=summed.lasting, story=summed.story)
         remaining, verbatim = HISTORY_BUDGET, 0
         older = []
         for index, row in enumerate(rows):
@@ -919,6 +923,8 @@ class GameMaster:
         parts = []
         if memory.lasting:
             parts += ["# What stays with the character", *(f"- {line}" for line in memory.lasting), ""]
+        if memory.story:  # decision 315
+            parts += ["# The story so far, in short", memory.story, ""]
         if memory.days:
             parts += ["# Earlier days", *(f"- {line}" for line in memory.days), ""]
         if memory.chronicle:

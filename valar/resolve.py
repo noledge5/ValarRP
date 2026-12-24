@@ -120,6 +120,7 @@ from valar.models import (
     TakeFromNpc,
     Sentence,
 )
+from valar.ui import u
 from valar.wiki import GameFields, ItemDef, Occurrence, Page, Wiki, default_wiki, slug, with_pages
 
 
@@ -868,19 +869,21 @@ def _guarded_move(
     enter = EnterLocation(location_id=destination, arrived_at=arrived_at)
     if lock is not None:
         skill_id = max(lock.skills, key=lambda s: player_bonus(conn, campaign_id, player, s))
-        difficulty, reason = lock.difficulty, f"Get past {lock.text}"
+        difficulty, reason = lock.difficulty, u("Get past {lock}", lock=lock.text)
         won: tuple = (Unlock(location_id=gate), enter)
-        label = f"you get into {target.name}, and the way stays open"
+        label = u("you get into {place}, and the way stays open", place=target.name)
     else:
         skill_id, difficulty = patrol.skill, patrol.difficulty
         place = content.locations[destination].name
-        reason, won, label = f"Slip through the dark corridors to {place} after curfew", (enter,), f"you reach {place} unseen"
+        reason, won, label = u("Slip through the dark corridors to {place} after curfew", place=place), (enter,), u(
+            "you reach {place} unseen", place=place)
     stakes = [Stake(outcomes=SUCCEEDED, effects=won, label=label)]
     if patrol is not None:
         caught = (EnterLocation(location_id=circle.common_room, arrived_at=arrived_at),
-                  AwardPoints(circle_id=circle.circle_id, points=-patrol.points, reason=f"out after curfew, caught by {patrol.by}"))
+                  AwardPoints(circle_id=circle.circle_id, points=-patrol.points, reason=u("out after curfew, caught by {who}", who=patrol.by)))
         stakes.append(Stake(outcomes=CAUGHT, effects=caught,
-                            label=f"{patrol.by} catches you: −{patrol.points} points for {circle.name}, back to bed"))
+                            label=u("{who} catches you: −{points} points for {circle}, back to bed", who=patrol.by,
+                                    points=patrol.points, circle=circle.name)))
     roll = _open_roll(conn, campaign_id, player, content, skill_id=skill_id, difficulty=difficulty, reason=reason,
                       minutes=minutes, on_success=tuple(stakes))
     if roll.dc - roll.bonus <= rules.ROUTINE_NEEDED:
@@ -1454,7 +1457,11 @@ def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
     if player is None:
         return Rejected("unknown_player", "There is no such character.")
     now = _game_minutes(conn, campaign_id)
-    minutes = rules.sleep_minutes(now, content.start_minute_of_day)
+    # decision 316: nobody wakes into the curfew, or the way to breakfast is a crime (measured)
+    wake = rules.WAKE_MINUTE_OF_DAY
+    if content.curfew is not None and schedule.curfew(content, wake):
+        wake = schedule.minute_of(content.curfew[1])
+    minutes = rules.sleep_minutes(now, content.start_minute_of_day, wake)
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
     effects: list[Effect] = [
         AdvanceTime(minutes=minutes),

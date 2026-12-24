@@ -231,7 +231,7 @@ GERMAN_FIELDS = {
         ("weekdays", "*"), ("start_kits", "*", "name"), ("start_kits", "*", "description"), ("families", "*", "name"),
         ("families", "*", "description"), ("titles", "*"), ("year", "terms", "*", "name"), ("year", "end_feast"),
         ("detention", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
-        ("timetable", "*", "what"), ("locations", "*", "description"), ("cast", "*", "title"),
+        ("timetable", "*", "what"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "title"),
         ("cast", "*", "description")),
 }
 TRANSLATED: dict[str, str] = {}  # English -> German, for what the game shows in German since the start
@@ -266,7 +266,7 @@ WORDS_FILE = "german_words.yaml"
 
 @cache
 def german_words(kind: str, name: str | None = None) -> dict[str, tuple[str, ...]]:
-    """German words for what the storyteller reads in English (decision 310): kind "threads" or "wiki", key -> words.
+    """German words for what the storyteller reads in English (decision 310): kind "threads", "wiki" or "places", key -> words.
     Empty in an English game."""
     if SETTING.rules.language != "German":
         return {}

@@ -1083,8 +1083,47 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
 
 313. **A blow is the die's, and a summons finds its place.**
      - When the player's words strike or grope someone here, one line beside the task repeats that the die decides
-       (rules 14 and 15 of the prompt). Measured: three of three punches were told to the end without a roll; with the
-       line it was rolled. Nothing is forced: against someone who cannot resist no roll is needed. "Him" and "her"
+       (rules 14 and 15 of the prompt). Measured: of three punches two were told to the end without a roll and
+       one told its outcome before the roll; with the line the one punch tried was rolled, the run-up ending in time. Nothing is forced: against someone who cannot resist no roll is needed. "Him" and "her"
        count when only one person is here.
      - The night is given the names of the college's places. A summons to a place the world does not have ("Rector's
        office") is to where that person is at that hour, instead of being dropped.
+
+314. **Recall finds German words.** Changes 288. The full-text index knows English stems only, and German hides its words in
+     compounds and forms.
+     - Fillers of German and the frame of a question ("Weißt du noch, wie …") are left out; a word is searched by its
+       beginning ("Kristallen" finds "Kristallkammer"); the ranking by meaning counts 1.5 instead of 0.5.
+     - Measured on 140 German scenes written by a model for the purpose (found within four hits; questions in the words of
+       the scene / in other words): before 103 / 58, now 124 / 101. Without vectors 85 / 32 before, 103 / 40 now. Other
+       embedding models gained too little to embed every save again.
+     - The player waits at most 4 s for the vector of their words, then words alone do. A backlog of an older save is
+       embedded beside the reading.
+
+315. **The story so far.** Completes 280. A prompt holds 700 tokens of day summaries and 400 of lasting facts; in a long
+     game the older days left it for good, and settled debts crowded out what still held.
+     - Once five day summaries lie outside the prompt, one call in the evening (`kapitel`, after the day summary) retells
+       the story so far with them in it, at most 220 words, and names at most twelve lasting facts that still hold. The
+       next one builds on it. New table `chapter`, schema 36. The day summaries stay; recall still finds them.
+     - A failed call costs nothing, the days wait for the next evening. The prompt keeps its size however long the game
+       goes on (tested over 100 days with replies made up for the test). Tried on one made-up German game of 19 days
+       with three small models: debts paid and wounds healed were dropped, bonds, enemies and secrets kept. One model
+       took the Circle's name for the character's, so the prompt now names the character. That fix has not been tried
+       with a model yet.
+     - The prompt is an item of the engine room ("The long memory").
+
+316. **German names for places, and a morning without curfew.** Found playing in German.
+     - `german_words.yaml` says what German speech calls a place ("Seetor", "Bibliothek", "Krankenflügel"). Before, such a
+       name was refused or grew a twin beside the written place. The words count only within two hours' way: "die Halle"
+       in a far town is not the Storm Hall. The places' own names stay as they are (305).
+     - Sleep ends when the curfew does (06:30, not 06:00): the way to breakfast was a stealth roll.
+     - The rolls the code opens itself (a lock, the patrol) speak the game's language.
+     - "comes along" is said more exactly to the model: sitting together is not walking together. Listening at a locked
+       door is no move. The outcome of a roll goes on from the run-up and never mentions the die.
+
+317. **Sleep by day is a nap.** Changes 258. Measured: "Ich gehe schlafen" at three in the afternoon was told as a whole
+     night, the code refused it, and the story went on in the morning while the clock stayed in the afternoon.
+     - When the player's own words mean sleep between waking and 17:00, the model is told the hour of waking (at most 90
+       minutes on, not past the next thing on the timetable) and tells a nap; the code lets that time pass. Sleep the
+       model proposes on its own by day stays refused.
+     - Ideas in a reply that do not fit are dropped (nobody sees them since 300) instead of failing the reply: one such
+       turn cost a second call.

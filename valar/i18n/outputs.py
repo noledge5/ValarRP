@@ -188,4 +188,11 @@ Ohne ! bleiben diese Befehle: schau, status, notizen, hilfe, ende, wurf ZAHL. Je
     "Too easy": "Zu leicht",
     "Great": "Toll",
     "{file} is not usable ({error}); playing without a log.": "{file} ist nicht nutzbar ({error}); gespielt wird ohne Protokoll.",
+    # decision 316: rolls of the code's own
+    "Get past {lock}": "{lock} überwinden",
+    "you get into {place}, and the way stays open": "du kommst hinein ({place}), und der Weg bleibt offen",
+    "Slip through the dark corridors to {place} after curfew": "Nach der Sperrstunde durch die dunklen Gänge schleichen ({place})",
+    "you reach {place} unseen": "du kommst ungesehen an ({place})",
+    "out after curfew, caught by {who}": "nach der Sperrstunde unterwegs, erwischt von {who}",
+    "{who} catches you: −{points} points for {circle}, back to bed": "{who} erwischt dich: −{points} Punkte für {circle}, zurück ins Bett",
 }

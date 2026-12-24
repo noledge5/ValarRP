@@ -21,6 +21,7 @@ from valar import llm
 BATCH = 64  # records per embedding request
 SMALL_BATCH = 8  # for models that ignore `dimensions`: 4096 floats each would overrun the 1 MB reply limit (measured)
 PER_TURN = 256  # at most this many new records embedded before one turn; the rest on the next ones
+QUERY_TIMEOUT = 4  # seconds the player waits for the vector of their words; then words alone do (decision 311)
 MAX_CHARS = 6000  # of one record sent for its embedding
 MIN_SIMILARITY = 0.3  # below this a vector hit is noise (decision 288)
 POOL = 24
@@ -44,7 +45,7 @@ class Embedder:
     def model(self) -> str:
         return f"{self.settings.model}@{self.settings.dimensions}"
 
-    def embed(self, texts: list[str]) -> list[array]:
+    def embed(self, texts: list[str], timeout: float | None = None) -> list[array]:
         body = {"model": self.settings.model, "input": [t[:MAX_CHARS] or " " for t in texts]}
         if self.settings.model.startswith("openai/"):
             body["dimensions"] = self.settings.dimensions
@@ -52,7 +53,7 @@ class Embedder:
             response = self.transport.post(
                 self.settings.base_url.rstrip("/") + "/embeddings",
                 {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                json.dumps(body).encode(), self.settings.timeout_s)
+                json.dumps(body).encode(), min(self.settings.timeout_s, timeout or self.settings.timeout_s))
         except llm.TransportError as error:
             raise EmbedError(str(error)) from None
         if response.status != 200:
@@ -112,7 +113,7 @@ def rank(conn: sqlite3.Connection, embedder: Embedder, campaign_id: str, player_
     """The character's records closest in meaning to `query`, best first (recall rowids), above MIN_SIMILARITY."""
     if not query.strip():
         return []
-    wanted = embedder.embed([query])[0]
+    wanted = embedder.embed([query], QUERY_TIMEOUT)[0]
     scored = []
     for rowid, blob in conn.execute(
             "SELECT v.record, v.vec FROM recall_vec v JOIN recall r ON r.rowid = v.record"
@@ -120,7 +121,7 @@ def rank(conn: sqlite3.Connection, embedder: Embedder, campaign_id: str, player_
             (campaign_id, embedder.model, player_id)):
         vector = array("f")
         vector.frombytes(blob)
-        similarity = sum(a * b for a, b in zip(wanted, vector))
+        similarity = math.sumprod(wanted, vector)
         if similarity >= MIN_SIMILARITY:
             scored.append((similarity, rowid))
     scored.sort(reverse=True)

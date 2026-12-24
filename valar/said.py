@@ -152,6 +152,11 @@ def magic(text: str, formulas) -> bool:
 
 SLEEP = _rx(r"\b(?:schlaf|schlafe|schlafen|schläft|einschlafen|einzuschlafen|bett|bettruhe|nachtruhe|nickerchen|hinlegen|hinzulegen"
             r"|lege?\s+mich\s+(?:hin|schlafen|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr)|zur\s+ruhe)\b")
+# sleep the character means to have now (decision 317): not the bed someone sits on, not "ich schlafe mit ihr"
+NAP = _rx(r"\b(?:einschlafen|einzuschlafen|nickerchen|schläfchen|hinlegen|hinzulegen|schlafe(?!\s+(?:mit|nicht|bei)\b)"
+          r"|(?:geh|gehe|falle|fall|krieche|will|möchte|muss)\s+(?:(?!mit\b)\w+\s+){0,4}?(?:ins|zu)\s+bett(?!\s+mit\b)"
+          r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,4}?schlafen"
+          r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
 MORNING = _rx(r"(?<!guten )(?<!heute )(?<!jeden )(?<!der )(?<!dieser )(?<!diesen )\bmorgen\b|\bnächsten\s+(?:tag|morgen)\b|\bnach\s+dem\s+frühstück\b"
               r"|\bin\s+der\s+früh\b|\bmorgens\b")
 WAIT = _rx(r"\b(?:warte|wart|warten|wartet|abwarten|abzuwarten|bis|ende|vorbei|überspringe|überspringen|absitzen|aussitzen|sitze\b.*\bab"
