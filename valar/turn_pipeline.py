@@ -193,7 +193,19 @@ def rebuild_acts() -> None:
 rebuild_acts()
 
 
+PLAYFUL = re.compile(r"\b(?:playful(?:ly)?|jokingly|teasing(?:ly)?|friendly|gently|in jest|for fun|as a joke)\b", re.IGNORECASE)
+HURTS = re.compile(r"\b(?:face|nose|teeth|stomach|belly|throat|neck|fists?|unconscious|bloody|dead)\b", re.IGNORECASE)
+
+
+def _playful(text: str) -> bool:
+    """A cuff among friends, no assault (measured: 20 points for a playful tap on the shoulder, decision 325)."""
+    return (_says(PLAYFUL, "PLAYFUL", text) and not _says(HURTS, "HURTS", text) and not INTIMATE.search(text)
+            and not (said_in.GERMAN and said_in.intimate(text)))
+
+
 def _blow(text: str) -> bool:
+    if _playful(text):
+        return False
     return HARM_ACT.search(NOT_BLOW.sub(" ", text)) is not None or (said_in.GERMAN and said_in.blow(text))
 
 
@@ -320,6 +332,9 @@ REPLIES = ('The player\'s words speak to someone. First decide in "answer" who a
 HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
              " sentence or two and play the arrival there; someone they want along may refuse or come later.")
 SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, nowhere else."
+AT_THE_DOOR = " The locked door to {place} is there: they stand before it and stay outside; propose no move behind it."
+AT_DOOR = re.compile(r"\b(?:listen|eavesdrop|knock|(?:look at|examine|study|inspect)\b[^.!?;]*\bdoor)\b", re.IGNORECASE)
+GET_IN = re.compile(r"\b(?:pick|open|break|force|enter|slip in|get in|inside|unlock)\b", re.IGNORECASE)
 SEEK_WORDS = r"(?:look(?:ing)? for|search for|find|seek out|visit|go(?:es)? (?:over )?to|walk (?:over )?to|run to|head to|return to)"
 HEADS_PAST = ("It is after curfew: whether the character reaches {place} unseen is the die's, and the code rolls it. Tell only"
               " how they set out, nothing of the way or the arrival, and propose no roll.")
@@ -450,7 +465,8 @@ class Storyteller(GameMaster):
         self._goal = goal
         if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
             lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name)
-                         + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else ""))
+                         + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else "")
+                         + (AT_THE_DOOR.format(place=self.content.locations[self._door].name) if self._door else ""))
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
@@ -499,7 +515,7 @@ class Storyteller(GameMaster):
             else:
                 turn = self._submit_step(request_id, "a", action, self._status().revision, None if applied.steps else manifest)
                 if turn.status == "rejected":
-                    applied.corrections.append(f"Keine Probe: {turn.message}")
+                    applied.corrections.append(f"Keine Probe: {self._why(turn)}")
                 elif turn.status == "accepted":  # routine (decision 252): no roll, the outcome is told right away
                     self._record_story(request_id, text, turn.request_id, None, applied, [(action, turn)])
                     return self._outcome(request_id, text, turn, recorded=True, prefix=story, earlier=applied,
@@ -507,6 +523,7 @@ class Storyteller(GameMaster):
                 else:  # awaiting the roll: the code announces it (decision 233)
                     announce = _announcement(turn)
                     story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
+        self._said_now = text
         if turn is None and speaks:
             story = self._answered(story, reply.value.answer)[:NARRATION_CHARS]
         rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if (
@@ -724,7 +741,7 @@ class Storyteller(GameMaster):
                 manifest = None
                 added = next((e.location_id for e in grew.effects if e.type == "add_place"), None)
                 if grew.status != "accepted" or added is None:
-                    out.corrections.append(t("not_happened", what=f"{t('no_place', to=action.name)} ({grew.message})"))
+                    out.corrections.append(t("not_happened", what=f"{t('no_place', to=action.name)} ({self._why(grew)})"))
                     continue
                 action = SneakMove(destination_id=added) if getattr(self, "_unseen", False) else Move(destination_id=added)
             if action is None:
@@ -1091,7 +1108,14 @@ class Storyteller(GameMaster):
             if sought is not None and sought[1] != here:
                 self._sought, key = sought
                 found.append((0, key))
+        self._door = None
         for _, key in sorted(found, reverse=True):
+            if key in locked and _says(AT_DOOR, "AT_DOOR", plain) and not _says(GET_IN, "GET_IN", plain):
+                # decision 325: to listen at a locked door one stands before it
+                before = [r.a if r.b == key else r.b for r in content.routes if key in (r.a, r.b)]
+                if not before or before[0] == here:
+                    return None
+                self._door, key = key, before[0]
             if key in locked:
                 return None
             minutes = content.path_minutes(here, key)
@@ -1114,6 +1138,9 @@ class Storyteller(GameMaster):
         known = match(answer.who, everyone)
         who = everyone[known] if known else _clean(answer.who).strip("[] ")
         said = {name.casefold() for name in speech.MARK.findall(story)}
+        for found in re.finditer(r"(\[\[[^\[\]]*\]\]\s*)?[„“]([^“”]{12,})[“”](?!\s*,?\s*(?:fragst|sagst|rufst|murmelst|you\b))", story):
+            if not found[1] and found[2][:20].casefold() not in self._said_now.casefold():
+                return story  # they speak already, without a mark (measured: two answers that did not fit, 325)
         parts = {part for part in who.casefold().split() if len(part) >= 3 and part not in NAME_FILLERS}
         if not who or placeholder(who) or any(parts & set(name.split()) for name in said) or _means_character(
                 who, self._status().name):
@@ -1143,6 +1170,8 @@ class Storyteller(GameMaster):
         whole = MoveTo(to=self.content.locations[goal].name)
         if move is None:
             return (whole, *changes)
+        if self._door is not None and self._place_named(move.to) in (self._door, None):
+            return tuple(whole if change is move else change for change in changes)
         way = {end for route in self.content.path(self._status().location_id, goal) or () for end in (route.a, route.b)}
         if self._place_named(move.to, move.near if move.new_place else None) in way:
             return tuple(whole if change is move else change for change in changes)
@@ -1562,6 +1591,9 @@ class Storyteller(GameMaster):
             return
         if result.status == "accepted":
             out.steps.append((action, result))
+
+    def _why(self, result: TurnResult) -> str:
+        return (refusals.WHY.get(result.reject_code) if SETTING.rules.language == "German" else None) or result.message
 
     def _refusal(self, action: Action, title, result: TurnResult) -> str:
         """What did not happen and why, in the game's language (decision 320: a German game showed "borrow_money")."""

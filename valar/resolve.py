@@ -1465,6 +1465,9 @@ def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
     if content.curfew is not None and schedule.curfew(content, wake):
         wake = schedule.minute_of(content.curfew[1])
     minutes = rules.sleep_minutes(now, content.start_minute_of_day, wake)
+    woken = (rules.clock(now, content.start_minute_of_day)[1] + minutes) % rules.MINUTES_PER_DAY
+    if content.curfew is not None and schedule.curfew(content, woken):  # early to bed: twelve hours end before dawn (325)
+        minutes += (wake - woken) % rules.MINUTES_PER_DAY
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
     effects: list[Effect] = [
         AdvanceTime(minutes=minutes),

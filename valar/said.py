@@ -63,6 +63,11 @@ _WANT_TO = _rx(rf"(?:\b{_PRONOUN}\b|(?<=\s){_NAME})[^.]*\b(?:schlagen|zu\s+schla
 _WANT_NOT = _rx(r"\b(?:im\s+(?:schach|spiel|kartenspiel|duell|rennen)|beim|gegenüber|näher\s+(?:zu\s+)?treten|zu\s+nahe)\b")
 
 
+PLAYFUL = _rx(r"\b(?:spielerisch|freundschaftlich|kumpelhaft|scherzhaft|neckend|neckisch|liebevoll|sanft|sachte?|(?:zum|im|aus)\s+(?:spaß|scherz)"
+              r"|auf\s+die\s+schultern?)\b")
+HURTS = _rx(r"\b(?:gesicht|nase|zähne|magen|bauch|kehle|hals|faust|fäusten|ohrfeigen?|ohrfeigt|kinnhaken|blutig|bewusstlos|tot)\b")
+
+
 def blow(text: str) -> bool:
     """A blow, a grope, violence done to someone."""
     text = SPEECH.sub(" , ", text)
@@ -157,6 +162,8 @@ NAP = _rx(r"\b(?:einschlafen|einzuschlafen|nickerchen|schläfchen|hinlegen|hinzu
           r"|(?:geh|gehe|falle|fall|krieche|will|möchte|muss)\s+(?:(?!mit\b)\w+\s+){0,4}?(?:ins|zu)\s+bett(?!\s+mit\b)"
           r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,4}?schlafen"
           r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
+AT_DOOR = _rx(r"\b(?:lausche?|horche?|(?:sehe|schaue|gucke|betrachte|untersuche)\b[^.!?;]*\btür|klopfe?)\b")
+GET_IN = _rx(r"\b(?:knacke?|öffne|aufbreche|breche?|hinein|rein|betrete|schlüpfe?|schlosse?s?|dietrich|einbreche)\b")
 SPEAKS = _rx(r"\?|[„“”\"][^„“”\"]{2,}[“”\"]|\b(?:(?:frage|frag)(?!\s+(?:mich|ich\s+mich)\b)|erkundige|bitte|sage|sag|erzähle|erzähl|verspreche"
              r"|antworte|begrüße|grüße|rede\s+mit|spreche|unterhalte|entschuldige)\b")
 MORNING = _rx(r"(?<!guten )(?<!heute )(?<!jeden )(?<!der )(?<!dieser )(?<!diesen )\bmorgen\b|\bnächsten\s+(?:tag|morgen)\b|\bnach\s+dem\s+frühstück\b"

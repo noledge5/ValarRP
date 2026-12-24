@@ -27,7 +27,7 @@ NIGHT = 28 * 60  # day 2, 22:00
     ("Ich gehe morgen zum See.", None), ("Ich frage Ida, ob sie mit zum See geht.", None), ("Ich schaue aus dem Fenster auf den See.", None),
     ("Ich gehe nicht in die Sturmhalle.", None), ("„Gehen wir zum See?“, frage ich.", None), ("Wenn Ida kommt, gehe ich zum See.", None),
     ("Ich erzähle Ida vom See.", None), ("Ich gehe auf Ida zu.", None),
-    ("Ich gehe zum Alten Flügel und sehe mir die Tür an.", None),
+    ("Ich gehe zum Alten Flügel und sehe mir die Tür an.", "sturmfels"),
 ])
 def test_where_the_words_set_out_for(conn, words, place):
     at(conn, "library", DAY)
@@ -223,3 +223,36 @@ def test_by_day_to_bed_is_a_nap_in_ones_bed(conn):
 def test_a_name_in_a_sentence_is_no_speaker():
     told = turn_pipeline._story("[[ein älterer Student]]„Wieder spät dran?“Drinnen sitzt [[Casimir von Dornhagen]] mit verschränkten Armen am Tisch.")
     assert told == "[[ein älterer Student]]„Wieder spät dran?“ Drinnen sitzt Casimir von Dornhagen mit verschränkten Armen am Tisch."
+
+
+def test_who_speaks_without_a_mark_is_not_answered_twice(conn):
+    told = ASKED + " „Dann lass uns gehen, aber ich warne dich“, sagt er."
+    assert ask(conn, "Ich frage Wendel, ob er mitkommt.", {"who": "Wendel", "words": "Jetzt? Ich habe Hunger."}, told)[0] == told
+
+
+@pytest.mark.parametrize("words, assault", [
+    ("Ich schlage Rosamund spielerisch gegen die Schulter und grinse.", False), ("Ich schlage Wendel auf die Schulter.", False),
+    ("Ich schlage Rosamund ins Gesicht.", True), ("Ich schlage Rosamund spielerisch ins Gesicht.", True),
+    ("Ich schlage Rosamund spielerisch auf den Hintern.", True), ("Ich schlage Rosamund.", True),
+])
+def test_a_cuff_among_friends_is_no_assault(words, assault):
+    assert turn_pipeline.unwanted_act(words) is assault
+
+
+def test_early_to_bed_sleeps_through_the_curfew(conn):
+    at(conn, "wardstone_room", 23 * 60 + 35)  # day 2, 17:35: twelve hours would end at 05:35
+    teller(conn, FakeTransport(story("Du legst dich hin, ziehst die Decke hoch und schläfst sofort ein."))).play("t1", "Ich gehe schlafen.")
+    now = status(conn).clock
+    assert (now.day, now.time) == (3, "06:30")
+
+
+def test_who_listens_at_a_locked_door_stands_before_it(conn):
+    at(conn, "practice_hall", DAY)
+    transport = FakeTransport(story("Du legst das Ohr an das Holz. Nichts rührt sich dahinter, kein Laut.", [
+        {"type": "move", "to": "Old Wing", "new_place": None, "near": None}]))
+    game = teller(conn, transport)
+    result = game.play("t1", "Ich schleiche mich zum alten Flügel und lausche an der Tür.")
+    assert status(conn).location_id == "sturmfels" and result.turn is None
+    assert "The locked door to Old Wing is there" in transport.requests[0]["body"]["messages"][1]["content"]
+    put(conn, "practice_hall")
+    assert game._heads_for("Ich gehe zum alten Flügel und knacke das Schloss.") is None

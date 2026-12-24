@@ -408,12 +408,17 @@ class ModelClient:
         schema_name: str,
     ) -> tuple[T, int]:
         conversation = list(messages)
+        rest: dict | None = None  # decision 325: the reply without its story; the second call asks for that alone
         for attempt in (1, 2):
             if self.ledger.spent_micro_eur(month) >= self.settings.budget.stop_eur * 1_000_000:
                 raise ModelError("budget", f"Monthly budget of {self.settings.budget.stop_eur:g} € reached.")
-            answer = self._call(provider, key, month, conversation, adapter, schema_name, attempt)
+            answer = self._call(provider, key, month, conversation, adapter, schema_name, attempt,
+                                plain=rest is not None)
             try:
-                value = _read(adapter, _strip_fences(answer.text or ""), last=attempt == 2)
+                text = _strip_fences(answer.text or "")
+                if rest is not None:
+                    text = json.dumps(rest | {"text": _told(text)})
+                value = _read(adapter, text, last=attempt == 2)
             except ValidationError as error:
                 answer.log("invalid", error=_redact(_problems(error), key))
                 self.ledger.record(
@@ -427,6 +432,11 @@ class ModelClient:
                     raise _Failed(
                         ModelError("invalid_reply", f"{provider.name}: the retry does not fit the schema either.")
                     ) from None
+                rest = _storyless(answer.text or "") if schema_name in STREAMED else None
+                if rest is not None:
+                    conversation += [{"role": "assistant", "content": json.dumps(rest, ensure_ascii=False)},
+                                     {"role": "user", "content": STORY_ONLY}]
+                    continue
                 conversation += [
                     {"role": "assistant", "content": answer.text or ""},
                     {"role": "user", "content": _correction(error)},
@@ -452,13 +462,16 @@ class ModelClient:
         adapter: TypeAdapter[T],
         schema_name: str,
         attempt: int = 1,
+        plain: bool = False,
     ) -> _Answer:
         body: dict = {"model": provider.model, "messages": messages}
         if provider.temperature is not None:
             body["temperature"] = provider.temperature
         if provider.max_tokens is not None:
             body["max_tokens"] = provider.max_tokens
-        if provider.output == "json_schema":
+        if plain:
+            pass  # decision 325: a story as it is, no JSON around it
+        elif provider.output == "json_schema":
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": schema_name, "schema": provider_schema(adapter.json_schema())},
@@ -511,7 +524,7 @@ class ModelClient:
                 )
                 if status == 200:
                     try:
-                        text, usage = read_stream(lines, self.on_text)
+                        text, usage = read_stream(lines, self.on_text, plain)
                     except ValueError as error:
                         failed("error", status=200, error=str(error))
                         raise _Failed(ModelError("provider_error", f"{provider.name}: error in the stream.")) from None
@@ -618,7 +631,7 @@ def story_text(partial: str) -> str | None:
 MAX_BLANK = 400  # characters of nothing: a small model that writes only blanks until its limit is cut off (decision 319)
 
 
-def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
+def read_stream(lines, on_text: Callable[[str], None], plain: bool = False) -> tuple[str, dict]:
     """Reads an OpenAI-style event stream: the whole content and the usage; on_text gets the story so far."""
     content, usage, shown, blank, piece = [], {}, None, 0, None
     for raw in lines:
@@ -639,7 +652,8 @@ def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
             piece = (choice.get("delta") or {}).get("content")
             if piece:
                 content.append(piece)
-        text = story_text("".join(content))
+        so_far = "".join(content)
+        text = so_far if plain and so_far.strip() and so_far.lstrip()[0] not in "{`" else story_text(so_far)
         if text is not None and text != shown:
             shown = text
             on_text(text)
@@ -905,6 +919,29 @@ def _read(adapter: TypeAdapter[T], text: str, *, last: bool) -> T:
         if not _mended(data, problem, last):
             break
     raise first
+
+
+STORY_ONLY = ("The rest of this reply is fine and stays. Only the story is missing. Write it now: the story alone as plain text, no"
+              " JSON, no field name, no heading. It fits the changes above; what the answer above says is spoken in it. With a"
+              " roll it ends before the outcome.")
+
+
+def _storyless(text: str) -> dict | None:
+    """A reply that is whole but for its story (measured with a small model: "text": [[true]], twice in a row), without
+    the story; None when more is wrong with it (decision 325)."""
+    data, _ = _salvaged(_strip_fences(text))
+    if "changes" not in data or not isinstance(data["changes"], list) or isinstance(data.get("text"), str):
+        return None
+    return {key: value for key, value in data.items() if key in ("answer", "changes", "roll")}
+
+
+def _told(text: str) -> str:
+    """The story from a reply that should hold nothing else."""
+    if text.lstrip().startswith("{"):
+        found = _salvaged(text)[0].get("text")
+        return found if isinstance(found, str) else ""
+    text = re.sub(r'^\s*"?text"?\s*:\s*', "", text).strip()
+    return text[1:-1] if len(text) > 1 and text[0] == text[-1] == '"' else text
 
 
 def _salvaged(text: str) -> tuple[dict, bool]:

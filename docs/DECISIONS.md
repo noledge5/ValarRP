@@ -1196,3 +1196,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The code's own notes (descriptions) are no longer part of the schema a provider gets.
      - Tried in a play of nine days: after a week Ida still knew the sister's name, her illness and the promised moonstone,
        and Wendel his five Groschen and the day they are due (DeepSeek v4 Flash).
+
+325. **A missing story is asked for alone, and four things a play of the school showed.**
+     - Mistral Small still left the story out of about one reply in four ("text": [[true]]), often twice in a row; 2 of 14
+       turns were lost. When everything but the story is there, the second call asks for the story alone, as plain text
+       without JSON, and the code joins it to the first reply's changes and roll. It streams like any other story.
+     - A playful tap is no assault ("Ich schlage Rosamund spielerisch gegen die Schulter" cost 20 points and a demerit). In
+       the face, with a fist or at an intimate place it stays one, however playful.
+     - Early to bed no longer wakes into the curfew: the twelve hours of sleep run on to its end (completes 316).
+     - Whoever listens at a locked door or looks at it stands before it; nothing is rolled for that. To pick or open it is the
+       lock's roll as before. (Changes 316, where the code left the walk to the reply.)
+     - An answer (324) is not set in when the person already speaks without a mark. Two refusals were still half English.
