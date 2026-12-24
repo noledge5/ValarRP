@@ -158,3 +158,19 @@ def test_whoever_is_sought_is_met_where_they_are_and_gets_their_money_back(conn)
     assert "Wendel Pfaff, whom they look for, is there" in transport.requests[0]["body"]["messages"][1]["content"]
     assert status(conn).location_id == where != "library"
     assert conn.execute("SELECT owed FROM debt").fetchone()[0] == 0
+
+
+def test_sentences_of_the_last_turns_do_not_come_back(conn):
+    old = "Der Nebel über dem See hat sich zu zähen Schwaden aufgelöst. Am Ufer steht eine einsame Gestalt in einem groben Mantel."
+    new = "Du steigst die Treppe hinauf, und das Holz knarrt unter dir. Oben im Schlafsaal brennt noch eine einzige Laterne für dich."
+    said = "[[Wendel Pfaff]]„Der Nebel über dem See hat sich zu zähen Schwaden aufgelöst.“"
+    assert turn_pipeline._unrepeated(f"{old} {new}", f"You: x\n{old}") == new
+    assert turn_pipeline._unrepeated(f"{said} {new}", old) == f"{said} {new}"
+    assert turn_pipeline._unrepeated(old, old) == old  # nothing would be left
+    game = teller(conn, FakeTransport(story(old), story(f"{old} {new}")))
+    game.play("t1", "Ich sehe mich um.")
+    assert game.play("t2", "Ich warte einen Moment.").narration == new
+
+
+def test_a_marked_name_with_an_s_is_a_genitive():
+    assert turn_pipeline._story("[[Ida Kessler]]s Finger zucken über den Einband.").startswith("Ida Kesslers Finger zucken")

@@ -456,7 +456,7 @@ class Storyteller(GameMaster):
                              f" runs on to {ending.end}: tell the rest of it in a sentence and play what comes after;"
                              " propose no time.")
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
-        story = _story(reply.value.text)
+        story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
                                        "recalled": len(memory.recalled)}
         changes = reply.value.changes
@@ -576,7 +576,7 @@ class Storyteller(GameMaster):
                                         adapter, schema_name="ausgang")
         except ModelError as error:
             return GmResult(request_id, None, turn, error=error, more=tuple(r for _, r in (earlier or _Applied()).steps))
-        story = _story(reply.value.text)
+        story = _unrepeated(_story(reply.value.text), "\n".join([*memory.history, prefix]))
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
         applied = self._apply(request_id, reply.value.changes, check=turn.check, letter="b",
@@ -1749,11 +1749,28 @@ def _story(text: str) -> str:
     """The model's story, cleaned; in an English game German low quotes become English ones (measured: „For you,
     first-year.“, decision 258)."""
     story = re.sub(r"^[\s{}\[\],:]*[{}\],:][\s{}\],:]*", "", _clean(text))  # left over from broken JSON (measured, 320)
+    story = re.sub(r"\[\[([^\[\]]{1,60})\]\](['’]?s)\b", r"\1\2", story)  # "[[Ida Kessler]]s Finger": nobody speaks (323)
     if SETTING.rules.language == "German":  # "Ida Kessler s Finger" (measured, 320)
         story = re.sub(r"(?<=[A-Za-zäöüß]{2}) s (?=[A-ZÄÖÜ])", "s ", story)
     if SETTING.rules.language == "English":
         story = story.replace("„", "“").replace("‚", "‘")
     return speech.tidy(story)  # decision 312
+
+
+_SENTENCE = re.compile(r"[^.!?…]+[.!?…]+[\s]*")
+MIN_COPIED = 30  # characters: a shorter sentence may come twice
+MIN_LEFT = 80  # characters of story that must be left, else the copy stays
+
+
+def _unrepeated(story: str, earlier: str) -> str:
+    """The story without sentences of narration that stand word for word in the last turns (decision 323). Speech is
+    never cut: people may say a thing twice."""
+    def cut(part: str) -> str:
+        return _SENTENCE.sub(lambda m: "" if len(m[0].strip()) >= MIN_COPIED and m[0].strip() in earlier else m[0], part)
+
+    parts = re.split(r"(\[\[[^\[\]]*\]\]\s*|„[^“]*“|“[^”]*”|\"[^\"]*\")", story)
+    new = "".join(part if i % 2 else cut(part) for i, part in enumerate(parts)).strip()
+    return new if len(new) >= MIN_LEFT else story
 
 
 def _without_announcement(text: str) -> str:

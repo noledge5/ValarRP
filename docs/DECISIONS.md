@@ -1175,3 +1175,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        the character to where that person is at this hour, within two hours' way, and tells the model so.
      - A payment to "nobody" goes to the one person here the player's words name.
      - The form for a loan no longer shows interest nobody spoke of (an example of 6 for 5 Groschen was copied).
+
+323. **No sentence of the last turns comes back word for word.** Measured in the four-day play: a model opened the walk to the
+     lake with last night's "Du stehst auf und schiebst die Holzbank zurück", another told five of eight sentences of the
+     lake again on the way to bed.
+     - The code cuts sentences of narration (from 30 characters) that stand word for word in the turns the model was shown,
+       and in an outcome those of its run-up. Speech stays: people may say a thing twice. When less than 80 characters
+       would be left, the story stays as it is.
+     - "[[Ida Kessler]]s Finger" is a genitive, not a speaker.
