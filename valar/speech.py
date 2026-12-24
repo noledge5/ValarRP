@@ -13,7 +13,7 @@ QUOTE = "\"“”„‘’'«»"
 MARK = re.compile(rf"\[\[([^\[\]\n]{{1,80}})\]\]\s*(?=[{QUOTE}])")  # [[Name]]“…”
 ANY_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
 _INSIDE = re.compile(rf"(?<=[\w,;–-] )\[\[([^\[\]\n]{{1,80}})\]\](?!\s*[{QUOTE}])")  # "Drinnen sitzt [[Ida Kessler]] am Tisch"
-_HEADING = re.compile(rf"(?:(?<=\n)|(?<=[.!?…”“\"»] )|^)\[\[([^\[\]\n]{{1,80}})\]\](?::\s*|\s*\n?)(?=[^\s{QUOTE}\[])", re.MULTILINE)
+_HEADING = re.compile(rf"(?:(?<=\n)|(?<=[.!?…:”“\"»] )|^)\[\[([^\[\]\n]{{1,80}})\]\](?::\s*|\s*\n?)(?=[^\s{QUOTE}\[])", re.MULTILINE)
 _SENTENCE = re.compile(r"[^.!?…]+[.!?…]+[”“\"»]?\s*|[^.!?…]+$")
 _NARRATOR = {"er", "sie", "es", "ihr", "ihre", "ihren", "ihrem", "sein", "seine", "seinen", "seinem", "du", "der", "die", "das",
              "den", "dem", "ein", "eine", "einen", "einem", "he", "she", "they", "his", "her", "their", "you", "the", "a",
@@ -53,6 +53,10 @@ def _paragraph(line: str, opening: str, closing: str) -> str:
         if until is not None and MARK.match(rest, until.start()):
             continue  # the words follow with a mark of their own
         spoken = _spoken(part, name)
+        if line[:found.start()].rstrip().endswith(":"):  # "und sagt: [[Casimir]]Du suchst mich?": what follows is said
+            first_sentence = _SENTENCE.match(part)
+            start = first_sentence.end() if first_sentence else len(part)
+            spoken = max(spoken, start + _spoken(part[start:], name))
         if spoken:
             words = part[:spoken].rstrip()
             out.append(f"[[{name}]]{opening}{words}{closing}" + (" " if part[spoken:].strip() else ""))

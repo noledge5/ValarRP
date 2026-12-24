@@ -349,7 +349,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .lage .chips::-webkit-scrollbar{display:none}
   .seite-auf{min-height:2.5rem;display:inline-flex;align-items:center;border-radius:var(--ecke);padding:0 .9rem}
   .vorschlag{display:inline-flex;align-items:center;padding:0 .9rem;font-size:.95rem;border-radius:1.375rem}
-  .art span{display:flex;align-items:center;padding:0 1.1rem;font-size:.95rem}
+  .art span{display:flex;align-items:center;padding:0 clamp(.6rem,3.6vw,1.1rem);font-size:.95rem}
   .art label:first-child span{border-radius:var(--ecke) 0 0 var(--ecke)}.art label:last-child span{border-radius:0 var(--ecke) var(--ecke) 0}
   .eingabe{grid-template-columns:minmax(0,1fr) auto}
   .eingabe button{height:auto;min-height:2.9rem;align-self:stretch}

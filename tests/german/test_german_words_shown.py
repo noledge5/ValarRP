@@ -2,7 +2,7 @@
 
 import pytest
 
-from valar import days
+from valar import days, speech
 from valar.setting import in_language
 from valar.ui import status_line
 from valar.webview import shown_line
@@ -15,10 +15,16 @@ from valar.webview import shown_line
      "Danach: Montag 08:30–10:00 Tierkunde bei Jost Moorbeck (Beast Yard)"),
     ("Curfew (22:00–06:30): students belong in their common rooms",
      "Sperrstunde (22:00–06:30): Studierende gehören in ihren Gemeinschaftsraum"),
+    ("Herbsttrimester, week 11, ends on day 84. Exams from day 80", "Herbsttrimester, Woche 11, endet an Tag 84. Prüfungen ab Tag 80"),
     ("Wealth: wohlhabend", "Wohlstand: wohlhabend"), ("Ruled by: The Board of Sturmfels", "Regiert von: The Board of Sturmfels"),
 ])
 def test_lines_of_the_state(line, shown):
     assert status_line(line) == shown
+
+
+def test_words_after_says_are_speech():
+    assert speech.tidy("Er sagt: [[Casimir]]Du suchst mich? Dann frag.") == "Er sagt: [[Casimir]]„Du suchst mich? Dann frag.“"
+    assert speech.tidy("Er sagt: [[Casimir]]„Ja.“ Er geht.") == "Er sagt: [[Casimir]]„Ja.“ Er geht."
 
 
 def test_the_clock_after_a_turn():

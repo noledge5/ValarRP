@@ -803,7 +803,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
     rows += [f"<li{key_attr(f'agenda-{n}')}>{e(status_line(line))}</li>" for n, line in enumerate(later)]
     title = u("{weekday}, day {day}", weekday=schedule.weekday_name(content, status.clock.day), day=status.clock.day)
-    term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
+    term = "".join(f'<p class="klein">{e(status_line(line))}</p>' for line in status.calendar[1:])  # decision 266
     return f'<h3>{u("Timetable")}</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
 
 

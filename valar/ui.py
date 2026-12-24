@@ -31,7 +31,12 @@ _STATUS_DE = (  # lines the model reads in English and the player in German (dec
     (re.compile(r"^Curfew \(([^)]*)\): .*$"), r"Sperrstunde (\1): Studierende gehören in ihren Gemeinschaftsraum"),
     (re.compile(r"^Wealth: "), "Wohlstand: "), (re.compile(r"^Ruled by: "), "Regiert von: "),
     (re.compile(r"(\d\d:\d\d–\d\d:\d\d [^()]*?) with (?=[^()]*\()"), r"\1 bei "), (re.compile(r", teaches (?=[^()]*\)$)"), ", lehrt "),
-    (re.compile(r", day (\d+)"), r", Tag \1"),
+    (re.compile(r", day (\d+)"), r", Tag \1"), (re.compile(r", week (\d+)"), r", Woche \1"),
+    (re.compile(r"\bends on day (\d+)"), r"endet an Tag \1"),
+    (re.compile(r"\. Exams from day (\d+)$"), r". Prüfungen ab Tag \1"),
+    (re.compile(r"\. Exam days: each class is its exam$"), ". Prüfungstage: Jede Stunde ist ihre Prüfung"),
+    (re.compile(r"^Holidays: no classes; most students have gone home\. Term begins again on day (\d+)$"),
+     r"Ferien: kein Unterricht, die meisten sind nach Hause gefahren. Das Trimester beginnt wieder an Tag \1"),
 )
 
 

@@ -1224,3 +1224,5 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        into talk and bonds (points lost, a detention, waited in vain) are German where the player reads them. What the
        model gets of the state stays English.
      - On a phone the header and the buttons "Handlung", "Rede", "Notiz" no longer break inside a word.
+     - What follows a speaker's mark behind a colon is speech ("und sagt: [[Casimir]]Du suchst mich?" showed the name and the
+       words run together).
