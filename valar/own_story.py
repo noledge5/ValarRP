@@ -14,6 +14,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter,
 from valar import apply, schedule
 from valar.content import Content, ThreadDef
 from valar.llm import ModelClient, ModelError
+from valar.setting import in_language
 ATTEMPTS = 3
 
 PROMPT = """You write one hidden questline for a text role-playing game at a school of magic: the personal story of the
@@ -77,7 +78,7 @@ def messages(conn: sqlite3.Connection, campaign_id: str, player_id: str, content
               *(f"- {m.npc_id}: {m.name}, {m.title or m.role}" for m in content.cast)]
     lines += ["", "The school's own secrets already exist; write none of these again: "
               + "; ".join(t.title for t in content.threads.values())]
-    return [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n".join(lines)}]
+    return [{"role": "system", "content": in_language(PROMPT)}, {"role": "user", "content": "\n".join(lines)}]
 
 
 def check(written: OwnThread, content: Content, year: int = 1) -> ThreadDef | None:

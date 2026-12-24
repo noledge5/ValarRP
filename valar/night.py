@@ -21,6 +21,8 @@ from valar import rules, schedule
 from valar.content import Content
 from valar.llm import ModelClient
 from valar.models import Appoint, CloseNight, NoteState, SpreadWord
+from valar.setting import in_language
+from valar.ui import u
 
 MAX_TALK = 4  # word passed on per night
 MAX_STATES = 4
@@ -222,7 +224,7 @@ def messages(deeds: list[Deed], persons: dict[str, Person], content: Content,
                                                        if not loc.grown and not content.away(key))]
     staff = [p.name for p in persons.values() if p.role in IN_CHARGE]
     lines += ["", "# People in charge", ", ".join(staff) or "none"]
-    return [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n".join(lines)}]
+    return [{"role": "system", "content": in_language(PROMPT)}, {"role": "user", "content": "\n".join(lines)}]
 
 
 def plan(reply: Night, deeds: list[Deed], persons: dict[str, Person], content: Content, day: int,
@@ -269,7 +271,7 @@ def plan(reply: Night, deeds: list[Deed], persons: dict[str, Person], content: C
                 continue
             location_id = schedule.where(content, member, day, hour * 60 + minute)
         actions.append(Appoint(npc_id=npc_id, location_id=location_id, day=day, start=hour * 60 + minute,
-                               what=f"summoned: {summons.what}"[:120]))
+                               what=u("summoned: {what}", what=summons.what)[:120]))
     actions.append(CloseNight(upto_deed=deeds[-1].deed_id if deeds else 0, pressed=tuple(d.debt_id for d in debts),
                               away=keep))
     return actions

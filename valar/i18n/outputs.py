@@ -195,4 +195,12 @@ Ohne ! bleiben diese Befehle: schau, status, notizen, hilfe, ende, wurf ZAHL. Je
     "you reach {place} unseen": "du kommst ungesehen an ({place})",
     "out after curfew, caught by {who}": "nach der Sperrstunde unterwegs, erwischt von {who}",
     "{who} catches you: −{points} points for {circle}, back to bed": "{who} erwischt dich: −{points} Punkte für {circle}, zurück ins Bett",
+    # decision 327: what the code itself writes into the memory of the game
+    "Waited in vain for the character: {what}": "Hat vergeblich gewartet: {what}",
+    "summoned: {what}": "vorgeladen: {what}",
+    "{circle} won {points} points because of {name}: {reason}": "{circle} hat {points} Punkte gewonnen, wegen {name}: {reason}",
+    "{circle} lost {points} points because of {name}: {reason}": "{circle} hat {points} Punkte verloren, wegen {name}: {reason}",
+    "{name} has earned a detention.": "{name} muss nachsitzen.",
+    "missed detention": "Nachsitzen versäumt",
+    "assaulting {names}": "Angriff auf {names}",
 }

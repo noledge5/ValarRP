@@ -17,7 +17,7 @@ from valar import apply, cli, days, gm, journal, queries, resolve, rules, schedu
 from valar import speech as voices
 from valar.models import TurnResult
 from valar.turns import stored_result
-from valar.ui import german, u
+from valar.ui import german, status_line, u
 from valar.wiki import default_wiki
 
 STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
@@ -90,7 +90,12 @@ def shown_line(line: str) -> str:
             break
     for english, german_text in SHOWN_DE_ANYWHERE:
         line = line.replace(english, german_text)
+    if line.startswith(("Jetzt: ", "Mitternacht: ", "Took ")):  # "Took 5 min. Now: Day 7, 06:53", "Midnight: Day 3, weather: …"
+        line = re.sub(r"^Took (\d+) min\.", r"Dauer: \1 Min.", line)
+        line = re.sub(r"\bDay (\d+)", r"Tag \1", line).replace(" Now: ", " Jetzt: ").replace(", weather: ", ", Wetter: ")
     return line
+
+
 ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll now:")  # stehen schon im Würfelfeld
 # Eingabe im Modus Rede (Entscheidung 192); older saves hold the German form
 SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
@@ -780,7 +785,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     entry comes what is next and the curfew. Without a timetable the agenda lines as before."""
     content = session.content
     if not content.timetable:
-        lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
+        lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(status_line(line))}</li>" for n, line in enumerate(status.agenda))
         return f'<h3>{u("Timetable")}</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
     minute = schedule.minute_of(status.clock.time)
     names = {member.npc_id: member.name for member in content.cast}
@@ -788,7 +793,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     for n, entry in enumerate(schedule.on_day(content, status.clock.day)):
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
-        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
+        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(status_line(schedule.describe(entry, content, names)))}</li>")
     for n, a in enumerate(status.appointments):  # decision 265
         when = u("now") if a.now else (a.time if a.day == status.clock.day else u("day {day}, {time}", day=a.day, time=a.time))
         who = u(" with {who}", who=a.who) if a.who else ""
@@ -796,7 +801,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
                     f"{e(when)}: {e(a.what)}{e(who)} ({e(a.place)})</li>")
     later = [line for line in status.agenda if line.startswith("Curfew") or (
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
-    rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
+    rows += [f"<li{key_attr(f'agenda-{n}')}>{e(status_line(line))}</li>" for n, line in enumerate(later)]
     title = u("{weekday}, day {day}", weekday=schedule.weekday_name(content, status.clock.day), day=status.clock.day)
     term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
     return f'<h3>{u("Timetable")}</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
@@ -822,7 +827,7 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     parts.append(f'<p class="etikett">{u("Ways:")}</p>{render_exits(seen, with_master)}')
     if seen.regions:
         landscapes = [u("Landscape: {names}", names=", ".join(seen.landscapes))] if seen.landscapes else []
-        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))}</p>')
+        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *map(status_line, seen.standing)]))}</p>')
     for text in seen.known_here:
         parts.append(f'<p><b class="etikett">{u("You know:")}</b> {e(text)}</p>')
     if seen.things:

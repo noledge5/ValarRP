@@ -1213,3 +1213,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A bare number at stake takes the coin of the player's words or the roll's reason, in figures or in words (completes
        321, where only figures counted).
      - When the words are about lending, success wins nothing by itself: the loan is made in the outcome, with its debt (297).
+
+327. **The helpers write in the game's language, and the page is German to the end.** Completes 307 and 320. Seen in the
+     browser with real saves.
+     - 3 of 17 day summaries of German games were English, although the days were German. German recall finds nothing in
+       them, and the diary showed them. The calls for the day, the chapter, the night and the own story now name the
+       language, and the day's call the character ("Der Spieler" before). Tried on five saves with DeepSeek v4 Flash and
+       Mistral Small: 20 of 20 in German, with the name.
+     - The timetable ("with", "teaches", "Next", the curfew), "Wealth", "Ruled by", "Now: Day 7" and what the code writes
+       into talk and bonds (points lost, a detention, waited in vain) are German where the player reads them. What the
+       model gets of the state stays English.
+     - On a phone the header and the buttons "Handlung", "Rede", "Notiz" no longer break inside a word.

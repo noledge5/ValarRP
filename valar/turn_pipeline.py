@@ -124,6 +124,7 @@ from valar.setting import SETTING, TRANSLATED, german_words, shown
 from valar.texts import t
 from valar.i18n import refusals
 from valar.turns import RequestIdConflict, stored_action
+from valar.ui import u
 from valar.wiki import Wiki, default_wiki
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "storyteller.md"
@@ -1588,7 +1589,7 @@ class Storyteller(GameMaster):
         pick = (next((n for n in sorted(laid) if n in roles), None)
                 or next((n for n, role in sorted(roles.items()) if role == "teacher"), None) or sorted(roles)[0])
         names = ", ".join(here[n] for n in sorted(laid) if n in here) or "someone"
-        action = GivePoints(npc_id=pick, points=-HANDS_POINTS, reason=f"assaulting {names}"[:120])
+        action = GivePoints(npc_id=pick, points=-HANDS_POINTS, reason=u("assaulting {names}", names=names)[:120])
         try:
             result = self._submit_step(request_id, f"{letter}k", action, self._status().revision, None)
         except RequestIdConflict:

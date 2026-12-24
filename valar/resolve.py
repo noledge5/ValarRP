@@ -221,13 +221,13 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
             out.append(SetAppointment(appointment_id=row["appointment_id"], status="missed", what=row["what"]))
             if row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
                 out.append(AwardPoints(circle_id=player["circle"], points=-2 * detention.points,
-                                       reason="missed detention"))
+                                       reason=u("missed detention")))
             elif row["npc_id"]:
                 bond = conn.execute("SELECT attitude FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
                                     (campaign_id, row["npc_id"], player_id)).fetchone()
                 attitude = bond["attitude"] if bond else 0
                 out.append(SetBond(npc_id=row["npc_id"], attitude=max(-2, attitude - 1),
-                                   text=f"Waited in vain for the character: {row['what']}"[:200]))
+                                   text=u("Waited in vain for the character: {what}", what=row["what"])[:200]))
     return out
 
 
@@ -363,11 +363,12 @@ def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: C
     for effect in effects:
         if isinstance(effect, AwardPoints) and abs(effect.points) >= TALK_POINTS and effect.circle_id in content.circles:
             circle = content.circles[effect.circle_id].name
-            verb = "won" if effect.points > 0 else "lost"
-            out.append(AddTalk(day=day, text=f"{circle} {verb} {abs(effect.points)} points because of {name}:"
-                                             f" {effect.reason}"[:300]))
+            told = ("{circle} won {points} points because of {name}: {reason}" if effect.points > 0
+                    else "{circle} lost {points} points because of {name}: {reason}")
+            out.append(AddTalk(day=day, text=u(told, circle=circle, points=abs(effect.points), name=name,
+                                               reason=effect.reason)[:300]))
         elif isinstance(effect, AddAppointment) and effect.kind == "detention":
-            out.append(AddTalk(day=day, text=f"{name} has earned a detention."))
+            out.append(AddTalk(day=day, text=u("{name} has earned a detention.", name=name)))
         elif isinstance(effect, SetAppointment) and effect.status == "missed" and (effect.what.startswith("Detention")
                 or (content.detention is not None and effect.what == content.detention.what)):
             out.append(AddTalk(day=day, text=f"{name} skipped detention."))

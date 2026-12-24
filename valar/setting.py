@@ -354,3 +354,10 @@ def builtin_data(file_name: str, name: str | None = None) -> str:
 SETTING = load()
 BUILTIN_LANGUAGE = (_read(SETTINGS_DIR / SETTING.name / "rules.yaml") or {}).get("language", "English")
 CHOSEN_LANGUAGE = BUILTIN_LANGUAGE  # the engine room's knob points here; the language itself applies at the start
+
+
+def in_language(prompt: str) -> str:
+    """A helper call's prompt with the game's language in it. "The language of the days" was not enough: 3 of 17 day
+    summaries of a German game came in English, and the German words of the recall found nothing in them (decision 327)."""
+    language = SETTING.rules.language
+    return prompt if language == "English" else f"{prompt}\nWrite every text in {language}; names stay as they are."

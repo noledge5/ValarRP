@@ -7,6 +7,8 @@ Only what a reader sees goes through `u`: never a string the code parses, compar
 
 from __future__ import annotations
 
+import re
+
 from valar.i18n import DE
 from valar.setting import DEFAULT_SETTING, SETTING
 
@@ -22,3 +24,20 @@ def u(text: str, **values) -> str:
     if german():
         text = DE.get(text, text)
     return text.format(**values) if values else text
+
+
+_STATUS_DE = (  # lines the model reads in English and the player in German (decision 327)
+    (re.compile(r"^Today: "), "Heute: "), (re.compile(r"^Now: "), "Jetzt: "), (re.compile(r"^Next: "), "Danach: "),
+    (re.compile(r"^Curfew \(([^)]*)\): .*$"), r"Sperrstunde (\1): Studierende gehören in ihren Gemeinschaftsraum"),
+    (re.compile(r"^Wealth: "), "Wohlstand: "), (re.compile(r"^Ruled by: "), "Regiert von: "),
+    (re.compile(r"(\d\d:\d\d–\d\d:\d\d [^()]*?) with (?=[^()]*\()"), r"\1 bei "), (re.compile(r", teaches (?=[^()]*\)$)"), ", lehrt "),
+    (re.compile(r", day (\d+)"), r", Tag \1"),
+)
+
+
+def status_line(line: str) -> str:
+    """A line of the timetable or of what a place is like, as the player reads it."""
+    if german():
+        for english, shown in _STATUS_DE:
+            line = english.sub(shown, line)
+    return line

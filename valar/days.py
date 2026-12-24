@@ -17,6 +17,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter
 
 from valar import apply, context
 from valar.llm import ModelClient
+from valar.setting import in_language
 
 SUMMARY_BUDGET = 700  # tokens of earlier days in a prompt
 LASTING_BUDGET = 400  # tokens of lasting facts
@@ -129,7 +130,7 @@ def pending(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> list[
     ).fetchall()
 
 
-def messages(rows: list[sqlite3.Row], day: int, kept: list[str]) -> list[dict[str, str]]:
+def messages(rows: list[sqlite3.Row], day: int, kept: list[str], name: str = "") -> list[dict[str, str]]:
     entries = []
     for row in rows:
         if row["narration"] is None:
@@ -145,13 +146,13 @@ def messages(rows: list[sqlite3.Row], day: int, kept: list[str]) -> list[dict[st
         start -= 1
         total += context.estimate_tokens(entries[start])
     skipped = [f"- {row['chronicle']}" for row in rows[:start] if row["chronicle"]]
-    parts = [f"# Day {day}"]
+    parts = [f"# Day {day}", *([f"The character (the player) is {name}; call them by name."] if name else [])]
     if kept:
         parts += ["# Already kept", *(f"- {line}" for line in kept), ""]
     if skipped:
         parts += ["# Earlier that day (short)", *skipped, ""]
     parts += ["# The exchanges", "\n\n".join(entries[start:])]
-    return [{"role": "system", "content": PROMPT}, {"role": "user", "content": "\n".join(parts)}]
+    return [{"role": "system", "content": in_language(PROMPT)}, {"role": "user", "content": "\n".join(parts)}]
 
 
 def summarize(conn: sqlite3.Connection, client: ModelClient, campaign_id: str, player_id: str, day: int) -> bool:
@@ -159,7 +160,8 @@ def summarize(conn: sqlite3.Connection, client: ModelClient, campaign_id: str, p
     rows = pending(conn, campaign_id, player_id)
     if not any(row["narration"] for row in rows):
         return False
-    reply = client.request(messages(rows, day, recall(conn, campaign_id, player_id).lasting), ADAPTER,
+    name = conn.execute("SELECT name FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()[0]
+    reply = client.request(messages(rows, day, recall(conn, campaign_id, player_id).lasting, name), ADAPTER,
                            schema_name="tag")
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -189,7 +191,7 @@ def retell(conn: sqlite3.Connection, client: ModelClient, campaign_id: str, play
     if facts:
         parts += ["", "# Facts kept until now, oldest first", *(f"- {line}" for line in facts)]
     parts += ["", f"# Today is day {rows[-1]['day']}"]
-    told = client.request([{"role": "system", "content": CHAPTER_PROMPT}, {"role": "user", "content": "\n".join(parts)}],
+    told = client.request([{"role": "system", "content": in_language(CHAPTER_PROMPT)}, {"role": "user", "content": "\n".join(parts)}],
                           CHAPTER_ADAPTER, schema_name="kapitel").value
     conn.execute("BEGIN IMMEDIATE")
     try:
