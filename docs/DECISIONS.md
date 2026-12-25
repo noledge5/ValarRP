@@ -1321,3 +1321,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      task says so when the player's words steal (once a purse was simply gone, without a roll and without its coins). A
      meeting at a place nobody knows ("Shore Path") is where the player's words set it, if they name one known place. A
      duel agreed in one place and fought in another takes the rival along.
+
+338. **Gifts leave the pack, a duel holds together.** 43 more turns with two models, none lost. Extends 256, 268, 334 and 336:
+     - The player's words give someone a thing of the pack and the reply forgot it (three of three plays): the code hands it
+       over, unless the story tells a refusal (German play only). Nothing is handed to someone who is elsewhere.
+     - The points the patrol took are not taken again by the prefect who tells of it.
+     - A duel is left only by the player's own words, or when an hour passes at once. Where the story moves the fight, the
+       rival comes along, and no lesson calls the rival away. Yielding when no duel is on is no news.
+     - Tried and dropped: a line asking that the story never open with a speaker's mark. Mistral Small still wrote an empty
+       list instead of the story in 5 of 29 calls, against 16 of 81 before; the second request (325) stays what saves them.

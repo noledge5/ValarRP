@@ -306,6 +306,30 @@ def ware(plain: str) -> tuple[int, str] | None:
     return int(count) if count.isdigit() else 1 if count.startswith("ein") else _COUNTS.index(count) + 2, found[2]
 
 
+_GIVES = _rx(r"\b(?:schenke?|gebe?|überreiche?|reiche?|bringe?)\b([^.!?;]*)")
+DECLINES = _rx(r"\blehnt\b[^.!?]*\bab\b|\bschiebt?\b[^.!?]*\bzurück\b|\bnimmt?\s+(?:es|sie|ihn|das|den|die)\b[^.!?]*\bnicht\b"
+                r"|\bwill\s+(?:es|sie|ihn|das|den|die)\b[^.!?]*\bnicht\b|\bbehalte?\b|\bbehalt\s")
+
+
+def gives(plain: str, things: dict[str, tuple[str, int]]) -> tuple[str, int] | None:
+    """Which thing of the pack ({id: (title, how many)}) the player's words give away now, and how many (decision 338)."""
+    if "?" in plain or _WHEN.search(plain):
+        return None
+    for found in _GIVES.finditer(plain):
+        clause = found[1].casefold()
+        if NOT_NOW.search(clause):
+            continue
+        for title, have in sorted(things.values(), key=lambda thing: -len(thing[0])):
+            named = phrase(title).search(clause)
+            if named is None:
+                continue
+            count = re.search(r"\b(alle|beide|\d{1,2}|" + "|".join(_COUNTS) + r")\s+(?:\w+\s+)?$", clause[:named.start()])
+            many = 1 if count is None else have if count[1] in ("alle", "beide") else int(count[1]) if count[1].isdigit() else (
+                _COUNTS.index(count[1]) + 2)
+            return title, many
+    return None
+
+
 PAYS = _rx(r"\b(?:zahle?|bezahle?|begleiche?|gebe?|reiche?|drücke?|schenke?|kaufe?|spendiere?|lege?|werfe?|biete?|stecke?|schiebe?)\b")
 ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|triff|kommst|gehst|kommt|geht)\b)"
                    r"(?=.*(?:\b(?:morgen|übermorgen|heute\s+(?:abend|nacht)|nachher|später|(?:mon|diens|donners|frei|sams|sonn)tag\w*"

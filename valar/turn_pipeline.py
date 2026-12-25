@@ -472,7 +472,8 @@ class Storyteller(GameMaster):
         memory = self._memory()
         built = self._context(text, memory.last_narration)
         can_roll = self._status().open_roll is None
-        magic = can_roll and (uses_magic(text) or self._status().duel is not None)  # a duel's turn is a roll (268)
+        fights = self._status().duel is not None and not self._bedtime(text) and self._heads_for(text) is None  # else they leave (338)
+        magic = can_roll and (uses_magic(text) or fights)  # a duel's turn is a roll (268)
         speaks = can_roll and self._speaks(text)
         adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, speaks=speaks)
         form = len(lines)  # what follows are the hints of this turn
@@ -514,6 +515,7 @@ class Storyteller(GameMaster):
             lines.append(purses)
         goal = self._heads_for(text) if free and not bedtime else None
         self._goal = goal
+        self._walks_off = goal is not None or not free or bool(bedtime)  # the player's own words leave (a duel, 338)
         if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
             lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name)
                          + self._there(goal)
@@ -558,6 +560,7 @@ class Storyteller(GameMaster):
         if can_roll and not rolls:
             changes = self._paid_back(changes, text)
             changes = self._bought(changes, text, story)
+            changes = self._given(changes, text, story)
         if (bedtime or nap is not None) and not rolls:  # by day too: they lay down in the tower and stood at the lake (324)
             changes = self._to_bed(changes, walk=bedtime or _says(BED_WORDS, "TO_BED", SPEECH.sub(" ", text)))
         applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text,
@@ -681,7 +684,7 @@ class Storyteller(GameMaster):
         changes = tuple(_as_said(change, "", reply.value.text) for change in reply.value.changes)
         applied = self._apply(request_id, changes, check=turn.check, letter="b",
                               rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {},
-                              loot=any(effect.type == "add_money" for effect in turn.effects))
+                              settled=frozenset(effect.type for effect in turn.effects))
         if applied.opened is not None:  # decision 256: the outcome walks into a lock or the patrol
             announce = _announcement(applied.opened)
             narration = narration[:NARRATION_CHARS - len(announce)] + announce
@@ -731,7 +734,7 @@ class Storyteller(GameMaster):
         self, request_id: str, changes: tuple, *, check: CheckResult | None, manifest: dict | None = None, letter: str = "",
         said: str = "", rolled_skill: str | None = None, appointment: tuple[ScheduleEntry, int] | None = None,
         ending: ScheduleEntry | None = None, rolling: bool = False, laid: dict[str, str] | None = None,
-        loot: bool = False,
+        settled: frozenset[str] = frozenset(),
     ) -> _Applied:
         """Submits the proposed changes as actions: new people first, then hard changes in their order, then notes,
         memory and the place. Every refusal or trim of a hard change becomes a correction line."""
@@ -801,7 +804,9 @@ class Storyteller(GameMaster):
                     self._taken[effect.npc_id] = self._taken.get(effect.npc_id, 0) + effect.pennies
         # what a roll's stake took from someone is all they give in this reply (measured: stake and receive both paid)
         givers = ({match(c.lender, here) for c in hard if isinstance(c, BorrowChange)} | set(self._taken)) - {None}
-        if loot:  # the roll's win is paid by the code already (measured: 5 Pfennig and 30 for one purse, 336)
+        if "award_points" in settled:  # the patrol took them already (measured: ten points twice for one night, 338)
+            hard = [c for c in hard if not (isinstance(c, CirclePoints) and c.amount < 0)]
+        if "add_money" in settled:  # the roll's win is paid by the code already (measured: 5 Pfennig and 30 for one purse, 336)
             hard = [c for c in hard if not (isinstance(c, Receive) and c.what == "money")]
         hard = [c for c in hard if not (isinstance(c, Receive) and c.what == "money" and match(c.giver, here) in givers)]
         # decision 299: the one it is done to and those who saw it; an assault never earns points (measured: a prefect
@@ -820,6 +825,10 @@ class Storyteller(GameMaster):
         fare = 0
         # a duel agreed here and fought elsewhere: the rival goes there too (measured: he stayed behind at breakfast, 337)
         self._rival = next((match(c.with_, here) for c in hard if isinstance(c, DuelChange) and c.with_), None)
+        if self._rival is None and not getattr(self, "_walks_off", False):  # the story moved the fight, not the player (338)
+            row = self.conn.execute("SELECT npc_id FROM duel WHERE campaign_id = ? AND player_id = ?",
+                                    (self.campaign_id, self.player_id)).fetchone()
+            self._rival = row["npc_id"] if row else None
         for number, change in enumerate(hard, start=1):
             if fare and isinstance(change, Pay) and match(change.to, here) is None and change.amount <= fare and (
                     change.amount == fare or FARE_WORDS.search(f"{change.to} {change.reason}")):
@@ -1124,6 +1133,10 @@ class Storyteller(GameMaster):
                 item_id = match(change.item, pack)
                 if item_id is None:
                     return None, t("not_in_pack", item=change.item)
+                everyone = {row[0]: row[1] for row in self.conn.execute(
+                    "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+                if match(change.to, here) is None and match(change.to, everyone) is not None:
+                    return None, t("not_here", who=change.to)  # nothing is handed to someone who is elsewhere (338)
                 return GiveItem(item_id=item_id, quantity=change.quantity, npc_id=match(change.to, here),
                                 reason=t("as_told")), ""
             case GoToSleep():
@@ -1155,7 +1168,7 @@ class Storyteller(GameMaster):
                                start=schedule.minute_of(change.at), what=_clean(change.what)[:120]), ""
             case DuelChange():  # decision 268
                 if change.with_ is None:
-                    return Duel(), ""
+                    return (Duel() if self._status().duel else None), ""  # nothing on, nothing to yield: no news (338)
                 npc_id = match(change.with_, here)
                 if npc_id is None:
                     return None, t("not_here", who=change.with_)
@@ -1401,6 +1414,22 @@ class Storyteller(GameMaster):
         """A roll for getting past the door the character only listens at (decision 334)."""
         words = f"{roll.reason} {roll.skill}"
         return _says(GET_IN, "GET_IN", words) or _says(LOCK_SKILL, "LOCKS", words)
+
+    def _given(self, changes: tuple, said: str, story: str) -> tuple:
+        """The changes with the thing of the pack the player's own words give to someone, where the reply forgot it
+        (measured: a honey sweet lay on Ida's table and in the pack, in three of three plays, decision 338)."""
+        if not said_in.GERMAN or any(isinstance(change, HandOver) for change in changes):
+            return changes
+        plain, title = SPEECH.sub(" ", said), self._title_of()
+        pack = {key: (title(key), have) for key, have in self._status().inventory.items() if have}
+        gift = said_in.gives(plain, pack)
+        if gift is None or said_in.DECLINES.search(story):
+            return changes
+        people = [row["name"] for row in self.conn.execute(
+            "SELECT name FROM npc WHERE campaign_id = ? AND gone IS NULL", (self.campaign_id,)) if _named_in(row["name"], plain)]
+        if len(people) != 1:
+            return changes
+        return (*changes, HandOver(item=gift[0], quantity=gift[1], to=people[0]))
 
     def _bought(self, changes: tuple, said: str, story: str) -> tuple:
         """The changes with the small thing the player's own words buy, where the seller names the price and the reply

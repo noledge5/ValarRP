@@ -415,16 +415,24 @@ def _resolve_duel(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
     return Accepted([SetDuel(npc_id=action.npc_id)])
 
 
+DUEL_PAUSE = 60  # minutes: when this long passes at once, nobody is fighting any more (decision 338)
+
+
+def _breaks_duel(effects: list[Effect]) -> bool:
+    return any(isinstance(effect, EnterLocation) for effect in effects) or DUEL_PAUSE <= sum(
+        effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+
+
 def _duel_left(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
                effects: list[Effect]) -> list[Effect]:
     """Whoever walks away from a duel ends it (measured: it went on after a nap, and a theft won a round, decision 336).
     Before the first exchange nobody has lost anything."""
-    if not any(isinstance(effect, EnterLocation) for effect in effects):
+    if not _breaks_duel(effects):
         return []
     on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
                       (campaign_id, player_id)).fetchone()
-    if on is None:
-        return []
+    if on is None or any(isinstance(effect, MoveNpc) and effect.npc_id == on["npc_id"] for effect in effects):
+        return []  # the rival comes along: they fight on elsewhere
     if on["wins"] or on["losses"]:
         return _duel_end(conn, campaign_id, player_id, content, on["npc_id"], False, "the character walked away")
     return [SetDuel(npc_id=on["npc_id"], over=True)]
@@ -494,6 +502,8 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
                                 " circle FROM npc WHERE campaign_id = ?", (campaign_id,))
     }
     moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
+    if not _breaks_duel(effects):  # nobody leaves a duel for a lesson (decision 338)
+        moved_along |= {row["npc_id"] for row in conn.execute("SELECT npc_id FROM duel WHERE campaign_id = ?", (campaign_id,))}
     meeting = {  # decision 265: whoever has an appointment with the character waits there
         row["npc_id"]: row["location_id"]
         for row in conn.execute("SELECT npc_id, location_id, day, start FROM appointment WHERE campaign_id = ?"

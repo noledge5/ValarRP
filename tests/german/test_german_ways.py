@@ -7,7 +7,7 @@ import pytest
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.german.test_german_places import put, status
 from tests.helpers import FakeTransport, chat
-from valar import changes, queries, speech, turn_pipeline
+from valar import queries, speech, turn_pipeline
 from valar.llm import ModelError
 from valar.web import left_a_turn
 
@@ -622,6 +622,7 @@ def test_a_bought_sweet_can_be_given_away(conn):  # decision 336
         story("Drinnen duftet es nach Zucker. [[die Verkäuferin]]„Drei Pfennig das Stück.“"),
         story("Ida nimmt es und lächelt.", [{"type": "hand_over", "item": "Honigbonbon", "quantity": 1, "to": "Ida Kessler"}])))
     game.play("t1", "Ich kaufe zwei Honigbonbons.")
+    conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'kessler'")  # her timetable called her away
     result = game.play("t2", "Ich schenke Ida ein Honigbonbon.")
     assert not result.corrections and pack(conn)["honigbonbons"] == 1
 
@@ -646,13 +647,14 @@ def test_a_stolen_purse_pays_once(conn):  # decision 336
 def test_walking_away_ends_the_duel(conn, wins, talked):  # decision 336
     at(conn, "library", DAY)
     conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
-    game = teller(conn, FakeTransport(story("Er zieht den Stab und tritt in die Mitte des Raumes.",
-                                            [{"type": "duel", "with": "Casimir von Dornhagen"}])))
+    game = teller(conn, transport := FakeTransport(
+        story("Er zieht den Stab und tritt in die Mitte des Raumes.", [{"type": "duel", "with": "Casimir von Dornhagen"}]),
+        story("Du drehst dich um und gehst hinaus, der Wind ist kalt.")))
     game.play("t1", "Ich fordere Casimir zu einem formellen Duell heraus.")
     assert conn.execute("UPDATE duel SET wins = ?", (wins,)).rowcount == 1
 
-    game._apply("t2", (changes.MoveTo(to="Gate Court"),), check=None)
-    assert status(conn).duel is None and status(conn).location_id == "sturmfels"
+    game.play("t2", "Ich gehe in den Hof.")
+    assert status(conn).duel is None and status(conn).location_id == "sturmfels" and len(transport.requests) == 2
     assert conn.execute("SELECT count(*) FROM talk WHERE text LIKE '%duel%'").fetchone()[0] == talked
 
 
@@ -699,3 +701,62 @@ def test_stealing_asks_for_the_die(conn, words, asked):  # decision 337
     transport = FakeTransport(story("Du stehst dicht hinter ihm und wartest auf den Augenblick."))
     teller(conn, transport).play("t1", words)
     assert ("The player's words steal" in transport.requests[0]["body"]["messages"][1]["content"]) == asked
+
+
+@pytest.mark.parametrize("words, told, left", [
+    ("Ich schenke Ida ein Honigbonbon.", "Ida nimmt es und lächelt kurz.", 2), ("Ich gebe Ida zwei Honigbonbons.", "Ida nickt und steckt sie ein.", 1),
+    ("Ich schenke Ida alle Honigbonbons.", "Ida lacht laut auf.", 0), ("Ich schenke Ida ein Honigbonbon.", "Ida lehnt es mit einer Handbewegung ab.", 3),
+    ("Ich schenke Ida morgen ein Honigbonbon.", "Ida hebt eine Augenbraue.", 3), ("Ich frage Ida, ob ich ihr ein Honigbonbon geben soll.", "Ida nickt.", 3),
+])
+def test_what_the_words_give_leaves_the_pack(conn, words, told, left):  # decision 338
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'kessler'")
+    game = teller(conn, FakeTransport(story("Der Händler zählt sie dir in die Hand.", [
+        {"type": "buy", "item": "Honigbonbons", "quantity": 3, "amount": "9 Pfennig", "seller": "der Händler"}]),
+        story(f"Du legst den Beutel auf den Tisch. {told}")))
+    game.play("t1", "Ich kaufe Honigbonbons.")
+    result = game.play("t2", words)
+    assert pack(conn).get("honigbonbons", 0) == left and not result.corrections
+
+
+def test_nothing_is_handed_to_someone_elsewhere(conn):  # decision 338
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'kessler'")
+    before = pack(conn)
+    transport = FakeTransport(story("Du legst den Brief für sie auf den Tisch.", [
+        {"type": "hand_over", "item": "Brief von zu Hause", "quantity": 1, "to": "Ida Kessler"}]))
+    result = teller(conn, transport).play("t1", "Ich lege den Brief für Ida hin.")
+    assert pack(conn) == before and result.corrections
+
+
+def test_the_story_may_move_the_duel(conn):  # decision 338
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
+    game = teller(conn, FakeTransport(
+        story("Er zieht den Stab und tritt in die Mitte des Raumes.", [{"type": "duel", "with": "Casimir von Dornhagen"}]),
+        story("Ihr steht euch im Hof gegenüber, der Wind reißt an den Mänteln.", [{"type": "move", "to": "Gate Court"}],
+              roll={"skill": "Athletik", "difficulty": "average", "against": "Casimir von Dornhagen", "reason": "den Angriff führen", "duration": "moment",
+                    "win": "nothing", "item": None, "source": None, "worth": 0, "loss": False})))
+    game.play("t1", "Ich fordere Casimir zu einem formellen Duell heraus.")
+    game.play("t2", "Ich greife an.")
+    where = conn.execute("SELECT location_id FROM npc WHERE npc_id = 'dornhagen'").fetchone()[0]
+    assert status(conn).duel is not None and status(conn).location_id == where == "sturmfels"
+
+
+def test_no_duel_to_yield_is_no_news(conn):  # decision 338
+    at(conn, "library", DAY)
+    result = teller(conn, FakeTransport(story("Niemand hebt den Stab, und es bleibt still.", [{"type": "duel", "with": None}]))).play("t1", "Ich lese.")
+    assert not result.corrections
+
+
+def test_the_patrol_takes_the_points_once(conn):  # decision 338
+    at(conn, "storm_hall", NIGHT)
+    conn.execute("UPDATE npc SET location_id = 'wardstone_room' WHERE npc_id = 'vossberg'")
+    game = teller(conn, FakeTransport(
+        story("Du schleichst zur Tür und lauschst in den dunklen Gang."),
+        story("Henrike hebt den Stift, ohne dich anzusehen. „Zehn Punkte.“", [
+            {"type": "points", "amount": -10, "by": "Henrike Vossberg", "reason": "nach der Sperrstunde unterwegs"}])))
+    game.play("t1", "Ich schleiche in die Bibliothek.")
+    result = game.roll("t2", 2)
+    taken = [e.points for r in (result.turn, *result.more) for e in r.effects if e.type == "award_points"]
+    assert len(taken) == 1 and taken[0] < 0
