@@ -11,7 +11,7 @@ from collections.abc import Mapping
 
 from valar import character, rules, schedule
 from valar.content import CONTENT, Content, edges_text
-from valar.setting import SETTING
+from valar.setting import SETTING, other_name
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
@@ -988,6 +988,16 @@ def vault_cast(conn: sqlite3.Connection, campaign_id: str, changes: list[tuple])
     _vault_write(conn, [("UPDATE npc SET name = ?, description = ?, wants = ?, fears = ?, secret = ?"
                          " WHERE campaign_id = ? AND npc_id = ?", (*change[1:], campaign_id, change[0]))
                         for change in changes])
+
+
+def cast_names(conn: sqlite3.Connection, content: Content) -> None:
+    """At the start: saves begun with the other language's names take the ones of the game's language (decision 340). A
+    name the author gave stays."""
+    names = {member.npc_id: member.name for member in content.cast}
+    old = [(names[row[1]], row[0], row[1]) for row in conn.execute("SELECT campaign_id, npc_id, name FROM npc").fetchall()
+           if row[1] in names and row[2] != names[row[1]] and other_name(row[1], row[2]) == names[row[1]]]
+    if old:
+        _vault_write(conn, [("UPDATE npc SET name = ? WHERE campaign_id = ? AND npc_id = ?", values) for values in old])
 
 
 VAULT_NPC_FIELDS = ("name", "description", "wants", "fears", "secret", "role", "circle", "home", "location_id")

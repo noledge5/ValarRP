@@ -228,6 +228,8 @@ class App:
                 apply.create_campaign(conn, campaign_id)
         backup.daily(self.db_path, self.now())  # decision 263
         self.vault = vault.Vault(self.data_dir, content, SETTING.wiki_dir, SETTING.world) if with_vault else None
+        with closing(db.connect(self.db_path)) as conn:
+            apply.cast_names(conn, self.content)
         self.dav = vault_dav(self.vault.root) if self.vault is not None else None
 
     @property

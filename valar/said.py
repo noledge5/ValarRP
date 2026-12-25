@@ -440,7 +440,8 @@ def older_names(text: str) -> list[str]:
     """The English names of the places a German text names: a save's older moments have only those (decision 339)."""
     plain, words = text.casefold(), german_words("places")
     return [english.casefold() for key, (english, german) in PLACE_NAMES.items() if GERMAN and english != german
-            and any(phrase(name).search(plain) for name in (german, *words.get(key, ())))]
+            and any(phrase(name).search(plain) for name in (german, *words.get(key, ())))] + [
+        english.casefold() for english, german in german_words("names").items() if phrase(german[0]).search(plain)]
 
 
 # --- people ---

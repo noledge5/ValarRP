@@ -1346,3 +1346,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - On the map a place's name stands where it covers no other name and stays on the page; the longer names were cut off.
      - Two marked quotes with no space between them are both spoken lines; the second one had stood as prose.
      - The whole test run takes 20 s instead of 75: the picture tests had waited for an idle thread.
+
+340. **The teachers' titles are German in the German game** (the author, asked: "Ja"). Changes 305 and 308 for titles.
+     - Rektorin Mechthild Raabe, Bruder Anselm Hartig, Mutter Wiebke Holm; in what a model reads also Schwester Benedikta,
+       Graf Albrecht and Markgraf Konrad. "Magister" and "Magistra" are German already. First and last names stay.
+     - Same way as the places (339): `german.yaml`, the text on its way to a model, the older name still understood, the
+       notes of the vault renamed unless the author gave the name. A save takes the new names when the program starts.
+     - "Die Rektorin" alone means her. "Mutter" or "Bruder" alone means nobody of the cast: that is the player's own.
+     - A person is also found by title and last name ("Bruder Hartig").

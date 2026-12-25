@@ -232,10 +232,11 @@ GERMAN_FIELDS = {
         ("weekdays", "*"), ("start_kits", "*", "name"), ("start_kits", "*", "description"), ("families", "*", "name"),
         ("families", "*", "description"), ("titles", "*"), ("year", "terms", "*", "name"), ("year", "end_feast"),
         ("detention", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
-        ("timetable", "*", "what"), ("locations", "*", "name"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "title"),
+        ("timetable", "*", "what"), ("locations", "*", "name"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "name"), ("cast", "*", "title"),
         ("cast", "*", "description")),
 }
 PLACE_NAMES: dict[str, tuple[str, str]] = {}  # location id -> (English, German) name as written (decision 339)
+CAST_NAMES: dict[str, tuple[str, str]] = {}  # npc id -> the same for the people, whose titles are German (decision 340)
 TRANSLATED: dict[str, str] = {}  # English -> German, for what the game shows in German since the start
 
 
@@ -287,6 +288,7 @@ def _names_read() -> tuple[re.Pattern[str], dict[str, str]] | None:
         return None
     pairs = {english.removeprefix("The "): german for english, german in PLACE_NAMES.values()
              if english != german and not (english.startswith("The ") and " " not in english[4:])}  # "The Tower" is any tower
+    pairs |= {english: german for english, german in CAST_NAMES.values() if english != german}
     pairs |= {english: words[0] for english, words in german_words("names").items()}
     if not pairs:
         return None
@@ -294,14 +296,19 @@ def _names_read() -> tuple[re.Pattern[str], dict[str, str]] | None:
     return re.compile(rf"(?<![\w-])({either})(?![\w-])"), pairs
 
 
+def written_names() -> dict[str, tuple[str, str]]:
+    """Id -> (English, German) name of every written place and person."""
+    return {**PLACE_NAMES, **CAST_NAMES}
+
+
 def other_name(key: str, name: str) -> str | None:
-    """The other language's written name of a place, if `name` is one of the two (decision 339)."""
-    english, german = PLACE_NAMES.get(key, ("", ""))
+    """The other language's written name of a place or person, if `name` is one of the two (decision 339)."""
+    english, german = written_names().get(key, ("", ""))
     return None if english == german else german if name == english else english if name == german else None
 
 
 def german_names(text: str) -> str:
-    """`text` with the places' German names, for what a model reads: the wiki, the threads and older stories have the
+    """`text` with the German names of places and titles of people (340), for what a model reads: the wiki, the threads and older stories have the
     English ones, and it would mix both (decision 339). The same text in an English game."""
     names = _names_read()
     return text if names is None else names[0].sub(lambda m: names[1][" ".join(m[1].split())], text)
@@ -350,6 +357,8 @@ def load(name: str | None = None) -> Setting:
             table = german_table(folder)
             PLACE_NAMES.update({str(key): (place["name"], table[place["name"]]) for key, place in (
                 data["content.yaml"].get("locations") or {}).items() if isinstance(place, dict) and place.get("name") in table})
+            CAST_NAMES.update({member["npc_id"]: (member["name"], table[member["name"]]) for member in (
+                data["content.yaml"].get("cast") or []) if isinstance(member, dict) and member.get("npc_id") and member.get("name") in table})
         if name == DEFAULT_SETTING and data["rules.yaml"].get("language") == "German":  # decision 308
             for file_name, paths in GERMAN_FIELDS.items():
                 for path in paths:

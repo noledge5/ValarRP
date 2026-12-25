@@ -1020,6 +1020,7 @@ def main(
             else:
                 apply.create_campaign(conn, CAMPAIGN)
                 say("New campaign created.")
+        apply.cast_names(conn, CONTENT)
         players = {
             row["player_id"]: row["name"]
             for row in conn.execute("SELECT player_id, name FROM player WHERE campaign_id = ? ORDER BY player_id", (CAMPAIGN,))
