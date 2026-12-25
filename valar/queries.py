@@ -398,6 +398,15 @@ def thread_changes(conn: sqlite3.Connection, campaign_id: str) -> dict[str, tupl
         "SELECT thread, day, text FROM thread_outcome WHERE campaign_id = ?", (campaign_id,))}
 
 
+def places_been(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> set[str]:
+    """Every place the character arrived at, from the turns as played (decision 345)."""
+    return {row[0] for row in conn.execute(
+        "SELECT DISTINCT json_extract(effect.value, '$.location_id') FROM turn, json_each(turn.effects_json) AS effect"
+        " WHERE turn.campaign_id = ? AND turn.player_id = ? AND turn.status = 'accepted'"
+        " AND turn.effects_json LIKE '%\"enter_location\"%' AND json_extract(effect.value, '$.type') = 'enter_location'",
+        (campaign_id, player_id)) if row[0]}
+
+
 def look(
     conn: sqlite3.Connection,
     *,

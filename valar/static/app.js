@@ -156,6 +156,7 @@ function initPlay() {
       else link.removeAttribute("aria-current");
     }
     for (const panel of $$("[data-tafel]", side)) panel.hidden = panel.dataset.tafel !== name;
+    centreMaps();
   }
 
   function openSide(open) {
@@ -372,6 +373,8 @@ function initPlay() {
     // Built and escaped by the server, as on loading the page; the CSP lets nothing in it run.
     for (const [name, html] of Object.entries(answer.teile)) if (parts[name]) parts[name].innerHTML = html;
     markChanges(before);
+    startFilms();
+    watchScenes();
     setMode(mode);
     showTab(tab);
     revealNewest();
@@ -517,7 +520,57 @@ function initPlay() {
     }
   }
 
+  // Decision 346: the scene is painted beside play; the box under the turn asks until the picture is there.
+  async function paintScene(form) {
+    const button = $("button", form);
+    button.disabled = true;
+    try {
+      const response = await fetch(form.getAttribute("action"), {
+        method: "POST", body: new URLSearchParams(new FormData(form)),
+        headers: { Accept: "application/json" }, credentials: "same-origin",
+      });
+      const answer = await response.json();
+      if (!response.ok) throw new Error(answer.fehler || t("Error {status}.", { status: response.status }));
+      swapScene(form.closest(".szene"), answer);
+    } catch (error) {
+      button.disabled = false;
+      notice(error instanceof TypeError ? t("No connection to the server. Sending again takes effect only once.") : error.message);
+    }
+  }
+
+  function swapScene(box, answer) {
+    if (!box?.isConnected) return;
+    box.insertAdjacentHTML("afterend", answer.szene); // built and escaped by the server
+    const next = box.nextElementSibling;
+    box.remove();
+    if (answer.wartet) watchScene(next);
+  }
+
+  function watchScene(box) {
+    box.dataset.gefragt = "";
+    setTimeout(async () => {
+      if (!box.isConnected) return;
+      try {
+        await whenVisible();
+        const response = await fetch(box.dataset.szene, { credentials: "same-origin" });
+        if (response.ok) swapScene(box, await response.json());
+      } catch {
+        watchScene(box);
+      }
+    }, 3000);
+  }
+
+  function watchScenes() {
+    for (const box of $$(".szene[data-wartet]:not([data-gefragt])")) watchScene(box);
+  }
+
   document.addEventListener("submit", (event) => {
+    const paint = event.target.closest("form[data-szene-malen]");
+    if (paint) {
+      event.preventDefault();
+      paintScene(paint);
+      return;
+    }
     const report = event.target.closest("form[data-melden]");
     if (report) {
       event.preventDefault();
@@ -602,8 +655,14 @@ function initPlay() {
       loadOlder(older);
       return;
     }
+    const large = target.closest("[data-karte-gross]");
+    if (large) {
+      showMap(large.parentElement.querySelector(".karten-rahmen"));
+      return;
+    }
     const fill = target.closest("[data-eingabe]");
     if (fill) {
+      fill.closest("dialog")?.close();
       setMode(fill.dataset.art || "handlung"); // the map and ways are actions, suggestions may be speech
       const area = input();
       area.value = fill.dataset.eingabe;
@@ -616,6 +675,7 @@ function initPlay() {
     if (reveal && parts.verlauf.contains(target)) reveal();
   });
 
+  watchScenes();
   showTab(tab);
   openRoll();
   if (location.hash === "#seite" && narrow.matches) openSide(true);
@@ -789,6 +849,61 @@ function initPictures() {
   });
 }
 
+// Decision 345: a few places move when the character arrives. The photograph stays under the silent loop, so a browser
+// that cannot play it, a reader who asked for less motion and a phone saving data see the still picture.
+let filmsSeen;
+function startFilms() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData) return;
+  filmsSeen ||= new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) target.play().catch(() => {});
+      else target.pause();
+    }
+  });
+  for (const link of document.querySelectorAll("a.bewegt[data-film]:not(.laeuft)")) {
+    link.classList.add("laeuft");
+    const film = document.createElement("video");
+    film.muted = true;
+    film.loop = true;
+    film.playsInline = true;
+    film.setAttribute("aria-hidden", "true");
+    film.addEventListener("playing", () => film.classList.add("da"), { once: true });
+    film.addEventListener("error", () => film.remove(), { once: true });
+    film.src = link.dataset.film;
+    link.append(film);
+    filmsSeen.observe(film);
+  }
+}
+
+// Decision 345: on a small screen the painted map is wider than its frame; it opens with the character in the middle.
+function centreMaps() {
+  for (const frame of document.querySelectorAll(".karten-rahmen[data-mitte]")) {
+    if (frame.scrollWidth > frame.clientWidth && !frame.dataset.gezeigt) {
+      frame.dataset.gezeigt = "1";
+      frame.scrollLeft = frame.scrollWidth * Number(frame.dataset.mitte) - frame.clientWidth / 2;
+    }
+  }
+}
+document.addEventListener("toggle", centreMaps, true);
+
+// Decision 345: the map over the whole window; a tap on a place there works as on the small one, anywhere else closes it.
+function showMap(frame) {
+  let box = $("dialog.karte-gross");
+  if (!box) {
+    box = document.createElement("dialog");
+    box.className = "karte-gross";
+    box.addEventListener("click", (event) => { if (!event.target.closest("[data-eingabe]")) box.close(); });
+    document.body.append(box);
+  }
+  const copy = frame.cloneNode(true);
+  delete copy.dataset.gezeigt;
+  box.replaceChildren(copy);
+  box.showModal();
+  centreMaps();
+}
+
+startFilms();
 initPlay();
+centreMaps();
 initCreate();
 initPictures();

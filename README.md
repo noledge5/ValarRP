@@ -165,6 +165,8 @@ valar/
   search.py      full-text search (FTS5) over wiki sections
   wiki.py        world wiki: load, check, index, handovers
   geo.py         map as GeoJSON
+  pictures.py    pictures from the author's ComfyUI; scene.py turns one moment of the story into words for it
+  static/        orte, bilder, karten, filme: photographs of places and cast, painted maps, loops (decision 345)
   character.py   character creation
   llm.py         model client: provider chain, schema check, retries, cost and budget
   gm.py          the old game master (two calls), plus history, chronicle and result text both pipelines use
@@ -173,6 +175,7 @@ valar/
   prompts/       storyteller.md, the English prompt of the one-call game master
   spielleiter.md system prompt
   cli.py, web.py, webview.py, static/   command line and web UI
+  insight.py, insight_web.py   how each turn went between storyteller and engine; trades.py: faces for the nameless
   keys.py, journal.py, replay.py, stress.py   keys, call log, replay, stress test
 tests/           scenario tests per step, unit/ per module
 welt/            world wiki (OKF format)

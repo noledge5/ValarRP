@@ -970,3 +970,12 @@ def test_the_status_panel_shows_circle_and_timetable_and_hides_hunger_when_meals
 
     plain = webview.render_status(session, base)
     assert "Circle" not in plain and "Timetable" not in plain
+
+
+def test_the_engine_room_shows_how_the_turns_went(game_db, data_dir, test_wiki):  # decision 347
+    browser = Browser(make_app(data_dir, test_wiki))
+    assert "/werkstatt/zuege" in browser.get("/werkstatt").text
+    page = browser.get("/werkstatt/zuege", f"figur={PLAYER}")
+    assert page.code == 200 and "How the turns went" in page.text
+    assert browser.get("/werkstatt/zuege", "figur=nobody").code == 404
+    assert browser.get("/werkstatt/zuege", f"figur={PLAYER}&vor=1;drop").code == 400

@@ -35,6 +35,7 @@ from valar.models import (
     MarkSpread,
     BorrowMoney,
     BuyItem,
+    PickUp,
     AddDebt,
     ReduceDebt,
     OpenPlace,
@@ -630,6 +631,9 @@ def _resolve(
             return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
+        case PickUp():  # decision 348
+            ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=1), 1, "picked up", wiki)
+            return Accepted(list(ware[1])) if ware else Rejected("nothing_to_give", f"{action.item} is no trifle.")
         case BuyItem():  # decision 335
             return _resolve_buy(conn, campaign_id, player_id, action, wiki)
         case GiveItem():

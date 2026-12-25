@@ -223,6 +223,11 @@ def _texts() -> dict[str, Text]:
         Text("pictures.place", "A place", "Pictures",
              "The text ComfyUI paints a place from: {name}, {within} (the larger place it belongs to) and {description}.",
              "302, 303", *_attribute("valar.pictures", "PLACE_PROMPT"), check=pictures.check_prompt("orte")),
+        Text("pictures.scene", "A scene", "Pictures",
+             "The text ComfyUI paints a moment from, when you choose Paint this scene under a turn: {place}, {description}"
+             " (of the place), {light} (by the hour), {people} (up to three who are named in it, with their looks),"
+             " {character} (yours) and {moment} (the narration without the spoken words).", "346",
+             *_attribute("valar.pictures", "SCENE_PROMPT"), check=pictures.check_prompt("szenen")),
         Text("pictures.workflow", "The ComfyUI workflow", "Pictures",
              "ComfyUI's API format (in ComfyUI: Workflow, Export (API)), pasted whole. Placeholders: \"{prompt}\" in the"
              " text node, and \"{seed}\", \"{width}\", \"{height}\", \"{out_width}\", \"{out_height}\" as whole"
@@ -261,6 +266,13 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.comfy_url", "ComfyUI's address", "Pictures",
              "Where the game asks for pictures, e.g. http://192.168.1.179:8188 (the PC in the home network; the"
              " Synology does not reach Tailscale addresses). Empty: no pictures.", "302", ((P, "COMFY_URL"),), "url"),
+        Knob("rule.own_pictures_first", "Your ComfyUI's pictures first", "Pictures",
+             "The written people and places come with fixed pictures. On: your ComfyUI paints them too, and its picture is"
+             " shown instead as soon as there is one. Off: ComfyUI paints only who and what the game invented.", "345",
+             (("valar.webview", "OWN_FIRST"),), "bool"),
+        Knob("rule.moving_places", "Moving places", "Pictures",
+             "A few places move silently when the character arrives. A device set to less motion shows the still picture"
+             " anyway.", "345", (("valar.webview", "FILMS"),), "bool"),
         Knob("rule.portrait_px", "Portrait size (pixels)", "Pictures", "The side of a portrait as kept.", "302",
              ((P, "PORTRAIT_PX"),), "int", 64, 1024),
         Knob("rule.place_px", "Place picture width (pixels)", "Pictures", "", "302", ((P, "PLACE_PX"),), "int", 128, 1920),

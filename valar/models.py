@@ -399,6 +399,16 @@ class BuyItem(BaseModel):
     npc_id: str | None = Field(default=None, min_length=1)
 
 
+class PickUp(BaseModel):
+    """The character pockets a trifle that lies about outdoors (decision 348): a pebble, a feather. Worth a Pfennig at
+    most; whatever is worth more, or stands in somebody's house, is won by a roll."""
+
+    model_config = _STRICT
+
+    type: Literal["pick_up"] = "pick_up"
+    item: str = Field(min_length=1, max_length=60)
+
+
 class MarkScarcity(BaseModel):
     """Erzählte Knappheit (Entscheidung 123): Etwas, das hier vorkommt, ist knapp oder ganz weg, für eine Zeit.
     Das Modell kann damit nur erschweren, nie erleichtern."""
@@ -602,6 +612,7 @@ Action = Annotated[
     | CloseNight
     | BorrowMoney
     | BuyItem
+    | PickUp
     | Sentence,
     Field(discriminator="type"),
 ]

@@ -1418,3 +1418,48 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        story sets no other appointment with the Rector in that turn.
      - An outcome that only copies what was told before is asked for once more (measured: the verdict was never told).
      - "Ich lege mich in der Versunkenen Glocke schlafen" and "ins Bett" mean the night.
+
+345. **A painted map, photographs of the written world, and places that move** (the author: better map and visuals, made with
+     Higgsfield; the four choices below were asked twice without an answer, built as recommended and open to change).
+     - Three painted maps instead of the drawn lines: Sturmfels from inside, the Storm Lake, the land. The one the
+       character is on is open. Red: where they are. Red ring: one way from here. Dark: further. Pale: not been there yet.
+       A tap writes the sentence ("Ich gehe in die Bibliothek."); "Show large" fills the screen. `maps` in `content.yaml`;
+       the places the game invents stay in the list below the map.
+     - Known places are on the map from the start; a place marked `secret` (Sealed Stacks, Old Wing) only once the
+       character was there or stood where the way to it begins.
+     - All 40 written places and all 22 of the cast have a photograph that ships with the game and is shown before
+       ComfyUI's; a switch in the engine room turns that round. ComfyUI goes on painting whoever and whatever the game
+       invents, in the same look. Pictures it painted earlier are kept.
+     - Six places move for four seconds, silently and in a loop, when the character arrives (`static/filme`). Less motion
+       on the device, or the switch in the engine room, leaves the still picture. Films are sent in parts (HTTP Range),
+       without which Safari shows none.
+     - Found on the way: "nach Wolfsrode", "nach Dornwacht" and "in den Rabenforst" were no places to the code, because
+       their names carry no other German word. An own `content.yaml` from before gets the shipped maps.
+
+346. **Paint this scene** (visuals through the author's own ComfyUI). Under a turn, where a ComfyUI address is set: one
+     tap and it paints that moment, beside play. The words come from the save, without a call to the language model: the
+     place, the light by the hour, up to three people named in the turn with their looks, the character from behind, and
+     what the narration shows without its spoken words. The prompt is in the engine room, the pictures too.
+
+347. **The engine room shows how each turn went** (the author: communication between agent and engine). A page of its own,
+     nothing in play: for every turn the player's words, what the storyteller was given to read (as bars, and word for
+     word when unfolded), each change it proposed with what the engine made of it (taken over, the die decides, refused,
+     no effect), what the engine did on its own from the player's words and the rules, what the storyteller is told next
+     turn, and time, tokens and cost. Put together from the save and the log when the page is opened (`insight.py`); the
+     turn itself is not changed by it. Turns older than the log keeps show the engine's part only.
+
+348. **What the page of turns turned up.** Extends 258, 335 and 336. Eight real turns read on the new page (347) showed three
+     where story and state drifted apart, each measured again after the change with DeepSeek v4 Flash:
+     - Taking a thing: the story pocketed the oldest book of the Sealed Stacks, the pack stayed empty (0 of 2). Indoors
+       everything belongs to someone, so words that take a thing get a roll, asked for like magic (2 of 3; a reply without one
+       still counts, and says that nothing went into the pack). Outdoors a trifle is simply picked up (`pick_up`): one a turn,
+       a Pfennig at most; the code adds it when the reply forgets (3 of 3).
+     - Calling someone by name who is not in the room: Weil stood in the door while the game had him in the library. Now nobody
+       answers and nobody walks (3 of 3); "Ich frage Weil" still goes to him when he is near (336).
+     - An appointment with someone who is elsewhere is not made; a letter or note still may ask for it.
+
+349. **Faces for people without a name** (the author: use Higgsfield for characters). Extends 271 and 345. The storyteller marks
+     speakers by what they are ("die Bäckerin"), and they had an empty frame. 19 trades now have a photograph
+     (`static/bilder/amt-<trade>.webp`, words in `trades.py`); the same trade has the same face everywhere. Someone called
+     young, another or a second one keeps the empty frame, and so does "die Wirtin", who may be Johanna Harms. Whoever has
+     a name of their own is still painted by the author's ComfyUI (302).

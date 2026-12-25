@@ -70,9 +70,9 @@ DE: dict[str, str] = {
     "Data": "Daten",
     "Notes for Claude ({n})": "Notizen für Claude ({n})",
     "What the model is told.": "Was das Modell gesagt bekommt.",
-    ("Portraits and places painted by your ComfyUI while you\nplay (<a href=\"/werkstatt/regeln#rule.comfy_url\">its "
+    ("Portraits, places and scenes painted by your ComfyUI while you\nplay (<a href=\"/werkstatt/regeln#rule.comfy_url\">its "
      "address</a>: {address}).\n<a href=\"/werkstatt/bilder\">The pictures painted so far</a>."):
-        ("Porträts und Orte, die dein ComfyUI malt, während du\nspielst (<a "
+        ("Porträts, Orte und Szenen, die dein ComfyUI malt, während du\nspielst (<a "
          "href=\"/werkstatt/regeln#rule.comfy_url\">seine Adresse</a>: {address}).\n<a "
          "href=\"/werkstatt/bilder\">Die bisher gemalten Bilder</a>."),
     "not set, so no pictures": "nicht gesetzt, also keine Bilder",
@@ -119,16 +119,20 @@ DE: dict[str, str] = {
     "No address set.": "Keine Adresse gesetzt.",
     "Paint again": "Neu malen",
     ("After every turn the game asks your ComfyUI for whoever is there and the place, if they have no picture yet. "
-     "It never\nwaits for it: a picture shows from the turn after it is done. Portraits made by hand in the code's "
-     "folder win over\npainted ones."):
+     "It never\nwaits for it: a picture shows from the turn after it is done. The written people and places\ncome with "
+     "fixed pictures; <a href=\"/werkstatt/regeln#rule.own_pictures_first\">a switch</a> lets your ComfyUI paint them "
+     "too."):
         ("Nach jedem Zug bittet das Spiel dein ComfyUI um ein Bild von allen Anwesenden und vom Ort, wenn sie noch "
-         "keines haben.\nEs wartet nie darauf: Ein Bild erscheint ab dem Zug, nachdem es fertig ist. Von Hand "
-         "gemachte Porträts im Ordner des\nCodes haben Vorrang vor gemalten."),
+         "keines haben.\nEs wartet nie darauf: Ein Bild erscheint ab dem Zug, nachdem es fertig ist. Die festen Figuren "
+         "und Orte\nbringen ihre Bilder mit; <a href=\"/werkstatt/regeln#rule.own_pictures_first\">ein Schalter</a> lässt "
+         "dein ComfyUI auch sie malen."),
+    "In play the fixed picture is shown.": "Im Spiel ist das feste Bild zu sehen.",
     "Waiting: {waiting}. Painted since the start: {painted}.":
         "Wartend: {waiting}. Seit dem Start gemalt: {painted}.",
     "Last problem: {problem}": "Letztes Problem: {problem}",
     "People ({n})": "Leute ({n})",
     "Places ({n})": "Orte ({n})",
+    "Scenes ({n})": "Szenen ({n})",
     "A whole number, please.": "Bitte eine ganze Zahl.",
     "A single name.": "Ein einzelner Name.",
     "English or German.": "Englisch oder Deutsch.",
@@ -191,6 +195,13 @@ DE: dict[str, str] = {
     "The text ComfyUI paints a place from: {name}, {within} (the larger place it belongs to) and {description}.":
         ("Der Text, nach dem ComfyUI einen Ort malt: {name}, {within} (der größere Ort, zu dem er gehört) und "
          "{description}."),
+    "A scene": "Eine Szene",
+    ("The text ComfyUI paints a moment from, when you choose Paint this scene under a turn: {place}, {description} (of "
+     "the place), {light} (by the hour), {people} (up to three who are named in it, with their looks), {character} "
+     "(yours) and {moment} (the narration without the spoken words)."):
+        ("Der Text, nach dem ComfyUI einen Moment malt, wenn du unter einem Zug „Szene malen“ wählst: {place}, "
+         "{description} (des Orts), {light} (nach der Uhrzeit), {people} (bis zu drei, die darin genannt sind, mit ihrem "
+         "Aussehen), {character} (deine Figur) und {moment} (die Erzählung ohne die gesprochenen Worte)."),
     "The ComfyUI workflow": "Der ComfyUI-Workflow",
     ("ComfyUI's API format (in ComfyUI: Workflow, Export (API)), pasted whole. Placeholders: \"{prompt}\" in the "
      "text node, and \"{seed}\", \"{width}\", \"{height}\", \"{out_width}\", \"{out_height}\" as whole values. The "
@@ -252,6 +263,15 @@ DE: dict[str, str] = {
      "does not reach Tailscale addresses). Empty: no pictures."):
         ("Wo das Spiel Bilder anfragt, z. B. http://192.168.1.179:8188 (der PC im Heimnetz; die Synology erreicht "
          "keine Tailscale-Adressen). Leer: keine Bilder."),
+    "Your ComfyUI's pictures first": "Bilder deines ComfyUI zuerst",
+    ("The written people and places come with fixed pictures. On: your ComfyUI paints them too, and its picture is shown "
+     "instead as soon as there is one. Off: ComfyUI paints only who and what the game invented."):
+        ("Die festen Figuren und Orte bringen Bilder mit. An: Dein ComfyUI malt sie auch, und sein Bild wird gezeigt, "
+         "sobald es da ist. Aus: ComfyUI malt nur, was das Spiel erfunden hat."),
+    "Moving places": "Bewegte Orte",
+    ("A few places move silently when the character arrives. A device set to less motion shows the still picture anyway."):
+        ("Einige Orte bewegen sich lautlos, wenn die Figur ankommt. Ein Gerät mit der Einstellung „Bewegung reduzieren“ "
+         "zeigt trotzdem das Standbild."),
     "Portrait size (pixels)": "Porträtgröße (Pixel)",
     "The side of a portrait as kept.": "Die Seitenlänge eines Porträts, wie es gespeichert wird.",
     "Place picture width (pixels)": "Breite eines Ortsbilds (Pixel)",

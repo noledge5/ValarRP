@@ -369,6 +369,12 @@ ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|trif
                    r"(?=.*\b(?:mit\s+(?:mir|uns)|treffen|triff|verabrede\w*|kommst|gehst|kommt|geht)\b)")
 LESSONS = ("Unterricht", "nächste Stunde", "nächsten Unterricht", "Stunde", "Vorlesung")
 
+# a thing that lies there goes into the pack: "stecke es ein", "nehme das Buch aus dem Regal", "hebe die Münze auf" (348)
+TAKES = _rx(r"\b(?:stecke?\b[^.!?;]*\b(?:ein|(?:in|unter)\s+(?:meinen?|die|den)\s+(?:tasche|mantel|beutel|rucksack|umhang|gepäck|ranzen))"
+            r"|packe?\b[^.!?;]*\b(?:ein|in\s+(?:meinen?|die|den)\s+(?:tasche|beutel|rucksack|ranzen))"
+            r"|hebe?\b(?:(?!\bund\b)[^.!?;])*\bauf|nehme?\b[^.!?;]*\b(?:mit|an\s+mich|aus\s+(?:dem|der)\s+(?:regal|schrank|truhe|kiste|lade|vitrine|schublade)|vom\s+(?:tisch|boden|regal|pult)))\b")
+PICKED = re.compile(r"\b(?:[Hh]ebe?|[Nn]ehme?|[Ss]tecke?|[Pp]acke?)\s+(?:mir\s+)?(?:eine[nrms]?|ein|die|den|das)\s+(?:[a-zäöüß]+\s+){0,3}"
+                    r"([A-ZÄÖÜ][\wäöüß-]{2,})")  # the thing's own noun
 STEALS = _rx(r"\b(?:stehle?|bestehle?|klaue?|entwende|stibitze?|mopse)\b(?!\s+mich\b)")
 CHALLENGES = _rx(r"\b(?:fordere?|herausfordere?)\b[^.!?;]*\bduell\b")
 NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")

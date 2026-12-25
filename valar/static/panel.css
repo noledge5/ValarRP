@@ -109,3 +109,76 @@ a.gross{display:block;flex:none;line-height:0;cursor:zoom-in}
 dialog.bild-gross{padding:0;border:0;background:transparent;max-width:94vw;max-height:94vh;overflow:visible;cursor:zoom-out}
 dialog.bild-gross::backdrop{background:rgba(0,0,0,.8)}
 dialog.bild-gross img{display:block;width:min(94vw,48rem);max-height:94vh;height:auto;object-fit:contain;border-radius:.4rem;box-shadow:0 .5rem 2rem rgba(0,0,0,.5)}
+
+/* Decision 345: painted maps with the places on them; places that move */
+.karten-blatt{margin:.4rem 0;border:1px solid var(--linie);border-radius:.4rem;overflow:hidden}
+.karten-blatt>summary{cursor:pointer;padding:.5rem .7rem;font:700 1rem/1.3 var(--sans)}
+.karten-blatt[open]>summary{border-bottom:1px solid var(--linie)}
+.karten-rahmen{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.karte.gemalt{min-width:40rem;margin:0;border:0;background:#e9dcc0}
+.karte.gemalt circle{fill:#f6ecd6;stroke:#2b2119;stroke-width:2.2px}
+.karte.gemalt text{fill:#2b2119;stroke:#f6ecd6;stroke-width:4px}
+.karte.gemalt .tipp{fill:transparent;stroke:none}
+.karte.gemalt .geht{cursor:pointer}
+.karte.gemalt .karte-ziel circle:not(.tipp){stroke:#9c1c1c;stroke-width:3px}
+.karte.gemalt .karte-hier circle:not(.tipp){fill:#9c1c1c;stroke:#5d0f0f}
+.karte.gemalt .karte-hier text{fill:#9c1c1c}
+.karte.gemalt .fremd{opacity:.86}.karte.gemalt .fremd text{font-weight:500}
+.karte.gemalt .geht:hover circle:not(.tipp),.karte.gemalt .geht:focus circle:not(.tipp){fill:#e6b9a6}
+.karte.gemalt .geht:focus{outline:none;opacity:1}
+.karte.gemalt .pfad{fill:none;stroke:#f6ecd6;stroke-width:4.5px;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.75}
+.karte.gemalt .pfad.innen{stroke:#5a4632;stroke-width:2px;stroke-dasharray:5 5;opacity:1}
+a.bewegt{position:relative;max-width:640px;margin:0 auto 1.2em}
+a.bewegt .kapitel-bild{margin:0}
+a.bewegt video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:4px;opacity:0;transition:opacity .6s}
+a.bewegt video.da{opacity:1}
+.karten-blatt>button{display:block;margin:.4rem .6rem .5rem auto}
+dialog.karte-gross{padding:0;border:0;max-width:none;max-height:none;width:min(96vw,calc(94dvh*1.338));background:transparent;margin:auto}
+dialog.karte-gross::backdrop{background:rgba(0,0,0,.8)}
+dialog.karte-gross .karten-rahmen{border-radius:.4rem;max-height:94dvh;overflow:auto}
+@media (max-width:860px){dialog.karte-gross{width:100vw}
+  dialog.karte-gross .karte.gemalt{width:auto;min-width:0;height:82dvh}}
+/* the faces of decision 345 are photographed from further away: closer in the small round picture */
+.gesicht{border-radius:50%;overflow:hidden;border:1px solid var(--linie)}
+.erzaehlung .gesicht .bild{border:0;transform:scale(1.35);transform-origin:50% 22%}
+.szene{margin:.5rem 0 .8rem}
+.szene form{display:flex;justify-content:flex-end}
+.szene form button{border:0;background:none;color:var(--blass);font:500 .82rem/1.4 var(--sans);padding:.4rem}
+.szene form button:hover{color:var(--rot)}
+.szene[data-wartet] p{padding:1.6rem 1rem;text-align:center;border:1px dashed var(--linie);border-radius:.4rem}
+/* decision 347: how a turn went, as a line of stations */
+.werk-zuege{padding:.6rem .8rem;border:1px solid var(--linie);border-radius:.3rem}
+.werk-zuege a{font-weight:700}
+.fluss{margin:1.4rem 0;padding-top:.8rem;border-top:1px solid var(--linie);font-family:var(--sans)}
+.fluss ol,.fluss ul{list-style:none;margin:0;padding:0}
+.station{position:relative;padding:0 0 1rem 1.7rem}
+.station::before{content:"";position:absolute;left:.4rem;top:.42rem;width:.75rem;height:.75rem;border-radius:50%;
+  background:var(--papier-hell);border:2px solid var(--blass);z-index:1}
+.station::after{content:"";position:absolute;left:calc(.4rem + 6px);top:.6rem;bottom:-.5rem;width:2px;background:var(--linie)}
+.station:last-child::after{display:none}
+.station.st-du::before{background:var(--rot);border-color:var(--rot)}
+.station.st-prueft::before,.station.st-selbst::before{border-radius:2px;background:var(--tinte);border-color:var(--tinte)}
+.station.st-schlecht::before{border-color:var(--rot)}
+.fluss h3{margin:0;font:700 1rem/1.5 var(--sans)}
+.fluss h3 small{font-weight:500;color:var(--blass)}
+.fluss h4{margin:.8rem 0 .2rem;font:600 .85rem/1.4 var(--sans)}
+.station>p{margin:.1rem 0}
+.station details{margin:.15rem 0;font-size:.9rem}
+.station summary{cursor:pointer;color:var(--rot);padding:.2rem 0}
+.fluss-liste li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.2rem 1.2rem;padding:.4rem 0;border-top:1px solid var(--linie)}
+.fluss-liste li:first-child{border-top:0}
+.fluss-urteil span:not(.fluss-zeichen),.st-selbst li span{display:block;color:var(--blass);font-size:.9rem}
+.fluss-urteil .fluss-zeichen{display:inline-block;width:1.2em;font-weight:700}
+.f-taken .fluss-zeichen{color:var(--gruen)}.f-refused .fluss-zeichen{color:var(--rot)}
+.f-nothing .fluss-urteil b{font-weight:500;color:var(--blass)}
+.st-selbst li,.st-schlecht ul li{padding:.25rem 0}
+.fluss-balken{border-collapse:collapse;width:100%;max-width:34rem;margin:.3rem 0}
+.fluss-balken th{font-weight:500;text-align:left;padding:.15rem .6rem .15rem 0;width:42%}
+.fluss-balken td{padding:.15rem 0}
+.fluss-balken td:last-child{width:3.4rem;text-align:right;font-variant-numeric:tabular-nums}
+.fluss-balken svg{display:block;width:100%;height:.6rem}
+.fluss-balken rect{fill:var(--blass)}
+.fluss-zahlen{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin:1rem 0;font-family:var(--sans)}
+.fluss-zahlen p{margin:0;color:var(--blass)}
+.fluss-zahlen b{display:block;font-size:1.5rem;line-height:1.2;color:var(--tinte)}
+@media (max-width:860px){.fluss-liste li{grid-template-columns:1fr}.fluss-zahlen{display:grid;grid-template-columns:1fr 1fr}}

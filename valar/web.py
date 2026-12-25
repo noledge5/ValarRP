@@ -46,7 +46,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, journal, keys, llm, pictures, queries, rewind, rules, speech, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -59,6 +59,7 @@ MAX_BODY = 64 * 1024
 MAX_FIELDS = 100
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 REQUEST_ID = re.compile(r"^web-[0-9a-f]{32}$")
+PICTURE_KEY = re.compile(r"[a-z0-9_\-]{1,60}")  # a file name in DATEN/bilder
 NOTICES = {
     "schluessel": "Key saved.",
     "geloescht": "Key deleted.",
@@ -75,10 +76,11 @@ PLAY_NOTICES = {
     "gemeldet": "Thanks, reported.",
     "zurueck": "Taken back. Your input is in the field again: change it and send, or write something else.",
     "nichts": "There is nothing left to take back.",
+    "szene": "Your ComfyUI is painting the scene. It shows on the next load.",
     "geaendert": "The story is changed. The game master goes by your version from now on.",
 }
 CSP = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self';"
+    "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self';"
     " manifest-src 'self';"
     " form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
@@ -94,7 +96,9 @@ STATIC = {
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/panel.css": ("panel.css", "text/css; charset=utf-8"),  # decision 296
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
-} | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))}
+} | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
+    f"/karten/{p.name}": (f"karten/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "karten").glob("*.webp"))} | {
+    f"/film/{p.name}": (f"filme/{p.name}", "video/mp4") for p in sorted((STATIC_DIR / "filme").glob("*.mp4"))}  # decision 345
 FONT_CACHE = "public, max-age=604800"
 JSON_TYPE = "application/json; charset=utf-8"
 CREATION_STEPS = {"name": "Name", "attribute": "Attributes", "skills": "Skills", "ausruestung": "Starting kit", "herkunft": "Origin"}
@@ -149,6 +153,24 @@ class Response:
     cache: str = "no-store"
     download: str | None = None  # Dateiname: die Antwort ist eine Datei zum Speichern, keine Seite
     stream: Iterator[bytes] | None = None  # decision 270: server-sent events instead of a body
+    extra: tuple[tuple[str, str], ...] = ()  # more headers
+
+
+def part_of(data: bytes, content_type: str, wanted: str, cache: str) -> Response:
+    """A file, or the one part of it the browser asks for: Safari plays a video only from a server that can (345)."""
+    accepts = ("Accept-Ranges", "bytes")
+    asked = re.fullmatch(r"bytes=(\d{0,12})-(\d{0,12})", wanted.strip())
+    if asked is None or asked.groups() == ("", ""):
+        return Response("200 OK", data, content_type, cache=cache, extra=(accepts,))
+    first, last = asked.groups()
+    size = len(data)
+    start = int(first) if first else max(0, size - int(last))
+    end = min(int(last), size - 1) if first and last else size - 1
+    if start >= size or start > end:
+        return Response("416 Range Not Satisfiable", b"", content_type, cache=cache,
+                        extra=(accepts, ("Content-Range", f"bytes */{size}")))
+    return Response("206 Partial Content", data[start:end + 1], content_type, cache=cache,
+                    extra=(accepts, ("Content-Range", f"bytes {start}-{end}/{size}")))
 
 
 class HttpError(Exception):
@@ -276,7 +298,7 @@ class App:
             traceback.print_exc(file=environ.get("wsgi.errors", sys.stderr))
             message = u("Internal error. Please reload the page; the game stays in the database.")
             response = error_response("500 Internal Server Error", message, wants_json)
-        headers = [("Content-Type", response.content_type), *HEADERS, ("Cache-Control", response.cache)]
+        headers = [("Content-Type", response.content_type), *HEADERS, ("Cache-Control", response.cache), *response.extra]
         if response.location:
             headers.append(("Location", response.location))
         if response.download:
@@ -305,8 +327,17 @@ class App:
 
         if path in STATIC and method == "GET":
             name, content_type = STATIC[path]
-            cache = FONT_CACHE if content_type in ("font/woff2", "image/png") else "no-store"
-            return Response("200 OK", (STATIC_DIR / name).read_bytes(), content_type, cache=cache)
+            cache = FONT_CACHE if content_type in ("font/woff2", "image/png", "image/webp", "video/mp4") else "no-store"
+            data = (STATIC_DIR / name).read_bytes()
+            if content_type == "video/mp4":
+                return part_of(data, content_type, environ.get("HTTP_RANGE", ""), cache)
+            return Response("200 OK", data, content_type, cache=cache)
+        painted = re.fullmatch(r"/bild/szene/([a-z0-9_\-]{1,60})", path)
+        if painted and method == "GET":  # decision 346
+            picture = self.painter.picture("szenen", painted.group(1))
+            if picture is None:
+                raise HttpError("404 Not Found", "No such picture.")
+            return Response("200 OK", picture.read_bytes(), "image/webp", cache="private, max-age=604800")
         place = re.fullmatch(r"/bild/ort/([a-z0-9_\-]{1,60})", path)
         if place and method == "GET":  # decision 302: a place, painted by ComfyUI
             picture = webview.place_picture(place.group(1))
@@ -360,13 +391,16 @@ class App:
             return self.engine_room(path, method, query, form)
         if path == "/fehler" and method == "POST":
             return self.client_error(form, environ)
-        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung)?", path)
+        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung|/szene)?", path)
         if match:
             player_id, sub = match.group(1), match.group(2)
             if sub == "/verlauf" and method == "GET":
                 return self.older_story(player_id, query.get("vor"))
             if sub == "/melden" and method == "POST":
                 return self.report(player_id, form, as_json=asks_json(environ))
+            if sub == "/szene":  # decision 346
+                return (self.paint_scene(player_id, form, as_json=asks_json(environ)) if method == "POST"
+                        else self.scene_state(player_id, query.get("zug")))
             if sub == "/zurueck" and method == "POST":  # decision 275
                 return self.take_back(player_id, form)
             if sub == "/erzaehlung" and method == "POST":  # decision 275
@@ -880,7 +914,7 @@ class App:
         new_id = new_request_id()
 
         story = webview.render_story(
-            session, url, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id)
+            session, url, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id), scenes=lambda turn: self._scene(player_id, turn)
         )
         if not story:
             hint = u("Write what your character does or says.") if with_master else u("Without a game master the commands apply, e.g. look.")
@@ -980,6 +1014,39 @@ class App:
             raise HttpError("404 Not Found", u("There is no such turn."))
         return redirect(play_url(player_id) + "?ok=geaendert")
 
+    def paint_scene(self, player_id: str, form: Form, *, as_json: bool) -> Response:
+        """ComfyUI paints the moment of one turn (decision 346), beside play; the save stays as it is."""
+        turn = form.get("zug")
+        with closing(self._connect()) as conn:
+            campaign_id = self._player(conn, player_id)
+            fields = scene.fields(conn, self.content, campaign_id, player_id, turn) if PICTURE_KEY.fullmatch(turn) else None
+        if fields is None:
+            raise HttpError("404 Not Found", u("There is no such turn."))
+        if not pictures.COMFY_URL:
+            raise HttpError("409 Conflict", u("No ComfyUI address is set."))
+        self.painter.scene(turn, fields)
+        if as_json:
+            return self.scene_state(player_id, turn)
+        return redirect(play_url(player_id) + "?ok=szene")
+
+    def scene_state(self, player_id: str, turn: str) -> Response:
+        """The scene under a turn as it is now: the button, "being painted" or the picture (decision 346)."""
+        with closing(self._connect()) as conn:
+            campaign_id = self._player(conn, player_id)
+            known = conn.execute("SELECT 1 FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
+                                 (campaign_id, player_id, turn)).fetchone()
+        if known is None or not PICTURE_KEY.fullmatch(turn):
+            raise HttpError("404 Not Found", u("There is no such turn."))
+        return Response("200 OK", json.dumps({"szene": self._scene(player_id, turn), "wartet": ("szenen", turn) in self.painter.busy()},
+                                             ensure_ascii=False), JSON_TYPE)
+
+    def _scene(self, player_id: str, turn: str) -> str:
+        if not PICTURE_KEY.fullmatch(turn):
+            return ""
+        failed = self.painter.last_problem.startswith(f"szenen/{turn}:")
+        return webview.render_scene(play_url(player_id), turn, self.painter.picture("szenen", turn),
+                                    waiting=("szenen", turn) in self.painter.busy(), failed=failed)
+
     def older_story(self, player_id: str, before: str) -> Response:
         """Ältere Wechsel für das Skript, als fertiges HTML; nur gelesen."""
         if not before.isdigit():
@@ -989,7 +1056,7 @@ class App:
             with db.read_only(conn):
                 session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
                 story = webview.render_story(
-                    session, play_url(player_id), before=int(before), reports=self._reports(player_id)
+                    session, play_url(player_id), before=int(before), reports=self._reports(player_id), scenes=lambda turn: self._scene(player_id, turn)
                 )
         return Response("200 OK", json.dumps({"verlauf": story}, ensure_ascii=False), JSON_TYPE)
 
@@ -1117,14 +1184,40 @@ class App:
         if not pictures.COMFY_URL:
             return
         seen = session.look()
-        for npc in seen.npcs:  # decision 304: everyone gets a photograph, also who has a hand-made portrait
-            if self.painter.picture("leute", npc.npc_id) is None:
+
+        def wanted(kind: str, key: str, shown: Path | None) -> bool:  # decision 345: what ships is painted only on request
+            return self.painter.picture(kind, key) is None and (shown is None or webview.OWN_FIRST)
+
+        for npc in seen.npcs:
+            if wanted("leute", npc.npc_id, webview.portrait(npc.npc_id)):
                 self.painter.person(npc)
-        if webview.place_picture(seen.location_id) is None:
+        if wanted("orte", seen.location_id, webview.place_picture(seen.location_id)):
             parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
             self.painter.place(seen.location_id, seen.name, seen.description, parent.name if parent else "")
 
     # --- the engine room (decision 301) ---
+
+    def turns_page(self, query: Form) -> Response:
+        """How the turns of a character went between storyteller and engine (decision 347); only read."""
+        before = query.get("vor")
+        if before and not re.fullmatch(r"\d{1,12}", before):
+            raise HttpError("400 Bad Request", u("Invalid value."))
+        settings = self.model_settings()[0]
+        prices = {provider.model: provider for provider in settings.provider} if settings else {}
+
+        def cost(model: str, read: int, written: int) -> int | None:
+            return llm.cost_micro_eur(prices[model], read, written) if model in prices else None
+
+        with closing(self._connect()) as conn, self.journal.reading() as log:
+            players = self.players(conn)
+            player_id = query.get("figur") or insight.last_played(conn) or next(iter(players), "")
+            if player_id not in players:
+                raise HttpError("404 Not Found", u("There is no such character."))
+            with db.read_only(conn):
+                session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
+                turns, more = insight.turns(conn, log, session.campaign_id, player_id, before=int(before) if before else None)
+                body = insight_web.page(session, turns, more, players=players, cost=cost)
+        return Response("200 OK", page(u("Turns · Engine room"), body))
 
     def engine_room(self, path: str, method: str, query: Form, form: Form) -> Response:
         room = self.room
@@ -1135,10 +1228,17 @@ class App:
             return Response("200 OK", page(u("Engine room"), body))
         if path == "/werkstatt/regeln" and method == "GET":
             return Response("200 OK", page(u("Rules · Engine room"), engine_web.rules_page(room, notice=notice)))
+        if path == "/werkstatt/zuege" and method == "GET":  # decision 347
+            return self.turns_page(query)
         if path == "/werkstatt/bilder" and method == "GET":  # decision 302
             body = engine_web.pictures_page(self.painter, notice=notice, reach=_comfy_answers())
             return Response("200 OK", page(u("Pictures · Engine room"), body))
-        picture = re.fullmatch(r"/werkstatt/bild/(leute|orte)/([a-z0-9_\-]{1,60})", path)
+        picture = re.fullmatch(r"/werkstatt/bild/(leute|orte|szenen)/([a-z0-9_\-]{1,60})", path)
+        if picture and method == "GET":  # the painted one itself, also where a fixed one is shown in play (345)
+            painted = self.painter.picture(*picture.groups())
+            if painted is None:
+                raise HttpError("404 Not Found", u("There is no page here."))
+            return Response("200 OK", painted.read_bytes(), "image/webp", cache="private, max-age=604800")
         if picture and method == "POST" and form.get("aktion") in ("nochmal", "loeschen"):
             kind, key = picture.groups()
             if form.get("aktion") == "loeschen":
