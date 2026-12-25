@@ -386,7 +386,7 @@ class Vault:
                 }
                 if len(_one_line(body)) > 300:
                     problems.add(self._rel(path), "the description is cut at 300 characters")
-                if meta.get("role") in ("teacher", "student", "staff"):
+                if meta.get("role") in ("teacher", "student", "staff", "townsfolk"):
                     update["role"] = meta["role"]
             secret = secrets.get(member.npc_id)
             if secret:
@@ -495,7 +495,7 @@ class Vault:
             home = unlink(meta.get("home"))
             fields = {"name": path.stem[:60], "description": _one_line(body)[:300] or row["description"],
                       "wants": _one_line(meta.get("wants"))[:200], "fears": _one_line(meta.get("fears"))[:200]}
-            if meta.get("role") in ("teacher", "student", "staff", None):
+            if meta.get("role") in ("teacher", "student", "staff", "townsfolk", None):
                 fields["role"] = meta.get("role")
             if circle_name is not None and circle_name.casefold() in circles:
                 fields["circle"] = circles[circle_name.casefold()]

@@ -1373,3 +1373,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        purse. When their words spend money, the story is told how much they have (ten Groschen counted out of seven).
      - "Die Hand des Charakters" becomes "deine Hand", where no verb has to change.
      - From now on the author is asked before anything that changes how the game feels or tells (their word).
+
+342. **The impossible is tried, sellers ask back, the Drowned Bell has a keeper and prices are settled** (the author, asked
+     about each). Changes 335 and 336.
+     - What no body, purse or world here can do, the character truly tries, and the world answers: a fall, pain, an empty
+       hand. The storyteller neither refuses it in the character's place nor lets it succeed (rule 10 of its prompt).
+     - A seller names the price or asks back, and the player answers. Nothing is settled on "Ich kaufe" alone any more, not
+       even small change (336 is dropped). When the player's words agree or pay, the code sees that the money goes and the
+       thing is in the pack, also where the reply forgets it.
+     - The Drowned Bell is a written place in Kesselhaven, and Rieke Harms keeps it: past fifty, dry, once a smuggler, sells
+       news but never a guest. Role "townsfolk": she is no part of the school and stays at her inn. An older save gets
+       whoever was written after it began when the program starts.
+     - Usual prices stand in `content.yaml` (`prices`): beer 3 Pfennig, a meal 6, a room with breakfast 3 Groschen. The
+       storyteller reads them when the player's words spend money, and when they agree the turn after.
+     - A bare number is read in the coin the price had the turn before (eight Groschen were paid as 8 Pfennig).

@@ -201,6 +201,15 @@ class CircleDef(BaseModel):
     reputation: str = ""
 
 
+class PriceDef(BaseModel):
+    """What an everyday thing costs (decision 342), in the smallest coin."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    what: str = Field(min_length=1)
+    pennies: int = Field(gt=0)
+
+
 class CastMember(BaseModel):
     """A person the author wrote (decision 254): created with the campaign, moved by the timetable."""
 
@@ -209,7 +218,7 @@ class CastMember(BaseModel):
     npc_id: str = Field(pattern=r"^[a-z0-9_]+$")
     name: str = Field(min_length=1)
     template: str = Field(min_length=1)  # wiki page of the NPC template
-    role: Literal["teacher", "student", "staff"]
+    role: Literal["teacher", "student", "staff", "townsfolk"]  # townsfolk: not of the school, always at home (342)
     title: str = ""  # "teaches Formulae, head of Ironwind"
     description: str = Field(min_length=1, max_length=300)
     wants: str = ""
@@ -321,6 +330,7 @@ class Content(BaseModel):
     families: dict[str, FamilyDef] = {}  # decision 280
     # decision 284: a person met in play becomes cast by their template: the timetable moves them like the written ones
     template_roles: dict[str, Literal["teacher", "student", "staff"]] = {}
+    prices: tuple[PriceDef, ...] = ()  # decision 342: what everyday things cost
     # decision 298: the written places that are the college; a night spent outside them is a night away
     grounds: tuple[str, ...] = ()
 

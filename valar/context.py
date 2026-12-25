@@ -275,7 +275,8 @@ def build_context(
     away = [m for m in content.cast if m.npc_id not in present and m.npc_id not in gone]
     named = [m for m in away if _name_said(m.name, spoken)]
     parts = [f"{m.name} ({_cast_note(m, content, school_year)})" for m in named]
-    rest = [m.name for m in away if m not in named]
+    rest = [m.name for m in away if m not in named and m.role != "townsfolk"]
+    parts += [f"{m.name} ({_cast_note(m, content, school_year)})" for m in away if m not in named and m.role == "townsfolk"]
     # decision 284: the people met in play belong to the world too; those with a role at school are named with the cast
     written = {m.npc_id for m in content.cast}
     for row in conn.execute("SELECT npc_id, name, description, role, circle, location_id FROM npc"

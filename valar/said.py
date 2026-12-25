@@ -291,6 +291,10 @@ LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken
 
 SETTLES = _rx(r"\b(?:bezahle?|zahle?|begleiche?)\b(?!\s+(?:nicht|nichts|später|morgen)\b)")
 SPENDS = _rx(r"\b(?:bezahle?|zahle?|begleiche?|miete|bestelle?|kaufe?|trinkgeld)\b")
+ORDERS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|bestelle?|miete|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
+AGREES = _rx(r"^\W*(?:ja|gut|einverstanden|abgemacht|in\s+ordnung|klar|gerne?|okay|ok|passt)\b|\b(?:einverstanden|abgemacht|her\s+damit)\b"
+             r"|\bnehme?\s+(?:ich|es|sie|ihn|das|beide|alle|eins|einen)\b|\blege?\b[^.!?]*\b(?:hin|theke|tresen|münzen|geld)\b")
+REFUSES = _rx(r"\b(?:nein|nicht|kein\w*|nie|zu\s+(?:viel|teuer)|teuer|später)\b")
 BUYS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
 # "Ich kaufe Ida zwei frische Honigbonbons": how many of what (decision 336)
 _WARE = re.compile(r"\b(?:[Kk]aufe?|[Ee]rstehe|[Ee]rwerbe)\s+(?:mir\s+|dort\s+|da\s+|[A-ZÄÖÜ][\wäöüß]+\s+)?"

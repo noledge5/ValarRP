@@ -153,3 +153,84 @@ def test_the_fare_is_paid_once_whatever_the_story_names(conn):
         {"type": "pay", "amount": "2 Groschen", "to": "der Fährmann", "reason": "Überfahrt nach Kesselhaven"}]))).play(
         "t1", "Ich fahre mit der Fähre nach Kesselhaven.")
     assert status(conn).location_id == "kesselhaven" and purse(conn) == before - 2
+
+
+def test_the_seller_asks_back_and_a_no_buys_nothing(conn):  # decision 342
+    at(conn, "kesselhaven_inn", DAY)
+    before = purse(conn)
+    transport = FakeTransport(story("Sie greift nach einem Krug. [[Rieke Harms]]„Drei Pfennig. Hell oder dunkel?“"),
+                              story("Sie zuckt mit den Schultern und stellt den Krug weg."),
+                              story("Sie greift wieder zum Krug. [[Rieke Harms]]„Drei Pfennig, wie eben.“"),
+                              story("Der Krug steht vor dir, Schaum läuft über den Rand."))
+    game = teller(conn, transport)
+    game.play("t1", "Ich bestelle ein Bier.")
+    said = asked(transport)
+    assert "names the price or asks back" in said and "ein Krug Bier 3 Pfennig" in said and purse(conn) == before
+    game.play("t2", "„Nein, das ist mir zu teuer.“")
+    assert purse(conn) == before
+    game.play("t3", "Ich bestelle doch ein Bier.")
+    game.play("t4", "„Dunkel. Ja, her damit.“")
+    assert "agree to the price" in transport.requests[-1]["body"]["messages"][-1]["content"] and purse(conn) == before - 3
+
+
+def test_a_price_named_the_turn_before_keeps_its_coin(conn):  # decision 342
+    at(conn, "kesselhaven_inn", DAY)
+    before = purse(conn)
+    game = teller(conn, FakeTransport(
+        story("Sie mustert dich. [[Rieke Harms]]„Drei Groschen die Nacht.“"),
+        story("Sie steckt die Münzen ein und nickt zur Treppe.", [{"type": "pay", "amount": 3, "to": "Rieke Harms", "reason": "Zimmer"}])))
+    game.play("t1", "Ich miete ein Zimmer.")
+    game.play("t2", "Ich bezahle das Zimmer.")
+    assert purse(conn) == before - 30
+
+
+def test_the_inn_and_its_keeper(conn):  # decision 342
+    at(conn, "library", DAY)
+    transport = FakeTransport(story("Drinnen riecht es nach Rauch und nassen Netzen."))
+    teller(conn, transport).play("t1", "Ich fahre mit der Fähre nach Kesselhaven und gehe in die Versunkene Glocke.")
+    assert status(conn).location_id == "kesselhaven_inn" and "Rieke Harms" in asked(transport)
+
+
+def test_who_was_written_later_joins_an_older_save(conn):  # decision 342
+    from valar import apply
+    from valar.content import CONTENT
+    conn.execute("PRAGMA foreign_keys = OFF")
+    for table in [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]:
+        if any(column[1] == "npc_id" for column in conn.execute(f"PRAGMA table_info({table})")):
+            conn.execute(f"DELETE FROM {table} WHERE npc_id = 'harms'")
+    conn.commit()
+    apply.add_cast(conn, CONTENT)
+    apply.add_cast(conn, CONTENT)
+    assert conn.execute("SELECT location_id FROM npc WHERE npc_id = 'harms'").fetchall()[0][0] == "kesselhaven_inn"
+
+
+def test_a_drink_costs_what_was_said_the_turn_before(conn):  # decision 342
+    at(conn, "kesselhaven_inn", DAY)
+    before = purse(conn)
+    game = teller(conn, FakeTransport(
+        story("Sie wischt über das Holz. [[Rieke Harms]]„Drei Pfennig.“"),
+        story("Sie schiebt dir den Becher hin.", [{"type": "buy", "item": "Bier", "quantity": 1, "amount": 3, "seller": "Rieke Harms"}])))
+    game.play("t1", "Ich bestelle ein Bier.")
+    game.play("t2", "„Ja, das nehme ich.“")
+    assert purse(conn) == before - 3
+
+
+def test_the_innkeeper_is_paid_from_the_room_upstairs(conn):  # decision 342
+    at(conn, "kesselhaven_inn", DAY)
+    before = purse(conn)
+    game = teller(conn, FakeTransport(
+        story("[[Rieke Harms]]„Drei Groschen, mit Frühstück.“ Oben steht ein schmales Bett.", [
+            {"type": "move", "to": "Zimmer im Gasthaus", "near": "Versunkene Glocke", "new_place": "Ein schmales Bett."}]),
+        story("Sie steckt die Münzen ein und geht.", [{"type": "pay", "amount": "3 Groschen", "to": "Rieke Harms", "reason": "Zimmer"}])))
+    game.play("t1", "Ich miete ein Zimmer.")
+    assert status(conn).location_id.startswith("grown-")
+    assert not game.play("t2", "Ich bezahle das Zimmer.").corrections and purse(conn) == before - 30
+
+
+def test_the_price_is_known_when_a_seller_forgot_to_name_it(conn):  # measured: four Pfennig for a beer (342)
+    at(conn, "kesselhaven_inn", DAY)
+    transport = FakeTransport(story("[[Rieke Harms]]„Setz dich. Eins kommt.“"), story("Sie stellt den Krug hin."))
+    game = teller(conn, transport)
+    game.play("t1", "Ich bestelle ein Bier.")
+    game.play("t2", "„Dunkel, bitte. Ja, das nehme ich.“")
+    assert "ein Krug Bier 3 Pfennig" in transport.requests[-1]["body"]["messages"][-1]["content"]

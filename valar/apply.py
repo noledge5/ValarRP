@@ -94,20 +94,24 @@ def create_campaign(
         conn.execute("INSERT INTO campaign (campaign_id, seed, setting) VALUES (?, ?, ?)", (campaign_id, seed, SETTING.name))
         day, minute = 1, content.start_minute_of_day
         for member in content.cast:
-            _create_npc(conn, campaign_id, CreateNpc(
-                npc_id=member.npc_id, template_id=member.template, name=member.name, description=member.description,
-                location_id=schedule.where(content, member, day, minute), attributes=member.attributes,
-                skills=member.skills, money_pennies=member.money_pennies, wants=member.wants, fears=member.fears,
-                edges=edges_text("", member.temperament, member.lines, member.pull),  # decision 293
-            ))
-            if member.secret:
-                _set_secret(conn, campaign_id, SetSecret(npc_id=member.npc_id, text=member.secret))
+            _create_member(conn, campaign_id, member, content, day, minute)
         if own:
             conn.execute("COMMIT")
     except BaseException:
         if own:
             conn.execute("ROLLBACK")
         raise
+
+
+def _create_member(conn: sqlite3.Connection, campaign_id: str, member, content: Content, day: int, minute: int) -> None:
+    _create_npc(conn, campaign_id, CreateNpc(
+        npc_id=member.npc_id, template_id=member.template, name=member.name, description=member.description,
+        location_id=schedule.where(content, member, day, minute), attributes=member.attributes,
+        skills=member.skills, money_pennies=member.money_pennies, wants=member.wants, fears=member.fears,
+        edges=edges_text("", member.temperament, member.lines, member.pull),  # decision 293
+    ))
+    if member.secret:
+        _set_secret(conn, campaign_id, SetSecret(npc_id=member.npc_id, text=member.secret))
 
 
 def create_player(
@@ -988,6 +992,24 @@ def vault_cast(conn: sqlite3.Connection, campaign_id: str, changes: list[tuple])
     _vault_write(conn, [("UPDATE npc SET name = ?, description = ?, wants = ?, fears = ?, secret = ?"
                          " WHERE campaign_id = ? AND npc_id = ?", (*change[1:], campaign_id, change[0]))
                         for change in changes])
+
+
+def add_cast(conn: sqlite3.Connection, content: Content) -> None:
+    """At the start: someone written after a save began joins it, where they are by now (decision 342)."""
+    for campaign_id, minutes in conn.execute("SELECT campaign_id, game_minutes FROM campaign").fetchall():
+        there = {row[0] for row in conn.execute("SELECT npc_id FROM npc WHERE campaign_id = ?", (campaign_id,))}
+        new = [member for member in content.cast if member.npc_id not in there]
+        if not new:
+            continue
+        day, minute = rules.clock(minutes, content.start_minute_of_day)
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            for member in new:
+                _create_member(conn, campaign_id, member, content, day, minute)
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
 
 
 def cast_names(conn: sqlite3.Connection, content: Content) -> None:

@@ -235,6 +235,7 @@
 "Blackpine Wood": "Schwarzkiefernwald"
 "Old Watchtower": "Alter Wachturm"
 "Kesselhaven Watch House": "Wachhaus von Kesselhaven"
+"Drowned Bell": "Versunkene Glocke"
 "Sturmhagen": "Sturmhagen"
 "Guild House": "Gildenhaus"
 "The Plank Alehouse": "Bretterschänke"
@@ -275,6 +276,7 @@
 "Slick rocks below the Beast Yard where the lake throws up storm crystals after a storm; crystal hunters come here at dawn, and the water is deep a step from the edge.": "Glitschige Felsen unterhalb des Tierhofs, wo der See nach einem Sturm Sturmkristalle anspült; Kristalljäger kommen im Morgengrauen her, und einen Schritt vom Rand ist das Wasser tief."
 "Old pines on the hill above the shore, dark even at noon, with a charcoal burners' track, a spring, and things that move in the undergrowth.": "Alte Kiefern auf dem Hügel über dem Ufer, selbst mittags dunkel, mit einem Köhlerpfad, einer Quelle und Dingen, die sich im Unterholz bewegen."
 "A roofless tower on the headland north of the castle, older than the school, with a view over the whole lake and the moor behind.": "Ein dachloser Turm auf der Landzunge nördlich der Burg, älter als die Schule, mit Blick über den ganzen See und das Moor dahinter."
+"The harbour inn: low beams black with smoke, a counter made of a boat's keel, a hearth where nets hang to dry, and four narrow rooms up a creaking stair.": "Das Gasthaus am Hafen: niedrige, rauchschwarze Balken, eine Theke aus einem Bootskiel, ein Herd, über dem Netze trocknen, und vier schmale Zimmer eine knarrende Treppe hinauf."
 "A squat stone house by the harbour steps: a sergeant's table, a rack of cudgels, and behind an oak door a cell that smells of fish and old straw.": "Ein gedrungenes Steinhaus an der Hafentreppe: der Tisch eines Wachtmeisters, ein Ständer mit Knüppeln und hinter einer Eichentür eine Zelle, die nach Fisch und altem Stroh riecht."
 "The plank town by the Glasgrund, called Guldenbretter: hammering from dawn to dark, mud to the ankles, prospectors everywhere, and one stone house among the shacks.": "Die Bretterstadt am Glasgrund, Guldenbretter genannt: Hämmern vom Morgengrauen bis zur Dunkelheit, Schlamm bis zu den Knöcheln, überall Schürfer und ein einziges Steinhaus zwischen den Hütten."
 "The one stone building in Sturmhagen: the crystal guild weighs and buys here, behind a counter with a grille, and every shard needs its slip.": "Das einzige Steinhaus in Sturmhagen: Hier wiegt und kauft die Kristallgilde, hinter einem vergitterten Schalter, und jede Scherbe braucht ihren Schein."
@@ -300,6 +302,7 @@
 "Magister Konstantin Weil": "Magister Konstantin Weil"
 "Jost Moorbeck": "Jost Moorbeck"
 "Ottilie Grimm": "Ottilie Grimm"
+"Rieke Harms": "Rieke Harms"
 "Henrike Vossberg": "Henrike Vossberg"
 "Konrad Asmus": "Konrad Asmus"
 "Grete Sommerfeld": "Grete Sommerfeld"
@@ -314,7 +317,13 @@
 "Wendel Pfaff": "Wendel Pfaff"
 "Rosamund Eck": "Rosamund Eck"
 
+# prices.*.what (decision 342)
+"a mug of beer": "ein Krug Bier"
+"a plain meal": "ein einfaches Essen"
+"a room for the night, breakfast included": "ein Zimmer für die Nacht mit Frühstück"
+
 # cast.*.title
+"innkeeper of the Drowned Bell in Kesselhaven": "Wirtin der Versunkenen Glocke in Kesselhaven"
 "Rector of Sturmfels, teaches History of the Realms": "Rektorin von Sturmfels, lehrt Geschichte der Reiche"
 "teaches Formulae, head of Ironwind": "lehrt Formelkunde, Oberhaupt von Ironwind"
 "teaches Ember Arts, head of Emberhold": "lehrt Glutkunst, Oberhaupt von Emberhold"
@@ -338,6 +347,7 @@
 "first-year, wants to duel everyone": "Erstjahr, will sich mit allen duellieren"
 
 # cast.*.description
+"A broad woman past fifty with a boatman's forearms, a grey plait and a dry way of talking, who pours without looking and misses nothing": "Eine breite Frau über fünfzig mit den Unterarmen eines Bootsmanns, grauem Zopf und trockener Art, die einschenkt, ohne hinzusehen, und der nichts entgeht"
 "A tall woman of sixty with iron-grey braids, a scar of storm-burn across one hand, and a voice that fills the hall without rising": "Eine große Frau von sechzig Jahren mit eisengrauen Zöpfen, einer Sturmbrandnarbe quer über einer Hand und einer Stimme, die die Halle füllt, ohne laut zu werden"
 "A broad, red-bearded man in a duelling coat, loud and jovial in front of a class and a different man behind a closed door": "Ein breiter, rotbärtiger Mann im Duellrock, laut und jovial vor der Klasse und ein anderer Mensch hinter verschlossener Tür"
 "Elegant and sharp-tongued, with gloves she never takes off, a ring for every city of the League, and a smile she keeps while she cuts": "Elegant und scharfzüngig, mit Handschuhen, die sie nie auszieht, einem Ring für jede Stadt der Liga und einem Lächeln, das sie behält, während sie austeilt"

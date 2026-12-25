@@ -417,7 +417,7 @@ def test_a_purchase_takes_the_money_and_fills_the_pack(conn):  # decision 335
     transport = FakeTransport(story("[[der Gerber]]„Zwei Groschen.“ Du zahlst und steckst die Handschuhe ein.", [
         {"type": "buy", "item": "Lederhandschuhe", "quantity": 1, "amount": 2, "seller": "der Gerber"}]))
     teller(conn, transport).play("t1", "Ich kaufe ein Paar Lederhandschuhe.")
-    assert "The player's words buy something" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert "The player's words ask to buy or order something" in transport.requests[0]["body"]["messages"][1]["content"]
     assert purse(conn) == before - 20 and pack(conn)["lederhandschuhe"] == 1
     conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'eck'")
     teller(conn, FakeTransport(story("Rosamund zieht sie an und nickt.", [
@@ -604,14 +604,18 @@ def test_a_failed_story_waits_only_once(conn):  # decision 336
 @pytest.mark.parametrize("words, offer, paid, got", [
     ("Ich kaufe zwei Honigbonbons.", "Honigbonbons sind drei Pfennig das Stück oder fünf das halbe Dutzend.", 6, 2),
     ("Ich gehe in den Laden und kaufe Ida zwei Honigbonbons.", "Zwei Honigbonbons, sagst du? Die kosten zusammen einen Groschen.", 10, 2),
-    ("Ich kaufe ein Honigbonbon.", "Acht Groschen, keinen Pfennig weniger.", 0, 0),  # dear: they ask back
-    ("Ich frage, ob ich morgen zwei Honigbonbons kaufe.", "Drei Pfennig.", 0, 0),
+    ("Ich kaufe ein Honigbonbon.", "Neun Groschen, keinen Pfennig weniger.", 0, 0),  # more than they have
     ("Ich kaufe zwei Honigbonbons.", "Ausverkauft, komm morgen wieder.", 0, 0),
 ])
-def test_a_small_purchase_is_settled_when_the_price_is_named(conn, words, offer, paid, got):  # decision 336
+@pytest.mark.parametrize("answer", ["„Ja, die nehme ich.“", "Ich bezahle.", "Einverstanden, ich lege das Geld hin."])
+def test_a_purchase_is_settled_when_the_player_agrees_to_the_price(conn, words, offer, paid, got, answer):  # 336, 342
     at(conn, "kesselhaven", DAY)
     before = purse(conn)
-    teller(conn, FakeTransport(story(f"Drinnen duftet es nach Zucker. [[die Verkäuferin]]„{offer}“"))).play("t1", words)
+    game = teller(conn, FakeTransport(story(f"Drinnen duftet es nach Zucker. [[die Verkäuferin]]„{offer}“"),
+                                      story("Sie nickt und wischt den Tresen ab.")))
+    game.play("t1", words)
+    assert purse(conn) == before and not pack(conn).get("honigbonbons")
+    game.play("t2", answer)
     assert purse(conn) == before - paid and sum(pack(conn).get(k, 0) for k in ("honigbonbon", "honigbonbons")) == got
 
 
@@ -620,8 +624,10 @@ def test_a_bought_sweet_can_be_given_away(conn):  # decision 336
     conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'kessler'")
     game = teller(conn, FakeTransport(
         story("Drinnen duftet es nach Zucker. [[die Verkäuferin]]„Drei Pfennig das Stück.“"),
+        story("Sie zählt die Münzen und reicht dir die Tüte."),
         story("Ida nimmt es und lächelt.", [{"type": "hand_over", "item": "Honigbonbon", "quantity": 1, "to": "Ida Kessler"}])))
     game.play("t1", "Ich kaufe zwei Honigbonbons.")
+    game.play("t1b", "Ich nehme sie.")
     conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'kessler'")  # her timetable called her away
     result = game.play("t2", "Ich schenke Ida ein Honigbonbon.")
     assert not result.corrections and pack(conn)["honigbonbons"] == 1
