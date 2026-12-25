@@ -207,6 +207,14 @@ locations:
     y: 1600
     wiki: lakeshore
   # decision 298: the wider Valar. The big map is written; play grows only what lies below a town.
+  kesselhaven_inn:  # decision 342
+    location_id: kesselhaven_inn
+    name: Drowned Bell
+    description: "The harbour inn: low beams black with smoke, a counter made of a boat's keel, a hearth where nets hang to dry, and four narrow rooms up a creaking stair."
+    x: 1900
+    y: -1550
+    parent_id: kesselhaven
+    indoors: true
   kesselhaven_watch:
     location_id: kesselhaven_watch
     name: Kesselhaven Watch House
@@ -358,6 +366,9 @@ routes:
   b: kesselhaven_watch
   minutes: 2
 - a: kesselhaven
+  b: kesselhaven_inn
+  minutes: 2
+- a: kesselhaven
   b: sturmhagen
   waypoints: [[3500, -9000]]
 - a: sturmhagen
@@ -496,6 +507,20 @@ detention:
   what: "Detention: scrubbing cauldrons in the Brewing Cellar under Grimm's lantern"
   points: 10
   demerits: 3
+# decision 343: a grave deed that was seen is heard by the Rector the next day
+hearing:
+  npc_id: raabe
+  location_id: storm_hall
+  start: "13:15"
+  what: "Hearing before the Rector at the high table"
+  skills: [SKILL-301, SKILL-302, SKILL-303]
+  outside: kesselhaven
+  gate: ferry_landing
+# decision 342: what everyday things cost at an inn or a stall, in Pfennig
+prices:
+- {what: a mug of beer, pennies: 3}
+- {what: a plain meal, pennies: 6}
+- {what: "a room for the night, breakfast included", pennies: 30, bed_at: [kesselhaven_inn]}
 start_player:
   player_id: test_student
   name: Test Student
@@ -746,6 +771,23 @@ cast:
   attributes: {STR: 8, DEX: 12, CON: 11, INT: 12, WIS: 15, CHA: 7}
   skills: {SKILL-304: 50, SKILL-403: 55, SKILL-404: 70, SKILL-406: 60}
   money_pennies: 90
+- npc_id: harms
+  name: "Rieke Harms"
+  pronouns: she
+  template: villager
+  role: townsfolk
+  title: "innkeeper of the Drowned Bell in Kesselhaven"
+  description: "A broad woman past fifty with a boatman's forearms, a grey plait and a dry way of talking, who pours without looking and misses nothing"
+  wants: "a full house, paid bills, and to know every piece of news on the lake before the watch does"
+  fears: "that someone digs up what she carried over the lake in her younger years"
+  temperament: "Dry, calm and hard to impress; jokes without smiling; throws a drunk out by the collar and gives him soup the next day"
+  lines: "No credit for strangers, no blades drawn under her roof; sells news for coin or for better news, but never sells a guest to the watch"
+  pull: "Likes people who pay, listen and keep their mouths shut; has no patience for boasters and rich boys"
+  secret: "For ten years she ran untaxed goods and people over the lake by night; her old boat still lies ready under nets below the inn."
+  home: kesselhaven_inn
+  attributes: {STR: 13, DEX: 11, CON: 14, INT: 12, WIS: 15, CHA: 13}
+  skills: {SKILL-302: 35, SKILL-304: 50, SKILL-401: 25}
+  money_pennies: 250
 - npc_id: vossberg
   name: "Henrike Vossberg"
   pronouns: she

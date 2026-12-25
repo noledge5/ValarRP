@@ -1354,3 +1354,67 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        notes of the vault renamed unless the author gave the name. A save takes the new names when the program starts.
      - "Die Rektorin" alone means her. "Mutter" or "Bruder" alone means nobody of the cast: that is the player's own.
      - A person is also found by title and last name ("Bruder Hartig").
+
+341. **What the story tells and what the game keeps stay the same.** 54 turns with two models on new ground (violence, lies,
+     the impossible, travel, trade), none lost; these were plain faults. Extends 256, 258, 289, 298, 316 and 336:
+     - A failed roll costs coins only where coins are in play: something to win, or money, a bet, a bribe or a trade in the
+       words. A missed stab had paid its victim 15 Pfennig, another one the whole purse. A blow never costs coins.
+     - Whoever cannot pay the ferry or the toll is told so before the story begins. The code had promised the arrival, the
+       story landed across the lake, and the character still stood in the library for the next five turns.
+     - Away from the college the character sleeps where they are, whatever the reply proposes. From a room at the inn the
+       code had taken them home over the lake, ferry fare included; so had a "Schlafkammer" the story described there. The
+       fare is paid once, whatever sum the story names for it.
+     - "Ich warte bis Mitternacht" waits until midnight, by the player's words or the reply's "00:00". With another place in
+       the same words they go there first.
+     - A move that describes a new place but names a known one nobody speaks of is a mix-up of fields: the new place under
+       "near" is meant (the inn, not the watch house), or no move at all. A stab in the hall had moved the character to the
+       court, and points, bonds and the injury were lost with it.
+     - What the player's own words pay ("Ich bezahle das Zimmer") is paid, at the price just named, once, and not beyond the
+       purse. When their words spend money, the story is told how much they have (ten Groschen counted out of seven).
+     - "Die Hand des Charakters" becomes "deine Hand", where no verb has to change.
+     - From now on the author is asked before anything that changes how the game feels or tells (their word).
+
+342. **The impossible is tried, sellers ask back, the Drowned Bell has a keeper and prices are settled** (the author, asked
+     about each). Changes 335 and 336.
+     - What no body, purse or world here can do, the character truly tries, and the world answers: a fall, pain, an empty
+       hand. The storyteller neither refuses it in the character's place nor lets it succeed (rule 10 of its prompt).
+     - A seller names the price or asks back, and the player answers. Nothing is settled on "Ich kaufe" alone any more, not
+       even small change (336 is dropped). When the player's words agree or pay, the code sees that the money goes and the
+       thing is in the pack, also where the reply forgets it.
+     - The Drowned Bell is a written place in Kesselhaven, and Rieke Harms keeps it: past fifty, dry, once a smuggler, sells
+       news but never a guest. Role "townsfolk": she is no part of the school and stays at her inn. An older save gets
+       whoever was written after it began when the program starts.
+     - Usual prices stand in `content.yaml` (`prices`): beer 3 Pfennig, a meal 6, a room with breakfast 3 Groschen. The
+       storyteller reads them when the player's words spend money, and when they agree the turn after.
+     - A bare number is read in the coin the price had the turn before (eight Groschen were paid as 8 Pfennig).
+
+343. **Grave deeds are heard by the Rector, and expulsion is not the end** (the author, asked about each).
+     - A blade drawn on someone, a serious injury or a death by the character's hand calls them before the Rector the next
+       day at 13:15 in the Storm Hall; a brawl or a theft that failed only when it is the second within 28 days. Only what
+       somebody alive saw is known, and only in the college or done to one of its people; the towns have their own watch.
+     - At the hearing the charge is read first. The player's own words are the defence; the code rolls it on the best word
+       skill, harder with three or more witnesses and on probation, easier when only the one hurt can tell. Every outcome's
+       verdict stands before the die falls: acquitted, 28 days on probation, or expelled. Whoever stays away or walks out
+       is judged without a defence.
+     - Expelled means outside: no lessons, curfew, points, summons or bed, the game goes on in Kesselhaven or further.
+       The gate is closed by day too; slipping in is a roll on Stealth, and being caught ends on the ferry.
+     - The way back: from the seventh day on the character may ask for a new hearing. Teachers and staff who like them,
+       amends to those they hurt and a questline changed since then are what gets it granted, and make its roll easier.
+     - Found on the way, measured with two models: a blow at someone who is elsewhere goes where they are, with the die;
+       "Ich töte ihn", "Ich schieße auf ihn" and the like are attacks too; "und gehe dann in die Halle" is a walk; an hour
+       that is past does not come again the same day; a story missing twice in a reply is asked for alone a third time;
+       where an outcome takes the character somewhere, the clock goes along and the story moves them no second time;
+       a thing nobody spoke of is not lost.
+     - `valar/hearing.py`; schema 38 (`charge`, `standing`, a third kind of appointment).
+
+344. **A bed at the inn is asked for and paid, and nobody pays unasked** (follows 342, measured with two models on the way
+     back to the academy).
+     - Whoever wants to sleep at an inn hears the price first; the night passes when they lie down after that, and the room
+       is paid once. Before, one slept there for nothing or for the price of a beer. `prices` says where a bed is let
+       (`bed_at`). Without enough money, or after a no, they sleep where they are, unpaid.
+     - A price somebody names in the same story in which the money would go is not paid yet, unless the player's words agree,
+       name it or pay, or the story tells the paying.
+     - A new hearing that is granted is told to the player with its day and hour, whatever the story makes of it; the
+       story sets no other appointment with the Rector in that turn.
+     - An outcome that only copies what was told before is asked for once more (measured: the verdict was never told).
+     - "Ich lege mich in der Versunkenen Glocke schlafen" and "ins Bett" mean the night.

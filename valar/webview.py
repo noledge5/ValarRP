@@ -730,6 +730,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
                 if debt.overdue else "")
         fields.append((f"debt-{n}", u("Debt"), u("{money} to {name}, due day {day}", money=rules.format_money(debt.owed),
                                                   name=debt.name, day=debt.due_day) + late))
+    if status.standing != "student":  # decision 343
+        fields.append(("standing", u("Academy"), u("on probation") if status.standing == "probation" else u("expelled")))
     if status.demerits and session.content.detention is not None:  # decision 265
         fields.append(("demerits", u("Demerits"), u("{count} of {limit} (then detention)", count=status.demerits,
                                                     limit=session.content.detention.demerits)))

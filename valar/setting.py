@@ -230,8 +230,8 @@ GERMAN_FIELDS = {
         ("names", "attitude", "*"), ("names", "wealth", "*")),
     "content.yaml": (
         ("weekdays", "*"), ("start_kits", "*", "name"), ("start_kits", "*", "description"), ("families", "*", "name"),
-        ("families", "*", "description"), ("titles", "*"), ("year", "terms", "*", "name"), ("year", "end_feast"),
-        ("detention", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
+        ("families", "*", "description"), ("titles", "*"), ("prices", "*", "what"), ("year", "terms", "*", "name"), ("year", "end_feast"),
+        ("detention", "what"), ("hearing", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
         ("timetable", "*", "what"), ("locations", "*", "name"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "name"), ("cast", "*", "title"),
         ("cast", "*", "description")),
 }

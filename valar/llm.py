@@ -411,7 +411,7 @@ class ModelClient:
     ) -> tuple[T, int]:
         conversation = list(messages)
         rest: dict | None = None  # decision 325: the reply without its story; the second call asks for that alone
-        for attempt in (1, 2):
+        for attempt in (1, 2, 3):  # the third only for a story still missing when all the rest is there (343)
             if self.ledger.spent_micro_eur(month) >= self.settings.budget.stop_eur * 1_000_000:
                 raise ModelError("budget", f"Monthly budget of {self.settings.budget.stop_eur:g} € reached.")
             answer = self._call(provider, key, month, conversation, adapter, schema_name, attempt,
@@ -420,7 +420,7 @@ class ModelClient:
                 text = _strip_fences(answer.text or "")
                 if rest is not None:
                     text = json.dumps(rest | {"text": _told(text)})
-                value = _read(adapter, text, last=attempt == 2)
+                value = _read(adapter, text, last=attempt >= 2)
             except ValidationError as error:
                 answer.log("invalid", error=_redact(_problems(error), key))
                 self.ledger.record(
@@ -430,13 +430,13 @@ class ModelClient:
                     output_tokens=answer.output_tokens,
                     outcome="invalid",
                 )
-                if attempt == 2:
+                asked, rest = rest is not None, _storyless(answer.text or "") if schema_name in STREAMED else None
+                if attempt > 1 and (asked or rest is None):
                     raise _Failed(
                         ModelError("invalid_reply", f"{provider.name}: the retry does not fit the schema either.")
                     ) from None
-                rest = _storyless(answer.text or "") if schema_name in STREAMED else None
                 if rest is not None:
-                    conversation += [{"role": "assistant", "content": json.dumps(rest, ensure_ascii=False)},
+                    conversation = list(messages) + [{"role": "assistant", "content": json.dumps(rest, ensure_ascii=False)},
                                      {"role": "user", "content": STORY_ONLY}]
                     continue
                 conversation += [

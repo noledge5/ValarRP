@@ -774,9 +774,12 @@ class Session:
                                circle=self.content.circles[effect.circle_id].name))
                 case "add_appointment":  # decision 265
                     place = self.content.locations[effect.location_id].name
-                    kind = u("Detention") if effect.kind == "detention" else u("Appointment")
+                    kind = {"detention": u("Detention"), "hearing": u("Hearing")}.get(effect.kind, u("Appointment"))
                     self.say(u("{kind}: day {day}, {time}, {place}", kind=kind, day=effect.day,
                                time=f"{effect.start // 60:02d}:{effect.start % 60:02d}", place=place))
+                case "close_charges":  # decision 343
+                    self.say({"acquitted": u("Verdict: acquitted"), "probation": u("Verdict: probation"),
+                              "expelled": u("Verdict: expelled")}[effect.verdict])
                 case "set_appointment":
                     self.say(u("Kept: {what}" if effect.status == "kept" else "Missed: {what}", what=effect.what))
                 case "add_formula":  # decision 255
@@ -1021,6 +1024,7 @@ def main(
                 apply.create_campaign(conn, CAMPAIGN)
                 say("New campaign created.")
         apply.cast_names(conn, CONTENT)
+        apply.add_cast(conn, CONTENT)
         players = {
             row["player_id"]: row["name"]
             for row in conn.execute("SELECT player_id, name FROM player WHERE campaign_id = ? ORDER BY player_id", (CAMPAIGN,))

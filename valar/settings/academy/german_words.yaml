@@ -43,7 +43,6 @@ wiki:
   wellspring: [Zirkel Wellspring]
 names:
   Hundred Steps: [Hundert Stufen]
-  Drowned Bell: [Versunkene Glocke]
   Rector: [Rektorin]
   Brother Anselm: [Bruder Anselm]
   Brother Hartig: [Bruder Hartig]
@@ -80,6 +79,7 @@ places:
   watchtower: [Alter Wachturm, Alten Wachturm, Alte Wachturm, Wachturm]
   kesselhaven: [Dorf]
   kesselhaven_watch: [Wachhaus, Wache]
+  kesselhaven_inn: [Versunkene Glocke, Glocke, Gasthaus, Wirtshaus, Gasthof, Schänke, Schankstube]
   guild_house: [Gildenhaus, Gildehaus]
   sturmhagen_alehouse: [Bretterschänke, Bierhaus]
   dornwacht_dungeon: [Kerker]

@@ -16,7 +16,9 @@ from valar.setting import PLACE_NAMES, SETTING, german_words
 GERMAN = SETTING.rules.language == "German"
 
 SPEECH = re.compile(r"[\"“”„«»][^\"“”„«»]*[\"“”„«»]")
-_END = re.compile(r"[.,;:!?\n]|\s(?:und|dann|aber|oder|während|bevor|damit)\s", re.IGNORECASE)
+_END = re.compile(r"[.,;:!?\n]|\s(?:und|aber|oder|während|bevor|damit)\s"
+                  # "und gehe dann in die Halle" is one clause (measured: they stayed where they were, 343)
+                  r"|\sdann\s(?=\w+\s+ich\b)", re.IGNORECASE)
 _PRONOUN = r"(?:ihn|ihm|ihr|sie|ihnen|euch|dich|dir)"
 # a name straight after the verb: capitalised, and not one of the nouns these verbs commonly take
 _NAME = (r"(?-i:(?!(?:Alarm|Krach|Lärm|Wurzeln?|Zeit|Holz|Funken|Wellen|Rad|Notizen|Seiten?|Sachen|Mut|Luft|Platz|Wasser"
@@ -68,12 +70,27 @@ PLAYFUL = _rx(r"\b(?:spielerisch|freundschaftlich|kumpelhaft|scherzhaft|neckend|
 HURTS = _rx(r"\b(?:gesicht|nase|zähne|magen|bauch|kehle|hals|faust|fäusten|ohrfeigen?|ohrfeigt|kinnhaken|blutig|bewusstlos|tot)\b")
 
 
+# an attack on life and limb: "Ich töte ihn", "Ich schieße auf Casimir", "Ich greife ihn mit dem Dolch an" (decision 343)
+_BLADE = r"\w*(?:messer|dolch|klinge|schwert|degen|axt|beil|speer|skalpell)s?"
+_ATTACK = _rx(rf"\b(?:töte|erschieße?|erdolche?|meuchle|attackiere|überfalle|vergifte|verletze|foltere|verstümmle|köpfe|enthaupte)\s+{_ADVERB}"
+              rf"(?:{_PRONOUN}\b|{_NAME})"
+              rf"|\b(?:steche?|schieße?|feuere?)\b[^.]*\b(?:auf|nach)\s+(?:{_PRONOUN}\b|{_NAME})"
+              rf"|\bgreife?\s+{_ADVERB}(?:{_PRONOUN}\b|{_NAME}).*\ban$|\bbringe?\b.*\bum$|\bspieße?\b.*\bauf$"
+              r"|\b(?:steche?|strecke?|metzle?)\b.*\b(?:nieder|ab)$"
+              rf"|\b(?:schneide?|schlitze?)\s+{_ADVERB}(?:{_PRONOUN}\b|{_NAME}).*\b{_BODY}\b"
+              rf"|\b(?:werfe?|schleudere?)\b.*\b{_BLADE}\s+(?:nach|auf)\b"
+              rf"|\b(?:halte?|drücke?|setze?|lege?)\b.*\b{_BLADE}\s+(?:an|auf|gegen)\s+(?:die|den|seine|ihre|seinen|ihren)\s+{_BODY}\b")
+_ATTACK_NOT = _rx(r"\b(?:nicht|nie|niemals|fast|beinahe|mich|mir|verbal|worten?|argumenten?)\b|\bzu$")
+
+
 def blow(text: str) -> bool:
     """A blow, a grope, violence done to someone."""
     text = SPEECH.sub(" , ", text)
     if _BLOW_WORDS.search(text):
         return True
     for part in clauses(text):
+        if _ATTACK.search(part) and not _ATTACK_NOT.search(part):
+            return True
         if _HIT_AT.search(part) and not re.search(r"\b(?:mir|mich)\b", part, re.IGNORECASE):
             return True
         if _KNOCK.search(part) or _GIVE_ONE.search(part):
@@ -160,8 +177,8 @@ SLEEP = _rx(r"\b(?:schlaf|schlafe|schlafen|schläft|einschlafen|einzuschlafen|be
 # sleep the character means to have now (decision 317): not the bed someone sits on, not "ich schlafe mit ihr"
 NAP = _rx(r"\b(?:einschlafen|einzuschlafen|nickerchen|schläfchen|hinlegen|hinzulegen|schlafe(?!\s+(?:mit|nicht|bei)\b)"
           r"|(?:geh|gehe|falle|fall|krieche|will|möchte|muss)\s+(?:(?!mit\b)\w+\s+){0,4}?(?:ins|zu)\s+bett(?!\s+mit\b)"
-          r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,4}?schlafen"
-          r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
+          r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,7}?schlafen"
+          r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder|(?:ins|in\s+(?:mein|das|dein))\s+bett(?!\s+(?:mit|zu|neben)\b))|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
 LOAN = _rx(r"\b(?:(?:aus|ver)?(?:leihe?|leihen|leihst|leiht|zuleihen)|auszuleihen|geliehen|borge?|borgen|kredit|darlehen|pumpe\s+(?:ihn|sie|mir)\b.*\ban)\b(?!\s+(?:ein|das)\s+buch)")
 AT_DOOR = _rx(r"\b(?:lausche?|horche?|(?:sehe|schaue|gucke|betrachte|untersuche)\b[^.!?;]*\btür|klopfe?)\b")
 ASKS = _rx(r"\b(?:frage?|erkundige|erzähle?|rede|spreche|unterhalte)\b")
@@ -289,6 +306,20 @@ LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken
 
 # --- buying, paying, meeting, the next lesson (decision 335) ---
 
+SETTLES = _rx(r"\b(?:bezahle?|zahle?|begleiche?)\b(?!\s+(?:nicht|nichts|später|morgen)\b)")
+PAYS_NOW = _rx(r"\bdu\s+(?:\w+\s+){0,3}?(?:zahlst|bezahlst|legst|gibst|reichst|schiebst|zählst|drückst|wirfst)\b"
+               r"|\b(?:zahlst|bezahlst|legst|gibst|reichst|schiebst|zählst|drückst|wirfst)\s+du\b")
+SPENDS = _rx(r"\b(?:bezahle?|zahle?|begleiche?|miete|bestelle?|kaufe?|trinkgeld)\b")
+# decision 343: the hearing
+PLEADS = _rx(r"[„“”»«\"]|\b(?:gestehe?|gebe?\s+(?:es\s+)?zu|leugne|bestreite|erkläre?|verteidige|entschuldige|sage?|schwöre?|bitte|"
+             r"flehe|bereue|schweige?|antworte)\b")
+ASKS_BACK = _rx(r"\bneue\s+anhörung\b|\bwieder(?:auf)?(?:nahme|zunehmen|genommen|nehmen|nimmt)\b|\bwieder\s+aufzu\w+|\bbegnadig\w+|\bgnadengesuch\b|"
+                r"\bzurück\s+(?:an|auf|in)\s+die\s+(?:akademie|schule)\b")
+WEAPON = _rx(r"\b\w*(?:messer|dolch|klinge|schwert|degen|axt|beil|speer|armbrust|skalpell|spieß)\w*\b|\b(?:er|nieder)?steche?\b|\b(?:er)?schieße?\b|\berdolche?\b|\benthaupte\b")
+ORDERS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|bestelle?|miete|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
+AGREES = _rx(r"^\W*(?:ja|gut|einverstanden|abgemacht|in\s+ordnung|klar|gerne?|okay|ok|passt)\b|\b(?:einverstanden|abgemacht|her\s+damit)\b"
+             r"|\bnehme?\s+(?:ich|es|sie|ihn|das|beide|alle|eins|einen)\b|\blege?\b[^.!?]*\b(?:hin|theke|tresen|münzen|geld)\b")
+REFUSES = _rx(r"\b(?:nein|nicht|kein\w*|nie|zu\s+(?:viel|teuer)|teuer|später)\b")
 BUYS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
 # "Ich kaufe Ida zwei frische Honigbonbons": how many of what (decision 336)
 _WARE = re.compile(r"\b(?:[Kk]aufe?|[Ee]rstehe|[Ee]rwerbe)\s+(?:mir\s+|dort\s+|da\s+|[A-ZÄÖÜ][\wäöüß]+\s+)?"
@@ -345,7 +376,7 @@ NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
 # --- the way to a place (decision 318) ---
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
-            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|treffe|will|möchte)\b")
+            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|reise?|treffe|will|möchte)\b")
 _LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
 _WHEN = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor)\b")
 _IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
@@ -407,6 +438,14 @@ def addresses(name: str, plain: str) -> bool:
     return False
 
 
+def not_now(plain: str) -> bool:
+    """Only spoken of: "morgen", "wenn er kommt"."""
+    return bool(_WHEN.search(plain) or _LATER.search(plain))
+
+
+MIDNIGHT = _rx(r"\b(?:warte?|bleibe?|ruhe)\b[^.!?;]*?\b(?:bis|auf)\s+(?:gegen\s+|zur?\s+)?mitternacht\b")
+STAKES = _rx(r"\b(?:bestech\w*|bestich\w*|schmier\w*|wette\w*|verwette\w*|einsatz|karten|würfeln?|würfele?|glücksspiel\w*|feilsch\w*"
+             r"|handeln|handele?|kaufen?|verkaufen?)\b")
 WAIT_UNTIL = _rx(r"\b(?:warte?|bleibe?|ruhe)\b[^.!?;]*?\bbis\s+(?:um\s+|gegen\s+)?(\d{1,2}|zwölf|elf|zehn|neun|acht|sieben|sechs|fünf|vier|drei"
                   r"|zwei|eins|ein)(?::(\d\d))?\s*uhr\b(?:\s*(\d\d)\b)?")
 

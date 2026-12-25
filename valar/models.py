@@ -218,6 +218,33 @@ class NoteDeed(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class NoteOffence(BaseModel):
+    """Something the character did that the school judges (decision 343); only the code makes it."""
+
+    model_config = _STRICT
+
+    type: Literal["note_offence"] = "note_offence"
+    kind: Literal["death", "weapon", "injury", "brawl", "theft"]
+    npc_id: str | None = None
+    text: str = Field(min_length=1, max_length=200)
+
+
+class Plead(BaseModel):
+    """The character's defence at the hearing (decision 343); only the code makes it."""
+
+    model_config = _STRICT
+
+    type: Literal["plead"] = "plead"
+
+
+class AskReturn(BaseModel):
+    """Someone expelled asks for a new hearing (decision 343)."""
+
+    model_config = _STRICT
+
+    type: Literal["ask_return"] = "ask_return"
+
+
 class SpreadWord(BaseModel):
     """The night (decision 295): what is now said of the character, held by a person, a Circle ("circle:<id>") or
     the whole school ("school"); `teller_id` is the witness who talked."""
@@ -532,6 +559,7 @@ class SubmitRoll(BaseModel):
 
 
 Action = Annotated[
+    NoteOffence | Plead | AskReturn |
     SubmitQuestItems
     | AttemptAction
     | SubmitRoll
@@ -918,7 +946,7 @@ class AddAppointment(BaseModel):
     day: int = Field(ge=1)
     start: int = Field(ge=0, le=24 * 60 - 1)
     what: str = Field(min_length=1, max_length=120)
-    kind: Literal["meeting", "detention"] = "meeting"
+    kind: Literal["meeting", "detention", "hearing"] = "meeting"
 
 
 class SetAppointment(BaseModel):
@@ -998,6 +1026,48 @@ class SetDuel(BaseModel):
     over: bool = False
 
 
+class AddCharge(BaseModel):
+    """A deed the school knows of (decision 343)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_charge"] = "add_charge"
+    kind: Literal["death", "weapon", "injury", "brawl", "theft"]
+    npc_id: str | None = None
+    text: str = Field(min_length=1, max_length=200)
+    witnesses: tuple[str, ...] = ()
+    at: int = Field(ge=0)
+    status: Literal["known", "called"]
+
+
+class CloseCharges(BaseModel):
+    """The verdict on every charge that was called (decision 343)."""
+
+    model_config = _STRICT
+
+    type: Literal["close_charges"] = "close_charges"
+    verdict: Literal["acquitted", "probation", "expelled"]
+
+
+class ReopenCharges(BaseModel):
+    """What the character was expelled for is heard again (decision 343)."""
+
+    model_config = _STRICT
+
+    type: Literal["reopen_charges"] = "reopen_charges"
+
+
+class SetStanding(BaseModel):
+    """What the character is at the school (decision 343)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_standing"] = "set_standing"
+    standing: Literal["probation", "expelled"]
+    day: int = Field(ge=1)
+    until_day: int | None = None
+
+
 class SetDemerits(BaseModel):
     """Demerits toward the next detention (decision 265), absolute."""
 
@@ -1025,7 +1095,7 @@ class Stake(BaseModel):
     type: Literal["stake"] = "stake"
     outcomes: tuple[Outcome, ...]
     effects: tuple[Annotated[AddMoney | PayMoney | AddItems | CreateCampaignPage | TakeFromNpc | EnterLocation | AwardPoints
-                             | Unlock, Field(discriminator="type")], ...]
+                             | Unlock | CloseCharges | SetStanding, Field(discriminator="type")], ...]
     label: str = Field(min_length=1)
 
     def line(self) -> str:
@@ -1213,6 +1283,7 @@ class AdjustAttribute(BaseModel):
 
 
 Effect = Annotated[
+    AddCharge | CloseCharges | ReopenCharges | SetStanding |
     RemoveItems
     | AddItems
     | AddMoney
@@ -1320,6 +1391,7 @@ RejectCode = Literal[
     "no_fare",  # decision 298
     "no_law",
     "sentenced_already", "already_agreed",
+    "no_charge", "no_hearing", "not_expelled", "hearing_set", "too_soon", "no_advocate", "not_a_student",  # decision 343
 ]
 
 

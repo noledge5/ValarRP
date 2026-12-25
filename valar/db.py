@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 37
+SCHEMA_VERSION = 38
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -213,7 +213,7 @@ CREATE TABLE IF NOT EXISTS appointment (
     day            INTEGER NOT NULL CHECK (day >= 1),
     start          INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),
     what           TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),
-    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention')),
+    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention', 'hearing')),
     status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
@@ -672,6 +672,51 @@ SCHEMA += CHAPTER
 MIGRATIONS[35] = CHAPTER
 # decision 331: a long record has a vector for each of its pieces. Vectors are made anew from the texts, nothing is lost
 MIGRATIONS[36] = "DROP TABLE IF EXISTS recall_vec;" + RECALL_VEC
+# decision 343: hearings. The appointment table is made anew, because its kinds are fixed in a CHECK
+HEARING = """
+CREATE TABLE IF NOT EXISTS standing (
+    campaign_id TEXT NOT NULL,
+    player_id   TEXT NOT NULL,
+    standing    TEXT NOT NULL CHECK (standing IN ('probation', 'expelled')),
+    since_day   INTEGER NOT NULL CHECK (since_day >= 1),
+    until_day   INTEGER,  -- the last day of a probation
+    PRIMARY KEY (campaign_id, player_id),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS charge (
+    charge_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id  TEXT NOT NULL,
+    player_id    TEXT NOT NULL,
+    kind         TEXT NOT NULL CHECK (kind IN ('death', 'weapon', 'injury', 'brawl', 'theft')),
+    npc_id       TEXT,  -- whom it was done to
+    text         TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 200),
+    witnesses    TEXT NOT NULL DEFAULT '[]',  -- npc ids, as JSON
+    game_minutes INTEGER NOT NULL CHECK (game_minutes >= 0),
+    status       TEXT NOT NULL CHECK (status IN ('known', 'called', 'appeal', 'acquitted', 'probation', 'expelled')),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+"""
+SCHEMA += HEARING
+MIGRATIONS[37] = HEARING + """
+ALTER TABLE appointment RENAME TO appointment_old;
+CREATE TABLE appointment (
+    appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    campaign_id    TEXT NOT NULL,
+    player_id      TEXT NOT NULL,
+    npc_id         TEXT,
+    location_id    TEXT NOT NULL,
+    day            INTEGER NOT NULL CHECK (day >= 1),
+    start          INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),
+    what           TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),
+    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention', 'hearing')),
+    status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+INSERT INTO appointment (appointment_id, campaign_id, player_id, npc_id, location_id, day, start, what, kind, status)
+    SELECT appointment_id, campaign_id, player_id, npc_id, location_id, day, start, what, kind, status FROM appointment_old;
+DROP TABLE appointment_old;
+"""
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

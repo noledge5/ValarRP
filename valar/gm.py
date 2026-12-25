@@ -239,6 +239,14 @@ NARRATION_FORMAT = (
     ' "attitude": "besser" oder "schlechter" oder "gleich"}], "place": "ein Satz" oder null,'
     ' "ideas": [{"kind": "handlung" oder "rede", "text": "kurz"}]}'
 )
+HEARING_TEXT = {"note_offence": "what the character did is known to the school", "plead": "the character's defence at the hearing",
+                "ask_return": "ask for a new hearing"}
+VERDICTS = {  # decision 343: what the Rector decided, for the story
+    "acquitted": "THE VERDICT: acquitted. The character stays a student; what people think of it is another matter.",
+    "probation": "THE VERDICT: the character may be a student of Sturmfels, on probation: one more grave deed and they are out.",
+    "expelled": "THE VERDICT: expelled from Sturmfels. If they were a student until now, tell the verdict, the packing, who"
+                " looks away and who does not, the last ferry, and end where they step ashore outside. Their life goes on there.",
+}
 FAILED = {"near_miss", "failure", "fumble"}
 OPENING_INPUT = "(Einstieg)"  # steht als Eingabe im Wechsel; die Seite zeigt ihn nicht als Spielerzeile
 OPENING_SEEDS = ("Ereignis", "NPC-Typ", "Brauch")  # woraus ein Einstieg entsteht (Entscheidung 218)
@@ -1134,10 +1142,12 @@ class GameMaster:
                     lines.append(f"Open now: {self.content.locations[effect.location_id].name}")
                 case "add_appointment":  # decision 265
                     place = self.content.locations[effect.location_id].name
-                    lines.append(f"{'Detention' if effect.kind == 'detention' else 'Appointment'}: day {effect.day},"
+                    lines.append(f"{effect.kind.capitalize() if effect.kind != 'meeting' else 'Appointment'}: day {effect.day},"
                                  f" {effect.start // 60:02d}:{effect.start % 60:02d}, {place}")
                 case "set_appointment":
                     lines.append(f"{'Kept' if effect.status == 'kept' else 'Missed'}: {effect.what}")
+                case "close_charges":  # decision 343
+                    lines.append(VERDICTS[effect.verdict])
                 case "set_duel":  # decision 268
                     who = self._npc_names().get(effect.npc_id, effect.npc_id)
                     lines.append(f"Duel with {who} over" if effect.over else f"Duel with {who}: {effect.wins} to {effect.losses}")
@@ -1220,6 +1230,8 @@ class GameMaster:
             case GiveMoney():
                 to = f" to {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
                 return f"give {rules.format_money(action.pennies)}{to}: {action.reason}"
+            case _ if action.type in HEARING_TEXT:  # decision 343
+                return HEARING_TEXT[action.type]
             case _:
                 return action.type
 

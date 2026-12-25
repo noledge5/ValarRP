@@ -386,7 +386,7 @@ class Vault:
                 }
                 if len(_one_line(body)) > 300:
                     problems.add(self._rel(path), "the description is cut at 300 characters")
-                if meta.get("role") in ("teacher", "student", "staff"):
+                if meta.get("role") in ("teacher", "student", "staff", "townsfolk"):
                     update["role"] = meta["role"]
             secret = secrets.get(member.npc_id)
             if secret:
