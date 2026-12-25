@@ -356,6 +356,19 @@ class GiveMoney(BaseModel):
     reason: str = Field(min_length=1, max_length=120)
 
 
+class BuyItem(BaseModel):
+    """The character buys something (decision 335): the money goes and the thing is in the pack, both or neither. `npc_id`
+    is the seller when the game knows them; `pennies` is the price of all of it."""
+
+    model_config = _STRICT
+
+    type: Literal["buy_item"] = "buy_item"
+    item: str = Field(min_length=1, max_length=60)
+    quantity: int = Field(default=1, ge=1, le=100)
+    pennies: int = Field(gt=0, le=1_000_000)
+    npc_id: str | None = Field(default=None, min_length=1)
+
+
 class MarkScarcity(BaseModel):
     """Erzählte Knappheit (Entscheidung 123): Etwas, das hier vorkommt, ist knapp oder ganz weg, für eine Zeit.
     Das Modell kann damit nur erschweren, nie erleichtern."""
@@ -557,6 +570,7 @@ Action = Annotated[
     | SpreadWord
     | CloseNight
     | BorrowMoney
+    | BuyItem
     | Sentence,
     Field(discriminator="type"),
 ]
@@ -1302,7 +1316,7 @@ RejectCode = Literal[
     "bad_loan",  # decision 297
     "no_fare",  # decision 298
     "no_law",
-    "sentenced_already",
+    "sentenced_already", "already_agreed",
 ]
 
 

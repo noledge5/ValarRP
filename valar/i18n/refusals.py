@@ -13,6 +13,7 @@ WHAT = {
     "receive_gift": "ein Geschenk von {who}",
     "give_item": "{item} übergeben",
     "give_money": "{money} bezahlen",
+    "buy_item": "{item} kaufen",
     "borrow_money": "{money} von {who} leihen",
     "give_points": "Punkte von {who}",
     "duel": "ein Duell",
@@ -29,6 +30,7 @@ WHAT = {
 
 WHY = {
     "already_following": "schon dabei",
+    "already_agreed": "schon verabredet",
     "already_gone": "schon fort",
     "already_in_circle": "schon in einem Zirkel",
     "bad_appointment": "zu weit weg oder zu viele Verabredungen",

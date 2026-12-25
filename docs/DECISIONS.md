@@ -1284,3 +1284,20 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A written place under a longer name ("Alter Flügel (zugemauert)") is that place and grows no second one without its
        lock.
      - Who only listens at a locked door rolls for no lock.
+
+335. **Buying, and four more gaps of the played week.** Nothing in the game could buy: money went by `pay`, and a thing came
+     only from someone the game knew. Extends 252, 258, 265 and 297:
+     - `buy` (item, quantity, whole price, seller): the money goes and the thing is in the pack, both or neither. No roll,
+       no `pay` beside it. A known ware costs at least its value. A price without a coin is meant in the everyday coin
+       (Groschen), unless the story names the smallest one. Counts in words are read ("zwei Groschen").
+     - The ferry is paid once: the code charged it and the reply paid it again.
+     - "I go to class" means the next lesson of the day: the code waits for its bell.
+     - Whoever asks someone for a later meeting: the task asks for the appointment if they agree. The same meeting said
+       again is kept once.
+     - Who is quits with a lender is not paid again for asking so. The one looked for is met where they are, not in a room
+       the reply made up. A speaker's mark behind the words goes before them.
+     - Tried with two models, five times each, before the last touches: to class 10 of 10 at the bell; the meeting kept
+       wherever Mistral's Lene agreed and twice of three with DeepSeek; a thing bought and in the pack in 12 of 20 turns,
+       the rest mostly sellers who asked back or did not have it.
+     - Tried and dropped: a line that asks for another beginning than the last three stories. Repeated runs of four words
+       went from 6.6 to 5.6 percent in twenty turns with Mistral, too little to tell from chance.

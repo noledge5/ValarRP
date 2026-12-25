@@ -7,7 +7,7 @@ import pytest
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.german.test_german_places import put, status
 from tests.helpers import FakeTransport, chat
-from valar import queries, turn_pipeline
+from valar import queries, speech, turn_pipeline
 
 
 def at(conn, place, day_minutes, circle="wardstone"):
@@ -396,3 +396,117 @@ def test_listening_at_a_locked_door_rolls_for_no_lock(conn):  # decision 334
     teller(conn, FakeTransport(story("Du legst das Ohr an die Tür. Dahinter kratzt etwas über den Stein.", [
         {"type": "move", "to": "Old Wing"}], roll=roll))).play("t1", "Ich schleiche zum Alten Flügel und lausche an der Tür.")
     assert status(conn).open_roll is None and status(conn).location_id == "sturmfels"
+
+
+def purse(conn):
+    return conn.execute("SELECT money_pennies FROM player").fetchone()[0]
+
+
+def pack(conn):
+    return dict(conn.execute("SELECT item_id, quantity FROM inventory WHERE quantity > 0").fetchall())
+
+
+def test_a_purchase_takes_the_money_and_fills_the_pack(conn):  # decision 335
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn)
+    transport = FakeTransport(story("[[der Gerber]]„Zwei Groschen.“ Du zahlst und steckst die Handschuhe ein.", [
+        {"type": "buy", "item": "Lederhandschuhe", "quantity": 1, "amount": 2, "seller": "der Gerber"}]))
+    teller(conn, transport).play("t1", "Ich kaufe ein Paar Lederhandschuhe.")
+    assert "The player's words buy something" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert purse(conn) == before - 20 and pack(conn)["lederhandschuhe"] == 1
+    conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'eck'")
+    teller(conn, FakeTransport(story("Rosamund zieht sie an und nickt.", [
+        {"type": "hand_over", "item": "Lederhandschuhe", "quantity": 1, "to": "Rosamund Eck"}]))).play(
+            "t2", "Ich gebe Rosamund die Lederhandschuhe.")
+    assert "lederhandschuhe" not in pack(conn)
+
+
+def test_a_purchase_beyond_the_purse_gives_nothing(conn):  # decision 335
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn), pack(conn)
+    result = teller(conn, FakeTransport(story("Der Händler hält dir den Umhang hin.", [
+        {"type": "buy", "item": "Seidenumhang", "quantity": 1, "amount": "90 Gulden", "seller": None}]))).play(
+            "t1", "Ich kaufe den Seidenumhang.")
+    assert (purse(conn), pack(conn)) == before and any("Seidenumhang" in line for line in result.corrections)
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_the_ferry_is_paid_once(conn, order):  # decision 335
+    at(conn, "ferry_landing", DAY)
+    before = purse(conn)
+    changes = [{"type": "move", "to": "Kesselhaven"}, {"type": "pay", "amount": "2 Pfennig", "to": "der Fährmann", "reason": "Überfahrt"}]
+    teller(conn, FakeTransport(story("Die Fähre setzt über.", changes[::order]))).play("t1", "Ich gehe nach Kesselhaven.")
+    assert status(conn).location_id == "kesselhaven" and purse(conn) == before - 2
+
+
+def test_who_is_quits_is_not_paid_again(conn):  # decision 335
+    with_wendel(conn)
+    conn.execute("UPDATE debt SET owed = 0")
+    before = purse(conn)
+    pay = [{"type": "pay", "amount": 3, "to": "Wendel Pfaff", "reason": "Schulden"}]
+    teller(conn, FakeTransport(story("Wendel nickt. „Quitt.“", pay))).play("t1", "Ich frage Wendel, ob wir jetzt quitt sind.")
+    assert purse(conn) == before
+    conn.execute("UPDATE npc SET location_id = ? WHERE npc_id = 'pfaff'", (status(conn).location_id,))
+    teller(conn, FakeTransport(story("Wendel nimmt die Münzen.", pay))).play("t2", "Ich gebe Wendel 3 Pfennig für ein Brot.")
+    assert purse(conn) == before - 3
+
+
+@pytest.mark.parametrize("words, what", [
+    ("Ich gehe in den Unterricht.", "Formelkunde"), ("Ich gehe zur nächsten Stunde.", "Formelkunde"),
+    ("Ich mache mich auf den Weg zum Unterricht.", "Formelkunde"), ("Ich gehe nicht in den Unterricht.", None),
+    ("Ich frage Ida nach dem Unterricht.", None), ("Morgen gehe ich in den Unterricht.", None),
+    ("Ich gehe in die Tierkunde.", None), ("Nach dem Unterricht gehe ich zum See.", None),
+])
+def test_to_class_means_the_next_lesson(conn, words, what):  # decision 335
+    at(conn, "library", 13 * 60 + 20)  # day 2, 07:20
+    found = teller(conn, FakeTransport())._appointment(words)
+    assert (found[0].what if found else None) == what
+
+
+@pytest.mark.parametrize("words, meets", [
+    ("Ich frage Lene, ob sie morgen Abend mit mir zum See geht.", True), ("„Triff mich heute Abend am See“, sage ich.", True),
+    ("Ich bitte Ida, sich am Samstag mit mir zu treffen.", True), ("Ich frage Ida, ob sie mit mir zum See geht.", False),
+    ("Ich frage Lene, wie morgen das Wetter wird.", False), ("Ich gehe morgen zum See.", False),
+])
+def test_who_asks_for_a_meeting(words, meets):  # decision 335
+    assert turn_pipeline._says(turn_pipeline.MEET_WORDS, "ASKS_TO_MEET", words) is meets
+
+
+def test_the_one_sought_is_met_and_not_in_a_made_up_room(conn):  # decision 335
+    at(conn, "storm_hall", DAY)
+    game = teller(conn, FakeTransport(story("In der Kammer wartet Wendel.", [
+        {"type": "move", "to": "Schuldnerkammer", "new_place": "Eine enge Kammer.", "near": "Storm Hall"}])))
+    goal = game._heads_for("Ich suche Wendel.")
+    game.play("t1", "Ich suche Wendel.")
+    assert goal is not None and status(conn).location_id == goal
+
+
+@pytest.mark.parametrize("amount, told, paid", [
+    (2, "Der Händler schiebt sie dir hin.", 20), ("zwei Groschen", "Der Händler nickt und greift hinter sich ins Regal.", 20), (2, "„Zwei Pfennig“, sagt er und hält die Hand auf.", 2),
+    ("3 Pfennig", "Der Händler nickt und greift hinter sich ins Regal.", 3), ("2", "„Zwei Groschen, keinen Pfennig weniger.“", 20),
+])
+def test_what_a_price_means(conn, amount, told, paid):  # decision 335
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn)
+    teller(conn, FakeTransport(story(told, [
+        {"type": "buy", "item": "Honigbonbon", "quantity": 1, "amount": amount, "seller": "der Händler"},
+        {"type": "pay", "amount": "2 Groschen", "to": "der Händler", "reason": "Honigbonbon"}]))).play("t1", "Ich kaufe ein Honigbonbon.")
+    assert purse(conn) == before - paid and pack(conn)["honigbonbon"] == 1
+
+
+def test_the_same_meeting_is_kept_once(conn):  # decision 335
+    at(conn, "beast_yard", DAY)
+    meet = {"type": "appointment", "who": "Lene Achterberg", "place": "Shingle Shore", "day": "tomorrow", "at": "18:00", "what": "Spaziergang"}
+    game = teller(conn, FakeTransport(story("Lene nickt und wirft Heu in die Krippe.", [meet]), story("Lene nickt noch einmal und lächelt dabei.", [meet])))
+    game.play("t1", "Ich frage Lene, ob sie morgen Abend mit mir zum See geht.")
+    result = game.play("t2", "Also abgemacht?")
+    assert conn.execute("SELECT count(*) FROM appointment").fetchone()[0] == 1 and not result.corrections
+
+
+@pytest.mark.parametrize("raw, clean", [
+    ("Er schüttelt den Kopf. ,,Laternen führ ich nicht.“", "Er schüttelt den Kopf. „Laternen führ ich nicht.“"),
+    ("Er nickt. „Frag den Schmied. Oder warte.[[der Händler]]“ Er geht.", "Er nickt. [[der Händler]]„Frag den Schmied. Oder warte.“ Er geht."),
+    ("[[Ida]]„Ja.“ Dann [[Lene]]„Nein.“", "[[Ida]]„Ja.“ Dann [[Lene]]„Nein.“"),
+])
+def test_a_mark_behind_the_words_goes_before_them(raw, clean):  # decision 335
+    assert speech.tidy(raw, "„", "“") == clean

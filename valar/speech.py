@@ -14,6 +14,8 @@ MARK = re.compile(rf"\[\[([^\[\]\n]{{1,80}})\]\]\s*(?=[{QUOTE}])")  # [[Name]]�
 ANY_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
 _STRAY = re.compile(r"(\[\[[^\[\]\n]{1,80}\]\])|\[\[|\]\]")  # a whole mark stays, half a one goes (decision 329)
 _INSIDE = re.compile(rf"(?<=[\w,;–-] )\[\[([^\[\]\n]{{1,80}})\]\](?!\s*[{QUOTE}])")  # "Drinnen sitzt [[Ida Kessler]] am Tisch"
+# "„Frag beim Hufschmied.[[der Händler]]“": the mark stands behind the words (decision 335)
+_BEHIND = re.compile(r"[„“]([^„“”\[\]\n]+?)\s*(\[\[[^\[\]\n]{1,80}\]\])[“”](?!\w)")
 _HEADING = re.compile(rf"(?:(?<=\n)|(?<=[.!?…:”“\"»] )|^)\[\[([^\[\]\n]{{1,80}})\]\](?::\s*|\s*\n?)(?=[^\s{QUOTE}\[])", re.MULTILINE)
 _SENTENCE = re.compile(r"[^.!?…]+[.!?…]+[”“\"»]?\s*|[^.!?…]+$")
 _NARRATOR = {"er", "sie", "es", "ihr", "ihre", "ihren", "ihrem", "sein", "seine", "seinen", "seinem", "du", "der", "die", "das",
@@ -29,6 +31,9 @@ def tidy(text: str, opening: str = OPENING, closing: str = CLOSING) -> str:
     spoken line of its paragraph; without one, short sentences before the narrator takes over ("Ernst? Er zögert")
     are what was said and get their quotation marks."""
     text = _STRAY.sub(lambda m: m.group(1) or "", text)
+    if opening == "„":
+        text = re.sub(r"(?<![\w,]),,(?=\w)", "„", text)
+    text = _BEHIND.sub(rf"\2{opening}\1{closing}", text)
     text = _INSIDE.sub(r"\1", text)  # a name in the middle of a sentence is no speaker (decision 324)
     text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w)", " ", text)  # "dran?“Drinnen"
     return "\n".join(_paragraph(line, opening, closing) for line in text.split("\n"))

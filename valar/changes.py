@@ -16,7 +16,6 @@ from valar.wiki import slug
 _STRICT = ConfigDict(extra="forbid", frozen=True)
 # decision 297: money as it is said ("3 Groschen"); a bare number is the smallest coin (measured: "amount": 3 meant
 # three Groschen and was read as three Pfennig)
-Money = Annotated[int, BeforeValidator(rules.parse_money)]
 
 MAX_CHANGES = 8
 MAX_TEXT = 2000
@@ -27,6 +26,24 @@ NUMBERS = {"one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5
            # a German reply counts in German (decision 310)
            "ein": 1, "eine": 1, "einen": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
            "neun": 9, "zehn": 10, "zwölf": 12}
+
+
+def _money(value):
+    """Money as it is said, the count in words too: "zwei Groschen" (decision 335)."""
+    if isinstance(value, str):
+        value = re.sub(r"[^\W\d_]+", lambda m: str(NUMBERS.get(m[0].casefold(), m[0])), value)
+    return rules.parse_money(value)
+
+
+def _price(value):
+    """A price without its coin is meant in the everyday one, as the seller says it (measured: gloves for 2 Pfennig, 335)."""
+    if len(rules.CURRENCY) > 1 and (isinstance(value, int) or (isinstance(value, str) and value.strip().isdigit())):
+        return int(value) * rules.CURRENCY[-2][1]
+    return _money(value)
+
+
+Money = Annotated[int, BeforeValidator(_money)]
+Price = Annotated[int, BeforeValidator(_price)]
 
 
 def _hours(value):
@@ -271,6 +288,17 @@ class BorrowChange(BaseModel):
     terms: Annotated[str, _cut(120)] = Field(default="", max_length=120)
 
 
+class Buy(BaseModel):
+    """The character buys something: price and thing in one change (decision 335)."""
+
+    model_config = _STRICT
+    type: Literal["buy"] = "buy"
+    item: Annotated[str, _cut(60)] = Field(min_length=1, max_length=60)
+    quantity: int = Field(default=1, ge=1, le=100)
+    amount: Price = Field(gt=0, le=1_000_000)  # the price of all of it
+    seller: str | None = Field(default=None, max_length=80)
+
+
 class SentenceChange(BaseModel):
     """The watch of the town here sentences the character (decision 298)."""
 
@@ -314,9 +342,9 @@ class DeedChange(BaseModel):
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
-          | ConditionChange | StateChange | DeedChange | BorrowChange | SentenceChange)
+          | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange,
+        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange, Buy,
         SentenceChange)  # become game turns with consequences
 
 

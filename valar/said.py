@@ -286,6 +286,16 @@ NOT_NOW = _rx(r"\b(?:nicht|nie|kein|keine|keinen|morgen|später|bald|wenn|falls|
 OWED = _rx(r"\b(?:schuld|schulden|geld|darlehen|kredit)\b")
 LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken|hineinkommen|einbrechen|hineinzukommen)\b")
 
+# --- buying, paying, meeting, the next lesson (decision 335) ---
+
+BUYS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
+PAYS = _rx(r"\b(?:zahle?|bezahle?|begleiche?|gebe?|reiche?|drücke?|schenke?|kaufe?|spendiere?|lege?|werfe?|biete?|stecke?|schiebe?)\b")
+ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|triff|kommst|gehst|kommt|geht)\b)"
+                   r"(?=.*(?:\b(?:morgen|übermorgen|heute\s+(?:abend|nacht)|nachher|später|(?:mon|diens|donners|frei|sams|sonn)tag\w*"
+                   r"|mittwoch\w*)\b|\bum\s+\w+\s+uhr\b|\bnach\s+de[mr]\s+\w+))"
+                   r"(?=.*\b(?:mit\s+(?:mir|uns)|treffen|triff|verabrede\w*|kommst|gehst|kommt|geht)\b)")
+LESSONS = ("Unterricht", "nächste Stunde", "nächsten Unterricht", "Stunde", "Vorlesung")
+
 # --- the way to a place (decision 318) ---
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
@@ -313,6 +323,12 @@ def heads_for(names: tuple[str, ...], plain: str) -> bool:
 
 _SEEK = _rx(r"\b(?:suche?|besuche?|finde?|(?:gehe?|laufe?|eile?|renne?|schlendere?|schleiche?|kehre)\s+(?:\w+\s+){0,3}?(?:zu|zum|zur))\b")
 _SEARCHED = _rx(r"\b(?:durchsuche|suche\s+(?:streit|nach\s+(?:worten|spuren|beweisen|hinweisen)))\b")
+
+
+def to_class(plain: str) -> bool:
+    """To the next lesson, whichever it is; not "after the lesson" (decision 335)."""
+    return heads_for(LESSONS, plain) and not re.search(r"\bnach\s+(?:dem|der|meine[mr])\s+(?:unterricht|stunde|vorlesung)\b",
+                                                       plain, re.IGNORECASE)
 
 
 def to_own_room(plain: str) -> bool:

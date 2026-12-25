@@ -29,6 +29,7 @@ from valar.models import (
     AddWord,
     MarkSpread,
     BorrowMoney,
+    BuyItem,
     AddDebt,
     ReduceDebt,
     OpenPlace,
@@ -440,6 +441,11 @@ def _resolve_appoint(conn: sqlite3.Connection, campaign_id: str, player_id: str,
     begins = appointment_minute(action.day, action.start, content)
     if begins <= now or begins > now + APPOINTMENT_DAYS * rules.MINUTES_PER_DAY:
         return Rejected("bad_appointment", "An appointment lies ahead, within two weeks.")
+    if action.npc_id is not None and conn.execute(  # the same meeting said again (measured: Lene twice at six, 335)
+            "SELECT 1 FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open' AND npc_id = ?"
+            " AND location_id = ? AND day = ? AND ABS(start - ?) <= 60",
+            (campaign_id, player_id, action.npc_id, action.location_id, action.day, action.start)).fetchone() is not None:
+        return Rejected("already_agreed", "That is agreed already.")
     count = conn.execute("SELECT COUNT(*) FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open'",
                          (campaign_id, player_id)).fetchone()[0]
     if count >= MAX_APPOINTMENTS:
@@ -581,6 +587,8 @@ def _resolve(
             return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
+        case BuyItem():  # decision 335
+            return _resolve_buy(conn, campaign_id, player_id, action, wiki)
         case GiveItem():
             return _resolve_give_item(conn, campaign_id, player_id, action)
         case KeepSecret():
@@ -1733,6 +1741,31 @@ def _resolve_receive_gift(
         return Rejected("nothing_to_give", f"{action.item} is worth more than {npc['name']} can give.")
     value, effects = ware
     return Accepted([*effects, TakeFromNpc(npc_id=action.npc_id, pennies=value)])
+
+
+def _resolve_buy(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: BuyItem, wiki: Wiki | None) -> Resolution:
+    """Money for a thing (decision 335). A known ware costs at least its value, so nothing is bought to be sold dearer."""
+    if action.npc_id is not None:
+        npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+        if isinstance(npc, Rejected):
+            return npc
+    has = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
+                       (campaign_id, player_id)).fetchone()
+    if has is None:
+        return Rejected("unknown_player", "There is no such character.")
+    page = campaign_wiki(conn, campaign_id, wiki or default_wiki()).pages.get(slug(action.item) or "ware")
+    known = page.game.item.value_pennies if page is not None and page.game.item is not None else None
+    price = max(action.pennies, (known or 0) * action.quantity)
+    if price > has["money_pennies"]:
+        return Rejected("not_enough_money", f"It costs {rules.format_money(price)}; the character has"
+                                            f" {rules.format_money(has['money_pennies'])}.")
+    each = max(1, price // action.quantity)
+    ware = _ware(conn, campaign_id, Gain(kind="ware", source=action.npc_id or FUND, item=action.item, pennies=each), each,
+                 f"bought for {rules.format_money(price)}", wiki)
+    if ware is None:
+        return Rejected("nothing_to_give", f"{action.item} is not to be had for that.")
+    effects = [e.model_copy(update={"quantity": action.quantity}) if e.type == "add_items" else e for e in ware[1]]
+    return Accepted([PayMoney(pennies=price, npc_id=action.npc_id), *effects])
 
 
 def _resolve_give_item(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: GiveItem) -> Resolution:
