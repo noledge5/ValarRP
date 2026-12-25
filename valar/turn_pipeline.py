@@ -822,6 +822,10 @@ class Storyteller(GameMaster):
         if first is not None:  # money for nobody here is paid where they arrive, or it was the fare (335)
             late = [c for c in hard[:first] if isinstance(c, Pay) and match(c.to, here) is None]
             hard = [c for c in hard[:first] if c not in late] + [hard[first], *late] + hard[first + 1:]
+        # on the way to supper a gift is given at the table, not before the walk (measured: "Ida is not here", 338)
+        there = [c for c in hard if isinstance(c, (HandOver, Pay)) and c.to and match(c.to, here) is None] if (
+            appointment is not None) else []
+        hard = [c for c in hard if c not in there]
         fare = 0
         # a duel agreed here and fought elsewhere: the rival goes there too (measured: he stayed behind at breakfast, 337)
         self._rival = next((match(c.with_, here) for c in hard if isinstance(c, DuelChange) and c.with_), None)
@@ -845,7 +849,8 @@ class Storyteller(GameMaster):
                 if grew.status != "accepted" or added is None:
                     out.corrections.append(t("not_happened", what=f"{t('no_place', to=action.name)} ({self._why(grew)})"))
                     continue
-                action = SneakMove(destination_id=added) if getattr(self, "_unseen", False) else Move(destination_id=added)
+                action = SneakMove(destination_id=added) if getattr(self, "_unseen", False) else Move(
+                    destination_id=added, along=self._rival)
             if action is None:
                 if problem:  # no problem: nothing was meant (a placeholder name, leaving without following)
                     out.corrections.append(t("not_happened", what=problem))
@@ -868,7 +873,7 @@ class Storyteller(GameMaster):
             if result.status == "awaiting_roll":  # the move meets a lock or the patrol: the rest waits for the die
                 out.opened = result
                 break
-            if result.status == "rejected" and result.reject_code not in ("already_there", "already_agreed"):  # going where one is: no news
+            if result.status == "rejected" and result.reject_code not in ("already_there", "already_agreed", "duel_on"):  # going where one is: no news
                 out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
             elif isinstance(change, Receive):
                 got = sum(e.pennies for e in result.effects if e.type == "take_from_npc")
@@ -892,6 +897,20 @@ class Storyteller(GameMaster):
             learning = []
         if appointment is not None and check is None and out.opened is None:
             manifest = self._keep(request_id, letter, out, appointment, manifest)
+            here, attitudes = self._here()
+            for number, change in enumerate(there if out.opened is None else (), start=len(hard) + 1):
+                action, problem = self._hard_action(change, here, failed, title)
+                if action is None:
+                    out.corrections += [t("not_happened", what=problem)] if problem else []
+                    continue
+                try:
+                    result = self._submit_step(request_id, f"{letter}x{number}", action, self._status().revision, manifest)
+                except RequestIdConflict:
+                    continue
+                manifest = None
+                out.steps.append((action, result))
+                if result.status == "rejected":
+                    out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
         elif rolling:  # the roll takes its own time; waiting first put a night's sleep before a lock (measured, 258)
             pass
         elif check is None and out.opened is None and not slept and (span or not took_time):  # decision 254: on a timetable, talk takes time too
@@ -1785,6 +1804,8 @@ class Storyteller(GameMaster):
         found = schedule.agenda(self.content, day, minute)
         if passes == "until":  # decision 256: "in the evening", "until supper"
             target = schedule.minute_of(at) if at else None
+            if target is not None and target <= minute and arrived:
+                return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""  # the way took until then: no news (338)
             if target is None or target <= minute:
                 return None, t("wait_past", at=at or "?")
             event = next((e for e in (found.now if found else ()) if e.location_id == status.location_id

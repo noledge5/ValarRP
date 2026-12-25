@@ -7,7 +7,7 @@ import pytest
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.german.test_german_places import put, status
 from tests.helpers import FakeTransport, chat
-from valar import queries, speech, turn_pipeline
+from valar import changes, queries, speech, turn_pipeline
 from valar.llm import ModelError
 from valar.web import left_a_turn
 
@@ -760,3 +760,26 @@ def test_the_patrol_takes_the_points_once(conn):  # decision 338
     result = game.roll("t2", 2)
     taken = [e.points for r in (result.turn, *result.more) for e in r.effects if e.type == "award_points"]
     assert len(taken) == 1 and taken[0] < 0
+
+
+@pytest.mark.parametrize("reply", [[], [{"type": "hand_over", "item": "Honigbonbons", "quantity": 1, "to": "Ida Kessler"}]])
+def test_a_gift_at_supper_is_given_at_the_table(conn, reply):  # decision 338
+    at(conn, "kesselhaven", DAY)
+    game = teller(conn, FakeTransport(story("Der Händler zählt sie dir in die Hand.", [
+        {"type": "buy", "item": "Honigbonbons", "quantity": 2, "amount": "4 Pfennig", "seller": "der Händler"}]),
+        story("In der Halle setzt du dich zu Ida und legst ihr ein Honigbonbon hin.", reply)))
+    game.play("t1", "Ich kaufe Honigbonbons.")
+    result = game.play("t2", "Ich gehe zurück in die Sturmhalle zum Abendessen und schenke Ida ein Honigbonbon.")
+    assert status(conn).location_id == "storm_hall" and pack(conn)["honigbonbons"] == 1 and not result.corrections
+
+
+def test_the_rival_comes_along_to_a_new_place(conn):  # decision 338
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'dornhagen'")
+    game = teller(conn, FakeTransport(story("Er zieht den Stab und nickt dir zu.", [{"type": "duel", "with": "Casimir von Dornhagen"}])))
+    game.play("t1", "Ich fordere Casimir zu einem formellen Duell heraus.")
+    game._walks_off = False
+    out = game._apply("t2", (changes.MoveTo(to="Übungshof", new_place="Ein Hof mit Sand.", near="Storm Hall"),
+                             changes.DuelChange.model_validate({"type": "duel", "with": "Casimir von Dornhagen"})), check=None)
+    where = conn.execute("SELECT location_id FROM npc WHERE npc_id = 'dornhagen'").fetchone()[0]
+    assert status(conn).duel is not None and status(conn).location_id == where != "storm_hall" and not out.corrections
