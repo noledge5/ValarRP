@@ -774,9 +774,12 @@ class Session:
                                circle=self.content.circles[effect.circle_id].name))
                 case "add_appointment":  # decision 265
                     place = self.content.locations[effect.location_id].name
-                    kind = u("Detention") if effect.kind == "detention" else u("Appointment")
+                    kind = {"detention": u("Detention"), "hearing": u("Hearing")}.get(effect.kind, u("Appointment"))
                     self.say(u("{kind}: day {day}, {time}, {place}", kind=kind, day=effect.day,
                                time=f"{effect.start // 60:02d}:{effect.start % 60:02d}", place=place))
+                case "close_charges":  # decision 343
+                    self.say({"acquitted": u("Verdict: acquitted"), "probation": u("Verdict: probation"),
+                              "expelled": u("Verdict: expelled")}[effect.verdict])
                 case "set_appointment":
                     self.say(u("Kept: {what}" if effect.status == "kept" else "Missed: {what}", what=effect.what))
                 case "add_formula":  # decision 255

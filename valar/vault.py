@@ -495,7 +495,7 @@ class Vault:
             home = unlink(meta.get("home"))
             fields = {"name": path.stem[:60], "description": _one_line(body)[:300] or row["description"],
                       "wants": _one_line(meta.get("wants"))[:200], "fears": _one_line(meta.get("fears"))[:200]}
-            if meta.get("role") in ("teacher", "student", "staff", "townsfolk", None):
+            if meta.get("role") in ("teacher", "student", "staff", None):
                 fields["role"] = meta.get("role")
             if circle_name is not None and circle_name.casefold() in circles:
                 fields["circle"] = circles[circle_name.casefold()]

@@ -507,6 +507,15 @@ detention:
   what: "Detention: scrubbing cauldrons in the Brewing Cellar under Grimm's lantern"
   points: 10
   demerits: 3
+# decision 343: a grave deed that was seen is heard by the Rector the next day
+hearing:
+  npc_id: raabe
+  location_id: storm_hall
+  start: "13:15"
+  what: "Hearing before the Rector at the high table"
+  skills: [SKILL-301, SKILL-302, SKILL-303]
+  outside: kesselhaven
+  gate: ferry_landing
 # decision 342: what everyday things cost at an inn or a stall, in Pfennig
 prices:
 - {what: a mug of beer, pennies: 3}

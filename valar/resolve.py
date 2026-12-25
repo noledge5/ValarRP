@@ -1,10 +1,11 @@
 """Resolver: lesen den Zustand und geben Effekte zurück. Sie schreiben nie."""
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import places, rules, schedule
+from valar import hearing, places, rules, schedule
 from valar.content import CastMember, Content, ThreadDef, edges_text
 
 def own_key(player_id: str) -> str:
@@ -14,6 +15,10 @@ def own_key(player_id: str) -> str:
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
+    AskReturn,
+    CloseCharges,
+    NoteOffence,
+    Plead,
     Action,
     AddCondition,
     AddDeed,
@@ -206,22 +211,26 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
                                    start=schedule.minute_of(detention.start), what=detention.what, kind="detention")]
         else:
             out.append(SetDemerits(demerits=count))
-    before = player["location_id"]
-    after = next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), before)
+    before = content.anchor(player["location_id"])  # a corner grown off the place is the place (343)
+    after = content.anchor(next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), before))
     for row in conn.execute(
         "SELECT appointment_id, npc_id, location_id, day, start, what, kind FROM appointment"
         " WHERE campaign_id = ? AND player_id = ? AND status = 'open'", (campaign_id, player_id)
     ).fetchall():
         begins = appointment_minute(row["day"], row["start"], content)
         ends = begins + APPOINTMENT_MINUTES
-        place = row["location_id"]
+        place = content.anchor(row["location_id"])
         on = lambda minute: begins - APPOINTMENT_EARLY <= minute < ends  # noqa: E731
         if (before == place and on(now)) or (after == place and on(then)) or (
                 before == place == after and now < begins and then >= ends):
             out.append(SetAppointment(appointment_id=row["appointment_id"], status="kept", what=row["what"]))
         elif then >= ends:
             out.append(SetAppointment(appointment_id=row["appointment_id"], status="missed", what=row["what"]))
-            if row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
+            if row["kind"] == "hearing":  # nobody spoke for them (decision 343)
+                out += hearing.judged_away(conn, campaign_id, player_id, content, rules.clock(then, content.start_minute_of_day)[0])
+            elif row["kind"] == "detention" and hearing.expelled(conn, campaign_id, player_id):
+                pass
+            elif row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
                 out.append(AwardPoints(circle_id=player["circle"], points=-2 * detention.points,
                                        reason=u("missed detention")))
             elif row["npc_id"]:
@@ -230,6 +239,9 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
                 attitude = bond["attitude"] if bond else 0
                 out.append(SetBond(npc_id=row["npc_id"], attitude=max(-2, attitude - 1),
                                    text=u("Waited in vain for the character: {what}", what=row["what"])[:200]))
+    if after != before and hearing.in_session(conn, campaign_id, player_id, content) and not any(
+            isinstance(e, CloseCharges) for e in effects):  # they walked out of the hearing
+        out += hearing.judged_away(conn, campaign_id, player_id, content, rules.clock(then, content.start_minute_of_day)[0])
     return out
 
 
@@ -240,7 +252,7 @@ def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: 
            check: CheckResult | None) -> list[Effect]:
     """Marks (decision 266): a roll during a class or exam where it is held counts for its subject; being there marks
     the class attended, and a class that ends without the character marks them absent (an exam missed scores 0)."""
-    if not content.timetable:
+    if not content.timetable or hearing.expelled(conn, campaign_id, player_id):  # no student, no marks (343)
         return []
     player = conn.execute("SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?",
                           (campaign_id, player_id)).fetchone()
@@ -511,6 +523,11 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         if appointment_minute(row["day"], row["start"], content) - APPOINTMENT_EARLY <= now + minutes
         < appointment_minute(row["day"], row["start"], content) + APPOINTMENT_MINUTES
     }
+    if content.hearing is not None and content.hearing.npc_id in meeting \
+            and meeting[content.hearing.npc_id] == content.hearing.location_id:  # those it was done to are heard too (343)
+        for row in conn.execute("SELECT npc_id FROM charge WHERE campaign_id = ? AND npc_id IS NOT NULL"
+                                " AND status IN ('called', 'appeal')", (campaign_id,)):
+            meeting.setdefault(row["npc_id"], content.hearing.location_id)
     moves = []
     for member in content.cast + met_cast(content, rows.values()):
         row = rows.get(member.npc_id)
@@ -627,6 +644,12 @@ def _resolve(
             return _resolve_note_condition(conn, campaign_id, player_id, action)
         case NoteState():
             return _resolve_note_state(conn, campaign_id, player_id, action)
+        case NoteOffence():  # decision 343
+            return hearing.note_offence(conn, campaign_id, player_id, action, content)
+        case Plead():
+            return hearing.plead(conn, campaign_id, player_id, content)
+        case AskReturn():
+            return hearing.ask_return(conn, campaign_id, player_id, content)
         case NoteDeed():
             return _resolve_note_deed(conn, campaign_id, player_id, action)
         case SpreadWord():  # decision 295
@@ -872,6 +895,8 @@ def _resolve_give_points(
         return Rejected("unknown_player", "There is no such character.")
     if player["circle"] not in content.circles:
         return Rejected("unknown_circle", "The character belongs to no Circle yet.")
+    if hearing.expelled(conn, campaign_id, player_id):
+        return Rejected("not_a_student", "The character is expelled; nobody gives or takes their points.")
     member = next((m for m in content.cast if m.npc_id == action.npc_id and m.role in ("teacher", "staff")), None)
     here = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?",
                         (campaign_id, action.npc_id)).fetchone()
@@ -902,8 +927,24 @@ def _guarded_move(
         "SELECT 1 FROM unlocked WHERE campaign_id = ? AND location_id = ?", (campaign_id, gate)
     ).fetchone() is None else None
     now = _game_minutes(conn, campaign_id)
-    _, minute = rules.clock(now, content.start_minute_of_day)
+    today, minute = rules.clock(now, content.start_minute_of_day)
     circle = content.circles.get(circle_id or "")
+    out = hearing.expelled(conn, campaign_id, player_id)  # decision 343: the gate is closed to them, by day too
+    if out and content.patrol is not None and not content.away(destination) and not within and not unseen \
+            and content.anchor(destination) != content.hearing.gate and not hearing.let_in(conn, campaign_id, player_id, today):
+        place = content.locations[destination].name
+        back = content.locations[content.hearing.outside].name
+        roll = _open_roll(conn, campaign_id, player, content, skill_id=content.patrol.skill,
+                          difficulty=content.patrol.difficulty, reason=u("Slip into {place} unseen", place=place),
+                          minutes=minutes, on_success=(
+                              Stake(outcomes=SUCCEEDED, effects=(EnterLocation(location_id=destination, arrived_at=arrived_at),),
+                                    label=u("you reach {place} unseen", place=place)),
+                              Stake(outcomes=CAUGHT, effects=(EnterLocation(location_id=content.hearing.outside,
+                                                                            arrived_at=arrived_at),),
+                                    label=u("you are caught and put on the ferry to {place}", place=back))))
+        return AwaitingRoll([roll])
+    if out:
+        circle = None  # no patrol for someone with no bed here
     patrol = content.patrol if (content.patrol is not None and circle is not None and schedule.curfew(content, minute)
                                 and content.anchor(destination) != circle.common_room and not within
                                 and not unseen
@@ -1906,7 +1947,7 @@ def _resolve_note_condition(conn: sqlite3.Connection, campaign_id: str, player_i
         if npc["location_id"] != player["location_id"]:
             return Rejected("npc_not_here", "That person is not here.")
     now = _game_minutes(conn, campaign_id)
-    text = " ".join(action.text.split())
+    text = re.sub(r"\s*\(serious\)$", "", " ".join(action.text.split())) or "hurt"  # copied from the state (measured, 343)
     same = conn.execute("SELECT 1 FROM body_condition WHERE campaign_id = ? AND npc_id IS ? AND player_id = ?"
                         " AND until > ? AND lower(text) = lower(?)", (campaign_id, action.npc_id, player_id, now, text))
     if same.fetchone() is not None:
@@ -2108,7 +2149,12 @@ def _resolve_submit_roll(
         effects += _cast_effects(conn, campaign_id, player, Cast.model_validate_json(open_roll["cast_json"]),
                                  content, gained=gained)
     # Die Zeit vergeht bei jedem Ausgang (Entscheidungen 59, 60).
-    effects.append(AdvanceTime(minutes=open_roll["minutes"]))
+    # Where the outcome takes the character later than the roll lasts, the clock goes along (measured: they were on the
+    # ferry before they had left, decision 343).
+    now = _game_minutes(conn, campaign_id)
+    spent = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))  # a collapse counts its own hours
+    arrivals = [effect.arrived_at - now - spent for effect in effects if isinstance(effect, EnterLocation)]
+    effects.append(AdvanceTime(minutes=max(open_roll["minutes"], *arrivals, 0)))
 
     check = CheckResult(
         die=action.value,

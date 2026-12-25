@@ -234,3 +234,14 @@ def test_the_price_is_known_when_a_seller_forgot_to_name_it(conn):  # measured: 
     game.play("t1", "Ich bestelle ein Bier.")
     game.play("t2", "„Dunkel, bitte. Ja, das nehme ich.“")
     assert "ein Krug Bier 3 Pfennig" in transport.requests[-1]["body"]["messages"][-1]["content"]
+
+
+def test_a_condition_copied_from_the_state_is_kept_once(conn):  # measured: one broken leg was kept twice (343)
+    at(conn, "library", DAY)
+    hurt = {"type": "condition", "who": "the character", "kind": "injury", "text": "Bein gebrochen", "serious": True,
+            "hours": 48, "by_character": True}
+    game = teller(conn, FakeTransport(story("Du schlägst auf dem Boden auf.", [hurt]),
+                                      story("Du kommst kaum hoch.", [hurt | {"text": "Bein gebrochen (serious)"}])))
+    game.play("t1", "Ich springe vom Regal.")
+    game.play("t2", "Ich stehe auf.")
+    assert conn.execute("SELECT count(*) FROM body_condition").fetchone()[0] == 1

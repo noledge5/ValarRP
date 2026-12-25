@@ -15,6 +15,10 @@ from valar.setting import SETTING, other_name
 from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
+    AddCharge,
+    CloseCharges,
+    ReopenCharges,
+    SetStanding,
     AddCondition,
     AddDeed,
     AddLore,
@@ -386,6 +390,22 @@ def apply_effects(
                     conn.execute("INSERT OR REPLACE INTO duel (campaign_id, player_id, npc_id, wins, losses)"
                                  " VALUES (?, ?, ?, ?, ?)", (campaign_id, player_id, effect.npc_id, effect.wins,
                                                              effect.losses))
+            case AddCharge():  # decision 343
+                conn.execute("INSERT INTO charge (campaign_id, player_id, kind, npc_id, text, witnesses, game_minutes, status)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                             (campaign_id, player_id, effect.kind, effect.npc_id, effect.text,
+                              json.dumps(list(effect.witnesses)), effect.at, effect.status))
+            case CloseCharges():
+                conn.execute("UPDATE charge SET status = ? WHERE campaign_id = ? AND player_id = ?"
+                             " AND status IN ('called', 'appeal')", (effect.verdict, campaign_id, player_id))
+            case ReopenCharges():
+                conn.execute("UPDATE charge SET status = 'appeal' WHERE campaign_id = ? AND player_id = ?"
+                             " AND status = 'expelled'", (campaign_id, player_id))
+            case SetStanding():
+                conn.execute("INSERT INTO standing (campaign_id, player_id, standing, since_day, until_day)"
+                             " VALUES (?, ?, ?, ?, ?) ON CONFLICT (campaign_id, player_id) DO UPDATE SET"
+                             " standing = excluded.standing, since_day = excluded.since_day, until_day = excluded.until_day",
+                             (campaign_id, player_id, effect.standing, effect.day, effect.until_day))
             case SetDemerits():
                 conn.execute("UPDATE player SET demerits = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.demerits, campaign_id, player_id))

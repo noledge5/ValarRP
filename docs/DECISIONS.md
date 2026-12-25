@@ -1387,3 +1387,22 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Usual prices stand in `content.yaml` (`prices`): beer 3 Pfennig, a meal 6, a room with breakfast 3 Groschen. The
        storyteller reads them when the player's words spend money, and when they agree the turn after.
      - A bare number is read in the coin the price had the turn before (eight Groschen were paid as 8 Pfennig).
+
+343. **Grave deeds are heard by the Rector, and expulsion is not the end** (the author, asked about each).
+     - A blade drawn on someone, a serious injury or a death by the character's hand calls them before the Rector the next
+       day at 13:15 in the Storm Hall; a brawl or a theft that failed only when it is the second within 28 days. Only what
+       somebody alive saw is known, and only in the college or done to one of its people; the towns have their own watch.
+     - At the hearing the charge is read first. The player's own words are the defence; the code rolls it on the best word
+       skill, harder with three or more witnesses and on probation, easier when only the one hurt can tell. Every outcome's
+       verdict stands before the die falls: acquitted, 28 days on probation, or expelled. Whoever stays away or walks out
+       is judged without a defence.
+     - Expelled means outside: no lessons, curfew, points, summons or bed, the game goes on in Kesselhaven or further.
+       The gate is closed by day too; slipping in is a roll on Stealth, and being caught ends on the ferry.
+     - The way back: from the seventh day on the character may ask for a new hearing. Teachers and staff who like them,
+       amends to those they hurt and a questline changed since then are what gets it granted, and make its roll easier.
+     - Found on the way, measured with two models: a blow at someone who is elsewhere goes where they are, with the die;
+       "Ich töte ihn", "Ich schieße auf ihn" and the like are attacks too; "und gehe dann in die Halle" is a walk; an hour
+       that is past does not come again the same day; a story missing twice in a reply is asked for alone a third time;
+       where an outcome takes the character somewhere, the clock goes along and the story moves them no second time;
+       a thing nobody spoke of is not lost.
+     - `valar/hearing.py`; schema 38 (`charge`, `standing`, a third kind of appointment).

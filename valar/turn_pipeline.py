@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, queries, resolve, rules, schedule, speech
+from valar import apply, hearing, queries, resolve, rules, schedule, speech
 from valar import said as said_in  # what the player's words mean in German (decision 310)
 from valar.changes import (
     NUMBERS,
@@ -83,6 +83,9 @@ from valar.gm import (
 )
 from valar.llm import ModelClient, ModelError
 from valar.models import (
+    AskReturn,
+    NoteOffence,
+    Plead,
     Sentence,
     KeepLore,
     BorrowMoney,
@@ -389,6 +392,28 @@ BUYING = ("The player's words ask to buy or order something. If someone here, or
 AGREED = ("The player's words agree to the price just named or pay it: the money and the thing change hands in this turn."
           " Propose buy for a thing to keep, pay for a drink, a meal, a room or a service, with the price named; no roll.")
 PRICES = "What things usually cost here: {prices}. Sellers name about that, unless they have a reason of their own."
+# decision 343: the hearing before the Rector
+HEARING_OPENS = ("The hearing is on: {rector} sits at the high table and speaks as the Rector of an academy, stern and fair."
+                 " Those who saw it are heard: {charge}. Tell the charge and what the witnesses say, true to what they saw and"
+                 " to what they think of the character, and end with the Rector asking the character what they have to say."
+                 " No verdict yet, no roll.")
+APPEAL_OPENS = ("The new hearing is on: {rector} sits at the high table. The character was expelled for this: {charge}. Tell"
+                " who speaks for them and who against, and end with the Rector asking why she should take them back. No verdict"
+                " yet, no roll.")
+PLEADING = ("The player's words are the character's defence before {rector}: {charge}. The code rolls how it is received. Tell"
+            " how they speak and how the hall listens, in their own words and no better ones, and stop before the verdict."
+            " Propose no roll and no change of place.")
+RETURN_SET = ("The player's words ask the academy for a new hearing, and it is granted: the day stands in the state. Tell how the"
+              " word reaches them and who at the school had a hand in it.")
+RETURN_NOT = ("The player's words ask the academy to take the character back, and the answer is no for now: {why} Tell how that"
+              " answer comes, and let it show what would help.")
+PLEADS = re.compile(r"[\"“”„«»]|\b(?:confess|admit|deny|explain|apologi[sz]e|defend|plead|say|tell|swear|beg|silent)\b", re.IGNORECASE)
+ASKS_BACK = re.compile(r"\b(?:new hearing|take me back|be taken back|readmi\w+|return to the academy|appeal|pardon)\b", re.IGNORECASE)
+WEAPON = re.compile(r"\b(?:knife|dagger|blade|sword|axe|hatchet|spear|crossbow|scalpel|razor|stab(?:s|bed)?)\b", re.IGNORECASE)
+STRIKES_THERE = ("They go to {who} to lay hands on them: the die decides whether it succeeds. Propose the roll with {who} as"
+                 ' "against", tell the way there and the run-up, and stop before the hand or the blade arrives.')
+HOUR_PAST = ("The player's words wait until {then}, but it is {now}: that hour is over for today, and a night lies before the"
+             " next. No time passes for it. Tell the hour as it is, and nothing of what would happen at {then}.")
 MEETING = ("The player's words ask someone for a meeting at a later time. If they agree, propose the appointment with who, place,"
            " day and a clock time: without it nobody comes. If they refuse, none.")
 OWED_WORDS = re.compile(r"\b(?:debts?|money|owe|loan)\b", re.IGNORECASE)
@@ -481,8 +506,9 @@ class Storyteller(GameMaster):
 
         if self._status().open_roll is not None and self.content.timetable:
             raise RollFirst(t("roll_first"))  # the school's web page shows the die; text would only be refused (254)
-        self._sought = self._at_hand = self._absent = self._door = self._unpaid = self._waits_at = None  # what the words of this turn mean (_heads_for)
+        self._sought = self._at_hand = self._absent = self._door = self._unpaid = self._waits_at = self._past = None  # what the words of this turn mean (_heads_for)
         waited = self._wait_until(request_id, text)
+        session = self._session(request_id, text)  # a hearing, or the wish for one (343)
         memory = self._memory()
         built = self._context(text, memory.last_narration)
         can_roll = self._status().open_roll is None
@@ -527,7 +553,10 @@ class Storyteller(GameMaster):
             lines.append(BUYING)  # the seller asks back (the author's choice, 342)
         if can_roll and self.content.timetable and self._here()[0] and _says(MEET_WORDS, "ASKS_TO_MEET", text):
             lines.append(MEETING)  # measured: Lene said yes to tomorrow evening, and the game forgot it (335)
-        if speaks:  # measured: the story ended before the answer (324)
+        if session is not None:
+            lines.append(session[1])
+        pleads = session is not None and session[0] == "plead" and can_roll
+        if speaks and not pleads:  # measured: the story ended before the answer (324)
             lines.append(REPLIES)
         purses = self._purses(text) if can_roll else ""
         if purses:
@@ -540,6 +569,10 @@ class Storyteller(GameMaster):
                          + self._there(goal)
                          + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else "")
                          + (AT_THE_DOOR.format(place=self.content.locations[self._door].name) if self._door else ""))
+        if goal is not None and self._sought is not None and unwanted_act(text):
+            lines.append(STRIKES_THERE.format(who=self._sought))
+        if self._past is not None and waited is None:
+            lines.append(HOUR_PAST.format(now=self._status().clock.time, then=self._past))
         if waited is not None:
             lines.append(f"The character has waited: it is {self._status().clock.time} now. Tell the waiting in a sentence and play"
                          " on from this hour; propose no time.")
@@ -568,7 +601,11 @@ class Storyteller(GameMaster):
                                        "recalled": len(memory.recalled)}
         changes = reply.value.changes
         changes = self._where_meant(tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in changes), text, story)
+        changes = _things_meant(changes, "\n".join([*memory.history, text, story]))
         rolls = can_roll and reply.value.roll is not None
+        if session is not None and session[0] in ("plead", "opens"):  # the code's roll, and nobody walks out by the story (343)
+            rolls = pleads
+            changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses, CirclePoints)))
         meets = rolls and self._sought is not None and _named_in(self._sought, reply.value.roll.against or "")
         if goal is not None and (not rolls or meets or self._patrolled(goal)):  # the roll is where the other one is (336)
             changes = self._arriving(changes, goal)
@@ -589,16 +626,23 @@ class Storyteller(GameMaster):
                               appointment=appointment, ending=ending, rolling=rolls)
         if waited is not None:
             applied.steps.insert(0, waited)
+        if session is not None and session[0] == "refused":  # the player reads it, whatever the story made of it (343)
+            applied.corrections.insert(0, t("not_happened", what=session[2]))
         ideas = _suggestions(reply.value.ideas)
 
         turn = None
-        if applied.opened is None and rolls:
+        if pleads:
+            result = self._submit_step(request_id, "h", Plead(), self._status().revision, None)
+            applied.opened = result if result.status == "awaiting_roll" else None
+            if applied.opened is not None:
+                applied.steps.append((Plead(), result))
+        elif applied.opened is None and rolls:
             applied.opened = self._lock_instead(request_id, text, reply.value.roll.reason)
         if applied.opened is not None:  # a lock or the patrol: the code's roll comes first (decision 256)
             turn = applied.opened
             announce = _announcement(turn)
             story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
-        elif rolls:
+        elif rolls and not pleads:
             action, problem = self._roll_action(reply.value.roll, said=text)
             if isinstance(action, AttemptAction) and action.formula_id is not None:
                 # practising what the lesson or the book here teaches is learning it (measured, decision 256)
@@ -658,6 +702,8 @@ class Storyteller(GameMaster):
                                    (self.campaign_id, self.player_id)).fetchone()
         # rolled against the one it is done to: they would have stopped it, so it is unwanted whatever the verb
         laid = {against: opener[0]} if against and opener and body_act(opener[0]) and not status.duel else {}
+        self._stolen = opener is not None and _says(STEAL_WORDS, "STEALS", SPEECH.sub(" ", opener[0])) and not laid
+        self._robbed = against
         turn = self._submit_step(request_id, "a", SubmitRoll(value=value), status.revision, None)
         if turn.status == "rejected":
             return GmResult(request_id, None, turn)
@@ -704,6 +750,10 @@ class Storyteller(GameMaster):
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
         changes = self._where_meant(tuple(_as_said(change, "", reply.value.text) for change in reply.value.changes), "", story)
+        changes = _things_meant(changes, "\n".join([*memory.history, prefix, story]))
+        if any(effect.type == "enter_location" for effect in turn.effects):
+            # the die has put them somewhere: the way there, told, is no second move (measured: back to the ferry, 343)
+            changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses)))
         applied = self._apply(request_id, changes, check=turn.check, letter="b",
                               rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {},
                               settled=frozenset(effect.type for effect in turn.effects))
@@ -1023,6 +1073,8 @@ class Storyteller(GameMaster):
             if npc_id not in worsened:
                 text = wound if wound.startswith("Took ") else f"Hurt by the character: {wound}"
                 out.bonds += self._soft(f"{request_id}/{letter}f{number}", RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
+        if not laid and said and self._sought is not None and not self._status().duel:
+            laid = laid_hands(said, here)  # they went there to do it, and the reply asked for no roll (343)
         # decision 299: once the act is settled (no roll waits), the one it was done to thinks worse of the character,
         # and those in charge who saw it answer it
         if laid and (check is not None or not rolling):
@@ -1033,6 +1085,8 @@ class Storyteller(GameMaster):
                                             RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
             if HANDS_ANSWER:
                 self._answer_hands(request_id, letter, laid, here, out)
+        if out.opened is None and (check is not None or not rolling) and not self._status().duel:
+            self._offence(request_id, letter, laid, hurt, changes, here, out, stolen=failed and check is not None)
         known = {n.npc_id: n.name for n in queries.npcs(self.conn, campaign_id=self.campaign_id, wiki=self.wiki)}
         for number, change in enumerate([c for c in changes if isinstance(c, StateChange)][:MAX_STATES], start=1):
             npc_id = match(change.who, known)
@@ -1408,6 +1462,8 @@ class Storyteller(GameMaster):
     def _addressed(self, plain: str) -> tuple[str, str] | None:
         """Name and place of someone the words speak to or touch who is not here (decision 336)."""
         here = self._here()[0]
+        # a blow at someone who is elsewhere: both models fetched him and told the stab to its end (measured, 343)
+        strikes = unwanted_act(plain) and not laid_hands(plain, here) and not (said_in.GERMAN and said_in.not_now(plain))
         for row in self.conn.execute("SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL",
                                      (self.campaign_id,)):
             if row["npc_id"] in here or row["location_id"] not in self.content.locations:
@@ -1415,6 +1471,7 @@ class Storyteller(GameMaster):
             for part in row["name"].split():
                 if len(part) >= 3 and part.casefold() not in NAME_FILLERS and (
                         re.search(rf"\bI\s+(?:\w+ly\s+)?{ADDRESS_WORDS}\s+(?:\w+\s+)?{re.escape(part)}\b(?!['’])", plain, re.IGNORECASE)
+                        or (strikes and _names(part, plain))
                         or (said_in.GERMAN and said_in.addresses(part, plain))):
                     return row["name"], row["location_id"]
         return None
@@ -1443,6 +1500,8 @@ class Storyteller(GameMaster):
             then = None if past > 59 else next(
                 (m for m in (hour * 60 + past, (hour + 12) * 60 + past) if now < m < schedule.DAY_MINUTES), None)
         if then is None:
+            if found and past <= 59 and hour < 24:
+                self._past = f"{hour:02d}:{past:02d}"
             return None
         clause = re.split(r"[.!?;]|\s(?:und|dann|and|then)\s", plain[(late or found).start():])[0]
         place = self._place_said(clause)
@@ -1728,6 +1787,8 @@ class Storyteller(GameMaster):
             return None
         plain = SPEECH.sub(" ", said)
         status = self._status()
+        if status.standing == "expelled":  # no lesson and no table is laid for them (343)
+            return None
         minute = schedule.minute_of(status.clock.time)
         for entry in schedule.on_day(self.content, status.clock.day):
             start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
@@ -1908,6 +1969,8 @@ class Storyteller(GameMaster):
         circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
                                    (self.campaign_id, self.player_id)).fetchone()["circle"]
         status = self._status()
+        if status.standing == "expelled":  # no bed here any more (343)
+            return None
         if circle not in self.content.circles or status.location_id == self.content.circles[circle].common_room:
             return None
         return self.content.circles[circle].common_room
@@ -2028,6 +2091,59 @@ class Storyteller(GameMaster):
         except RequestIdConflict:
             return []
         return [] if result.status == "rejected" else [result]
+
+    def _offence(self, request_id: str, letter: str, laid: dict[str, str], hurt: dict[str, str], changes: tuple,
+                 here: dict[str, str], out: "_Applied", *, stolen: bool) -> None:
+        """What the character did that the school judges (decision 343): the gravest thing of this turn, once."""
+        dead = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects
+                if e.type == "set_npc_gone" and e.how == "dead" and e.npc_id in laid}
+        serious = {match(c.who, here) for c in changes if isinstance(c, ConditionChange) and c.serious and c.by_character
+                   and c.kind == "injury"} & set(hurt)
+        armed = {npc_id for npc_id, words in laid.items() if _says(WEAPON, "WEAPON", SPEECH.sub(" ", words))}
+        kind, whom, text = next(((k, w, t_) for k, w, t_ in (
+            ("death", dead, "caused the death of {names}"), ("weapon", armed, "attacked {names} with a blade"),
+            ("injury", serious, "injured {names} badly"), ("brawl", set(laid), "laid hands on {names}")) if w), (None, set(), ""))
+        if kind is None:
+            if not (stolen and getattr(self, "_stolen", False)):
+                return
+            kind, whom, text = "theft", {getattr(self, "_robbed", None)}, "was caught stealing"
+        who = sorted(w for w in whom if w)
+        names = ", ".join(self._npc_names().get(w, w) for w in who)
+        action = NoteOffence(kind=kind, npc_id=who[0] if who else None, text=u(text, names=names)[:200])
+        try:
+            result = self._submit_step(request_id, f"{letter}q", action, self._status().revision, None)
+        except RequestIdConflict:
+            return
+        if result.status == "accepted" and any(e.type == "add_appointment" for e in result.effects):
+            out.steps.append((action, result))  # the player is told of the summons
+
+    def _session(self, request_id: str, text: str) -> tuple[str, ...] | None:
+        """The hearing that is on here, or the wish of someone expelled for a new one (decision 343)."""
+        if self.content.hearing is None or self._status().open_roll is not None:
+            return None
+        key = (self.conn, self.campaign_id, self.player_id)
+        rector = self._npc_names().get(self.content.hearing.npc_id, "the Rector")
+        if hearing.in_session(*key, self.content):
+            again = hearing.charges(*key, "appeal")
+            charge = "; ".join(row["text"] for row in again or hearing.charges(*key, "called"))
+            if self._walks_out(text):
+                return None
+            if _says(PLEADS, "PLEADS", text):
+                return "plead", PLEADING.format(rector=rector, charge=charge)
+            return "opens", (APPEAL_OPENS if again else HEARING_OPENS).format(rector=rector, charge=charge)
+        if self._status().standing != "expelled" or not _says(ASKS_BACK, "ASKS_BACK", text):
+            return None
+        try:
+            result = self._submit_step(request_id, "q", AskReturn(), self._status().revision, None)
+        except RequestIdConflict:
+            return None
+        if result.status == "accepted":
+            return "asked", RETURN_SET
+        return "refused", RETURN_NOT.format(why=result.message), self._refusal(AskReturn(), self._title_of(), result)
+
+    def _walks_out(self, text: str) -> bool:
+        goal = self._heads_for(text)
+        return goal is not None and goal != self._status().location_id
 
     def _answer_hands(self, request_id: str, letter: str, laid: dict[str, str], here: dict[str, str],
                       out: "_Applied") -> None:
@@ -2258,6 +2374,19 @@ PRONOUN = re.compile(r"\b(?:him|her|them|ihn|ihm|ihr|sie|ihnen)\b", re.IGNORECAS
 
 def _names(name: str, text: str) -> bool:
     return re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
+
+
+def _things_meant(changes: tuple, told: str) -> tuple:
+    """Without the loss of a thing nobody spoke of (measured: "hand over the knife", and the letter from home was gone,
+    for it was all the pack held, decision 343). What someone takes is theirs, whatever the story calls it."""
+    told = told.casefold()
+
+    def named(item: str) -> bool:
+        words = [word for word in re.findall(r"[^\W\d_]{4,}", item.casefold())]
+        return not words or any(word in told for word in words)
+
+    return tuple(change for change in changes
+                 if not isinstance(change, HandOver) or (change.to and not placeholder(change.to)) or named(change.item))
 
 
 def _as_said(change, said: str, story: str = "", before: str = ""):

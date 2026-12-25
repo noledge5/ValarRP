@@ -539,7 +539,7 @@ def _way(e: queries.Exit) -> str:
     return f"{e.name} ({', '.join(extra)}" + (f"; {e.danger})" if e.danger else ")")
 
 
-def _wider(seen: queries.LookResult, content: Content) -> list[str]:
+def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> list[str]:
     """Decision 298: the law where the character is, being away from the college, and the big map beyond the ways."""
     lines = []
     law = content.law_at(seen.location_id)
@@ -548,7 +548,7 @@ def _wider(seen: queries.LookResult, content: Content) -> list[str]:
                      " up), the character is sentenced.")
     elif content.away(seen.location_id):
         lines.append("Law here: no watch; whoever is wronged settles it themselves.")
-    if content.away(seen.location_id):
+    if student and content.away(seen.location_id):
         lines.append("Away from the college: missed classes count as absence, and a night away is noticed.")
     here = content.top(seen.location_id)
     near = {e.location_id for e in seen.exits} | {here}
@@ -577,6 +577,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
         lines += [f"Circle: {circle}", *status.agenda]
+    lines += status.school  # decision 343
     lines += status.calendar  # decision 266
     if status.cup:  # decision 256
         lines.append("Circle Cup: " + " · ".join(f"{name} {points}" for name, points in status.cup))
@@ -606,7 +607,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
         lines.append("Quests: " + ", ".join(active))
     if seen.exits:
         lines.append("Ways: " + ", ".join(_way(e) for e in seen.exits))
-    lines += _wider(seen, content)
+    lines += _wider(seen, content, student=status.standing != "expelled")
     if status.open_roll:
         roll = status.open_roll
         lines.append(

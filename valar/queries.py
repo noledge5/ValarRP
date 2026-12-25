@@ -5,7 +5,7 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import db, places, rules, schedule, search
+from valar import db, hearing, places, rules, schedule, search
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
@@ -380,6 +380,8 @@ class StatusResult(BaseModel):
     cup: list[tuple[str, int]] = []  # the Circle Cup, highest first (decision 256)
     appointments: list[AppointmentView] = []  # open ones, soonest first (decision 265)
     demerits: int = 0
+    standing: str = "student"  # or "probation", "expelled" (decision 343)
+    school: list[str] = []  # what the storyteller has to know of a charge, a probation or an expulsion
     grades: list[GradeView] = []  # this term (decision 266)
     calendar: list[str] = []  # school year, term, exams, holidays (decision 266)
     cup_winners: list[tuple[int, str]] = []  # (year, Circle name)
@@ -642,6 +644,10 @@ def status(
     scene = rules.scene_start(player["arrived_at"], game_minutes, content.start_minute_of_day)
     location = content.locations.get(player["location_id"])
     appointments = appointments_of(conn, campaign_id, player_id, game_minutes, content)
+    today = rules.clock(game_minutes, content.start_minute_of_day)[0]
+    standing = hearing.standing(conn, campaign_id, player_id, today) if content.hearing is not None else "student"
+    # decision 343: nothing on the timetable is meant for someone expelled
+    school = content if standing != "expelled" else content.model_copy(update={"timetable": (), "curfew": None})
     return StatusResult(
         revision=revision,
         clock=_clock(game_minutes, content),
@@ -673,11 +679,13 @@ def status(
         open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content)) if open_roll else None,
         condition=_condition(player, game_minutes, seed, content),
         circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
-        agenda=agenda_lines(content, game_minutes) + [_appointment_line(a, content) for a in appointments],
+        agenda=agenda_lines(school, game_minutes) + [_appointment_line(a, content) for a in appointments],
         appointments=appointments,
-        expected=expectations(content, game_minutes, player["location_id"], player["circle"], appointments),
+        expected=expectations(school, game_minutes, player["location_id"], player["circle"], appointments),
         debts=debts_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0]),
         demerits=player["demerits"],
+        standing=standing,
+        school=hearing.state_lines(conn, campaign_id, player_id, content, today, content.away(player["location_id"])),
         grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
         calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),
         duel=next((f"{row[0]}, {row[1]} to {row[2]}" for row in conn.execute(

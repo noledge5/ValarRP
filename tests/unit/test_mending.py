@@ -107,3 +107,13 @@ def test_a_reply_with_more_wrong_is_asked_again_whole():
     client, transport = asked("no json at all", json.dumps({"text": TEXT, "changes": [], "roll": None}))
     assert client.request([{"role": "user", "content": "x"}], ADAPTER, schema_name="zug").value.text == TEXT
     assert "response_format" in transport.requests[1]["body"]
+
+
+def test_a_story_missing_twice_is_asked_for_alone():  # measured: "text": [[[13]]] twice, and the turn was lost (343)
+    broken = json.dumps({"answer": None, "text": [[[13]]]})
+    client, transport = asked(broken, json.dumps({"changes": [MOVE], "roll": None, "text": [[[13]]]}), TEXT)
+    reply = client.request([{"role": "user", "content": "x"}], ADAPTER, schema_name="zug").value
+    assert reply.text == TEXT and len(reply.changes) == 1 and len(transport.requests) == 3
+    client, transport = asked(broken, broken)  # nothing whole to keep: as before
+    with pytest.raises(llm.ModelError):
+        client.request([{"role": "user", "content": "x"}], ADAPTER, schema_name="zug")

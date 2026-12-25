@@ -90,6 +90,22 @@ class DetentionDef(BaseModel):
     demerits: int = Field(default=3, gt=0)
 
 
+class HearingDef(BaseModel):
+    """The hearing of a grave deed (decision 343): with `npc_id` at `location_id` at `start` the next day; the defence is
+    rolled on the best of `skills`; whoever is expelled is put down at `outside`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    npc_id: str
+    location_id: str
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    what: str = Field(min_length=1, max_length=120)
+    skills: tuple[str, ...] = Field(min_length=1)
+    outside: str
+    gate: str  # the place of the grounds anyone may come to
+    minutes: int = Field(default=30, gt=0)
+
+
 class LawDef(BaseModel):
     """The law of a town (decision 298): its watch, and the cell it locks people in (a place inside the town)."""
 
@@ -325,6 +341,7 @@ class Content(BaseModel):
     curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
     patrol: PatrolDef | None = None  # decision 256
     detention: DetentionDef | None = None  # decision 265
+    hearing: HearingDef | None = None  # decision 343
     year: YearDef | None = None  # decision 266
     threads: dict[str, ThreadDef] = {}  # decision 262
     families: dict[str, FamilyDef] = {}  # decision 280
@@ -443,6 +460,10 @@ class Content(BaseModel):
         if self.detention is not None and (self.detention.location_id not in self.locations
                                            or self.detention.npc_id not in {m.npc_id for m in self.cast}):
             raise ValueError("detention: unknown place or person")
+        if self.hearing is not None and (
+                {self.hearing.location_id, self.hearing.outside, self.hearing.gate} - set(self.locations)
+                or self.hearing.npc_id not in {m.npc_id for m in self.cast} or set(self.hearing.skills) - set(rules.SKILLS)):
+            raise ValueError("hearing: unknown place, person or skill")
         if self.year is not None:
             last = 0
             for term in self.year.terms:

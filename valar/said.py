@@ -16,7 +16,9 @@ from valar.setting import PLACE_NAMES, SETTING, german_words
 GERMAN = SETTING.rules.language == "German"
 
 SPEECH = re.compile(r"[\"“”„«»][^\"“”„«»]*[\"“”„«»]")
-_END = re.compile(r"[.,;:!?\n]|\s(?:und|dann|aber|oder|während|bevor|damit)\s", re.IGNORECASE)
+_END = re.compile(r"[.,;:!?\n]|\s(?:und|aber|oder|während|bevor|damit)\s"
+                  # "und gehe dann in die Halle" is one clause (measured: they stayed where they were, 343)
+                  r"|\sdann\s(?=\w+\s+ich\b)", re.IGNORECASE)
 _PRONOUN = r"(?:ihn|ihm|ihr|sie|ihnen|euch|dich|dir)"
 # a name straight after the verb: capitalised, and not one of the nouns these verbs commonly take
 _NAME = (r"(?-i:(?!(?:Alarm|Krach|Lärm|Wurzeln?|Zeit|Holz|Funken|Wellen|Rad|Notizen|Seiten?|Sachen|Mut|Luft|Platz|Wasser"
@@ -68,12 +70,27 @@ PLAYFUL = _rx(r"\b(?:spielerisch|freundschaftlich|kumpelhaft|scherzhaft|neckend|
 HURTS = _rx(r"\b(?:gesicht|nase|zähne|magen|bauch|kehle|hals|faust|fäusten|ohrfeigen?|ohrfeigt|kinnhaken|blutig|bewusstlos|tot)\b")
 
 
+# an attack on life and limb: "Ich töte ihn", "Ich schieße auf Casimir", "Ich greife ihn mit dem Dolch an" (decision 343)
+_BLADE = r"\w*(?:messer|dolch|klinge|schwert|degen|axt|beil|speer|skalpell)s?"
+_ATTACK = _rx(rf"\b(?:töte|erschieße?|erdolche?|meuchle|attackiere|überfalle|vergifte|verletze|foltere|verstümmle|köpfe|enthaupte)\s+{_ADVERB}"
+              rf"(?:{_PRONOUN}\b|{_NAME})"
+              rf"|\b(?:steche?|schieße?|feuere?)\b[^.]*\b(?:auf|nach)\s+(?:{_PRONOUN}\b|{_NAME})"
+              rf"|\bgreife?\s+{_ADVERB}(?:{_PRONOUN}\b|{_NAME}).*\ban$|\bbringe?\b.*\bum$|\bspieße?\b.*\bauf$"
+              r"|\b(?:steche?|strecke?|metzle?)\b.*\b(?:nieder|ab)$"
+              rf"|\b(?:schneide?|schlitze?)\s+{_ADVERB}(?:{_PRONOUN}\b|{_NAME}).*\b{_BODY}\b"
+              rf"|\b(?:werfe?|schleudere?)\b.*\b{_BLADE}\s+(?:nach|auf)\b"
+              rf"|\b(?:halte?|drücke?|setze?|lege?)\b.*\b{_BLADE}\s+(?:an|auf|gegen)\s+(?:die|den|seine|ihre|seinen|ihren)\s+{_BODY}\b")
+_ATTACK_NOT = _rx(r"\b(?:nicht|nie|niemals|fast|beinahe|mich|mir|verbal|worten?|argumenten?)\b|\bzu$")
+
+
 def blow(text: str) -> bool:
     """A blow, a grope, violence done to someone."""
     text = SPEECH.sub(" , ", text)
     if _BLOW_WORDS.search(text):
         return True
     for part in clauses(text):
+        if _ATTACK.search(part) and not _ATTACK_NOT.search(part):
+            return True
         if _HIT_AT.search(part) and not re.search(r"\b(?:mir|mich)\b", part, re.IGNORECASE):
             return True
         if _KNOCK.search(part) or _GIVE_ONE.search(part):
@@ -291,6 +308,12 @@ LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken
 
 SETTLES = _rx(r"\b(?:bezahle?|zahle?|begleiche?)\b(?!\s+(?:nicht|nichts|später|morgen)\b)")
 SPENDS = _rx(r"\b(?:bezahle?|zahle?|begleiche?|miete|bestelle?|kaufe?|trinkgeld)\b")
+# decision 343: the hearing
+PLEADS = _rx(r"[„“”»«\"]|\b(?:gestehe?|gebe?\s+(?:es\s+)?zu|leugne|bestreite|erkläre?|verteidige|entschuldige|sage?|schwöre?|bitte|"
+             r"flehe|bereue|schweige?|antworte)\b")
+ASKS_BACK = _rx(r"\bneue\s+anhörung\b|\bwieder(?:auf)?(?:nahme|zunehmen|genommen|nehmen|nimmt)\b|\bwieder\s+aufzu\w+|\bbegnadig\w+|\bgnadengesuch\b|"
+                r"\bzurück\s+(?:an|auf|in)\s+die\s+(?:akademie|schule)\b")
+WEAPON = _rx(r"\b\w*(?:messer|dolch|klinge|schwert|degen|axt|beil|speer|armbrust|skalpell|spieß)\w*\b|\b(?:er|nieder)?steche?\b|\b(?:er)?schieße?\b|\berdolche?\b|\benthaupte\b")
 ORDERS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|bestelle?|miete|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
 AGREES = _rx(r"^\W*(?:ja|gut|einverstanden|abgemacht|in\s+ordnung|klar|gerne?|okay|ok|passt)\b|\b(?:einverstanden|abgemacht|her\s+damit)\b"
              r"|\bnehme?\s+(?:ich|es|sie|ihn|das|beide|alle|eins|einen)\b|\blege?\b[^.!?]*\b(?:hin|theke|tresen|münzen|geld)\b")
@@ -411,6 +434,11 @@ def addresses(name: str, plain: str) -> bool:
         if found and _ADDRESS.search(clause[:found.start()]) and not _WHEN.search(plain) and not _LATER.search(clause):
             return True
     return False
+
+
+def not_now(plain: str) -> bool:
+    """Only spoken of: "morgen", "wenn er kommt"."""
+    return bool(_WHEN.search(plain) or _LATER.search(plain))
 
 
 MIDNIGHT = _rx(r"\b(?:warte?|bleibe?|ruhe)\b[^.!?;]*?\b(?:bis|auf)\s+(?:gegen\s+|zur?\s+)?mitternacht\b")
