@@ -349,6 +349,9 @@ AT_HAND = ("{who}, whom they look for, is right here at {place}: nobody walks an
 ABSENT = "{who} is not here now: nobody answers or acts for them, and they do not turn up. Tell that they are not to be found here."
 CHALLENGE = ("The player's words challenge someone to a formal duel. That needs no roll: whoever is challenged answers as they"
              " are. If they accept, propose duel with them, and the next turns are the duel.")
+STEALING = ("The player's words steal. Whether it works the die decides: propose the roll (win: money or item, source: whose it"
+            " is, against: who might notice) and end the story just before the grasp succeeds or fails.")
+STEAL_WORDS = re.compile(r"\b(?:steal|pickpocket|pilfer|filch)\b", re.IGNORECASE)
 DUEL_WORDS = re.compile(r"\bchallenge\b[^.!?;]*\bduel\b", re.IGNORECASE)
 ADDRESS_WORDS = (r"(?:ask|tell|kiss|hug|thank|greet|challenge|insult|rob|show|give|(?:talk|speak|say|apologi[sz]e) (?:to|with)|sit"
                  r" (?:down )?(?:with|beside|next to))")
@@ -521,6 +524,8 @@ class Storyteller(GameMaster):
                          " on from this hour; propose no time.")
         if can_roll and self.content.timetable and _says(DUEL_WORDS, "CHALLENGES", SPEECH.sub(" ", text)):
             lines.append(CHALLENGE)
+        if can_roll and _says(STEAL_WORDS, "STEALS", plain := SPEECH.sub(" ", text)) and not _says(NOT_WAITING, "NOT_WAITING", plain):
+            lines.append(STEALING)
         if free and goal is None and self._absent is not None:
             lines.append(ABSENT.format(who=self._absent))
         at_hand = self._at_hand if free and not bedtime and goal is None else None
@@ -813,6 +818,8 @@ class Storyteller(GameMaster):
             late = [c for c in hard[:first] if isinstance(c, Pay) and match(c.to, here) is None]
             hard = [c for c in hard[:first] if c not in late] + [hard[first], *late] + hard[first + 1:]
         fare = 0
+        # a duel agreed here and fought elsewhere: the rival goes there too (measured: he stayed behind at breakfast, 337)
+        self._rival = next((match(c.with_, here) for c in hard if isinstance(c, DuelChange) and c.with_), None)
         for number, change in enumerate(hard, start=1):
             if fare and isinstance(change, Pay) and match(change.to, here) is None and change.amount <= fare and (
                     change.amount == fare or FARE_WORDS.search(f"{change.to} {change.reason}")):
@@ -1032,7 +1039,7 @@ class Storyteller(GameMaster):
                     return None, ""
                 if getattr(self, "_unseen", False):  # decision 256
                     return SneakMove(destination_id=destination), ""
-                return Move(destination_id=destination), ""
+                return Move(destination_id=destination, along=getattr(self, "_rival", None)), ""
             case Joins() | Leaves():
                 if placeholder(change.who):
                     return None, ""
@@ -1135,7 +1142,8 @@ class Storyteller(GameMaster):
                     return None, "" if after_roll else t("not_here", who=change.by)
                 return GivePoints(npc_id=npc_id, points=change.amount, reason=_clean(change.reason)[:120]), ""
             case MakeAppointment():  # decision 265
-                location_id = self._place_named(change.place)
+                # "Shore Path" for a walk the player's words set by the lake: their place counts (measured, 337)
+                location_id = self._place_named(change.place) or self._place_said(self._said)
                 if location_id is None:
                     return None, t("no_appointment_place", place=change.place)
                 day = self._day_named(change.day, schedule.minute_of(change.at))
@@ -1248,6 +1256,14 @@ class Storyteller(GameMaster):
             if minutes is not None and minutes <= WORD_REACH:
                 return key
         return None
+
+    def _place_said(self, said: str) -> str | None:
+        """The one known place the player's words name to go to, now or later: the lake in "ob sie mit zum See geht"."""
+        words = german_words("places")
+        named = {key for key, place in self.content.locations.items() if not place.grown and (
+            re.search(rf"\b(?:to|at|by)\s+(?:the\s+)?{re.escape(place.name)}\b", said, re.IGNORECASE)
+            or (said_in.GERMAN and said_in.names_place((place.name, *words.get(key, ())), said)))}
+        return named.pop() if len(named) == 1 else None
 
     def _met_at(self, name: str, place: str) -> str:
         """Where the one looked for is when the character gets there."""

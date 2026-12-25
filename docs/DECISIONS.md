@@ -1316,3 +1316,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - "I buy two honey sweets", a seller names the price, and the reply stops there: up to two Groschen the code settles
        it (German play only). A dearer thing is left for the player to agree to.
      - A stake that is not a number counts as none and no longer fails the reply.
+
+337. **Three gaps the second look at that week left.** Extends 265, 268 and 336. Whether a theft works the die decides: the
+     task says so when the player's words steal (once a purse was simply gone, without a roll and without its coins). A
+     meeting at a place nobody knows ("Shore Path") is where the player's words set it, if they name one known place. A
+     duel agreed in one place and fought in another takes the rival along.

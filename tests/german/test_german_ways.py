@@ -666,3 +666,36 @@ def test_the_theft_is_where_the_other_one_is(conn):  # decision 336
     game._met_at = lambda name, place: place
     game.play("t1", "Ich stehle Casimir heimlich den Geldbeutel.")
     assert status(conn).location_id == "storm_hall" and status(conn).open_roll is not None
+
+
+@pytest.mark.parametrize("words, place", [
+    ("Ich frage Lene, ob sie morgen um 18 Uhr mit mir zum See geht.", "lake_shore"),
+    ("Ich frage Lene, ob wir uns morgen Abend in der Bibliothek treffen.", "library"),
+    ("Ich frage Lene, ob wir uns morgen Abend treffen.", None),
+])
+def test_a_meeting_is_where_the_player_said(conn, words, place):  # decision 337
+    at(conn, "beast_yard", DAY)
+    meet = {"type": "appointment", "who": "Lene Achterberg", "place": "Shore Path", "day": "tomorrow", "at": "18:00", "what": "Spaziergang"}
+    result = teller(conn, FakeTransport(story("Lene nickt und wirft Heu in die Krippe.", [meet]))).play("t1", words)
+    found = [row[0] for row in conn.execute("SELECT location_id FROM appointment")]
+    assert found == ([place] if place else []) and bool(result.corrections) == (place is None)
+
+
+def test_the_rival_comes_along_to_the_duel(conn):  # decision 337
+    at(conn, "storm_hall", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'dornhagen'")
+    result = teller(conn, FakeTransport(story("Er geht voraus in die Übungshalle und zieht den Stab.", [
+        {"type": "move", "to": "Practice Hall"}, {"type": "duel", "with": "Casimir von Dornhagen"}]))).play(
+            "t1", "Ich fordere Casimir zu einem formellen Duell heraus.")
+    assert status(conn).location_id == "practice_hall" and status(conn).duel is not None and not result.corrections
+
+
+@pytest.mark.parametrize("words, asked", [
+    ("Ich stehle Casimir heimlich den Geldbeutel.", True), ("Ich stehle mich davon.", False), ("Ich will nicht stehlen.", False),
+])
+def test_stealing_asks_for_the_die(conn, words, asked):  # decision 337
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
+    transport = FakeTransport(story("Du stehst dicht hinter ihm und wartest auf den Augenblick."))
+    teller(conn, transport).play("t1", words)
+    assert ("The player's words steal" in transport.requests[0]["body"]["messages"][1]["content"]) == asked

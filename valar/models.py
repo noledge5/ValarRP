@@ -3,6 +3,7 @@
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic.json_schema import SkipJsonSchema
 
 from valar.setting import SETTING
 
@@ -75,6 +76,8 @@ class Move(BaseModel):
 
     type: Literal["move"] = "move"
     destination_id: str = Field(min_length=1)
+    # who comes for the duel fought there: set by the code, no model is shown it (decision 337)
+    along: SkipJsonSchema[str | None] = Field(default=None, min_length=1)
 
 
 class SneakMove(BaseModel):

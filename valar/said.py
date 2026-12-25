@@ -313,6 +313,7 @@ ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|trif
                    r"(?=.*\b(?:mit\s+(?:mir|uns)|treffen|triff|verabrede\w*|kommst|gehst|kommt|geht)\b)")
 LESSONS = ("Unterricht", "nächste Stunde", "nächsten Unterricht", "Stunde", "Vorlesung")
 
+STEALS = _rx(r"\b(?:stehle?|bestehle?|klaue?|entwende|stibitze?|mopse)\b(?!\s+mich\b)")
 CHALLENGES = _rx(r"\b(?:fordere?|herausfordere?)\b[^.!?;]*\bduell\b")
 NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
 
@@ -340,6 +341,12 @@ def heads_for(names: tuple[str, ...], plain: str) -> bool:
                     and not _LATER.search(clause) and not _TALK.search(lead)):
                 return True
     return False
+
+
+def names_place(names: tuple[str, ...], plain: str) -> bool:
+    """One of these names stands after "zum", "am", "in den" anywhere in the words, also as a plan (decision 337)."""
+    return any(re.search(rf"\b(?:{_TO}|(?:am|im|beim|vor\s+de[mr])\s+$)", plain[:found.start()], re.IGNORECASE)
+               for name in names for found in phrase(name).finditer(plain.casefold()))
 
 
 _SEEK = _rx(r"\b(?:suche?|besuche?|finde?|(?:gehe?|laufe?|eile?|renne?|schlendere?|schleiche?|kehre)\s+(?:\w+\s+){0,3}?(?:zu|zum|zur))\b")

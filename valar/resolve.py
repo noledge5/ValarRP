@@ -718,8 +718,8 @@ def _resolve_move(
                                    f" {rules.format_money(money)}.")
     # Companions come along (decision 252).
     companions = conn.execute(
-        "SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? AND location_id = ? ORDER BY npc_id",
-        (campaign_id, player_id, player["location_id"]),
+        "SELECT npc_id FROM npc WHERE campaign_id = ? AND (follows = ? OR npc_id IS ?) AND location_id = ? ORDER BY npc_id",
+        (campaign_id, player_id, getattr(action, "along", None), player["location_id"]),
     ).fetchall()
     return Accepted(
         [
