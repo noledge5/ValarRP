@@ -14,7 +14,8 @@ CAST = [member.name for member in CONTENT.cast]
 FIRST = [name.split()[0] for name in CAST] + [name.split()[-1] for name in CAST]
 PLACES = [place.name for place in CONTENT.locations.values()]
 TYPES = ("move", "joins", "leaves", "time", "bond", "note", "place", "condition", "state", "deed", "lore", "new_person", "borrow",
-         "pay", "money", "duel", "appointment", "points", "learn", "circle", "gone", "found", "sleep", "nonsense")
+         "pay", "money", "duel", "appointment", "points", "learn", "circle", "gone", "found", "sleep", "buy", "receive", "hand_over",
+         "nonsense")
 
 
 def words(r: random.Random) -> str:
@@ -23,7 +24,11 @@ def words(r: random.Random) -> str:
         f"Ich gehe {where}.", f"Ich suche {who}.", f"Ich gehe zu {who} und frage: „Was weißt du?“", f"Ich leihe mir von {who} 5 Groschen.",
         f"Ich zahle {who} die 5 Groschen zurück.", "Ich lege mich schlafen.", "Ich mache ein Nickerchen.", f"Ich schlage {who} ins Gesicht.",
         "Ich warte bis zum Abend.", f"Ich verabrede mich mit {who} für morgen um 15 Uhr in der Bibliothek.", "…", "Ich knacke das Schloss.",
-        f"Ich stehle {who} die Geldbörse.", "Ich besuche den Unterricht.", "[[Ida Kessler]]„Ja.“", f"Ich gehe mit {who} {where} spazieren."])
+        f"Ich stehle {who} die Geldbörse.", "Ich besuche den Unterricht.", "[[Ida Kessler]]„Ja.“", f"Ich gehe mit {who} {where} spazieren.",
+        # decisions 335 to 337
+        "Ich kaufe zwei Honigbonbons.", f"Ich kaufe {who} eine Laterne.", "Ich warte bis 22 Uhr und schleiche in die Bibliothek.",
+        "Ich warte bis 99 Uhr.", f"Ich fordere {who} zu einem Duell heraus.", "Ich greife an.", f"Ich frage {who}, ob wir morgen {where} gehen.",
+        f"Ich schenke {who} ein Honigbonbon."])
 
 
 def change(r: random.Random) -> dict:
@@ -41,7 +46,8 @@ def change(r: random.Random) -> dict:
         "now": "wartet", "about": r.choice(PLACES), "how": r.choice(["dead", "weg"]), "why": "so", "template": r.choice(["student", "kaiser"]),
         "name": r.choice(["Hanna Brot", "Ida Kessler", ""]), "description": "Eine Person.", "wants": "Ruhe", "fears": "Lärm", "by": who(),
         "formula": r.choice(["Schein", "Feuerball", None]), "day": r.choice(["morgen", "Freitag", None]), "time": r.choice(["15:00", "99:00"]),
-        "place": r.choice([*PLACES, None]), "what": "Treffen"}
+        "place": r.choice([*PLACES, None]), "what": r.choice(["Treffen", "money", "item"]), "item": r.choice(["Laterne", "Brief von zu Hause", "", None]),
+        "quantity": r.choice([1, 0, 500]), "seller": who(), "giver": who()}
     return {"type": r.choice(TYPES), **{key: value for key, value in whole.items() if r.random() < 0.6}}
 
 
@@ -50,7 +56,7 @@ def reply(r: random.Random) -> str:
         return r.choice(["", "{", "null", "[]", "Es war einmal.", '{"text": null}'])
     name = r.choice(CAST)
     text = "Der Regen trommelt gegen die hohen Scheiben, und niemand spricht. " + r.choice([
-        f"[[{name}]]„Komm schon.“ Es wird still.", f"{name} sagt: [[{name}]]Was willst du?", "[[", "]] „", "„“"])
+        f"[[{name}]]„Komm schon.“ Es wird still.", f"{name} sagt: [[{name}]]Was willst du?", f"[[{name}]]„Drei Pfennig das Stück.“", ",,Zwei Groschen.[[der Händler]]“", "[[", "]] „", "„“"])
     roll = {"skill": r.choice(["Schleichen", "Überreden", "Kochen"]), "difficulty": "average", "against": r.choice([*CAST, None]),
             "reason": "Test", "duration": "moment", "win": r.choice(["nothing", "money", "item"]), "item": r.choice([None, "Ring"]),
             "source": r.choice([*CAST, "found", None]), "worth": r.choice(["0", "3 Groschen"]), "loss": r.random() < 0.5}
