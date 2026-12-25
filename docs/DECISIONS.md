@@ -1301,3 +1301,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        the rest mostly sellers who asked back or did not have it.
      - Tried and dropped: a line that asks for another beginning than the last three stories. Repeated runs of four words
        went from 6.6 to 5.6 percent in twenty turns with Mistral, too little to tell from chance.
+
+336. **What the player's words say is what happens.** A third played week with two models (curfew, duel, theft, gifts,
+     memory) showed what the reply still decided instead of the words. Extends 256, 268, 297, 318, 322, 334 and 335:
+     - Whoever is spoken to, touched or robbed by name and is elsewhere, but within fifteen minutes: the character goes
+       to them first. Further away, in a lesson or behind the curfew: the task says they are not here and do not turn up.
+       A roll against someone sought is made where they are, not in a passage the reply made up.
+     - "I wait until 22:00 and …": the code lets the hours pass before the story is told, so the curfew, the lessons and
+       who is where are those of that hour. If the story then fails, the same input does not wait twice, and it can be
+       taken back.
+     - What the die decides has not happened yet: in a reply with a roll, `receive`, `deed` and `bond` are dropped, and so
+       is a thing handed over that the player's words do not name. A roll's win is paid once.
+     - A challenge to a duel needs no roll. Whoever walks away ends the duel; after the first exchange that is a defeat.
+     - "I buy two honey sweets", a seller names the price, and the reply stops there: up to two Groschen the code settles
+       it (German play only). A dearer thing is left for the player to agree to.
+     - A stake that is not a number counts as none and no longer fails the reply.

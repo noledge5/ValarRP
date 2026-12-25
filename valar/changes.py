@@ -42,6 +42,14 @@ def _price(value):
     return _money(value)
 
 
+def _worth(value):
+    """What is at stake, where it is said at all: "Casimirs Geldbeutel (unbekannter Inhalt)" lost a whole turn (336)."""
+    try:
+        return _money(value)
+    except ValueError:
+        return 0
+
+
 Money = Annotated[int, BeforeValidator(_money)]
 Price = Annotated[int, BeforeValidator(_price)]
 
@@ -380,7 +388,7 @@ class RollProposal(BaseModel):
     loss: bool = False
     formula: str | None = Field(default=None, max_length=60)  # a formula cast with an effect skill (decision 255)
     # decision 298: what is at stake is worth what it is worth (measured: a stolen honey cake came out at a Gulden)
-    worth: Money = Field(default=0, ge=0, le=1_000_000)
+    worth: Annotated[int, BeforeValidator(_worth)] = Field(default=0, ge=0, le=1_000_000)
 
 
 class Suggestion(BaseModel):

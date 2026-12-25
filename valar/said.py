@@ -289,6 +289,23 @@ LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken
 # --- buying, paying, meeting, the next lesson (decision 335) ---
 
 BUYS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
+# "Ich kaufe Ida zwei frische Honigbonbons": how many of what (decision 336)
+_WARE = re.compile(r"\b(?:[Kk]aufe?|[Ee]rstehe|[Ee]rwerbe)\s+(?:mir\s+|dort\s+|da\s+|[A-ZÄÖÜ][\wäöüß]+\s+)?"
+                   r"(eine[nmrs]?|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|\d{1,2})\s+"
+                   r"((?:(?!paar\b)[a-zäöüß]+\s+){0,2}[A-ZÄÖÜ][\wäöüß-]+)")
+_COUNTS = ("zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn")
+PIECE = _rx(r"\b(?:das\s+stück|pro\s+stück|je|jeweils|jede[rs]?|für\s+eine?[ns]?)\b")
+
+
+def ware(plain: str) -> tuple[int, str] | None:
+    """How many of what the player's words buy, where they say it plainly."""
+    found = _WARE.search(plain)
+    if found is None or not BUYS.search(plain) or _LATER.search(plain) or _WHEN.search(plain) or "?" in plain:
+        return None
+    count = found[1].casefold()
+    return int(count) if count.isdigit() else 1 if count.startswith("ein") else _COUNTS.index(count) + 2, found[2]
+
+
 PAYS = _rx(r"\b(?:zahle?|bezahle?|begleiche?|gebe?|reiche?|drücke?|schenke?|kaufe?|spendiere?|lege?|werfe?|biete?|stecke?|schiebe?)\b")
 ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|triff|kommst|gehst|kommt|geht)\b)"
                    r"(?=.*(?:\b(?:morgen|übermorgen|heute\s+(?:abend|nacht)|nachher|später|(?:mon|diens|donners|frei|sams|sonn)tag\w*"
@@ -296,11 +313,15 @@ ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|trif
                    r"(?=.*\b(?:mit\s+(?:mir|uns)|treffen|triff|verabrede\w*|kommst|gehst|kommt|geht)\b)")
 LESSONS = ("Unterricht", "nächste Stunde", "nächsten Unterricht", "Stunde", "Vorlesung")
 
+CHALLENGES = _rx(r"\b(?:fordere?|herausfordere?)\b[^.!?;]*\bduell\b")
+NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
+
 # --- the way to a place (decision 318) ---
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
             r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|treffe|will|möchte)\b")
 _LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
+_WHEN = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor)\b")
 _IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
 _TO = r"(?:in|ins|zum|zur|nach|an|ans|auf|aufs|zu|bis)\s+(?:(?:der|die|das|den|dem|mein(?:e[nmr]?)?|unse?r(?:e[nmr]?)?)\s+)?$"
 
@@ -334,6 +355,28 @@ def to_class(plain: str) -> bool:
 def to_own_room(plain: str) -> bool:
     """"Ich gehe in den Gemeinschaftsraum": the one of their own Circle; not "in Idas Zimmer" (decision 328)."""
     return bool(_OWN.search(plain)) and heads_for(OWN_ROOM, plain)
+
+
+# someone is spoken to or touched by name: "Ich frage Casimir", "Ich sage zu Ida", "Ich küsse Lene" (decision 336)
+_ADDRESS = _rx(r"\b(?:frage?|bitte|erzähle?|sage?|verrate|gestehe|zeige?|gebe?|schenke?|küsse?|umarme?|begrüße?|fordere?|beleidige?|danke?"
+               r"|bestehle?|stehle?|entschuldige\s+mich|rede|spreche|setze\s+mich)\s+(?:(?:zu|mit|bei|neben|jetzt|dann|noch\s*mal|leise|heimlich"
+               r"|dem|der|den|die|das|magister|magistra|bruder|mutter|rektorin)\s+){0,3}$")
+
+
+def addresses(name: str, plain: str) -> bool:
+    """The character speaks to this person or does something to them now, not to another about them."""
+    start = 0
+    for end in [*(m.start() for m in _END.finditer(plain)), len(plain)]:
+        clause, start = plain[start:end], end
+        found = re.search(rf"\b{re.escape(name)}\b", clause, re.IGNORECASE)
+        # "Ich frage Lene, ob sie morgen mitkommt" asks now: tomorrow counts only beside the asking
+        if found and _ADDRESS.search(clause[:found.start()]) and not _WHEN.search(plain) and not _LATER.search(clause):
+            return True
+    return False
+
+
+WAIT_UNTIL = _rx(r"\b(?:warte?|bleibe?|ruhe)\b[^.!?;]*?\bbis\s+(?:um\s+|gegen\s+)?(\d{1,2}|zwölf|elf|zehn|neun|acht|sieben|sechs|fünf|vier|drei"
+                  r"|zwei|eins|ein)(?::(\d\d))?\s*uhr\b(?:\s*(\d\d)\b)?")
 
 
 def seeks(name: str, plain: str) -> bool:

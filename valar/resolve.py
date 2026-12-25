@@ -167,6 +167,7 @@ def resolve(
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
         calendar += _duel_exchange(conn, campaign_id, player_id, content, resolution.check)
+        calendar += _duel_left(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _talk(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])
         if days or moves or calendar:
             return Accepted([*resolution.effects, *days, *moves, *calendar], resolution.check)
@@ -412,6 +413,21 @@ def _resolve_duel(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
     if player is None or npc is None or npc["location_id"] != player["location_id"]:
         return Rejected("not_here", "Only someone here can be challenged.")
     return Accepted([SetDuel(npc_id=action.npc_id)])
+
+
+def _duel_left(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+               effects: list[Effect]) -> list[Effect]:
+    """Whoever walks away from a duel ends it (measured: it went on after a nap, and a theft won a round, decision 336).
+    Before the first exchange nobody has lost anything."""
+    if not any(isinstance(effect, EnterLocation) for effect in effects):
+        return []
+    on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
+                      (campaign_id, player_id)).fetchone()
+    if on is None:
+        return []
+    if on["wins"] or on["losses"]:
+        return _duel_end(conn, campaign_id, player_id, content, on["npc_id"], False, "the character walked away")
+    return [SetDuel(npc_id=on["npc_id"], over=True)]
 
 
 def _duel_exchange(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,

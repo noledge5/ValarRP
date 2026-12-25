@@ -790,7 +790,7 @@ class App:
                 except RequestIdConflict:
                     problem = u("This form was already sent with a different input. Please reload the page.")
                 finally:
-                    if point is not None and not known_request(conn, campaign_id, request_id):
+                    if point is not None and not left_a_turn(conn, campaign_id, request_id):
                         rewind.drop(point)  # the input left no turn behind: nothing to take back
                 self.sync_vault(conn, campaign_id)  # decision 291: what the turn changed, into the notes
                 self.paint_here(session)  # decision 302: whoever and wherever is not painted yet, beside play
@@ -1430,6 +1430,13 @@ def known_request(conn: sqlite3.Connection, campaign_id: str, request_id: str) -
     """True when this request_id already left a turn: sending it again replays, it changes nothing."""
     return conn.execute(
         "SELECT 1 FROM exchange WHERE campaign_id = ? AND request_id = ?", (campaign_id, request_id)
+    ).fetchone() is not None
+
+
+def left_a_turn(conn: sqlite3.Connection, campaign_id: str, request_id: str) -> bool:
+    """True when the input changed the game, also where its story failed (the hours waited before it, decision 336)."""
+    return known_request(conn, campaign_id, request_id) or conn.execute(
+        "SELECT 1 FROM turn WHERE campaign_id = ? AND request_id GLOB ? || '/*'", (campaign_id, request_id)
     ).fetchone() is not None
 
 

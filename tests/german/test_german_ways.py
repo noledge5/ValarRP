@@ -7,7 +7,9 @@ import pytest
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.german.test_german_places import put, status
 from tests.helpers import FakeTransport, chat
-from valar import queries, speech, turn_pipeline
+from valar import changes, queries, speech, turn_pipeline
+from valar.llm import ModelError
+from valar.web import left_a_turn
 
 
 def at(conn, place, day_minutes, circle="wardstone"):
@@ -31,6 +33,7 @@ NIGHT = 28 * 60  # day 2, 22:00
 ])
 def test_where_the_words_set_out_for(conn, words, place):
     at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'kessler'")  # beside them: no need to go to her (336)
     assert teller(conn, FakeTransport())._heads_for(words) == place
 
 
@@ -142,6 +145,7 @@ def test_breakfast_is_also_a_verb(conn):
 ])
 def test_whom_the_words_go_to_find(conn, words, who):
     at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'kessler'")  # beside them: no need to go to her (336)
     conn.execute("UPDATE npc SET location_id = 'beast_yard' WHERE npc_id = 'pfaff'")
     game = teller(conn, FakeTransport())
     # his timetable takes him to the cellar while the character walks: they meet him there (decision 328)
@@ -302,6 +306,7 @@ def test_nobody_waits_at_the_lake(conn):
 ])
 def test_the_common_room_is_their_own(conn, words, place):
     at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'kessler'")  # beside them: no need to go to her (336)
     assert teller(conn, FakeTransport())._heads_for(words) == place
 
 
@@ -510,3 +515,154 @@ def test_the_same_meeting_is_kept_once(conn):  # decision 335
 ])
 def test_a_mark_behind_the_words_goes_before_them(raw, clean):  # decision 335
     assert speech.tidy(raw, "„", "“") == clean
+
+
+@pytest.mark.parametrize("words, who", [
+    ("Ich frage Casimir, ob er mir verzeiht.", "Casimir von Dornhagen"), ("Ich setze mich zu Lene und lese.", "Lene Achterberg"),
+    ("Ich sage leise zu Ida: „Komm mit.“", "Ida Kessler"), ("Ich schenke Rosamund die Handschuhe.", "Rosamund Eck"),
+    ("Ich küsse Lene.", "Lene Achterberg"), ("Ich stehle Casimir den Geldbeutel.", "Casimir von Dornhagen"),
+    ("Ich frage nach Casimir.", None), ("Ich denke an Lene.", None), ("Ich frage morgen Casimir.", None),
+    ("Ich frage Lene, ob sie morgen um 18 Uhr mit mir zum See geht.", "Lene Achterberg"),
+    ("Wenn ich Lene sehe, frage ich Lene.", None), ("„Frag doch Casimir“, sage ich.", None),
+])
+def test_whoever_is_spoken_to_is_gone_to(conn, words, who):  # decision 336
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id IN ('dornhagen', 'achterberg', 'kessler', 'eck')")
+    game = teller(conn, FakeTransport())
+    goal = game._heads_for(words)
+    assert game._sought == who and (goal is not None) == (who is not None)
+
+
+def test_whoever_is_far_away_does_not_turn_up(conn):  # decision 336
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'grimm'")
+    conn.execute("UPDATE npc SET location_id = 'hohenbrueck', follows = NULL WHERE npc_id = 'dornhagen'")
+    game = teller(conn, transport := FakeTransport(story("Du siehst dich um, doch er ist nirgends zu sehen.")))
+    game._met_at = lambda name, place: place
+    game.play("t1", "Ich frage Casimir, ob er mir verzeiht.")
+    assert "Casimir von Dornhagen is not here now" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert status(conn).location_id == "library"
+
+
+@pytest.mark.parametrize("words, time", [
+    ("Ich warte bis 22 Uhr und lese.", "22:00"), ("Ich warte bis 17:30 Uhr.", "17:30"), ("Ich bleibe bis um sechs Uhr hier.", "18:00"),
+    ("Ich warte nicht bis 22 Uhr.", None), ("Ich frage Ida, ob ich bis 22 Uhr warten soll.", None), ("Ich warte bis 15 Uhr.", None),
+])
+def test_waiting_until_an_hour(conn, words, time):  # decision 336
+    at(conn, "library", DAY)
+    game = teller(conn, transport := FakeTransport(*[story("Die Zeit vergeht, und die Schatten wandern über den Boden.") for _ in range(2)]))
+    game.play("t1", words)
+    asked = transport.requests[0]["body"]["messages"][1]["content"]
+    assert (f"it is {time} now" in asked) if time else ("The character has waited" not in asked)
+    assert not time or f"Day 2, {time}" in asked
+
+
+def test_waiting_and_then_sneaking_meets_the_curfew(conn):  # decision 336
+    at(conn, "storm_hall", DAY + 4 * 60)
+    teller(conn, FakeTransport(story("Es schlägt zehn, und du schleichst zur Tür."))).play("t1", "Ich warte bis 22 Uhr und schleiche in die Bibliothek.")
+    now = status(conn)
+    assert now.clock.time >= "22:00" and now.open_roll is not None and now.location_id == "storm_hall"
+
+
+def test_what_the_die_decides_has_not_happened_yet(conn):  # decision 336
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
+    roll = {"skill": "Fingerfertigkeit", "difficulty": "hard", "against": "Casimir von Dornhagen", "duration": "moment",
+            "reason": "den Geldbeutel stehlen", "win": "money", "item": None, "source": "Casimir von Dornhagen",
+            "worth": "Casimirs Geldbeutel (unbekannter Inhalt)", "loss": False}
+    before = pack(conn), conn.execute("SELECT count(*) FROM deed").fetchone()[0]
+    transport = FakeTransport(story("Du schiebst die Hand unter den Tisch und tastest nach dem Beutel.", [
+        {"type": "receive", "giver": "Casimir von Dornhagen", "what": "money", "item": None, "amount": 0, "reason": "gestohlen"},
+        {"type": "hand_over", "item": "Brief von zu Hause", "quantity": 1, "to": None},
+        {"type": "deed", "text": "Einem Mitschüler den Geldbeutel gestohlen."}], roll=roll))
+    result = teller(conn, transport).play("t1", "Ich stehle Casimir heimlich den Geldbeutel.")
+    assert len(transport.requests) == 1 and status(conn).open_roll is not None and not result.corrections
+    assert (pack(conn), conn.execute("SELECT count(*) FROM deed").fetchone()[0]) == before
+
+
+def test_a_challenge_is_answered_not_rolled(conn):  # decision 336
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
+    transport = FakeTransport(story("[[Casimir von Dornhagen]]„Mit Vergnügen.“ Er zieht den Stab.", [{"type": "duel", "with": "Casimir von Dornhagen"}]))
+    teller(conn, transport).play("t1", "Ich fordere Casimir zu einem formellen Duell heraus.")
+    assert "challenge someone to a formal duel" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert status(conn).duel is not None
+
+
+def test_a_failed_story_waits_only_once(conn):  # decision 336
+    at(conn, "library", DAY)
+    words = "Ich warte bis 17 Uhr und lese."
+    with pytest.raises(ModelError):
+        teller(conn, FakeTransport(*[chat("nichts") for _ in range(4)])).play("t1", words)
+    assert left_a_turn(conn, CAMPAIGN, "t1")  # so the input can be taken back
+    transport = FakeTransport(story("Die Schatten wandern über den Boden, bis die Glocke schlägt."))
+    result = teller(conn, transport).play("t1", words)
+    assert result.narration and status(conn).clock.time == "17:05" and status(conn).clock.day == 2
+    assert "The character has waited" in transport.requests[0]["body"]["messages"][1]["content"]
+
+
+@pytest.mark.parametrize("words, offer, paid, got", [
+    ("Ich kaufe zwei Honigbonbons.", "Honigbonbons sind drei Pfennig das Stück oder fünf das halbe Dutzend.", 6, 2),
+    ("Ich gehe in den Laden und kaufe Ida zwei Honigbonbons.", "Zwei Honigbonbons, sagst du? Die kosten zusammen einen Groschen.", 10, 2),
+    ("Ich kaufe ein Honigbonbon.", "Acht Groschen, keinen Pfennig weniger.", 0, 0),  # dear: they ask back
+    ("Ich frage, ob ich morgen zwei Honigbonbons kaufe.", "Drei Pfennig.", 0, 0),
+    ("Ich kaufe zwei Honigbonbons.", "Ausverkauft, komm morgen wieder.", 0, 0),
+])
+def test_a_small_purchase_is_settled_when_the_price_is_named(conn, words, offer, paid, got):  # decision 336
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn)
+    teller(conn, FakeTransport(story(f"Drinnen duftet es nach Zucker. [[die Verkäuferin]]„{offer}“"))).play("t1", words)
+    assert purse(conn) == before - paid and sum(pack(conn).get(k, 0) for k in ("honigbonbon", "honigbonbons")) == got
+
+
+def test_a_bought_sweet_can_be_given_away(conn):  # decision 336
+    at(conn, "kesselhaven", DAY)
+    conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'kessler'")
+    game = teller(conn, FakeTransport(
+        story("Drinnen duftet es nach Zucker. [[die Verkäuferin]]„Drei Pfennig das Stück.“"),
+        story("Ida nimmt es und lächelt.", [{"type": "hand_over", "item": "Honigbonbon", "quantity": 1, "to": "Ida Kessler"}])))
+    game.play("t1", "Ich kaufe zwei Honigbonbons.")
+    result = game.play("t2", "Ich schenke Ida ein Honigbonbon.")
+    assert not result.corrections and pack(conn)["honigbonbons"] == 1
+
+
+def test_a_stolen_purse_pays_once(conn):  # decision 336
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
+    roll = {"skill": "Fingerfertigkeit", "difficulty": "easy", "against": "Casimir von Dornhagen", "duration": "moment",
+            "reason": "den Geldbeutel stehlen", "win": "money", "item": None, "source": "Casimir von Dornhagen", "worth": 5, "loss": False}
+    game = teller(conn, FakeTransport(
+        story("Du tastest nach dem Beutel, während er liest.", roll=roll),
+        story("Der Beutel gleitet in deine Tasche.", [{"type": "receive", "giver": "Casimir von Dornhagen", "what": "money",
+                                                      "item": None, "amount": "3 Groschen", "reason": "gestohlen"}])))
+    game.play("t1", "Ich stehle Casimir heimlich den Geldbeutel.")
+    before = purse(conn)
+    result = game.roll("t2", 19)
+    gained = sum(e.pennies for r in (result.turn, *result.more) for e in r.effects if e.type == "add_money")
+    assert purse(conn) - before == gained and sum(e.type == "add_money" for r in (result.turn, *result.more) for e in r.effects) == 1
+
+
+@pytest.mark.parametrize("wins, talked", [(0, 0), (1, 1)])
+def test_walking_away_ends_the_duel(conn, wins, talked):  # decision 336
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
+    game = teller(conn, FakeTransport(story("Er zieht den Stab und tritt in die Mitte des Raumes.",
+                                            [{"type": "duel", "with": "Casimir von Dornhagen"}])))
+    game.play("t1", "Ich fordere Casimir zu einem formellen Duell heraus.")
+    assert conn.execute("UPDATE duel SET wins = ?", (wins,)).rowcount == 1
+
+    game._apply("t2", (changes.MoveTo(to="Gate Court"),), check=None)
+    assert status(conn).duel is None and status(conn).location_id == "sturmfels"
+    assert conn.execute("SELECT count(*) FROM talk WHERE text LIKE '%duel%'").fetchone()[0] == talked
+
+
+def test_the_theft_is_where_the_other_one_is(conn):  # decision 336
+    at(conn, "wardstone_room", DAY + 2 * 60)
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'dornhagen'")
+    roll = {"skill": "Fingerfertigkeit", "difficulty": "easy", "against": "Casimir von Dornhagen", "duration": "moment",
+            "reason": "den Geldbeutel stehlen", "win": "money", "item": None, "source": "Casimir von Dornhagen", "worth": 5, "loss": False}
+    move = {"type": "move", "to": "Gang vor der Sturmhalle", "new_place": "Ein leerer Gang.", "near": "Storm Hall"}
+    game = teller(conn, FakeTransport(story("Er lehnt an einer Säule, und du schleichst heran.", [move], roll=roll)))
+    game._met_at = lambda name, place: place
+    game.play("t1", "Ich stehle Casimir heimlich den Geldbeutel.")
+    assert status(conn).location_id == "storm_hall" and status(conn).open_roll is not None
