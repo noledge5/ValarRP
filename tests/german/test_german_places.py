@@ -4,8 +4,9 @@ import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.helpers import FakeTransport
-from valar import models, queries, recall, resolve, schedule
+from valar import models, places, queries, recall, resolve, schedule, setting, vault
 from valar.content import CONTENT
+from valar.setting import SETTING
 
 
 def status(conn):
@@ -18,7 +19,9 @@ def put(conn, place):
 
 @pytest.mark.parametrize("said, place", [
     ("Bibliothek", "library"), ("die Bibliothek", "library"), ("zum Seetor", "ferry_landing"), ("Alten Flügel", "old_wing"),
-    ("Library", "library"), ("Krankenflügel", "infirmary"), ("ans Seeufer", "lake_shore"), ("Mondpalast", None),
+    ("Library", "library"), ("Shingle Shore", "lake_shore"), ("im Versiegelten Archiv", "sealed_stacks"),
+    ("Dornwacht Dungeon", "dornwacht_dungeon"), ("Kerker von Dornwacht", "dornwacht_dungeon"), ("Kerker", None), ("Torturm", None),
+    ("Krankenflügel", "infirmary"), ("ans Seeufer", "lake_shore"), ("Mondpalast", None),
 ])
 def test_a_place_goes_by_its_german_name(conn, said, place):
     put(conn, "storm_hall")
@@ -69,3 +72,48 @@ def test_a_compound_is_found_by_its_first_word(conn):
                  ("Die Kristallkammer war offen, das Schloss zerkratzt.", CAMPAIGN, PLAYER))
     found = recall.recall(conn, CAMPAIGN, PLAYER, "Was war mit den Kristallen?", start_minute=0)
     assert [r.text for r in found] == ["Die Kristallkammer war offen, das Schloss zerkratzt."]
+
+
+# --- the places' own names are German (decision 339) ---
+
+ENGLISH = [english for english, german in setting.PLACE_NAMES.values() if english != german]
+
+
+def test_the_storyteller_reads_no_english_place_name(conn):
+    put(conn, "storm_hall")
+    conn.execute("INSERT INTO lore (campaign_id, about, text, game_minutes) VALUES (?, 'Storm Hall', 'Ein Tisch der Storm Hall wackelt.', 5)",
+                 (CAMPAIGN,))  # from a save begun before
+    transport = FakeTransport(story("Du setzt dich an den Tisch, und über dem Glasdach jagen die Wolken vorbei."))
+    teller(conn, transport).play("t1", "Ich setze mich und denke an den Old Wing und die Crystal Vault.")
+    read = "\n".join(message["content"] for message in transport.requests[0]["body"]["messages"])
+    assert "Ein Tisch der Sturmhalle wackelt." in read and "denke an den Alter Flügel" in read
+    assert [name for name in (*ENGLISH, "Hundred Steps", "Drowned Bell") if name in read and name != "The Tower"] == []
+
+
+def test_older_moments_with_the_english_name_are_found(conn):
+    conn.execute("INSERT INTO lore (campaign_id, about, text, game_minutes) VALUES (?, 'Shingle Shore', 'Hier sank ein Boot.', 5)",
+                 (CAMPAIGN,))
+    assert places.lore_about(conn, CAMPAIGN, ["Kiesufer"]) == ["Shingle Shore: Hier sank ein Boot."]
+    found = recall.recall(conn, CAMPAIGN, PLAYER, "Was war am Kiesufer?", start_minute=CONTENT.start_minute_of_day)
+    assert any("Boot" in hit.text for hit in found)
+
+
+def test_the_vault_takes_the_german_names_and_keeps_what_the_author_wrote(tmp_path, monkeypatch):
+    monkeypatch.setattr(vault, "LOOK_EVERY", 0)
+    before = {key: place.model_copy(update={"name": setting.PLACE_NAMES[key][0]}) if key in setting.PLACE_NAMES else place
+              for key, place in CONTENT.locations.items()}
+    old = vault.Vault(tmp_path, CONTENT.model_copy(update={"locations": before}), SETTING.wiki_dir, SETTING.world)
+    folder = old.root / "World" / "Places"
+    hall, court = folder / "Storm Hall.md", folder / "Gate Court.md"
+    hall.write_text(hall.read_text(encoding="utf-8") + "\nEin Tisch wackelt.\n", encoding="utf-8")
+    court.rename(folder / "Innenhof der Raben.md")  # the author's own name
+    person = old.root / "World" / "People" / "Konrad Asmus.md"  # edited, with a link to the old name
+    person.write_text(person.read_text(encoding="utf-8") + "\nEr hinkt.\n", encoding="utf-8")
+    assert "[[" in person.read_text(encoding="utf-8")
+    box = vault.Vault(tmp_path, CONTENT, SETTING.wiki_dir, SETTING.world)
+    content = box.world()[0]
+    assert not hall.exists() and (folder / "Sturmhalle.md").exists() and not (folder / "Library.md").exists()
+    assert content.locations["storm_hall"].name == "Sturmhalle" and "wackelt" in content.locations["storm_hall"].description
+    assert content.locations["sturmfels"].name == "Innenhof der Raben" and content.locations["library"].name == "Bibliothek"
+    homes = {member.npc_id: member.home for member in content.cast}
+    assert homes == {member.npc_id: member.home for member in CONTENT.cast} and not box.world_problems.lines

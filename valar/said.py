@@ -11,7 +11,7 @@ German puts half of its verb at the end of the clause ("schlage ihr etwas vor"),
 import functools
 import re
 
-from valar.setting import SETTING
+from valar.setting import PLACE_NAMES, SETTING, german_words
 
 GERMAN = SETTING.rules.language == "German"
 
@@ -164,6 +164,7 @@ NAP = _rx(r"\b(?:einschlafen|einzuschlafen|nickerchen|schläfchen|hinlegen|hinzu
           r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
 LOAN = _rx(r"\b(?:(?:aus|ver)?(?:leihe?|leihen|leihst|leiht|zuleihen)|auszuleihen|geliehen|borge?|borgen|kredit|darlehen|pumpe\s+(?:ihn|sie|mir)\b.*\ban)\b(?!\s+(?:ein|das)\s+buch)")
 AT_DOOR = _rx(r"\b(?:lausche?|horche?|(?:sehe|schaue|gucke|betrachte|untersuche)\b[^.!?;]*\btür|klopfe?)\b")
+ASKS = _rx(r"\b(?:frage?|erkundige|erzähle?|rede|spreche|unterhalte)\b")
 GET_IN = _rx(r"\b(?:knacke?|öffne|aufbreche|breche?|hinein|rein|betrete|schlüpfe?|schlosse?s?|dietrich|einbreche)\b")
 SPEAKS = _rx(r"\?|[„“”\"][^„“”\"]{2,}[“”\"]|\b(?:(?:frage|frag)(?!\s+(?:mich|ich\s+mich)\b)|erkundige|bitte|sage|sag|erzähle|erzähl|verspreche"
              r"|antworte|begrüße|grüße|rede\s+mit|spreche|unterhalte|entschuldige)\b")
@@ -433,6 +434,13 @@ def phrase(words: str) -> re.Pattern[str]:
     """A German phrase in any case and number: "verschwundene Kristalle" also as "den verschwundenen Kristallen"."""
     stems = [re.escape(_ENDING.sub("", word) if len(word) > 5 else word) for word in words.casefold().split()]
     return re.compile(r"(?<!\w)" + r"\s+".join(rf"{stem}(?:en|em|er|es|e|n|s)?" for stem in stems) + r"(?!\w)")
+
+
+def older_names(text: str) -> list[str]:
+    """The English names of the places a German text names: a save's older moments have only those (decision 339)."""
+    plain, words = text.casefold(), german_words("places")
+    return [english.casefold() for key, (english, german) in PLACE_NAMES.items() if GERMAN and english != german
+            and any(phrase(name).search(plain) for name in (german, *words.get(key, ())))]
 
 
 # --- people ---

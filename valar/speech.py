@@ -35,7 +35,7 @@ def tidy(text: str, opening: str = OPENING, closing: str = CLOSING) -> str:
         text = re.sub(r"(?<![\w,]),,(?=\w)", "„", text)
     text = _BEHIND.sub(rf"\2{opening}\1{closing}", text)
     text = _INSIDE.sub(r"\1", text)  # a name in the middle of a sentence is no speaker (decision 324)
-    text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w)", " ", text)  # "dran?“Drinnen"
+    text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w|\[\[|{opening})", " ", text)  # "dran?“Drinnen", "verflucht.“[[Fenna]]„Aber"
     return "\n".join(_paragraph(line, opening, closing) for line in text.split("\n"))
 
 

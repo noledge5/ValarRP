@@ -852,6 +852,30 @@ def render_exits(seen: queries.LookResult, with_master: bool) -> str:
     return f'<ul class="liste">{"".join(exits) or "<li>" + u("none") + "</li>"}</ul>'
 
 
+def map_labels(spots: dict[str, tuple[float, float]], labels: dict[str, str], unit: float, width: float, height: float
+               ) -> dict[str, tuple[float, float]]:
+    """Middle and baseline of every place's name on the map: above, below or beside the place, where it covers no other
+    name or place and stays on the page (decision 339: the German names are longer)."""
+    size = unit * 4.2
+    taken = [(x - unit * 1.8, y - unit * 1.8, x + unit * 1.8, y + unit * 1.8) for x, y in spots.values()]
+    out = {}
+    for key, (x, y) in spots.items():
+        half = len(labels[key]) * size * 0.24
+        inside = min(max(x, half + unit), max(width - half - unit, half + unit))
+        best = None
+        for tx, ty in ((x, y - unit * 3.4), (x, y + unit * 6.2), (x + half + unit * 3, y + size * 0.3), (x - half - unit * 3, y + size * 0.3),
+                       (inside, y - unit * 3.4), (inside, y + unit * 6.2), (inside, y - unit * 7.8), (inside, y + unit * 10.6)):
+            box = (tx - half, ty - size * 0.8, tx + half, ty + size * 0.25)
+            over = sum(max(0, min(box[2], b[2]) - max(box[0], b[0])) * max(0, min(box[3], b[3]) - max(box[1], b[1])) for b in taken)
+            off = max(0, -box[0]) + max(0, box[2] - width) + max(0, -box[1]) + max(0, box[3] - height)
+            cost = over + off * size
+            if best is None or cost < best[0] - 1e-6:
+                best = (cost, tx, ty, box)
+        out[key] = best[1:3]
+        taken.append(best[3])
+    return out
+
+
 def render_map(session: cli.Session, with_master: bool) -> str:
     """Karte des Gebiets aus dem Inhalt (Entscheidung 191): Orte, Wege, Standort. Unterorte stehen in der Liste darunter.
 
@@ -900,14 +924,18 @@ def render_map(session: cli.Session, with_master: bool) -> str:
         coords = " ".join(at(x, y) for x, y in content.route_points(route))
         lines.append(f'<polyline class="weg weg-{e(route.kind)}" points="{coords}"/>')
     marks = []
+    spots = {loc.location_id: tuple(float(n) for n in at(loc.x, loc.y).split(",")) for loc in places}
+    labels = {loc.location_id: loc.name + (f" ({seen.name})" if loc.location_id == here != seen.location_id else "") for loc in places}
+    first = sorted(spots, key=lambda key: (key != here, key not in reachable))  # these get the best place for their name
+    label_at = map_labels({key: spots[key] for key in first}, labels, unit, width, height)
     for loc in places:
         cx, cy = at(loc.x, loc.y).split(",")
         kind = "hier" if loc.location_id == here else ("ziel" if loc.location_id in reachable else "ort")
         fill = f' data-eingabe="{e(reachable[loc.location_id])}" role="button" tabindex="0"' if kind == "ziel" else ""
-        label = loc.name + (f" ({seen.name})" if kind == "hier" and seen.location_id != here else "")
+        tx, ty = label_at[loc.location_id]
         marks.append(
             f'<g class="karte-{kind}"{fill}><circle cx="{cx}" cy="{cy}" r="{unit * (2.2 if kind == "hier" else 1.6):.0f}"/>'
-            f'<text x="{cx}" y="{float(cy) - unit * 3.4:.0f}" font-size="{unit * 4.2:.0f}">{e(label)}</text></g>'
+            f'<text x="{tx:.0f}" y="{ty:.0f}" font-size="{unit * 4.2:.0f}">{e(labels[loc.location_id])}</text></g>'
         )
     svg = (
         f'<svg class="karte" viewBox="0 0 {width} {height}" role="img" aria-label="{u("Map: you are at {place}", place=e(seen.name))}">'

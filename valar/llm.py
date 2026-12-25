@@ -40,6 +40,7 @@ from pydantic import (
 )
 
 from valar import apply
+from valar.setting import german_names
 
 T = TypeVar("T")
 
@@ -372,6 +373,7 @@ class ModelClient:
     def request(self, messages: list[dict[str, str]], adapter: TypeAdapter[T], *, schema_name: str = "antwort") -> Reply[T]:
         """Fragt die Anbieter der Reihe nach, bis einer eine gültige Antwort liefert oder alle erschöpft sind.
         Wer gerade ruht, kommt erst nach den anderen dran, aber nie gar nicht (Entscheidung 223)."""
+        messages = [{**m, "content": german_names(m["content"])} for m in messages]  # decision 339
         month = self.now().strftime("%Y-%m")
         usable = [(p, self.environ.get(p.key_env, "")) for p in self.settings.provider]
         usable = [(p, key) for p, key in usable if key]

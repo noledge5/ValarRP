@@ -51,6 +51,7 @@ PLACEHOLDERS = {"prompt", "seed", "width", "height", "out_width", "out_height"}
 KINDS = {"leute": (1024, 1024), "orte": (1344, 768)}  # what is painted; kept smaller (PORTRAIT_PX, PLACE_PX)
 TIMEOUT = 300  # seconds a picture may take
 DOWN_SECONDS = 120  # after ComfyUI did not answer, nothing is asked of it for this long
+IDLE_S = 30  # the painter's thread ends when nobody asked for a picture this long
 MAX_TRIES = 3  # a picture that failed this often is not asked for again until a restart
 MAX_WAITING = 20
 
@@ -214,7 +215,7 @@ class Painter:
     def _work(self) -> None:
         while True:
             try:
-                wish = self.wishes.get(timeout=30)
+                wish = self.wishes.get(timeout=IDLE_S)
             except queue.Empty:
                 return
             try:

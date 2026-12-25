@@ -33,6 +33,11 @@ class FakeComfy:
         return io.BytesIO(json.dumps(body).encode())
 
 
+@pytest.fixture(autouse=True)
+def short_idle(monkeypatch):
+    monkeypatch.setattr(pictures, "IDLE_S", 0.2)  # waiting for the thread's end is waiting for this
+
+
 @pytest.fixture
 def comfy(monkeypatch):
     monkeypatch.setattr(pictures, "COMFY_URL", "http://comfy.test:8188")

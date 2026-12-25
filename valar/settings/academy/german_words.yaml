@@ -1,6 +1,7 @@
 # German words that touch what only the storyteller reads (decision 310). The threads and the wiki are written in
 # English and stay so; in a German game these words, beside the English ones, bring a thread or a page into the scene.
-# places: location id -> what German speech calls it; the names themselves stay as they are (305).
+# places: location id -> what German speech calls it; the names themselves are in german.yaml (339).
+# names: English names of what is no place of its own, and the German one the storyteller reads instead (339).
 # threads: key in content.yaml -> words of the player or the story. wiki: page id -> more names of the page.
 threads:
   stall: [dunkler Stall, dunklen Stall, finsteren Stall, verschlossener Stall, Sturmkatze]
@@ -40,19 +41,22 @@ wiki:
   the-trial-of-the-circles: [Zirkelprobe, Sturmglas]
   wardstone: [Zirkel Wardstone]
   wellspring: [Zirkel Wellspring]
+names:
+  Hundred Steps: [Hundert Stufen]
+  Drowned Bell: [Versunkene Glocke]
 places:
   ferry_landing: [Fähranleger, Anleger, Landungssteg, Steg, Bootssteg, Seetor, Hafen]
   sturmfels: [Torhof, Schlosshof, Burghof, Innenhof, Hof, Schloss, Burg, Akademie]
   storm_hall: [Sturmhalle, Sturmsaal, Große Halle, Speisesaal, Halle, Festsaal]
   library: [Bibliothek, Bücherei, Lesesaal]
-  sealed_stacks: [Versiegelte Regale, Versiegelte Bestände, Verbotene Abteilung, Gesperrte Regale]
+  sealed_stacks: [Archiv, Magazin, Versiegelte Regale, Versiegelte Bestände, Verbotene Abteilung, Gesperrte Regale]
   lecture_hall: [Hörsaal, Vorlesungssaal]
   formulae_room: [Formelraum, Formelzimmer, Formelsaal]
   practice_hall: [Übungshalle, Übungssaal, Trainingshalle]
   brewing_cellar: [Braukeller, Trankkeller]
   infirmary: [Krankensaal, Krankenstation, Krankenflügel, Krankenzimmer, Lazarett]
   storm_tower: [Sturmturm]
-  crystal_vault: [Kristallkammer, Kristallgewölbe, Kristallkeller]
+  crystal_vault: [Kristallkammer, Kristallkeller]
   old_wing: [Alter Flügel, Alten Flügel, Alte Flügel, Verbotener Flügel, Zugemauerter Flügel]
   beast_yard: [Tierhof, Tiergehege, Gehege, Stallungen, Stall]
   ironwind_room: [Gemeinschaftsraum von Ironwind, Ironwind-Gemeinschaftsraum]

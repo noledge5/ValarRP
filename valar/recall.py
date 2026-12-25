@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from valar import rules, vectors
-from valar.said import GERMAN
+from valar.said import GERMAN, older_names
 
 RECALL_BUDGET = 600  # tokens of recalled lines in a prompt (decision 331; 350 before)
 RECALL_MAX = 4
@@ -115,7 +115,7 @@ def recall(conn: sqlite3.Connection, campaign_id: str, player_id: str, query: st
     word for word already. `seen`: the prompt so far; a record already standing in it is not repeated. `vector`:
     recall rowids ranked by meaning, each with the piece that came closest (vectors.rank, decisions 288, 331), fused with the BM25 ranking by Reciprocal Rank
     Fusion; without it, words alone."""
-    words = terms(query)
+    words = [*terms(query), *older_names(query)]
     if limit <= 0 or (not words and not vector):
         return []
     rows: dict[int, sqlite3.Row] = {}
