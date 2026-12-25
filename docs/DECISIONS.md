@@ -1343,4 +1343,6 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - "Kerker" or "Wachhaus" alone means the written place only within reach (316), not the one in a far town.
      - Played with two models on older saves, 13 turns, none lost: no English place name in any story. Seen there: "Ich frage
        nach dem Versiegelten Archiv" rolled for its lock. Words that only ask or tell of a locked place open no roll.
+     - On the map a place's name stands where it covers no other name and stays on the page; the longer names were cut off.
+     - Two marked quotes with no space between them are both spoken lines; the second one had stood as prose.
      - The whole test run takes 20 s instead of 75: the picture tests had waited for an idle thread.
