@@ -41,7 +41,7 @@ def test_the_code_goes_there_when_the_reply_forgets_the_move(conn):
     at(conn, "library", DAY)
     transport = FakeTransport(story("Du gehst die Stufen hinunter, und der Kies knirscht."))
     teller(conn, transport).play("t1", "Ich gehe zum See.")
-    assert "set out for Shingle Shore" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert "set out for Kiesufer" in transport.requests[0]["body"]["messages"][1]["content"]
     assert status(conn).location_id == "lake_shore"
 
 
@@ -116,7 +116,7 @@ def test_after_curfew_the_way_is_the_dies_and_the_story_is_told_so(conn):
     at(conn, "wardstone_room", NIGHT)
     transport = FakeTransport(story("Du ziehst die Stiefel aus und nimmst sie in die Hand."))
     teller(conn, transport).play("t1", "Ich schleiche in die Bibliothek.")
-    assert "whether the character reaches Library unseen is the die's" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert "whether the character reaches Bibliothek unseen is the die's" in transport.requests[0]["body"]["messages"][1]["content"]
     assert status(conn).location_id == "wardstone_room" and "schleichen" in status(conn).open_roll.reason
 
 
@@ -258,7 +258,7 @@ def test_who_listens_at_a_locked_door_stands_before_it(conn):
     game = teller(conn, transport)
     result = game.play("t1", "Ich schleiche mich zum alten Flügel und lausche an der Tür.")
     assert status(conn).location_id == "sturmfels" and result.turn is None
-    assert "The locked door to Old Wing is there" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert "The locked door to Alter Flügel is there" in transport.requests[0]["body"]["messages"][1]["content"]
     put(conn, "practice_hall")
     assert game._heads_for("Ich gehe zum alten Flügel und knacke das Schloss.") is None
 
@@ -328,7 +328,7 @@ def test_a_turn_asked_again_without_its_roll_keeps_its_hints(conn):  # decision 
     asked = [r["body"]["messages"] for r in transport.requests]
     first, last = asked[0][1]["content"], asked[-1][1]["content"]
     assert len(asked) > 1 and first != last
-    assert "set out for Shingle Shore" in last and "Nobody with a name is there" in last
+    assert "set out for Kiesufer" in last and "Nobody with a name is there" in last
     assert status(conn).location_id == "lake_shore"
 
 
@@ -792,3 +792,17 @@ def test_the_rival_comes_along_to_a_new_place(conn):  # decision 338
                              changes.DuelChange.model_validate({"type": "duel", "with": "Casimir von Dornhagen"})), check=None)
     where = conn.execute("SELECT location_id FROM npc WHERE npc_id = 'dornhagen'").fetchone()[0]
     assert status(conn).duel is not None and status(conn).location_id == where != "storm_hall" and not out.corrections
+
+
+@pytest.mark.parametrize("words, rolls", [
+    ("Ich gehe in die Bibliothek und frage nach dem Versiegelten Archiv.", False),
+    ("Ich erzähle Ida vom Versiegelten Archiv.", False),
+    ("Ich frage nach dem Versiegelten Archiv und knacke dann das Schloss.", True),
+    ("Ich gehe ins Versiegelte Archiv.", True),
+])
+def test_asking_about_a_locked_place_does_not_try_its_lock(conn, words, rolls):  # decision 339
+    at(conn, "library", DAY)
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'kessler'")
+    teller(conn, FakeTransport(story("Magister Weil hebt den Kopf und legt die Feder beiseite, ohne ein Wort zu sagen.", [
+        {"type": "move", "to": "Versiegeltes Archiv"}]))).play("t1", words)
+    assert (conn.execute("SELECT count(*) FROM open_roll").fetchone()[0] > 0) is rolls

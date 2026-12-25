@@ -7,6 +7,7 @@ and imports nothing from valar, so models.py and rules.py can build on it.
 """
 
 import os
+import re
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -231,9 +232,10 @@ GERMAN_FIELDS = {
         ("weekdays", "*"), ("start_kits", "*", "name"), ("start_kits", "*", "description"), ("families", "*", "name"),
         ("families", "*", "description"), ("titles", "*"), ("year", "terms", "*", "name"), ("year", "end_feast"),
         ("detention", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
-        ("timetable", "*", "what"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "title"),
+        ("timetable", "*", "what"), ("locations", "*", "name"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "title"),
         ("cast", "*", "description")),
 }
+PLACE_NAMES: dict[str, tuple[str, str]] = {}  # location id -> (English, German) name as written (decision 339)
 TRANSLATED: dict[str, str] = {}  # English -> German, for what the game shows in German since the start
 
 
@@ -272,7 +274,37 @@ def german_words(kind: str, name: str | None = None) -> dict[str, tuple[str, ...
         return {}
     path = SETTINGS_DIR / (name or SETTING.name) / WORDS_FILE
     data = (_read(path) or {}).get(kind) or {} if path.is_file() else {}
-    return {str(key): tuple(str(word) for word in words) for key, words in data.items()}
+    found = {str(key): tuple(str(word) for word in words) for key, words in data.items()}
+    if kind == "places":  # the English name counts on: older stories and notes have it (decision 339)
+        found = {key: (*found.get(key, ()), *(PLACE_NAMES[key][:1] if key in PLACE_NAMES else ())) for key in {**found, **PLACE_NAMES}}
+    return found
+
+
+@cache
+def _names_read() -> tuple[re.Pattern[str], dict[str, str]] | None:
+    """English place names and the German ones the storyteller reads instead; None in an English game."""
+    if SETTING.rules.language != "German":
+        return None
+    pairs = {english.removeprefix("The "): german for english, german in PLACE_NAMES.values()
+             if english != german and not (english.startswith("The ") and " " not in english[4:])}  # "The Tower" is any tower
+    pairs |= {english: words[0] for english, words in german_words("names").items()}
+    if not pairs:
+        return None
+    either = "|".join(re.escape(name).replace(r"\ ", r"\s+") for name in sorted(pairs, key=len, reverse=True))
+    return re.compile(rf"(?<![\w-])({either})(?![\w-])"), pairs
+
+
+def other_name(key: str, name: str) -> str | None:
+    """The other language's written name of a place, if `name` is one of the two (decision 339)."""
+    english, german = PLACE_NAMES.get(key, ("", ""))
+    return None if english == german else german if name == english else english if name == german else None
+
+
+def german_names(text: str) -> str:
+    """`text` with the places' German names, for what a model reads: the wiki, the threads and older stories have the
+    English ones, and it would mix both (decision 339). The same text in an English game."""
+    names = _names_read()
+    return text if names is None else names[0].sub(lambda m: names[1][" ".join(m[1].split())], text)
 
 
 def own_data_dir() -> Path | None:
@@ -314,8 +346,11 @@ def load(name: str | None = None) -> Setting:
         chosen = chosen_language() if name == DEFAULT_SETTING else None
         if chosen:  # decision 305: the language picked in the engine room wins over the data file's
             data["rules.yaml"] = {**data["rules.yaml"], "language": chosen}
-        if name == DEFAULT_SETTING and data["rules.yaml"].get("language") == "German":  # decision 308
+        if name == DEFAULT_SETTING:
             table = german_table(folder)
+            PLACE_NAMES.update({str(key): (place["name"], table[place["name"]]) for key, place in (
+                data["content.yaml"].get("locations") or {}).items() if isinstance(place, dict) and place.get("name") in table})
+        if name == DEFAULT_SETTING and data["rules.yaml"].get("language") == "German":  # decision 308
             for file_name, paths in GERMAN_FIELDS.items():
                 for path in paths:
                     data[file_name] = in_german(data[file_name], path, table)

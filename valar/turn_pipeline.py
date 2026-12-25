@@ -122,7 +122,7 @@ from valar.models import (
     TurnResult,
 )
 from valar.resolve import campaign_wiki
-from valar.setting import SETTING, TRANSLATED, german_words, shown
+from valar.setting import SETTING, TRANSLATED, german_names, german_words, shown
 from valar.texts import t
 from valar.i18n import refusals
 from valar.turns import RequestIdConflict, stored_action
@@ -361,6 +361,7 @@ CLOSE_BY = 15  # minutes: so near one goes over to speak to someone without sayi
 WAIT_UNTIL = re.compile(r"\bwait\b[^.!?;]*?\buntil\s+(\d{1,2})(?::(\d\d))?\s*(?:o'clock|pm|am|h\b|(?=[ .,;!?]|$))", re.IGNORECASE)
 AT_THE_DOOR = " The locked door to {place} is there: they stand before it and stay outside; propose no move behind it."
 AT_DOOR = re.compile(r"\b(?:listen|eavesdrop|knock|(?:look at|examine|study|inspect)\b[^.!?;]*\bdoor)\b", re.IGNORECASE)
+ASKS = re.compile(r"\bi\s+(?:ask|tell|talk|speak|inquire)\b", re.IGNORECASE)
 GET_IN = re.compile(r"\b(?:pick|open|break|force|enter|slip in|get in|inside|unlock)\b", re.IGNORECASE)
 PAYS_BACK = re.compile(r"\b(?:i\s+)?(?:pay|give|hand)\b[^.!?;]*\bback\b|\b(?:i\s+)?(?:repay|settle|clear)\b", re.IGNORECASE)
 NOT_NOW = re.compile(r"\b(?:not|don't|never|later|tomorrow|soon|if|when|until|unless|promise|offer|could|would|want|wish)\b", re.IGNORECASE)
@@ -1058,12 +1059,14 @@ class Storyteller(GameMaster):
                 if destination is None and change.new_place and change.new_place.strip() and not placeholder(change.to):
                     # decision 289: a small place the story imagined grows off a written place
                     written = {key: location.name for key, location in self.content.locations.items() if not location.grown}
-                    near = match(change.near, written) if change.near else None
+                    near = match(german_names(change.near), written) if change.near else None
                     return OpenPlace(name=_clean(change.to)[:60], description=_clean(change.new_place)[:200],
                                      near=near), ""
                 if destination is None:
                     return None, t("no_place", to=change.to)
                 if failed and destination in self._locked():  # the lock held: no second roll at once (measured, 258)
+                    return None, ""
+                if not after_roll and destination in self._locked() and self._only_asks(destination):
                     return None, ""
                 if getattr(self, "_unseen", False):  # decision 256
                     return SneakMove(destination_id=destination), ""
@@ -1429,6 +1432,14 @@ class Storyteller(GameMaster):
             return tuple(whole if change is move else change for change in changes)
         return changes
 
+    def _only_asks(self, place: str) -> bool:
+        """The player's words ask or tell of the locked place and do not go there: no die for its lock (measured: "I ask
+        about the Sealed Stacks" rolled for the padlock, decision 339)."""
+        plain = SPEECH.sub(" ", getattr(self, "_said", "") or "")
+        names = (self.content.locations[place].name, *german_words("places").get(place, ()))
+        return (_says(ASKS, "ASKS", plain) and not _says(GET_IN, "GET_IN", plain) and not _says(LOCK_SKILL, "LOCKS", plain)
+                and not (said_in.GERMAN and said_in.heads_for(names, plain)))
+
     def _names_lock(self, roll) -> bool:
         """A roll for getting past the door the character only listens at (decision 334)."""
         words = f"{roll.reason} {roll.skill}"
@@ -1552,8 +1563,13 @@ class Storyteller(GameMaster):
         far town is not the Storm Hall. `near`: where a place the story wants to add lies; elsewhere it is a new one."""
         content = self.content
         places = {key: location.name for key, location in content.locations.items()}
+        said = german_names(said)
         found = match(said, places)
         words = german_words("places")
+        here = content.anchor(self._status().location_id)
+        if words and found is not None and slug(places[found]).startswith(slug(said) + "-von-"):
+            minutes = content.path_minutes(here, found)  # "Kerker" alone is not the one in a far town (339)
+            found = found if minutes is not None and minutes <= WORD_REACH else None
         if found is not None or not words or placeholder(said):
             return found
         bare = re.sub(r"\s*\([^()]*\)", "", said).strip()
@@ -1561,8 +1577,7 @@ class Storyteller(GameMaster):
             return self._place_named(bare, near)
         plain = PLACE_LEAD.sub("", " ".join(said.casefold().split()))
         meant = [key for key, names in words.items() if key in places and any(said_in.phrase(name).fullmatch(plain) for name in names)]
-        here = content.anchor(self._status().location_id)
-        beside = match(near, places) if near else None
+        beside = match(german_names(near), places) if near else None
         for key in meant:
             if beside is not None and content.anchor(beside) not in (key, here) and key not in self._locked():
                 continue

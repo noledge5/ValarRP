@@ -41,6 +41,7 @@ import yaml
 from valar import apply, places, turns
 from valar.content import Content, ThreadDef
 from valar.models import IntroduceNpc, OpenPlace
+from valar.setting import PLACE_NAMES, other_name
 from valar.wiki import Wiki, WikiError, load as load_wiki
 
 FOLDER = "vault"
@@ -113,6 +114,12 @@ def unlink(value) -> str | None:
     value = str(value)
     found = LINK.match(value)
     return (found.group(1) if found else value).strip()
+
+
+def _both_names(names: dict[str, str]) -> dict[str, str]:
+    """Name (lower case) -> id with the places' names in the other language too: older notes link to them (339)."""
+    other = {name.casefold(): key for key in PLACE_NAMES if key in names.values() for name in PLACE_NAMES[key]}
+    return other | names
 
 
 def digest(text: str) -> str:
@@ -262,12 +269,26 @@ class Vault:
             for folder, key, stem, text in self._world_notes(self.base):
                 if folder not in present:
                     present[folder] = {k: v[0] for k, v in self._notes(folder).items()}
-                self._seed_one(present[folder].get(key) or folder / f"{stem}.md", text)
+                self._seed_one(self._renamed(key, present[folder].get(key), stem) or folder / f"{stem}.md", text)
             if self.wiki_root is not None and self.wiki_root.is_dir():
                 for source in sorted(self.wiki_root.rglob("*.md")):
                     rel = source.relative_to(self.wiki_root)
                     self._seed_one(self.root / "World" / "Wiki" / rel, source.read_text(encoding="utf-8"))
             self._save_index()
+
+    def _renamed(self, key: str, path: Path | None, stem: str) -> Path | None:
+        """A place's note under the name of the game's language, when it still has the other language's written name
+        (decision 339). A name the author gave stays."""
+        if path is None or path.stem == stem or path.parent.name != "Places" or key not in PLACE_NAMES:
+            return path
+        new = path.with_name(f"{stem}.md")
+        if path.stem not in map(file_name, PLACE_NAMES[key]) or new.exists():
+            return path
+        path.replace(new)
+        entry = self.index.pop(self._rel(path), None)
+        if entry is not None:
+            self.index[self._rel(new)] = entry
+        return new
 
     def _seed_one(self, path: Path, text: str) -> None:
         seed = digest(text)
@@ -319,7 +340,6 @@ class Vault:
 
     def _overlay(self, problems: Problems) -> Content:
         base = self.base
-        names = {place.name.casefold(): key for key, place in base.locations.items()}
         places_ = self._notes(self.root / "World" / "Places")
         locations = dict(base.locations)
         for key, (path, meta, body) in places_.items():
@@ -327,9 +347,10 @@ class Vault:
                 if not key.startswith("new:"):
                     problems.add(self._rel(path), f"no written place has the id {key!r}; new places grow in a game")
                 continue
-            update = {"name": path.stem, "description": _one_line(body) or locations[key].description}
+            name = base.locations[key].name if other_name(key, path.stem) == base.locations[key].name else path.stem
+            update = {"name": name, "description": _one_line(body) or locations[key].description}
             locations[key] = locations[key].model_copy(update=update)
-        names = {place.name.casefold(): key for key, place in locations.items()} | {k: k for k in locations}
+        names = _both_names({place.name.casefold(): key for key, place in locations.items()} | {k: k for k in locations})
 
         def place_id(value) -> str | None:
             name = unlink(value)
@@ -434,6 +455,7 @@ class Vault:
         grown = places.grown(conn, campaign_id, content)
         written = {place.name.casefold(): key for key, place in grown.locations.items() if not place.grown}
         written |= {key: key for key, place in grown.locations.items() if not place.grown}
+        written = _both_names(written)
         player = conn.execute("SELECT player_id FROM player WHERE campaign_id = ? ORDER BY rowid LIMIT 1",
                               (campaign_id,)).fetchone()[0]
         # people met

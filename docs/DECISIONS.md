@@ -1330,3 +1330,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        rival comes along, and no lesson calls the rival away. Yielding when no duel is on is no news.
      - Tried and dropped: a line asking that the story never open with a speaker's mark. Mistral Small still wrote an empty
        list instead of the story in 5 of 29 calls, against 16 of 81 before; the second request (325) stays what saves them.
+
+339. **Places have German names in the German game** (the author, asked: "Ja deutsche Name"). Changes 305 and 308 for places;
+     names of people, Circles and towns stay.
+     - `german.yaml` holds the names: "Torhof" for the Gate Court, "Kiesufer" for the Shingle Shore, "Versiegeltes Archiv" for
+       the Sealed Stacks. Ids stay English, and so does the English game. A name the author changed stays as written.
+     - What a model reads (threads, wiki, world text, older stories) gets the German names on the way out, in one place
+       (`llm.ModelClient.request`), so it does not mix both. The files stay English. "The Tower" alone is not replaced: that
+       may be any tower.
+     - The English names are still understood: in a reply, in the player's words, in lore and in what is remembered of an
+       older save, and as links in the vault. The vault renames a place's note unless the author gave it a name.
+     - "Kerker" or "Wachhaus" alone means the written place only within reach (316), not the one in a far town.
+     - Played with two models on older saves, 13 turns, none lost: no English place name in any story. Seen there: "Ich frage
+       nach dem Versiegelten Archiv" rolled for its lock. Words that only ask or tell of a locked place open no roll.
+     - The whole test run takes 20 s instead of 75: the picture tests had waited for an idle thread.
