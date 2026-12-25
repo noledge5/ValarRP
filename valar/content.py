@@ -224,6 +224,7 @@ class PriceDef(BaseModel):
 
     what: str = Field(min_length=1)
     pennies: int = Field(gt=0)
+    bed_at: tuple[str, ...] = ()  # the places where this is a bed for the night (344)
 
 
 class CastMember(BaseModel):

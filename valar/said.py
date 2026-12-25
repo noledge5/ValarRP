@@ -177,8 +177,8 @@ SLEEP = _rx(r"\b(?:schlaf|schlafe|schlafen|schläft|einschlafen|einzuschlafen|be
 # sleep the character means to have now (decision 317): not the bed someone sits on, not "ich schlafe mit ihr"
 NAP = _rx(r"\b(?:einschlafen|einzuschlafen|nickerchen|schläfchen|hinlegen|hinzulegen|schlafe(?!\s+(?:mit|nicht|bei)\b)"
           r"|(?:geh|gehe|falle|fall|krieche|will|möchte|muss)\s+(?:(?!mit\b)\w+\s+){0,4}?(?:ins|zu)\s+bett(?!\s+mit\b)"
-          r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,4}?schlafen"
-          r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder)|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
+          r"|(?:geh|gehe|gehen|leg|lege|will|möchte|muss|werde)\s+(?:(?!(?:mit|nicht|neben|bei)\b)\w+\s+){0,7}?schlafen"
+          r"|lege?\s+mich\s+(?:hin|aufs\s+ohr|nieder|(?:ins|in\s+(?:mein|das|dein))\s+bett(?!\s+(?:mit|zu|neben)\b))|haue?\s+mich\s+(?:hin|aufs\s+ohr))\b")
 LOAN = _rx(r"\b(?:(?:aus|ver)?(?:leihe?|leihen|leihst|leiht|zuleihen)|auszuleihen|geliehen|borge?|borgen|kredit|darlehen|pumpe\s+(?:ihn|sie|mir)\b.*\ban)\b(?!\s+(?:ein|das)\s+buch)")
 AT_DOOR = _rx(r"\b(?:lausche?|horche?|(?:sehe|schaue|gucke|betrachte|untersuche)\b[^.!?;]*\btür|klopfe?)\b")
 ASKS = _rx(r"\b(?:frage?|erkundige|erzähle?|rede|spreche|unterhalte)\b")
@@ -307,6 +307,8 @@ LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken
 # --- buying, paying, meeting, the next lesson (decision 335) ---
 
 SETTLES = _rx(r"\b(?:bezahle?|zahle?|begleiche?)\b(?!\s+(?:nicht|nichts|später|morgen)\b)")
+PAYS_NOW = _rx(r"\bdu\s+(?:\w+\s+){0,3}?(?:zahlst|bezahlst|legst|gibst|reichst|schiebst|zählst|drückst|wirfst)\b"
+               r"|\b(?:zahlst|bezahlst|legst|gibst|reichst|schiebst|zählst|drückst|wirfst)\s+du\b")
 SPENDS = _rx(r"\b(?:bezahle?|zahle?|begleiche?|miete|bestelle?|kaufe?|trinkgeld)\b")
 # decision 343: the hearing
 PLEADS = _rx(r"[„“”»«\"]|\b(?:gestehe?|gebe?\s+(?:es\s+)?zu|leugne|bestreite|erkläre?|verteidige|entschuldige|sage?|schwöre?|bitte|"

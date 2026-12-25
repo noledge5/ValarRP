@@ -391,6 +391,11 @@ BUYING = ("The player's words ask to buy or order something. If someone here, or
           " or hand over the money. If nobody there sells it, tell where one might get it.")
 AGREED = ("The player's words agree to the price just named or pay it: the money and the thing change hands in this turn."
           " Propose buy for a thing to keep, pay for a drink, a meal, a room or a service, with the price named; no roll.")
+ROOM = ("The player's words want to sleep here, and a bed for the night costs {price} ({what}); the character has {money}."
+        " Whoever keeps the house names this price and waits: the player answers in the next turn. Nobody lies down yet, nothing"
+        " changes hands and no night passes. If the money does not reach, they say what else there is: work, a corner, the door.")
+PAYS_NOW = re.compile(r"\byou\s+(?:\w+\s+){0,2}?(?:pay|hand|give|count|put|slide|toss)\b", re.IGNORECASE)
+OUTSIDE = re.compile(r"\b(?:draußen|im\s+freien|stall|scheune|strand|ufer|outside|stable|barn|shore)\b", re.IGNORECASE)
 PRICES = "What things usually cost here: {prices}. Sellers name about that, unless they have a reason of their own."
 # decision 343: the hearing before the Rector
 HEARING_OPENS = ("The hearing is on: {rector} sits at the high table and speaks as the Rector of an academy, stern and fair."
@@ -403,8 +408,9 @@ APPEAL_OPENS = ("The new hearing is on: {rector} sits at the high table. The cha
 PLEADING = ("The player's words are the character's defence before {rector}: {charge}. The code rolls how it is received. Tell"
             " how they speak and how the hall listens, in their own words and no better ones, and stop before the verdict."
             " Propose no roll and no change of place.")
-RETURN_SET = ("The player's words ask the academy for a new hearing, and it is granted: the day stands in the state. Tell how the"
-              " word reaches them and who at the school had a hand in it.")
+RETURN_SET = ("The player's words ask the academy for a new hearing, and it is granted: they are heard on day {day} at"
+              " {start} in the hall. Tell how the word reaches them still in this scene, within the hour, with the day"
+              " and the hour, and who at the school had a hand in it; no night passes.")
 RETURN_NOT = ("The player's words ask the academy to take the character back, and the answer is no for now: {why} Tell how that"
               " answer comes, and let it show what would help.")
 PLEADS = re.compile(r"[\"“”„«»]|\b(?:confess|admit|deny|explain|apologi[sz]e|defend|plead|say|tell|swear|beg|silent)\b", re.IGNORECASE)
@@ -541,6 +547,10 @@ class Storyteller(GameMaster):
                          f" to {ending.end}: tell the rest of it in a sentence and play what comes after; propose no time.")
         free = can_roll and appointment is None and ending is None and nap is None
         bedtime = free and self._bedtime(text)
+        room = self._room(text, memory.last_narration) if bedtime else None  # a bed at an inn is asked for first (344)
+        if room is not None and room[0] == "ask":
+            bedtime = False
+            lines.append(room[1])
         if bedtime:  # measured: a small model told the night and forgot the sleep; the clock stood at six in the evening (320)
             lines.append(("The character sleeps where they are, away from the college: the code lets the night pass."
                           if self.content.away(self._status().location_id) else
@@ -603,6 +613,8 @@ class Storyteller(GameMaster):
         changes = self._where_meant(tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in changes), text, story)
         changes = _things_meant(changes, "\n".join([*memory.history, text, story]))
         rolls = can_roll and reply.value.roll is not None
+        if session is not None:  # the code sets the days of the Rector's hall (measured: a second one, missed, 344)
+            changes = tuple(change for change in changes if not isinstance(change, MakeAppointment))
         if session is not None and session[0] in ("plead", "opens"):  # the code's roll, and nobody walks out by the story (343)
             rolls = pleads
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses, CirclePoints)))
@@ -618,7 +630,10 @@ class Storyteller(GameMaster):
         if can_roll and not rolls:
             changes = self._paid_back(changes, text)
             changes = self._given(changes, text, story)
-            changes = self._paid(changes, text, story, memory.last_narration)
+            changes = self._unagreed(changes, text, story)
+            changes = self._paid(changes, text, story, memory.last_narration, takes=room is not None and room[0] == "take")
+            if room is not None and room[0] == "ask":
+                changes = tuple(c for c in changes if not isinstance(c, (GoToSleep, Pay, Buy, MoveTo, TimePasses)))
             changes = self._waits_there(changes)
         if (bedtime or nap is not None) and not rolls:  # by day too: they lay down in the tower and stood at the lake (324)
             changes = self._to_bed(changes, walk=bedtime or _says(BED_WORDS, "TO_BED", SPEECH.sub(" ", text)))
@@ -626,6 +641,8 @@ class Storyteller(GameMaster):
                               appointment=appointment, ending=ending, rolling=rolls)
         if waited is not None:
             applied.steps.insert(0, waited)
+        if session is not None and session[0] == "asked":  # the player reads the day, whatever the story made of it (344)
+            applied.steps.append((AskReturn(), session[2]))
         if session is not None and session[0] == "refused":  # the player reads it, whatever the story made of it (343)
             applied.corrections.insert(0, t("not_happened", what=session[2]))
         ideas = _suggestions(reply.value.ideas)
@@ -1604,14 +1621,52 @@ class Storyteller(GameMaster):
                                 " ORDER BY exchange_id DESC LIMIT 1", (self.campaign_id, self.player_id)).fetchone()
         return SPEECH.sub(" ", row[0]) if row else ""
 
-    def _paid(self, changes: tuple, said: str, story: str, before: str) -> tuple:
+    def _room(self, said: str, before: str) -> tuple[str, str] | None:
+        """A bed for the night at an inn (measured: slept there for nothing, decision 344): ("ask", hint) when nobody has
+        named the price yet, ("take", "") when they lie down after hearing it; None when it is paid or they sleep elsewhere."""
+        status = self._status()
+        place = self.content.anchor(status.location_id)
+        room = next((p for p in self.content.prices if place in p.bed_at), None)
+        if room is None or OUTSIDE.search(said):
+            return None
+        house = {row[0] for row in self.conn.execute("SELECT npc_id, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL",
+                                                     (self.campaign_id,)) if self.content.anchor(row[1]) == place}
+        if not house:
+            return None
+        for action, effects in self.conn.execute(
+                "SELECT action_json, effects_json FROM turn WHERE campaign_id = ? AND player_id = ? AND status = 'accepted'"
+                " AND turn_id > COALESCE((SELECT MAX(turn_id) FROM turn WHERE campaign_id = ? AND player_id = ?"
+                " AND effects_json LIKE '%\"type\":\"rest\"%'), 0)",
+                (self.campaign_id, self.player_id, self.campaign_id, self.player_id)):
+            done = json.loads(action)
+            if done["type"] in ("give_money", "buy_item") and (done.get("npc_id") or "") in house | {""} and any(
+                    e["type"] == "pay_money" and e["pennies"] * 2 >= room.pennies for e in json.loads(effects)):
+                return None  # paid since they last slept
+        if _offer(before)[1]:
+            return None if _says(REFUSES, "REFUSES", said) else ("take", "")
+        if self._bedtime(self._said_before()):  # they were told, and lie down all the same
+            return None
+        return "ask", ROOM.format(price=rules.format_money(room.pennies), what=room.what,
+                                  money=rules.format_money(status.money_pennies))
+
+    def _unagreed(self, changes: tuple, said: str, story: str) -> tuple:
+        """Without the money for a price somebody names in this very story and the player has not agreed to (measured: two
+        Groschen for the post, gone before a word was said, decision 344; "ask first", 342)."""
+        plain, (_, words) = SPEECH.sub(" ", said), _offer(story)
+        if not words or _says(SPENDS, "SPENDS", plain) or _says(AGREES, "AGREES", said) or _money_said(said) \
+                or _says(PAYS_NOW, "PAYS_NOW", SPEECH.sub(" ", story)):
+            return changes
+        price = _first_price(words)[0]
+        return tuple(c for c in changes if not (isinstance(c, Pay) and c.amount == price))
+
+    def _paid(self, changes: tuple, said: str, story: str, before: str, takes: bool = False) -> tuple:
         """The changes with the price the player's own words pay ("Ich bezahle das Zimmer", "Ja, nehme ich"), named in
         this story or the one before, where the reply forgot it (measured: a room for two Groschen, rented, paid in words
         and never charged, decision 341). What was to be bought is in the pack then (342). Nothing is paid twice, and
         nothing beyond the purse."""
         plain = SPEECH.sub(" ", said)
         pays = said_in.GERMAN and said_in.SETTLES.search(plain) and not _says(NOT_NOW, "NOT_NOW", plain)
-        agrees = self._agrees(said, before)
+        agrees = takes or self._agrees(said, before)
         if not (pays or agrees) or any(isinstance(change, (Pay, Buy, HandOver, Receive)) for change in changes):
             return changes
         last = self.conn.execute("SELECT request_id FROM exchange WHERE campaign_id = ? AND player_id = ?"
@@ -2138,7 +2193,9 @@ class Storyteller(GameMaster):
         except RequestIdConflict:
             return None
         if result.status == "accepted":
-            return "asked", RETURN_SET
+            called = next(e for e in result.effects if e.type == "add_appointment")
+            start = f"{called.start // 60:02d}:{called.start % 60:02d}"
+            return "asked", RETURN_SET.format(day=called.day, start=start), result
         return "refused", RETURN_NOT.format(why=result.message), self._refusal(AskReturn(), self._title_of(), result)
 
     def _walks_out(self, text: str) -> bool:

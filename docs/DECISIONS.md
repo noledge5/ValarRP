@@ -1406,3 +1406,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        where an outcome takes the character somewhere, the clock goes along and the story moves them no second time;
        a thing nobody spoke of is not lost.
      - `valar/hearing.py`; schema 38 (`charge`, `standing`, a third kind of appointment).
+
+344. **A bed at the inn is asked for and paid, and nobody pays unasked** (follows 342, measured with two models on the way
+     back to the academy).
+     - Whoever wants to sleep at an inn hears the price first; the night passes when they lie down after that, and the room
+       is paid once. Before, one slept there for nothing or for the price of a beer. `prices` says where a bed is let
+       (`bed_at`). Without enough money, or after a no, they sleep where they are, unpaid.
+     - A price somebody names in the same story in which the money would go is not paid yet, unless the player's words agree,
+       name it or pay, or the story tells the paying.
+     - A new hearing that is granted is told to the player with its day and hour, whatever the story makes of it; the
+       story sets no other appointment with the Rector in that turn.
+     - "Ich lege mich in der Versunkenen Glocke schlafen" and "ins Bett" mean the night.

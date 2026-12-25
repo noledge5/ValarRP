@@ -343,3 +343,74 @@ def test_only_what_the_story_speaks_of_is_lost(conn, words, kept):  # measured: 
     lost = {"type": "hand_over", "item": "Brief von zu Hause", "quantity": 1, "to": None}
     teller(conn, FakeTransport(story(words, [lost]))).play("t1", "Ich nicke stumm.")
     assert status(conn).inventory.get("letter_from_home", 0) == kept
+
+
+# --- a bed at the inn, and prices nobody agreed to (decision 344) ---
+
+EVENING = 1440 * 3 + 4 * 60  # ten in the evening
+BED = "Ich lege mich in der Versunkenen Glocke schlafen."
+
+
+def money(conn):
+    return conn.execute("SELECT money_pennies FROM player").fetchone()[0]
+
+
+def test_a_bed_at_the_inn_is_asked_for_and_paid_once(conn):  # measured: slept there for nothing
+    at(conn, "kesselhaven_inn", EVENING)
+    before, day = money(conn), status(conn).clock.day
+    transport = FakeTransport(
+        story("[[Rieke Harms]]„Drei Groschen die Nacht, mit Frühstück.“", [{"type": "sleep"}, {"type": "pay", "amount": 30, "to": "Rieke Harms", "reason": "Zimmer"}]),
+        story("Du legst dich hin, und das Haus wird still."), night_reply(), story("Du liegst wach und hörst den Regen."), night_reply())
+    game = teller(conn, transport)
+    game.play("t1", BED)
+    assert "costs 3 Groschen" in asked(transport) and money(conn) == before and status(conn).clock.day == day
+    game.play("t2", "Gut, ich lege mich schlafen.")
+    assert money(conn) == before - 30 and status(conn).clock.day == day + 1
+
+
+def test_a_room_already_paid_is_not_asked_for_again(conn):
+    at(conn, "kesselhaven_inn", EVENING)
+    before, day = money(conn), status(conn).clock.day
+    transport = FakeTransport(story("[[Rieke Harms]]„Drei Groschen, mit Frühstück.“"), story("Sie steckt die Münzen ein."),
+                              story("Du legst dich hin, und das Haus wird still."), night_reply())
+    game = teller(conn, transport)
+    game.play("t1", "Ich miete ein Zimmer.")
+    game.play("t2", "Ja, das nehme ich.")
+    assert money(conn) == before - 30
+    game.play("t3", BED)
+    assert money(conn) == before - 30 and status(conn).clock.day == day + 1
+
+
+@pytest.mark.parametrize("words", ["Nein, zu teuer. Ich lege mich hier in die Ecke und gehe schlafen.", "Ich gehe draußen schlafen."])
+def test_who_does_not_want_the_room_does_not_pay(conn, words):
+    at(conn, "kesselhaven_inn", EVENING)
+    before, day = money(conn), status(conn).clock.day
+    game = teller(conn, FakeTransport(story("[[Rieke Harms]]„Drei Groschen, mit Frühstück.“"),
+                                      story("Der Boden ist hart, und du schläfst doch ein."), night_reply()))
+    game.play("t1", BED)
+    game.play("t2", words)
+    assert money(conn) == before and status(conn).clock.day == day + 1
+
+
+@pytest.mark.parametrize("said, told, paid", [
+    ("Ich frage Rieke, ob sie den Brief verschickt.", "[[Rieke Harms]]„Zwei Groschen, und er geht morgen früh.“", 0),
+    ("Ich zahle Rieke die zwei Groschen für den Brief.", "[[Rieke Harms]]„Zwei Groschen, danke.“", 20),
+    ("Ich gebe Rieke den Brief zum Verschicken.", "[[Rieke Harms]]„Zwei Groschen.“ Du legst die Münzen auf die Theke.", 20)])
+def test_a_price_just_named_waits_for_a_yes(conn, said, told, paid):  # measured: two Groschen gone for the post
+    at(conn, "kesselhaven_inn", DAY)
+    before = money(conn)
+    teller(conn, FakeTransport(story(told, [{"type": "pay", "amount": 20, "to": "Rieke Harms", "reason": "Post"}]))).play("t1", said)
+    assert money(conn) == before - paid
+
+
+def test_the_day_of_the_new_hearing_is_told(conn):  # measured: granted, and the story never said so
+    at(conn, "kesselhaven_inn", 1440 * 9 + DAY)
+    charged(conn, state="expelled")
+    expel(conn)
+    conn.execute("INSERT INTO npc_bond (campaign_id, npc_id, player_id, attitude) SELECT campaign_id, 'hartig', player_id, 2 FROM player")
+    transport = FakeTransport(story("Sie wischt über die Theke und schweigt.", [
+        {"type": "appointment", "who": "Rektorin Mechthild Raabe", "place": "Fähranleger", "day": "tomorrow", "at": "08:00", "what": "Rückkehr"}]))
+    result = teller(conn, transport).play("t1", "Ich schreibe der Rektorin und bitte um eine neue Anhörung.")
+    assert conn.execute("SELECT count(*) FROM appointment").fetchone()[0] == 1
+    assert f"on day {hearings(conn)[0][0]} at 13:15" in asked(transport)
+    assert any(e.type == "add_appointment" for step in result.more for e in step.effects)

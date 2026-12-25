@@ -520,7 +520,7 @@ hearing:
 prices:
 - {what: a mug of beer, pennies: 3}
 - {what: a plain meal, pennies: 6}
-- {what: "a room for the night, breakfast included", pennies: 30}
+- {what: "a room for the night, breakfast included", pennies: 30, bed_at: [kesselhaven_inn]}
 start_player:
   player_id: test_student
   name: Test Student
