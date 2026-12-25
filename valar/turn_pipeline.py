@@ -847,9 +847,9 @@ class Storyteller(GameMaster):
                                     (self.campaign_id, self.player_id)).fetchone()
             self._rival = row["npc_id"] if row else None
         for number, change in enumerate(hard, start=1):
-            if fare and isinstance(change, Pay) and match(change.to, here) is None and change.amount <= fare and (
+            if fare and isinstance(change, Pay) and match(change.to, here) is None and (
                     change.amount == fare or FARE_WORDS.search(f"{change.to} {change.reason}")):
-                fare = 0  # the code paid the ferry with the move (measured: two Pfennig twice, 335)
+                fare = 0  # the code paid the ferry with the move (measured: two Pfennig twice, 335; two Groschen more, 341)
                 continue
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if isinstance(action, OpenPlace):  # decision 289: the place grows first, then the move goes there
@@ -1064,7 +1064,8 @@ class Storyteller(GameMaster):
                 if destination is None:  # "the History room": the place where that subject is taught (254)
                     subjects = {entry.location_id: entry.what for entry in self.content.timetable if entry.kind == "class"}
                     destination = match(change.to.lower().replace(" room", "").replace(" class", ""), subjects)
-                if destination is None and _says(BED_WORDS, "BED", change.to):  # "the dormitory": the Circle's tower (258)
+                inn = change.new_place and self.content.away(self._status().location_id)  # a room at the inn (measured, 341)
+                if destination is None and not inn and _says(BED_WORDS, "BED", change.to):  # "the dormitory": the Circle's tower (258)
                     circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
                                                (self.campaign_id, self.player_id)).fetchone()["circle"]
                     destination = self.content.circles[circle].common_room if circle in self.content.circles else None

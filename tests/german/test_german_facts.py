@@ -134,3 +134,22 @@ def test_what_is_too_dear_is_not_paid(conn):
     result = teller(conn, FakeTransport(story("[[der Wirt]]„Das macht drei Gulden, mein Freund.“ Er wartet."))).play(
         "t1", "Ich bezahle die Zeche.")
     assert purse(conn) == before and not result.corrections
+
+
+def test_a_room_at_the_inn_is_at_the_inn(conn):
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn)
+    teller(conn, FakeTransport(story("Die Treppe knarrt, oben ist die Kammer mit einem schmalen Bett.", [
+        {"type": "move", "to": "Schlafkammer in der Glocke", "near": "Glocke", "new_place": "Ein Bett und ein Fenster zum Hafen."},
+        {"type": "pay", "amount": "2 Groschen", "to": "die Wirtin", "reason": "für eine Nacht"}]))).play("t1", "Ich miete mir ein Zimmer.")
+    assert status(conn).location_id.startswith("grown-") and purse(conn) == before - 20
+
+
+def test_the_fare_is_paid_once_whatever_the_story_names(conn):
+    at(conn, "library", DAY)
+    before = purse(conn)
+    teller(conn, FakeTransport(story("Der Fährmann nimmt die Münzen und stößt ab.", [
+        {"type": "move", "to": "Kesselhaven"},
+        {"type": "pay", "amount": "2 Groschen", "to": "der Fährmann", "reason": "Überfahrt nach Kesselhaven"}]))).play(
+        "t1", "Ich fahre mit der Fähre nach Kesselhaven.")
+    assert status(conn).location_id == "kesselhaven" and purse(conn) == before - 2

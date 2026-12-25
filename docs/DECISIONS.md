@@ -1362,7 +1362,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Whoever cannot pay the ferry or the toll is told so before the story begins. The code had promised the arrival, the
        story landed across the lake, and the character still stood in the library for the next five turns.
      - Away from the college the character sleeps where they are, whatever the reply proposes. From a room at the inn the
-       code had taken them home over the lake, ferry fare included.
+       code had taken them home over the lake, ferry fare included; so had a "Schlafkammer" the story described there. The
+       fare is paid once, whatever sum the story names for it.
      - "Ich warte bis Mitternacht" waits until midnight, by the player's words or the reply's "00:00". With another place in
        the same words they go there first.
      - A move that describes a new place but names a known one nobody speaks of is a mix-up of fields: the new place under
