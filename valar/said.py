@@ -289,6 +289,8 @@ LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken
 
 # --- buying, paying, meeting, the next lesson (decision 335) ---
 
+SETTLES = _rx(r"\b(?:bezahle?|zahle?|begleiche?)\b(?!\s+(?:nicht|nichts|später|morgen)\b)")
+SPENDS = _rx(r"\b(?:bezahle?|zahle?|begleiche?|miete|bestelle?|kaufe?|trinkgeld)\b")
 BUYS = _rx(r"\b(?:kaufe?|erstehe|erwerbe|besorge?\s+mir|hole?\s+mir)\b(?!\s+(?:nichts|dir|ihm|ihr)\b)")
 # "Ich kaufe Ida zwei frische Honigbonbons": how many of what (decision 336)
 _WARE = re.compile(r"\b(?:[Kk]aufe?|[Ee]rstehe|[Ee]rwerbe)\s+(?:mir\s+|dort\s+|da\s+|[A-ZÄÖÜ][\wäöüß]+\s+)?"

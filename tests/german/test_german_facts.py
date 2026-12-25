@@ -104,3 +104,33 @@ def test_a_move_nobody_tells_of_does_not_happen(conn):
 ])
 def test_the_player_is_you(told, shown):
     assert speech.as_you(told) == shown
+
+
+def test_waiting_elsewhere_when_the_reply_forgets_it(conn):
+    at(conn, "blackpine_wood", 21 * 60)
+    teller(conn, FakeTransport(story("Du wartest auf den Steinen am Wasser."))).play("t1", "Ich warte bis Mitternacht am Kiesufer.")
+    assert status(conn).location_id == "lake_shore" and status(conn).clock.time == "23:59"
+
+
+def test_what_the_player_pays_is_paid_once(conn):
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn)
+    transport = FakeTransport(
+        story("Der Wirt wischt sich die Hände ab. [[der Wirt]]„Ein Zimmer kostet zwei Groschen. Vorher.“"),
+        story("Er steckt die Münzen ein und reicht dir den Schlüssel."),
+        story("Er schüttelt den Kopf, das ist längst erledigt."))
+    game = teller(conn, transport)
+    game.play("t1", "Ich miete mir ein Zimmer für die Nacht.")
+    assert purse(conn) == before and "Money: the character has" in asked(transport)
+    game.play("t2", "Ich bezahle das Zimmer.")
+    assert purse(conn) == before - 20
+    game.play("t3", "Ich bezahle das Zimmer.")
+    assert purse(conn) == before - 20
+
+
+def test_what_is_too_dear_is_not_paid(conn):
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn)
+    result = teller(conn, FakeTransport(story("[[der Wirt]]„Das macht drei Gulden, mein Freund.“ Er wartet."))).play(
+        "t1", "Ich bezahle die Zeche.")
+    assert purse(conn) == before and not result.corrections

@@ -1368,5 +1368,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A move that describes a new place but names a known one nobody speaks of is a mix-up of fields: the new place under
        "near" is meant (the inn, not the watch house), or no move at all. A stab in the hall had moved the character to the
        court, and points, bonds and the injury were lost with it.
+     - What the player's own words pay ("Ich bezahle das Zimmer") is paid, at the price just named, once, and not beyond the
+       purse. When their words spend money, the story is told how much they have (ten Groschen counted out of seven).
      - "Die Hand des Charakters" becomes "deine Hand", where no verb has to change.
      - From now on the author is asked before anything that changes how the game feels or tells (their word).
