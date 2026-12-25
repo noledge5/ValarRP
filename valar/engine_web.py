@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from urllib.parse import quote
 
-from valar import engine, pictures, setting
+from valar import engine, pictures, setting, webview
 from valar.ui import u
 
 e = html.escape
@@ -36,7 +36,7 @@ INTRO = ("Everything the code tells the model, everything it says in its own wor
          " next time.")
 INTRO_SMALL = ("Prompts, messages and rules apply from the next turn. The data files apply after a restart. Ask Claude\nto"
                " run the bench after a prompt change: it plays fixed scenes against the model and checks what the world did.")
-PICTURES_ABOUT = ('Portraits and places painted by your ComfyUI while you\nplay (<a href="/werkstatt/regeln#rule.comfy_url">its'
+PICTURES_ABOUT = ('Portraits, places and scenes painted by your ComfyUI while you\nplay (<a href="/werkstatt/regeln#rule.comfy_url">its'
                   ' address</a>: {address}).\n<a href="/werkstatt/bilder">The pictures painted so far</a>.')
 RULES_COUNT = ('<a href="/werkstatt/regeln">Numbers, switches and word lists</a>\n({count}, {own} yours{notes}): what counts'
                ' as an assault,\nhow many points, fines, what the night passes on, what the storyteller sees.')
@@ -47,8 +47,9 @@ NO_DATA_DIR = ("This server was started without VALAR_DATEN, so it reads no data
 RULES_ABOUT = ("The numbers, switches and word lists the code decides by. A change applies from the next turn. Logic itself"
                " (when a\nrule fires, what it does) is code: leave a note for Claude at the end.")
 PICTURES_PAGE_ABOUT = ("After every turn the game asks your ComfyUI for whoever is there and the place, if they have no"
-                       " picture yet. It never\nwaits for it: a picture shows from the turn after it is done. Portraits"
-                       " made by hand in the code's folder win over\npainted ones.")
+                       " picture yet. It never\nwaits for it: a picture shows from the turn after it is done. The"
+                       " written people and places\ncome with fixed pictures; <a href=\"/werkstatt/regeln#rule.own_pictures_first\">a"
+                       " switch</a> lets your ComfyUI paint them too.")
 
 
 def _banner(notice: str | None, error: str | None) -> str:
@@ -262,16 +263,19 @@ def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach
     cards = []
     for kind, key, about in painter.all():
         path = painter.path(kind, key)
-        src = f"/bild/ort/{key}" if kind == "orte" else f"/bild/{key}"
+        src = f"/werkstatt/bild/{kind}/{key}"
+        shown = {"orte": webview.place_picture, "leute": webview.portrait}.get(kind, lambda _: path)(key)
+        hidden = "" if shown == path else f'<span class="klein">{u("In play the fixed picture is shown.")}</span>'
         cards.append(
             f'<li class="werk-bild {kind}"><img src="{e(src)}?v={int(path.stat().st_mtime)}" alt="" loading="lazy">'
-            f'<div><b>{e(key)}</b> <span class="klein">{e(about.get("at", ""))}</span>'
+            f'<div><b>{e(key)}</b> <span class="klein">{e(about.get("at", ""))}</span>{hidden}'
             f'<details><summary class="klein">Prompt</summary><p class="klein">{e(about.get("prompt", ""))}</p></details>'
             f'<form method="post" action="/werkstatt/bild/{kind}/{e(key)}" class="zeile">'
             f'<button class="leise klein" name="aktion" value="nochmal">{u("Paint again")}</button>'
             f'<button class="leise klein" name="aktion" value="loeschen">{u("Delete")}</button></form></div></li>')
     people = [c for c in cards if ' leute"' in c]
     places = [c for c in cards if ' orte"' in c]
+    scenes = [c for c in cards if ' szenen"' in c]
     return f"""<div class="blatt werkstatt">
 <p class="klein"><a href="/werkstatt">{u("Engine room")}</a> › <a href="/werkstatt#pictures">{u("Pictures")}</a></p>
 <h1>{u("Pictures")}</h1>
@@ -280,4 +284,5 @@ def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach
 <p class="klein">{e(state)} {u("Waiting: {waiting}. Painted since the start: {painted}.", waiting=len(waiting), painted=painter.painted)}
 {e(u("Last problem: {problem}", problem=painter.last_problem)) if painter.last_problem else ""}</p>
 <section><h2>{u("People ({n})", n=len(people))}</h2><ul class="werk-bilder">{"".join(people)}</ul></section>
-<section><h2>{u("Places ({n})", n=len(places))}</h2><ul class="werk-bilder">{"".join(places)}</ul></section></div>"""
+<section><h2>{u("Places ({n})", n=len(places))}</h2><ul class="werk-bilder">{"".join(places)}</ul></section>
+<section><h2>{u("Scenes ({n})", n=len(scenes))}</h2><ul class="werk-bilder">{"".join(scenes)}</ul></section></div>"""

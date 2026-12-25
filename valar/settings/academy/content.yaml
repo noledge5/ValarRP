@@ -47,6 +47,7 @@ locations:
     y: 420
     parent_id: library
     indoors: true
+    secret: true
     lock:
       skills: [SKILL-406, SKILL-405]
       difficulty: DIFF-03
@@ -115,6 +116,7 @@ locations:
     y: 460
     parent_id: sturmfels
     indoors: true
+    secret: true
     lock:
       skills: [SKILL-406, SKILL-101, SKILL-103]
       difficulty: DIFF-05
@@ -335,6 +337,57 @@ locations:
     y: -22100
     parent_id: hohenbrueck
     indoors: true
+# decision 345: painted maps in static/karten (1200 x 897), smallest first; where each place lies on the picture
+maps:
+- title: Inside Sturmfels
+  picture: burg
+  inside: sturmfels
+  spots:
+    sturmfels: [600, 520]
+    storm_hall: [620, 265]
+    library: [370, 340]
+    sealed_stacks: [258, 385]
+    lecture_hall: [815, 310]
+    formulae_room: [950, 380]
+    practice_hall: [770, 510]
+    brewing_cellar: [580, 375]
+    infirmary: [290, 530]
+    storm_tower: [140, 250]
+    crystal_vault: [365, 680]
+    old_wing: [985, 520]
+    beast_yard: [985, 800]
+    ironwind_room: [390, 130]
+    emberhold_room: [770, 130]
+    wardstone_room: [1080, 250]
+    wellspring_room: [770, 660]
+    farsight_room: [527, 590]
+- title: The Storm Lake
+  picture: see
+  ways: true
+  names: {sturmfels: Sturmfels}
+  spots:
+    ferry_landing: [514, 440]
+    sturmfels: [514, 345]
+    lake_shore: [386, 404]
+    crystal_shoals: [588, 385]
+    blackpine_wood: [230, 240]
+    watchtower: [690, 110]
+    kesselhaven: [940, 760]
+- title: The Land
+  picture: reich
+  names: {sturmfels: Sturmfels}
+  spots:
+    sturmfels: [265, 30]
+    kesselhaven: [310, 80]
+    sturmhagen: [385, 470]
+    glasgrund: [490, 340]
+    lindenheim: [700, 530]
+    wolfsrode: [125, 625]
+    rabenforst: [110, 350]
+    schwarzbruch: [600, 720]
+    moorstetten: [700, 825]
+    dornwacht: [305, 770]
+    hohenbrueck: [1090, 480]
 routes:
 - a: ferry_landing
   b: lake_shore

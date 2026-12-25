@@ -93,7 +93,27 @@ def test_the_server_sends_a_picture_by_id_only(game_db, data_dir, test_wiki, pic
     assert browser.get("/bild/../web.py").code == 404
     (pictures / "oswin-kappel.webp").write_bytes(b"RIFF....WEBP")  # ids with a hyphen too (decision 303)
     assert browser.get("/bild/oswin-kappel").code == 200
-    photo = data_dir / "bilder" / "leute" / "kaltenbach.webp"  # decision 304: the photograph wins over the hand-made one
+    photo = data_dir / "bilder" / "leute" / "kaltenbach.webp"  # decision 345: the shipped photograph of the cast wins
     photo.parent.mkdir(parents=True, exist_ok=True)
     photo.write_bytes(b"RIFF..PHOTO")
-    assert browser.get("/bild/kaltenbach").text == "RIFF..PHOTO"
+    assert browser.get("/bild/kaltenbach").text == "RIFF....WEBP"
+    (photo.parent / "dornhagen.webp").write_bytes(b"RIFF..PHOTO")  # nobody shipped one: ComfyUI's
+    assert browser.get("/bild/dornhagen").text == "RIFF..PHOTO"
+
+
+def test_a_film_is_sent_in_the_part_that_is_asked_for(data_dir, test_wiki):  # decision 345: Safari insists on it
+    browser = Browser(make_app(data_dir, test_wiki))
+    whole = browser.get("/film/ferry_landing.mp4")
+    size = int(whole.headers["Content-Length"])
+    assert whole.code == 200 and whole.headers["Content-Type"] == "video/mp4" and whole.headers["Accept-Ranges"] == "bytes"
+
+    def part(wanted):
+        page = browser.get("/film/ferry_landing.mp4", headers={"HTTP_RANGE": wanted})
+        return page.code, page.headers.get("Content-Range"), int(page.headers["Content-Length"])
+    assert part("bytes=0-1") == (206, f"bytes 0-1/{size}", 2)
+    assert part(f"bytes={size - 5}-") == (206, f"bytes {size - 5}-{size - 1}/{size}", 5)
+    assert part("bytes=-5") == (206, f"bytes {size - 5}-{size - 1}/{size}", 5)
+    assert part(f"bytes=5-{size * 2}") == (206, f"bytes 5-{size - 1}/{size}", size - 5)
+    assert part(f"bytes={size}-") == (416, f"bytes */{size}", 0)
+    assert part("bytes=9-3")[0] == 416 and part("items=1-2")[0] == 200
+    assert browser.get("/film/../web.py").code == 404 and browser.get("/karten/burg.webp").code == 200

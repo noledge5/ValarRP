@@ -114,16 +114,43 @@ def test_a_night_away_is_noticed_once_and_counts_again_after_coming_back(conn):
     assert night.absence(conn, CAMPAIGN, PLAYER, CONTENT, persons) == (None, False)
 
 
-def test_the_map_shows_the_region_the_character_is_in_and_the_roads_out(conn):
+def _maps(conn):
+    """Each painted map with its places, and which one is open."""
     session = cli.Session(conn, io.StringIO(), player_id=PLAYER, campaign_id=CAMPAIGN, content=CONTENT)
-    at(conn, "kesselhaven")
-    lake = webview.render_map(session, False)
-    assert "Shingle Shore" in lake and "Lindenheim" not in lake
-    assert "Roads out: from Kesselhaven to Sturmhagen (Rauhenau)" in lake
-    at(conn, "sturmhagen")
-    south = webview.render_map(session, False)
-    assert "Lindenheim" in south and "Shingle Shore" not in south and "to Kesselhaven (The Storm Lake)" in south
+    sheets = webview.render_map(session, True).split('<details class="karten-blatt" name="karte"')[1:]
+    return [sheet.split("</details>")[0] for sheet in sheets], [n for n, sheet in enumerate(sheets) if sheet.startswith(" open")]
 
+
+def test_the_painted_maps_open_where_the_character_is(conn):  # decision 345
+    at(conn, "library")
+    (castle, lake, land), open_ = _maps(conn)
+    assert open_ == [0] and '<g class="karte-hier"><title>Library' in castle and "/karten/burg.webp?v=" in castle
+    assert "Sturmfels (Library)" in lake and "Sturmfels (Library)" in land  # further out: the college, with the room
+    assert 'data-eingabe="I go to Storm Hall."' in castle and "Ferry Landing" not in castle
+    at(conn, "kesselhaven_inn")
+    (castle, lake, land), open_ = _maps(conn)
+    assert open_ == [1] and "karte-hier" not in castle and "Kesselhaven (Drowned Bell)" in lake
+    assert "Lindenheim, about " in land  # the way there, over several roads
+    at(conn, "sturmhagen")
+    assert _maps(conn)[1] == [2]
+
+
+def test_a_secret_place_is_on_the_map_once_the_way_to_it_was_seen(conn):  # decision 345
+    at(conn, "ferry_landing")
+    castle = _maps(conn)[0][0]
+    assert "Sealed Stacks" not in castle and "Old Wing" not in castle and "Library" in castle
+    at(conn, "library")
+    assert "Sealed Stacks" in _maps(conn)[0][0]
+
+
+def test_every_written_place_has_a_photograph_and_every_map_its_picture():  # decision 345
+    assert [key for key in CONTENT.locations if not (webview.PHOTO_DIR / f"{key}.webp").is_file()] == []
+    assert [m.npc_id for m in CONTENT.cast if webview.portrait(m.npc_id) is None] == []
+    assert [m.picture for m in CONTENT.maps if not (webview.MAP_DIR / f"{m.picture}.webp").is_file()] == []
+    for film in webview.FILM_DIR.glob("*.mp4"):
+        assert film.stem in CONTENT.locations and film.stat().st_size < 200_000
+    assert 'data-film="/film/ferry_landing.mp4?v=' in webview.place_image("ferry_landing", "x", "kapitel-bild", moving=True)
+    assert "data-film" not in webview.place_image("ferry_landing", "x", "ort-bild")
 
 def test_hours_as_they_are_said_and_too_many_changes_keep_the_ones_that_count():
     from valar.changes import MAX_CHANGES, SentenceChange, _first_changes
@@ -147,3 +174,15 @@ def test_a_long_secret_or_story_is_cut_not_failed():
 def test_a_crowded_night_is_cut_not_failed():
     talk = [{"teller": "a", "to": "b", "says": "c"}] * 16
     assert len(night.ADAPTER.validate_python({"talk": talk, "states": [{"who": "a", "now": "b"}] * 11}).talk) == 8
+
+
+def test_an_own_content_file_from_before_gets_the_painted_maps():  # decision 345
+    import yaml
+
+    from valar import setting
+    shipped = yaml.safe_load(setting.builtin_data("content.yaml", "academy"))
+    own = {key: value for key, value in shipped.items() if key != "maps"}
+    own["locations"] = {key: place for key, place in own["locations"].items() if key != "hohenbrueck"}
+    maps = setting.with_maps(own, shipped)["maps"]
+    assert len(maps) == 3 and "hohenbrueck" not in maps[2]["spots"] and "lindenheim" in maps[2]["spots"]
+    assert setting.with_maps({**own, "maps": []}, shipped)["maps"] == []  # whoever wants none has none

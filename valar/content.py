@@ -148,10 +148,27 @@ class LocationDef(BaseModel):
     lock: LockDef | None = None  # decision 256
     grown: bool = False  # imagined in play, off its written place `parent_id` (decision 289, places.py)
     law: LawDef | None = None  # decision 298: a town whose watch keeps the law
+    secret: bool = False  # decision 345: on the map only after the character saw the way there
 
     @property
     def point(self) -> Point:
         return (self.x, self.y)
+
+
+class MapDef(BaseModel):
+    """A painted map (decision 345): the picture in static/karten, 1200 x 897 units, and where the places lie on it.
+
+    Maps are listed from the smallest to the largest; the first one the character's place lies on is open. `inside`: the
+    map of a building, whose places are the ones within that place; north is not up there."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    title: str = Field(min_length=1)
+    picture: str = Field(pattern=r"^[a-z0-9_-]{1,40}$")
+    inside: str | None = None
+    ways: bool = False  # draw the routes; False where the painting shows them
+    spots: dict[str, tuple[int, int]] = Field(min_length=1)
+    names: dict[str, str] = {}  # what a place is called on this map, where that is not its own name
 
 
 class Route(BaseModel):
@@ -351,6 +368,7 @@ class Content(BaseModel):
     prices: tuple[PriceDef, ...] = ()  # decision 342: what everyday things cost
     # decision 298: the written places that are the college; a night spent outside them is a night away
     grounds: tuple[str, ...] = ()
+    maps: tuple[MapDef, ...] = ()  # decision 345: painted maps, smallest first
 
     def page_id(self, item_id: str) -> str:
         """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""
@@ -453,6 +471,10 @@ class Content(BaseModel):
         for location in self.locations.values():  # decision 298
             if location.law is not None and location.law.cell not in self.locations:
                 raise ValueError(f"law of {location.location_id}: unknown cell {location.law.cell!r}")
+        for drawn in self.maps:
+            unknown = {*drawn.spots, *drawn.names, *([drawn.inside] if drawn.inside else [])} - set(self.locations)
+            if unknown:
+                raise ValueError(f"map {drawn.title!r}: unknown places {sorted(unknown)}")
         if set(self.grounds) - set(self.locations):
             raise ValueError("grounds: unknown place")
         if self.patrol is not None and (self.patrol.skill not in rules.SKILLS

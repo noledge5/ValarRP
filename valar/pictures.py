@@ -22,14 +22,19 @@ from typing import Callable
 COMFY_URL = ""  # e.g. http://192.168.1.179:8188 (the PC in the home network); empty: no pictures
 PORTRAIT_PX = 768  # the side of a portrait as kept (decision 309: big enough to be shown large)
 PLACE_PX = 1024  # the width of a place picture as kept (decision 309)
-STYLE = ("A real photograph, not a painting or illustration: natural light, true-to-life skin, hair, cloth and stone,"
-         " shot on a full-frame camera with a 50 mm lens, shallow depth of field, fine film grain. No text, no frame,"
-         " no border.")  # decision 303: photographs, no longer oil paintings
+STYLE = ("A real photograph, not a painting or illustration, like a frame from a quiet historical film: natural light,"
+         " muted colours, true-to-life skin, hair, wool, leather and stone, shot on a full-frame camera with a 50 mm lens,"
+         " shallow depth of field, fine film grain. Nothing modern. No text, no frame, no border.")
+# decision 303: photographs, no longer oil paintings; decision 345: the look of the pictures that ship
 PORTRAIT_PROMPT = ("Photographic head-and-shoulders portrait, square format, face centred in the upper two thirds, looking"
-                   " slightly toward the camera, plain dark warm-grey backdrop. {name}, {role} at Sturmfels, a castle"
-                   " college for mages; an adult, in plain late-medieval clothing. {description} " + STYLE)
-PLACE_PROMPT = ("A wide photograph of {name}{within}, at Sturmfels, a storm-battered castle college for mages on a lake,"
-                " taken on location. {description} No people in the foreground. " + STYLE)
+                   " slightly toward the camera, soft window light from the left, plain dark warm-grey backdrop. {name},"
+                   " {role}, in the world of Sturmfels, a castle college for mages; an adult, in plain heavy wool and"
+                   " linen of an older century. {description} " + STYLE)
+PLACE_PROMPT = ("A wide photograph of {name}{within}, in a rough old country of lakes, storms and stone around"
+                " Sturmfels, a castle college for mages, taken on location. {description} No people in the foreground. " + STYLE)
+SCENE_PROMPT = ("A wide photograph of one moment as it happens, not posed. The place: {place}. {description} The light: {light}."
+                " {people} The main character, {character}, is seen from behind or in half profile, the face not shown. What"
+                " happens, from the story, only what can be seen of it: {moment} " + STYLE)  # decision 346
 WORKFLOW = json.dumps({
     "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "Krea2_Turbo_convrot_int8mixed.safetensors", "weight_dtype": "default"}},
     "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3-vl-4b-heretic_int8.safetensors", "type": "krea2", "device": "default"}},
@@ -48,7 +53,9 @@ WORKFLOW = json.dumps({
                                                         "lossless": False, "quality": 80, "method": "default"}},
 }, indent=1)
 PLACEHOLDERS = {"prompt", "seed", "width", "height", "out_width", "out_height"}
-KINDS = {"leute": (1024, 1024), "orte": (1344, 768)}  # what is painted; kept smaller (PORTRAIT_PX, PLACE_PX)
+FIELDS = {"leute": {"name", "role", "description"}, "orte": {"name", "within", "description"},
+          "szenen": {"place", "description", "light", "people", "character", "moment"}}
+KINDS = {"leute": (1024, 1024), "orte": (1344, 768), "szenen": (1344, 768)}  # what is painted; kept smaller (PORTRAIT_PX, PLACE_PX)
 TIMEOUT = 300  # seconds a picture may take
 DOWN_SECONDS = 120  # after ComfyUI did not answer, nothing is asked of it for this long
 IDLE_S = 30  # the painter's thread ends when nobody asked for a picture this long
@@ -74,7 +81,7 @@ def check_workflow(text: str) -> str | None:
 
 
 def check_prompt(kind: str) -> Callable[[str], str | None]:
-    allowed = {"name", "role", "description"} if kind == "leute" else {"name", "within", "description"}
+    allowed = FIELDS[kind]
 
     def check(value: str) -> str | None:
         import string
@@ -87,6 +94,11 @@ def check_prompt(kind: str) -> Callable[[str], str | None]:
             return "Unknown placeholder: " + ", ".join(sorted(unknown)) + ". Only these: " + ", ".join(sorted(allowed))
         return None if value.strip() else "Empty."
     return check
+
+
+def prompt_for(kind: str) -> str:
+    """The prompt as it is now: the engine room may have changed it."""
+    return {"leute": PORTRAIT_PROMPT, "orte": PLACE_PROMPT, "szenen": SCENE_PROMPT}[kind]
 
 
 def fill(workflow: str, values: dict) -> dict:
@@ -113,8 +125,8 @@ def _size(kind: str) -> dict:
 
 @dataclass
 class Wish:
-    kind: str  # "leute" or "orte"
-    key: str  # npc_id or location_id
+    kind: str  # "leute", "orte" or "szenen"
+    key: str  # npc_id, location_id or the turn's request_id
     prompt: str
     seed: int
     fields: dict | None = None  # what the prompt was filled from, so "paint again" can use the current prompt (303)
@@ -177,6 +189,10 @@ class Painter:
         fields = {"name": name, "within": f" in {within}" if within else "", "description": _sentence(description)}
         return self.ask("orte", location_id, PLACE_PROMPT.format(**fields), again=again, fields=fields)
 
+    def scene(self, turn: str, fields: dict) -> bool:
+        """One moment of the story (decision 346). The player asked for it: tried also after a failure."""
+        return self.ask("szenen", turn, prompt_for("szenen").format(**fields), again=True, fields=fields)
+
     def ask(self, kind: str, key: str, prompt: str, *, again: bool = False, fields: dict | None = None) -> bool:
         """Queue a picture; False when there is nothing to do (off, painted, waiting, ComfyUI down, given up)."""
         if not COMFY_URL or kind not in KINDS:
@@ -201,7 +217,7 @@ class Painter:
         prompt = about.get("prompt")
         if isinstance(about.get("fields"), dict):
             try:
-                prompt = (PORTRAIT_PROMPT if kind == "leute" else PLACE_PROMPT).format(**about["fields"])
+                prompt = prompt_for(kind).format(**about["fields"])
             except (KeyError, IndexError, ValueError):
                 pass
         return bool(prompt) and self.ask(kind, key, prompt, again=True)

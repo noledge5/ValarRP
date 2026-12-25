@@ -20,6 +20,8 @@ DE: dict[str, str] = {
     "Taken back. Your input is in the field again: change it and send, or write something else.": "Zurückgenommen. Deine Eingabe steht wieder im Feld: Ändere sie und schick sie ab, oder schreib etwas anderes.",
     "There is nothing left to take back.": "Es gibt nichts mehr zurückzunehmen.",
     "The story is changed. The game master goes by your version from now on.": "Die Geschichte ist geändert. Die Spielleitung hält sich ab jetzt an deine Fassung.",
+    "Your ComfyUI is painting the scene. It shows on the next load.": "Dein ComfyUI malt die Szene. Sie erscheint beim nächsten Laden.",
+    "No ComfyUI address is set.": "Es ist keine ComfyUI-Adresse gesetzt.",
     # errors
     "Internal error. Please reload the page; the game stays in the database.": "Interner Fehler. Bitte lade die Seite neu; das Spiel bleibt in der Datenbank.",
     "Unknown host name. It must be listed under --hosts at start.": "Unbekannter Hostname. Er muss beim Start unter --hosts stehen.",

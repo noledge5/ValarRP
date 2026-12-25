@@ -66,7 +66,7 @@ def test_a_person_is_painted_once_in_the_background_and_kept(tmp_path, comfy):
     assert painter.person(npc)
     wait(painter)
     assert painter.picture("leute", "wendel").read_bytes() == WEBP
-    assert "Wendel, student at Sturmfels" in painter.about("leute", "wendel")["prompt"]
+    assert "Wendel, student, in the world of Sturmfels" in painter.about("leute", "wendel")["prompt"]
     assert comfy.sent[0]["prompt"]["10"]["inputs"]["width"] == pictures.PORTRAIT_PX
     assert not painter.person(npc)  # painted: not again
     assert painter.again("leute", "wendel")  # unless asked
@@ -122,7 +122,7 @@ def test_a_portrait_is_a_link_to_the_picture_large(tmp_path, monkeypatch):  # de
     (tmp_path / "leute" / "wendel.webp").write_bytes(WEBP)
     monkeypatch.setattr(webview, "OWN_PICTURES", tmp_path)
     html = webview.render_speech("“Morning.”", ("wendel", "Wendel"))
-    assert '<a class="gross" href="/bild/wendel' in html and '<img class="bild"' in html
+    assert '<a class="gross gesicht" href="/bild/wendel' in html and '<img class="bild"' in html
 
 
 def test_play_asks_for_the_place_and_the_pages_show_it(tmp_path, test_wiki, monkeypatch):
@@ -159,3 +159,56 @@ def test_the_address_is_a_rule_of_the_engine_room(tmp_path):
     finally:
         engine.Room(tmp_path / "leer").apply()
     assert pictures.COMFY_URL == ""
+
+
+def test_a_scene_is_painted_from_the_turn_when_asked(tmp_path, test_wiki, monkeypatch):  # decision 346
+    from contextlib import closing
+    comfy = FakeComfy()
+    app = make_app(tmp_path / "daten", test_wiki)
+    app.painter.open = comfy
+    turn = "web-" + "b" * 32
+    try:
+        browser = Browser(app)
+        browser.post("/erschaffen", SHEET)
+        with closing(app._connect()) as conn:
+            campaign_id = conn.execute("SELECT campaign_id FROM player WHERE player_id = 'grete-mueller'").fetchone()[0]
+            conn.execute("INSERT INTO exchange (campaign_id, request_id, player_id, player_input, narration, chronicle)"
+                         " VALUES (?, ?, 'grete-mueller', 'Ich warte.', ?, 'Day 1, 22:10: waited')",
+                         (campaign_id, turn, "Rain runs down the old wall and gathers between the stones. “Go home,” somebody says."))
+            conn.commit()
+        assert "Paint this scene" not in browser.get("/spiel/grete-mueller").text  # no address: no button
+        assert browser.post("/spiel/grete-mueller/szene", {"zug": turn}).code == 409
+        monkeypatch.setattr(pictures, "COMFY_URL", "http://comfy.test:8188")
+        assert "Paint this scene" in browser.get("/spiel/grete-mueller").text
+        asked = browser.post("/spiel/grete-mueller/szene", {"zug": turn}, headers={"HTTP_ACCEPT": "application/json"})
+        assert asked.code == 200 and json.loads(asked.text)["szene"]
+        wait(app.painter)
+        prompt = app.painter.about("szenen", turn)["prompt"]
+        assert "gathers between the stones." in prompt and "Go home" not in prompt and "night, only candles" in prompt
+        state = json.loads(browser.get("/spiel/grete-mueller/szene", f"zug={turn}").text)
+        assert not state["wartet"] and f"/bild/szene/{turn}?v=" in state["szene"]
+        assert browser.get(f"/bild/szene/{turn}").code == 200 and "Scenes (1)" in browser.get("/werkstatt/bilder").text
+        for wrong in ("web-" + "c" * 32, "../x", ""):
+            assert browser.post("/spiel/grete-mueller/szene", {"zug": wrong}).code == 404
+        comfy.down = True
+        assert app.painter.again("szenen", turn)
+        wait(app.painter)
+        assert f"szenen/{turn}" in app.painter.last_problem and app.painter.picture("szenen", turn) is not None
+    finally:
+        webview.OWN_PICTURES = None
+        engine.Room(tmp_path / "leer").apply()
+
+
+def test_the_fixed_picture_wins_unless_the_author_wants_their_own(tmp_path, monkeypatch):  # decision 345
+    shipped = tmp_path / "shipped"
+    shipped.mkdir()
+    for folder, key in (("leute", "wendel"), ("orte", "hall")):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / f"{key}.webp").write_bytes(WEBP)
+        (shipped / f"{key}.webp").write_bytes(b"shipped")
+    monkeypatch.setattr(webview, "OWN_PICTURES", tmp_path)
+    monkeypatch.setattr(webview, "PORTRAIT_DIR", shipped)
+    monkeypatch.setattr(webview, "PHOTO_DIR", shipped)
+    assert webview.portrait("wendel").parent == shipped and webview.place_picture("hall").parent == shipped
+    monkeypatch.setattr(webview, "OWN_FIRST", True)
+    assert webview.portrait("wendel").parent.name == "leute" and webview.place_picture("hall").parent.name == "orte"

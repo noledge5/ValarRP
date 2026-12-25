@@ -1811,6 +1811,8 @@ class Storyteller(GameMaster):
         if bare and bare != said.strip():  # "Alter Flügel (zugemauert)" grew a second Old Wing without a lock (334)
             return self._place_named(bare, near)
         plain = PLACE_LEAD.sub("", " ".join(said.casefold().split()))
+        if (exact := next((key for key, name in places.items() if name.casefold() == plain), None)) is not None:
+            return exact  # "nach Wolfsrode", "in den Rabenforst" were no place at all (345)
         meant = [key for key, names in words.items() if key in places and any(said_in.phrase(name).fullmatch(plain) for name in names)]
         beside = match(german_names(near), places) if near else None
         for key in meant:

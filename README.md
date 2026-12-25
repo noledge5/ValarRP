@@ -165,6 +165,8 @@ valar/
   search.py      full-text search (FTS5) over wiki sections
   wiki.py        world wiki: load, check, index, handovers
   geo.py         map as GeoJSON
+  pictures.py    pictures from the author's ComfyUI; scene.py turns one moment of the story into words for it
+  static/        orte, bilder, karten, filme: photographs of places and cast, painted maps, loops (decision 345)
   character.py   character creation
   llm.py         model client: provider chain, schema check, retries, cost and budget
   gm.py          the old game master (two calls), plus history, chronicle and result text both pipelines use

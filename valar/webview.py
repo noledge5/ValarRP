@@ -7,15 +7,17 @@ Verbindung im Lesemodus.
 
 import html
 import io
+import math
 import re
 from types import SimpleNamespace
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import apply, cli, days, gm, journal, queries, resolve, rules, schedule
+from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule
 from valar import speech as voices
 from valar.models import TurnResult
+from valar.setting import german_words
 from valar.turns import stored_result
 from valar.ui import german, status_line, u
 from valar.wiki import default_wiki
@@ -77,7 +79,8 @@ SHOWN_DE = (
     ("Rejected: ", "Abgelehnt: "), ("Game master unreachable", "Spielleitung nicht erreichbar"),
     ("(Narration missing", "(Erzählung fehlt"),
 )
-SHOWN_DE_ANYWHERE = ((" New scene.", " Neue Szene."), ("Did not happen: ", "Nicht geschehen: "))
+SHOWN_DE_ANYWHERE = ((" New scene.", " Neue Szene."), ("Did not happen: ", "Nicht geschehen: "),
+                     (". Reason: ", ". Grund: "))
 
 
 def shown_line(line: str) -> str:
@@ -169,6 +172,7 @@ def render_story(
     before: int | None = None,
     limit: int = STORY_EXCHANGES,
     reports: Reports | None = None,
+    scenes: Callable[[str], str] | None = None,
 ) -> str:
     """Die Wechsel vor `before` (sonst die neuesten), älteste zuerst, mit harten Folgen und Kapiteln.
 
@@ -199,7 +203,7 @@ def render_story(
         )
         story.append(
             render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
-                            cast=people, edit=edit)
+                            cast=people, edit=edit, scene=scenes(row["request_id"]) if scenes and row["narration"] else "")
         )
         last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # Kapitel nach dem letzten Schritt
         story.append(render_chapter(session, last))
@@ -222,7 +226,7 @@ def render_story(
 
 def render_exchange(
     player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = "",
-    cast: Iterable = (), edit: str = "",
+    cast: Iterable = (), edit: str = "", scene: str = "",
 ) -> str:
     """Ein Wechsel im Verlauf: Eingabe, Erzählung des Modells, darunter getrennt die harten Folgen und der Melde-Knopf."""
     roll = ROLL_INPUT.fullmatch(player_input)
@@ -242,9 +246,25 @@ def render_exchange(
         + (f'<small>{u("Note to the game master")}</small> ' if note else "") + f"{e(said)}</p>"
     )
     return (
-        f'<article class="wechsel{" neu" if newest else ""}">{you}{told}{render_consequences(consequences or [])}'
+        f'<article class="wechsel{" neu" if newest else ""}">{you}{told}{scene}{render_consequences(consequences or [])}'
         f'<div class="werkzeug">{edit}{report}</div></article>'
     )
+
+
+def render_scene(url: str, turn: str, picture: Path | None, *, waiting: bool, failed: bool = False) -> str:
+    """The moment of a turn painted by the author's ComfyUI (decision 346): the picture, "being painted", or the button
+    where a ComfyUI is set. The script swaps this box; without it the picture is there on the next load."""
+    if waiting:
+        return f'<div class="szene" data-szene="{e(url)}/szene?zug={e(turn)}" data-wartet><p class="klein" role="status">{u("Your ComfyUI is painting this scene …")}</p></div>'
+    if picture is not None:
+        src = picture_url(picture, f"/bild/szene/{turn}")
+        return (f'<div class="szene"><a class="gross" href="{e(src)}" target="_blank" aria-label="{u("Painted scene")}">'
+                f'<img class="kapitel-bild" src="{e(src)}" alt="{u("Painted scene")}" loading="lazy"></a></div>')
+    if not pictures.COMFY_URL:
+        return ""
+    problem = f'<p class="klein">{u("That did not work. Is ComfyUI running? The reason stands in the engine room under Pictures.")}</p>' if failed else ""
+    return (f'<div class="szene">{problem}<form method="post" action="{e(url)}/szene" data-szene-malen>'
+            f'<input type="hidden" name="zug" value="{e(turn)}"><button class="leise klein">{u("Paint this scene")}</button></form></div>')
 
 
 def render_edit(url: str, turn: str, narration: str, request_id: str) -> str:
@@ -293,11 +313,8 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
     if places and places[-1] in session.content.locations:
         place = session.content.locations[places[-1]]
         parts.append(place.name)
-        painted = place_picture(place.location_id)  # decision 304: the place's photograph in the story itself
-        if painted is not None:
-            src = picture_url(painted, f"/bild/ort/{place.location_id}")
-            shown = (f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(place.name)}">'  # decision 309
-                     f'<img class="kapitel-bild" src="{e(src)}" alt="{e(place.name)}" loading="lazy"></a>')
+        # decision 304: the place's photograph in the story itself; decision 345: a few of them move
+        shown = place_image(place.location_id, place.name, "kapitel-bild", moving=True)
     return f'<h2 class="kapitel"><span>{e(" · ".join(parts))}</span></h2>{shown}' if parts else ""
 
 
@@ -353,6 +370,8 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
 # --- Portraits beside spoken lines (decisions 271, 273) ---
 
 PORTRAIT_DIR = Path(__file__).parent / "static" / "bilder"
+PHOTO_DIR = Path(__file__).parent / "static" / "orte"  # decision 345: photographs of the written places
+FILM_DIR = Path(__file__).parent / "static" / "filme"  # decision 345: silent loops of a few of them
 PORTRAIT_TYPES = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
 NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "Bruder", "Mutter", "von"}
 SPEECH_OPENS = re.compile(r"(?:^|(?<=[\s(—–-]))[\"“„‘'«](?=[\w.…])")
@@ -365,26 +384,55 @@ SAY = re.compile(
 )
 
 
+OWN_FIRST = False  # decision 345: ComfyUI's pictures before the ones that ship, where both are there
+FILMS = True  # decision 345: a few places move when one arrives
 OWN_PICTURES: Path | None = None  # decision 302: DATEN/bilder, painted by ComfyUI; set by the web app
 
 
+def _painted(kind: str, key: str) -> Path | None:
+    path = OWN_PICTURES / kind / f"{key}.webp" if OWN_PICTURES is not None else None
+    return path if path is not None and path.is_file() else None
+
+
 def portrait(npc_id: str) -> Path | None:
-    """The picture of a person: the photograph ComfyUI made in DATEN/bilder/leute first (decision 304), else one
-    made by hand in static/bilder (<npc_id>.webp, .png or .jpg) until the photograph is there."""
-    painted = OWN_PICTURES / "leute" / f"{npc_id}.webp" if OWN_PICTURES is not None else None
-    if painted is not None and painted.is_file():
-        return painted
+    """The picture of a person: for the written cast the photograph that ships in static/bilder (<npc_id>.webp, .png or
+    .jpg, decision 345), for everyone else the one ComfyUI made in DATEN/bilder/leute (decision 304)."""
+    if OWN_FIRST and (own := _painted("leute", npc_id)) is not None:
+        return own
     for suffix in PORTRAIT_TYPES:
         path = PORTRAIT_DIR / f"{npc_id}{suffix}"
         if path.is_file():
             return path
-    return None
+    return _painted("leute", npc_id)
 
 
 def place_picture(location_id: str) -> Path | None:
-    """The picture of a place, painted by ComfyUI (decision 302)."""
-    painted = OWN_PICTURES / "orte" / f"{location_id}.webp" if OWN_PICTURES is not None else None
-    return painted if painted is not None and painted.is_file() else None
+    """The picture of a place: the photograph that ships for a written place (decision 345), else ComfyUI's (302)."""
+    if OWN_FIRST and (own := _painted("orte", location_id)) is not None:
+        return own
+    photo = PHOTO_DIR / f"{location_id}.webp"
+    return photo if photo.is_file() else _painted("orte", location_id)
+
+
+def place_film(location_id: str) -> Path | None:
+    """The silent loop of a place, where one ships (decision 345)."""
+    film = FILM_DIR / f"{location_id}.mp4"
+    if not FILMS or not film.is_file() or (OWN_FIRST and _painted("orte", location_id) is not None):
+        return None  # a loop belongs to the photograph it was made from
+    return film
+
+
+def place_image(location_id: str, name: str, css: str, *, moving: bool = False) -> str:
+    """A place's picture as a link to it large (decision 309). `moving`: with its loop laid over it, which the script
+    starts unless the reader asked for less motion."""
+    path = place_picture(location_id)
+    if path is None:
+        return ""
+    src = picture_url(path, f"/bild/ort/{location_id}")
+    film = place_film(location_id) if moving else None
+    clip = f' data-film="{e(picture_url(film, f"/film/{location_id}.mp4"))}"' if film is not None else ""
+    return (f'<a class="gross{" bewegt" if clip else ""}" href="{e(src)}" target="_blank" aria-label="{e(name)}"{clip}>'
+            f'<img class="{css}" src="{e(src)}" alt="{e(name)}" loading="lazy"></a>')
 
 
 def picture_url(path: Path, base: str) -> str:
@@ -570,7 +618,7 @@ def render_speech(text: str, who: tuple[str, str] | None) -> str:
         name = f'<b class="wer">{e(who[1])}</b>'
     else:
         src = picture_url(painted, f"/bild/{who[0]}")
-        picture = (f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(who[1])}">'  # decision 309
+        picture = (f'<a class="gross gesicht" href="{e(src)}" target="_blank" aria-label="{e(who[1])}">'  # decision 309
                    f'<img class="bild" src="{e(src)}" alt="{e(who[1])}" width="56" height="56"></a>')
         name = f'<b class="wer">{e(who[1])}</b>'
     words, pos = [], 0
@@ -813,11 +861,7 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     seen = session.look()
     parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
     parts = [f'<h2{key_attr("ort")}>{e(seen.name)}</h2>']
-    painted = place_picture(seen.location_id)
-    if painted is not None:  # decision 302
-        src = picture_url(painted, f"/bild/ort/{seen.location_id}")
-        parts.append(f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(seen.name)}">'  # decision 309
-                     f'<img class="ort-bild" src="{e(src)}" alt="{e(seen.name)}" loading="lazy"></a>')
+    parts.append(place_image(seen.location_id, seen.name, "ort-bild"))  # decision 302
     if parent:
         parts.append(f'<p class="klein">{u("in {place}", place=e(parent.name))}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")
@@ -845,7 +889,7 @@ def render_exits(seen: queries.LookResult, with_master: bool) -> str:
     exits = []
     for exit_ in seen.exits:
         direction = f"{exit_.direction}, " if exit_.direction else ""
-        prompt = go_prompt(exit_.name, with_master)
+        prompt = go_prompt(exit_.name, with_master, exit_.location_id)
         exits.append(
             f"<li><span>{e(exit_.name)} <small>({e(direction)}{e(cli.format_distance(exit_.distance_m))},"
             f" {u('{minutes} min', minutes=exit_.minutes)})</small></span>"
@@ -878,11 +922,115 @@ def map_labels(spots: dict[str, tuple[float, float]], labels: dict[str, str], un
     return out
 
 
+MAP_SIZE = (1200, 897)  # units of a painted map (decision 345)
+MAP_DIR = Path(__file__).parent / "static" / "karten"
+
+
+def places_seen(session: cli.Session) -> set[str]:
+    """Every place the character was at, and every place a way leads to from there: what they know the way to."""
+    been = queries.places_been(session.conn, session.campaign_id, session.player_id)
+    been |= {p for p in (session.content.start_location_id, session.look().location_id) if p}
+    return been | {end for route in session.content.routes if route.a in been or route.b in been for end in (route.a, route.b)}
+
+
+def spot_of(content, drawn, location_id: str) -> str | None:
+    """The place on a painted map a location belongs to: itself or the place it is in; on the open land else the
+    nearest one."""
+    place: str | None = location_id
+    while place is not None:
+        if place in drawn.spots:
+            return place
+        place = content.locations[place].parent_id
+    if drawn.inside:
+        return None
+    here = content.locations[location_id]
+    return min(drawn.spots, key=lambda key: math.hypot(content.locations[key].x - here.x, content.locations[key].y - here.y))
+
+
+def is_on(content, drawn, location_id: str) -> bool:
+    place: str | None = location_id
+    while place is not None:
+        if place in drawn.spots:
+            return True
+        place = content.locations[place].parent_id
+    return False
+
+
+def way_text(minutes: int) -> str:
+    return u("{minutes} min", minutes=minutes) if minutes < 90 else u("about {hours} h", hours=round(minutes / 60))
+
+
+def painted_map(session: cli.Session, drawn, seen: queries.LookResult, with_master: bool, known: set[str], been: set[str]) -> str:
+    """One painted map with its places (decision 345): red where the character is, a red ring one way from here, a dark
+    ring further off; paler where they have not been. A tap on a place fills only the input field."""
+    content = session.content
+    here = spot_of(content, drawn, seen.location_id)
+    near = {exit_.location_id for exit_ in seen.exits}
+    rooms = {circle.common_room: circle.name for circle in content.circles.values()}
+    spots = {key: at for key, at in drawn.spots.items() if key == here or not content.locations[key].secret or key in known}
+    width, height = MAP_SIZE
+    unit = 5.2
+    labels = {key: drawn.names.get(key) or rooms.get(key) or content.locations[key].name for key in spots}
+    if here in spots and here != seen.location_id and is_on(content, drawn, seen.location_id):
+        labels[here] += f" ({seen.name})"
+    order = sorted(spots, key=lambda key: (key != here, key not in near))
+    label_at = map_labels({key: spots[key] for key in order}, labels, unit, width, height)
+    lines = []
+    for route in content.routes if drawn.ways else ():
+        if route.a in spots and route.b in spots:
+            (ax, ay), (bx, by) = spots[route.a], spots[route.b]
+            lines.append(f'<path class="pfad" d="M{ax} {ay}L{bx} {by}"/><path class="pfad innen" d="M{ax} {ay}L{bx} {by}"/>')
+    marks = []
+    for key, (x, y) in spots.items():
+        minutes = None if key == here else content.path_minutes(seen.location_id, key)
+        kind = "hier" if key == here else "ziel" if key in near else "ort"
+        goes = minutes is not None and (key in near or rules.MULTI_HOP_MOVES)
+        fill = f' data-eingabe="{e(go_prompt(content.locations[key].name, with_master, key))}" role="button" tabindex="0"' if goes else ""
+        about = content.locations[key].name + (f", {way_text(minutes)}" if goes else "")
+        tx, ty = label_at[key]
+        marks.append(
+            f'<g class="karte-{kind}{" geht" if goes else ""}{"" if key in been or key == here else " fremd"}"{fill}><title>{e(about)}</title>'
+            f'<circle class="tipp" cx="{x}" cy="{y}" r="34"/><circle cx="{x}" cy="{y}" r="{13 if kind == "hier" else 10}"/>'
+            f'<text x="{tx:.0f}" y="{ty:.0f}" font-size="{unit * 4.2:.0f}">{e(labels[key])}</text></g>'
+        )
+    src = picture_url(MAP_DIR / f"{drawn.picture}.webp", f"/karten/{drawn.picture}.webp")
+    return (
+        f'<div class="karten-rahmen"{f" data-mitte={spots[here][0] / width:.3f}" if here in spots else ""}>'
+        f'<svg class="karte gemalt" viewBox="0 0 {width} {height}" role="img"'
+        f' aria-label="{e(u("Map: you are at {place}", place=seen.name))}"><image href="{e(src)}" width="{width}" height="{height}"/>'
+        f'{"".join(lines)}{"".join(marks)}</svg></div>'
+    )
+
+
+def render_painted_maps(session: cli.Session, with_master: bool) -> str:
+    """The painted maps, the smallest one the character is on open, the others folded (decision 345)."""
+    seen = session.look()
+    known = places_seen(session)
+    been = queries.places_been(session.conn, session.campaign_id, session.player_id)
+    been |= {p for p in (session.content.start_location_id, seen.location_id) if p}
+    been |= {content_parent for place in list(been) if place in session.content.locations
+             and (content_parent := session.content.locations[place].parent_id)}
+    maps = session.content.maps
+    current = next((n for n, drawn in enumerate(maps) if is_on(session.content, drawn, seen.location_id)), len(maps) - 1)
+    sheets = "".join(
+        f'<details class="karten-blatt" name="karte"{" open" if n == current else ""}><summary>{e(drawn.title)}</summary>'
+        f'{painted_map(session, drawn, seen, with_master, known, been)}'
+        f'<button type="button" class="leise klein nur-js" data-karte-gross>{u("Show large")}</button></details>'
+        for n, drawn in enumerate(maps))
+    return (
+        f'<h2>{u("Map")}</h2>{sheets}<p class="klein">{u("Red: you. Red ring: one way from here. Dark ring: further off. Pale: not been there yet.")}'
+        f' {u("Tap a place to fill the input field.")}</p>'
+        f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
+    )
+
+
 def render_map(session: cli.Session, with_master: bool) -> str:
     """Karte des Gebiets aus dem Inhalt (Entscheidung 191): Orte, Wege, Standort. Unterorte stehen in der Liste darunter.
 
     Ein Tipp auf einen erreichbaren Ort füllt nur das Eingabefeld."""
     content = session.content
+    if content.maps:  # decision 345; the drawn one below serves a setting without paintings
+        return render_painted_maps(session, with_master)
     seen = session.look()
     here = seen.location_id
     while content.locations[here].parent_id:
@@ -891,7 +1039,7 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     for exit_ in seen.exits:
         target = exit_.location_id
         if content.locations[target].parent_id is None:
-            reachable[target] = go_prompt(exit_.name, with_master)
+            reachable[target] = go_prompt(exit_.name, with_master, exit_.location_id)
     places = [loc for loc in content.locations.values() if loc.parent_id is None]
     # decision 298: the map shows the region the character is in; the roads out of it are named below it
     book = session.wiki or default_wiki()
@@ -1075,9 +1223,12 @@ def author_note(text: str) -> str:
     return f"{AUTHOR_NOTE}{text}"
 
 
-def go_prompt(place: str, with_master: bool) -> str:
+def go_prompt(place: str, with_master: bool, location_id: str | None = None) -> str:
     """What a way button puts in the input field: a sentence for the game master, else the command."""
-    return f"I go to {place}." if with_master else f"go {place}"
+    if not with_master:
+        return f"go {place}"
+    said = german_words("ways").get(location_id or "") if german() else None  # decision 345: "in die Bibliothek"
+    return f"Ich gehe {said[0]}." if said else u("I go to {place}.", place=place)
 
 
 def key_attr(key: str | None) -> str:
