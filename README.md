@@ -175,6 +175,7 @@ valar/
   prompts/       storyteller.md, the English prompt of the one-call game master
   spielleiter.md system prompt
   cli.py, web.py, webview.py, static/   command line and web UI
+  insight.py, insight_web.py   how each turn went between storyteller and engine; trades.py: faces for the nameless
   keys.py, journal.py, replay.py, stress.py   keys, call log, replay, stress test
 tests/           scenario tests per step, unit/ per module
 welt/            world wiki (OKF format)

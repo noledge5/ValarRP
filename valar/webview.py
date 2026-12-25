@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule
+from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades
 from valar import speech as voices
 from valar.models import TurnResult
 from valar.setting import german_words
@@ -613,11 +613,11 @@ def render_speech(text: str, who: tuple[str, str] | None) -> str:
     """A spoken part set apart from the prose: the portrait, the name, the words (decision 273)."""
     if who is None:
         picture, name = '<span class="bild leer" aria-hidden="true"></span>', ""
-    elif (painted := portrait(who[0])) is None:  # not painted yet: an empty frame keeps the place
+    elif (painted := portrait(key := who[0] or f"amt-{trades.trade(who[1])}")) is None:  # not painted yet: an empty frame keeps the place
         picture = f'<span class="bild leer" title="{e(who[1])}" aria-hidden="true"></span>'
         name = f'<b class="wer">{e(who[1])}</b>'
     else:
-        src = picture_url(painted, f"/bild/{who[0]}")
+        src = picture_url(painted, f"/bild/{key}")
         picture = (f'<a class="gross gesicht" href="{e(src)}" target="_blank" aria-label="{e(who[1])}">'  # decision 309
                    f'<img class="bild" src="{e(src)}" alt="{e(who[1])}" width="56" height="56"></a>')
         name = f'<b class="wer">{e(who[1])}</b>'

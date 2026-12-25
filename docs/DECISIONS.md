@@ -1457,3 +1457,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Calling someone by name who is not in the room: Weil stood in the door while the game had him in the library. Now nobody
        answers and nobody walks (3 of 3); "Ich frage Weil" still goes to him when he is near (336).
      - An appointment with someone who is elsewhere is not made; a letter or note still may ask for it.
+
+349. **Faces for people without a name** (the author: use Higgsfield for characters). Extends 271 and 345. The storyteller marks
+     speakers by what they are ("die Bäckerin"), and they had an empty frame. 19 trades now have a photograph
+     (`static/bilder/amt-<trade>.webp`, words in `trades.py`); the same trade has the same face everywhere. Someone called
+     young, another or a second one keeps the empty frame, and so does "die Wirtin", who may be Johanna Harms. Whoever has
+     a name of their own is still painted by the author's ComfyUI (302).
