@@ -1274,3 +1274,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
 333. **A turn asked again keeps its hints.** When a model twice leaves out the roll for magic, the turn is asked for again
      without that rule (256). That second task knew only the timetable; now it carries every hint of the turn: where the
      words set out for, who is there, who answers, what people have in their purses.
+
+334. **Found where they stand, and paid.** A played week of 28 inputs with two models (nothing lost, about 5 seconds a turn)
+     showed what tests had not. Extends 316, 322 and 325:
+     - Whoever the player looks for and who stands beside them is met there. The task said nothing, so both models walked
+       off and paid Wendel's three Groschen to an empty hall; the debt stood on.
+     - Money the player's own words pay back is paid to the lender when the reply forgets it. Not for a promise, a
+       condition or words in quotes. Money for someone who is elsewhere stays in the purse, with a correction line.
+     - A written place under a longer name ("Alter Flügel (zugemauert)") is that place and grows no second one without its
+       lock.
+     - Who only listens at a locked door rolls for no lock.

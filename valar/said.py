@@ -278,6 +278,14 @@ def day_ahead(said: str) -> int | None:
 
 MONEY = _rx(r"\b(?:leihe?|leihst|ausleihen|leihen|borge|borgen|pumpe?|geld|groschen|gulden|pfennige?n?|münzen?|spendier\w*|wette|wetten)\b")
 
+# --- money paid back (decision 334) ---
+
+PAYS_BACK = _rx(r"\b(?:zahle?|bezahle?|gebe?|reiche?|drücke?)\b[^.!?;]*\bzurück\b|\b(?:begleiche?|tilge?)\b"
+                r"|\bbezahle?\s+(?:meine|die)\s+schuld(?:en)?\b")
+NOT_NOW = _rx(r"\b(?:nicht|nie|kein|keine|keinen|morgen|später|bald|wenn|falls|sobald|bis|verspreche|würde|könnte|möchte|will)\b")
+OWED = _rx(r"\b(?:schuld|schulden|geld|darlehen|kredit)\b")
+LOCKS = _rx(r"\b(?:schloss|schlösser|riegel|einbruch|öffnen|aufbrechen|knacken|hineinkommen|einbrechen|hineinzukommen)\b")
+
 # --- the way to a place (decision 318) ---
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"

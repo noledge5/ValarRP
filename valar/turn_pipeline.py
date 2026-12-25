@@ -339,9 +339,15 @@ THERE = (" There when they arrive: {who}. Of the others with a name nobody is th
 NOBODY_THERE = " Nobody with a name is there when they arrive, but who walks along from here."
 MAX_THERE = 6  # people described on arrival; the rest by name
 SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, nowhere else."
+AT_HAND = ("{who}, whom they look for, is right here at {place}: nobody walks anywhere to find them. Play the meeting here;"
+           " propose no move.")
 AT_THE_DOOR = " The locked door to {place} is there: they stand before it and stay outside; propose no move behind it."
 AT_DOOR = re.compile(r"\b(?:listen|eavesdrop|knock|(?:look at|examine|study|inspect)\b[^.!?;]*\bdoor)\b", re.IGNORECASE)
 GET_IN = re.compile(r"\b(?:pick|open|break|force|enter|slip in|get in|inside|unlock)\b", re.IGNORECASE)
+PAYS_BACK = re.compile(r"\b(?:i\s+)?(?:pay|give|hand)\b[^.!?;]*\bback\b|\b(?:i\s+)?(?:repay|settle|clear)\b", re.IGNORECASE)
+NOT_NOW = re.compile(r"\b(?:not|don't|never|later|tomorrow|soon|if|when|until|unless|promise|offer|could|would|want|wish)\b", re.IGNORECASE)
+LOCK_SKILL = re.compile(r"\b(?:locks?|bolts?|break(?:ing)? in)\b", re.IGNORECASE)
+OWED_WORDS = re.compile(r"\b(?:debts?|money|owe|loan)\b", re.IGNORECASE)
 SEEK_WORDS = r"(?:look(?:ing)? for|search for|find|seek out|visit|go(?:es)? (?:over )?to|walk (?:over )?to|run to|head to|return to)"
 HEADS_PAST = ("It is after curfew: whether the character reaches {place} unseen is the die's, and the code rolls it. Tell only"
               " how they set out, nothing of the way or the arrival, and propose no roll.")
@@ -477,6 +483,9 @@ class Storyteller(GameMaster):
                          + self._there(goal)
                          + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else "")
                          + (AT_THE_DOOR.format(place=self.content.locations[self._door].name) if self._door else ""))
+        at_hand = self._at_hand if free and not bedtime and goal is None else None
+        if at_hand is not None:  # measured: the story walked off to look for the one beside them and paid nobody (334)
+            lines.append(AT_HAND.format(who=at_hand, place=self.content.locations[self._status().location_id].name))
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
@@ -494,20 +503,28 @@ class Storyteller(GameMaster):
         rolls = can_roll and reply.value.roll is not None
         if goal is not None and (not rolls or self._patrolled(goal)):
             changes = self._arriving(changes, goal)
+        if at_hand is not None:
+            changes = tuple(change for change in changes if not isinstance(change, MoveTo))
+        listens = goal is not None and self._door is not None and rolls and self._names_lock(reply.value.roll)
+        rolls = rolls and not listens  # they only listen or look: no roll for getting in (measured, 334)
+        if listens:
+            changes = self._arriving(changes, goal)
+        if can_roll and not rolls:
+            changes = self._paid_back(changes, text)
         if (bedtime or nap is not None) and not rolls:  # by day too: they lay down in the tower and stood at the lake (324)
             changes = self._to_bed(changes, walk=bedtime or _says(BED_WORDS, "TO_BED", SPEECH.sub(" ", text)))
         applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text,
-                              appointment=appointment, ending=ending, rolling=can_roll and reply.value.roll is not None)
+                              appointment=appointment, ending=ending, rolling=rolls)
         ideas = _suggestions(reply.value.ideas)
 
         turn = None
-        if applied.opened is None and can_roll and reply.value.roll is not None:
+        if applied.opened is None and rolls:
             applied.opened = self._lock_instead(request_id, text, reply.value.roll.reason)
         if applied.opened is not None:  # a lock or the patrol: the code's roll comes first (decision 256)
             turn = applied.opened
             announce = _announcement(turn)
             story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
-        elif can_roll and reply.value.roll is not None:
+        elif rolls:
             action, problem = self._roll_action(reply.value.roll, said=text)
             if isinstance(action, AttemptAction) and action.formula_id is not None:
                 # practising what the lesson or the book here teaches is learning it (measured, decision 256)
@@ -998,6 +1015,12 @@ class Storyteller(GameMaster):
                 if to is None:  # paid to "nobody" while the player pays someone here: the debt stood on (measured, 322)
                     named = [key for key, name in here.items() if _named_in(name, getattr(self, "_said", "") or "")]
                     to = named[0] if len(named) == 1 else None
+                    if to is None:  # someone the game knows, but elsewhere: the coins were gone, the debt stood (334)
+                        known = {row[0]: row[1] for row in self.conn.execute(
+                            "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+                        away = match(change.to, known)
+                        if away is not None:
+                            return None, t("not_here_paid", who=known[away])
                 return GiveMoney(pennies=change.amount, npc_id=to, reason=_clean(change.reason)[:120]), ""
             case Receive():
                 if placeholder(change.giver):
@@ -1114,9 +1137,11 @@ class Storyteller(GameMaster):
                 or (said_in.GERMAN and said_in.to_own_room(plain))):
             found.append((0, room))
         locked = self._locked()  # there the reply says whether they want in or only look at the door (decision 316)
-        self._sought = None
+        self._sought = self._at_hand = None
         if not found:  # decision 322: "Ich suche Wendel": they are where the game has them, not where the story puts them
             sought = self._seeks(plain)
+            if sought is not None and sought[1] == here:
+                self._at_hand = sought[0]
             if sought is not None and sought[1] != here:  # by the time one gets there they may have gone on (328)
                 sought = sought[0], self._met_at(*sought)
             if sought is not None and sought[1] != here:
@@ -1230,6 +1255,34 @@ class Storyteller(GameMaster):
             return tuple(whole if change is move else change for change in changes)
         return changes
 
+    def _names_lock(self, roll) -> bool:
+        """A roll for getting past the door the character only listens at (decision 334)."""
+        words = f"{roll.reason} {roll.skill}"
+        return _says(GET_IN, "GET_IN", words) or _says(LOCK_SKILL, "LOCKS", words)
+
+    def _paid_back(self, changes: tuple, said: str) -> tuple:
+        """The changes with the money the player's own words pay back to a lender, where the reply forgot it: the debt
+        stood on although the story took the coins (measured, decision 334)."""
+        plain = SPEECH.sub(" ", said)
+        if any(isinstance(change, (Pay, HandOver)) for change in changes):
+            return changes
+        clause = next((part for part in re.split(r"[.!?;]", plain) if _says(PAYS_BACK, "PAYS_BACK", part)
+                       and not _says(NOT_NOW, "NOT_NOW", part)), None)
+        if clause is None:
+            return changes
+        debts = self._status().debts
+        named = {debt.npc_id for debt in debts if _named_in(debt.name, plain)}
+        here = self._here()[0]
+        lenders = named or {debt.npc_id for debt in debts if debt.npc_id in here}
+        if len(lenders) != 1:
+            return changes
+        lender = lenders.pop()
+        mine = [debt for debt in debts if debt.npc_id == lender]
+        amount = _money_said(clause) or (sum(debt.owed for debt in mine) if _says(OWED_WORDS, "OWED", clause) else 0)
+        if not amount:
+            return changes
+        return (*changes, Pay(amount=amount, to=mine[0].name, reason=t("as_told")))
+
     def _bedtime(self, said: str) -> bool:
         """The player's own words end the day: sleep in the evening or at night (decision 320)."""
         if not said or not self.content.timetable or not _says(NAP_WORDS, "NAP", SPEECH.sub(" ", said)):
@@ -1294,12 +1347,15 @@ class Storyteller(GameMaster):
         words = german_words("places")
         if found is not None or not words or placeholder(said):
             return found
+        bare = re.sub(r"\s*\([^()]*\)", "", said).strip()
+        if bare and bare != said.strip():  # "Alter Flügel (zugemauert)" grew a second Old Wing without a lock (334)
+            return self._place_named(bare, near)
         plain = PLACE_LEAD.sub("", " ".join(said.casefold().split()))
         meant = [key for key, names in words.items() if key in places and any(said_in.phrase(name).fullmatch(plain) for name in names)]
         here = content.anchor(self._status().location_id)
         beside = match(near, places) if near else None
         for key in meant:
-            if beside is not None and content.anchor(beside) not in (key, here):
+            if beside is not None and content.anchor(beside) not in (key, here) and key not in self._locked():
                 continue
             minutes = 0 if key == here else content.path_minutes(here, key)
             if minutes is not None and minutes <= WORD_REACH:
@@ -1864,6 +1920,13 @@ def _as_said(change, said: str):
         return change.model_copy(update={"amount": amount * value} | (
             {"owed": owed * value} if owed and owed < amount * value else {}))
     return change
+
+
+def _money_said(said: str) -> int:
+    """The money named in the player's words, in the smallest coin: "3 Groschen", "einen Groschen"; else 0."""
+    counts = "|".join(sorted(NUMBERS, key=len, reverse=True))
+    return sum((int(count) if count.isdigit() else NUMBERS[count.casefold()]) * value for coin, value in rules.CURRENCY
+               for count in re.findall(rf"\b(\d{{1,6}}|{counts})\s+{re.escape(coin)}", said, re.IGNORECASE))
 
 
 def _coin_said(amount: int, said: str) -> int:

@@ -6,7 +6,7 @@ from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller, tu
 from tests.academy.test_edges import alone_with, seen
 from tests.academy.test_night import night_reply, run_night
 from tests.helpers import FakeTransport
-from valar import night, rules, schedule
+from valar import night, queries, rules, schedule
 from valar.content import CONTENT
 from valar.models import PassTime
 
@@ -132,3 +132,16 @@ def test_an_overdue_debt_is_a_reason_for_the_night_and_the_lender_acts_once(conn
     assert conn.execute("SELECT pressed FROM debt").fetchone()[0] == 1
     transport = run_night(conn, night_reply())
     assert transport.requests == []  # pressed once; his state carries it on
+
+
+def test_a_lender_beside_the_character_is_paid_back_when_the_reply_forgets_it(conn):  # decision 334
+    here = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).location_id
+    conn.execute("UPDATE npc SET location_id = ? WHERE npc_id = 'pfaff'", (here,))
+    conn.execute("INSERT INTO debt (campaign_id, player_id, npc_id, lent, owed, due_day, terms, game_minutes)"
+                 " VALUES (?, ?, 'pfaff', 30, 30, 9, '', 0)", (CAMPAIGN, PLAYER))
+    transport = FakeTransport(story("Wendel nods and pockets the coins."), story("Wendel nods and pockets the coins."))
+    game = teller(conn, transport)
+    game.play("t1", "I promise to pay Wendel back tomorrow.")
+    assert conn.execute("SELECT owed FROM debt").fetchone()[0] == 30
+    game.play("t2", "I pay Wendel back the three Groschen.")
+    assert conn.execute("SELECT owed FROM debt").fetchone()[0] == 0

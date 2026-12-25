@@ -325,3 +325,74 @@ def test_a_turn_asked_again_without_its_roll_keeps_its_hints(conn):  # decision 
     assert len(asked) > 1 and first != last
     assert "set out for Shingle Shore" in last and "Nobody with a name is there" in last
     assert status(conn).location_id == "lake_shore"
+
+
+def lent(conn, pennies=30):
+    conn.execute("INSERT INTO debt (campaign_id, player_id, npc_id, lent, owed, due_day, terms, game_minutes)"
+                 " VALUES (?, ?, 'pfaff', ?, ?, 9, '', 0)", (CAMPAIGN, PLAYER, pennies, pennies))
+
+
+def owed(conn):
+    return conn.execute("SELECT owed FROM debt").fetchone()[0]
+
+
+def with_wendel(conn):
+    """Day 2, 08:50, in the infirmary's lesson of the test: Wendel stands beside the character."""
+    at(conn, "library", DAY)
+    here = status(conn).location_id
+    conn.execute("UPDATE npc SET location_id = ? WHERE npc_id = 'pfaff'", (here,))
+    lent(conn)
+    return here
+
+
+def test_whoever_is_sought_and_stands_right_here_is_met_here(conn):  # decision 334
+    here = with_wendel(conn)
+    transport = FakeTransport(story("Du gehst in die Sturmhalle, wo Wendel an seinem Tisch sitzt.", [
+        {"type": "move", "to": "Storm Hall"}, {"type": "pay", "amount": 3, "to": "Wendel Pfaff", "reason": "zurück"}]))
+    teller(conn, transport).play("t1", "Ich suche Wendel und zahle ihm die 3 Groschen zurück.")
+    assert "Wendel Pfaff, whom they look for, is right here" in transport.requests[0]["body"]["messages"][1]["content"]
+    assert status(conn).location_id == here and owed(conn) == 0
+
+
+@pytest.mark.parametrize("words, left", [
+    ("Ich zahle Wendel die 3 Groschen zurück.", 0),
+    ("Ich gebe Wendel einen Groschen zurück.", 20),
+    ("Ich begleiche meine Schulden bei Wendel.", 0),
+    ("Ich verspreche Wendel, ihm die 3 Groschen morgen zurückzuzahlen.", 30),
+    ("Ich zahle Wendel die 3 Groschen nicht zurück.", 30),
+    ("Ich gebe Wendel sein Buch zurück.", 30),
+    ("Ich sage zu Wendel: „Ich zahle dir die 3 Groschen zurück.“", 30),
+])
+def test_money_the_player_pays_back_is_paid_where_the_reply_forgets_it(conn, words, left):  # decision 334
+    with_wendel(conn)
+    teller(conn, FakeTransport(story("Wendel sieht auf und nickt dir zu, die Hände voller Mehl."))).play("t1", words)
+    assert owed(conn) == left
+
+
+def test_money_for_someone_who_is_elsewhere_stays_in_the_purse(conn):  # decision 334
+    with_wendel(conn)
+    conn.execute("UPDATE npc SET location_id = 'kesselhaven' WHERE npc_id = 'pfaff'")
+    before = conn.execute("SELECT money_pennies FROM player").fetchone()[0]
+    result = teller(conn, FakeTransport(story("Du legst die Münzen für ihn bereit.", [
+        {"type": "pay", "amount": 3, "to": "Wendel Pfaff", "reason": "zurück"}]))).play("t1", "Ich lege Geld bereit.")
+    assert conn.execute("SELECT money_pennies FROM player").fetchone()[0] == before and owed(conn) == 30
+    assert any("Wendel Pfaff" in line for line in result.corrections)
+
+
+def test_a_locked_place_under_a_longer_name_grows_no_double(conn):  # decision 334
+    at(conn, "sturmfels", DAY)
+    game = teller(conn, FakeTransport(story("Die Tür bleibt zu, und nur der Wind zieht durch den Gang.", [
+        {"type": "move", "to": "Alter Flügel (zugemauert)", "new_place": "Ein feuchter Gang.", "near": "Storm Hall"}])))
+    assert game._place_named("Alter Flügel (zugemauert)", "Storm Hall") == "old_wing"
+    game.play("t1", "Ich sehe mich um.")
+    assert conn.execute("SELECT count(*) FROM grown_place").fetchone()[0] == 0
+
+
+def test_listening_at_a_locked_door_rolls_for_no_lock(conn):  # decision 334
+    at(conn, "library", DAY)
+    roll = {"skill": "Schlösser und Riegel", "difficulty": "average", "against": None, "duration": "moment",
+            "reason": "das Schloss des Alten Flügels zu öffnen, ohne den Schlüssel zu haben", "win": "nothing", "item": None,
+            "source": None, "worth": "0", "loss": False}
+    teller(conn, FakeTransport(story("Du legst das Ohr an die Tür. Dahinter kratzt etwas über den Stein.", [
+        {"type": "move", "to": "Old Wing"}], roll=roll))).play("t1", "Ich schleiche zum Alten Flügel und lausche an der Tür.")
+    assert status(conn).open_roll is None and status(conn).location_id == "sturmfels"
