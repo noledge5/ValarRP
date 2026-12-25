@@ -1,7 +1,7 @@
 # German words that touch what only the storyteller reads (decision 310). The threads and the wiki are written in
 # English and stay so; in a German game these words, beside the English ones, bring a thread or a page into the scene.
 # places: location id -> what German speech calls it; the names themselves are in german.yaml (339).
-# names: English names of what is no place of its own, and the German one the storyteller reads instead (339).
+# names: English names of what is no place of its own, and titles with a name (340), and the German one the storyteller reads instead (339).
 # threads: key in content.yaml -> words of the player or the story. wiki: page id -> more names of the page.
 threads:
   stall: [dunkler Stall, dunklen Stall, finsteren Stall, verschlossener Stall, Sturmkatze]
@@ -44,6 +44,16 @@ wiki:
 names:
   Hundred Steps: [Hundert Stufen]
   Drowned Bell: [Versunkene Glocke]
+  Rector: [Rektorin]
+  Brother Anselm: [Bruder Anselm]
+  Brother Hartig: [Bruder Hartig]
+  Mother Wiebke: [Mutter Wiebke]
+  Mother Holm: [Mutter Holm]
+  Sister Benedikta: [Schwester Benedikta]
+  Count Albrecht: [Graf Albrecht]
+  Count von Dornhagen: [Graf von Dornhagen]
+  Count Dornhagen: [Graf Dornhagen]
+  Margrave Konrad: [Markgraf Konrad]
 places:
   ferry_landing: [Fähranleger, Anleger, Landungssteg, Steg, Bootssteg, Seetor, Hafen]
   sturmfels: [Torhof, Schlosshof, Burghof, Innenhof, Hof, Schloss, Burg, Akademie]

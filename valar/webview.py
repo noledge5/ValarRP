@@ -354,7 +354,7 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
 
 PORTRAIT_DIR = Path(__file__).parent / "static" / "bilder"
 PORTRAIT_TYPES = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
-NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "von"}
+NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "Bruder", "Mutter", "von"}
 SPEECH_OPENS = re.compile(r"(?:^|(?<=[\s(—–-]))[\"“„‘'«](?=[\w.…])")
 QUOTE_CLOSES = {'"': '"', "“": "”", "„": "“", "‘": "’", "'": "'", "«": "»"}
 SENTENCE_END = re.compile(r"[.!?…]+[)\]]*(?=\s|$)")

@@ -415,7 +415,7 @@ def _said(word: str, text: str) -> re.Match[str] | None:
     return re.search(rf"(?<!\w){re.escape(word.casefold())}(?!\w)", text)
 
 
-FILLERS = {"von", "van", "der", "the"}
+FILLERS = {"von", "van", "der", "the", "brother", "mother", "bruder", "mutter"}  # "my mother" is not Mother Holm (340)
 
 
 def _name_said(name: str, text: str) -> bool:

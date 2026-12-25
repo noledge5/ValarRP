@@ -11,6 +11,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter,
 from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from valar import rules
+from valar.setting import german_names
 from valar.wiki import slug
 
 _STRICT = ConfigDict(extra="forbid", frozen=True)
@@ -501,6 +502,9 @@ def placeholder(given: str | None) -> bool:
     return given is None or slug(given) in PLACEHOLDERS
 
 
+FAMILY = {"mutter", "bruder", "mother", "brother"}  # alone these mean the player's own, not "Mutter Holm" (340)
+
+
 def match(given: str | None, names: dict[str, str]) -> str | None:
     """The ID whose name fits `given` (decision 252): the ID itself, the same name, a unique first or last name, or a
     close spelling. `names` maps ID → name. None if nothing fits or two fit equally."""
@@ -512,9 +516,17 @@ def match(given: str | None, names: dict[str, str]) -> str | None:
     exact = [key for key, name in names.items() if slug(name) == wanted or slug(key) == wanted]
     if len(exact) == 1:
         return exact[0]
+    if wanted in FAMILY:
+        return None
     parts = [key for key, name in names.items() if wanted and wanted in slug(name).split("-")]
     if len(parts) == 1:
         return parts[0]
+    said = set(wanted.split("-")) - {""}  # "Bruder Hartig" is Bruder Anselm Hartig (340)
+    within = [key for key, name in names.items() if len(said) > 1 and said <= set(slug(name).split("-"))]
+    if len(within) == 1:
+        return within[0]
+    if (german := german_names(given)) != given:  # an older name in a reply (339)
+        return match(german, names)
     slugs = {slug(name): key for key, name in names.items()}
     close = difflib.get_close_matches(wanted, list(slugs), n=2, cutoff=0.8)
     if len(close) == 1 or (len(close) == 2 and difflib.SequenceMatcher(None, wanted, close[0]).ratio()

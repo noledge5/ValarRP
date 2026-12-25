@@ -41,7 +41,7 @@ import yaml
 from valar import apply, places, turns
 from valar.content import Content, ThreadDef
 from valar.models import IntroduceNpc, OpenPlace
-from valar.setting import PLACE_NAMES, other_name
+from valar.setting import other_name, written_names
 from valar.wiki import Wiki, WikiError, load as load_wiki
 
 FOLDER = "vault"
@@ -117,8 +117,9 @@ def unlink(value) -> str | None:
 
 
 def _both_names(names: dict[str, str]) -> dict[str, str]:
-    """Name (lower case) -> id with the places' names in the other language too: older notes link to them (339)."""
-    other = {name.casefold(): key for key in PLACE_NAMES if key in names.values() for name in PLACE_NAMES[key]}
+    """Name (lower case) -> id with the names in the other language too: older notes link to them (339)."""
+    written, ids = written_names(), set(names.values())
+    other = {name.casefold(): key for key in written if key in ids for name in written[key]}
     return other | names
 
 
@@ -277,12 +278,12 @@ class Vault:
             self._save_index()
 
     def _renamed(self, key: str, path: Path | None, stem: str) -> Path | None:
-        """A place's note under the name of the game's language, when it still has the other language's written name
+        """A place's or person's note under the name of the game's language, when it still has the other language's written name
         (decision 339). A name the author gave stays."""
-        if path is None or path.stem == stem or path.parent.name != "Places" or key not in PLACE_NAMES:
+        if path is None or path.stem == stem or path.parent.name not in ("Places", "People") or key not in written_names():
             return path
         new = path.with_name(f"{stem}.md")
-        if path.stem not in map(file_name, PLACE_NAMES[key]) or new.exists():
+        if path.stem not in map(file_name, written_names()[key]) or new.exists():
             return path
         path.replace(new)
         entry = self.index.pop(self._rel(path), None)
@@ -375,7 +376,8 @@ class Vault:
                 path, meta, body = found
                 circle_name = unlink(meta.get("circle"))
                 update = {
-                    "name": path.stem, "description": _one_line(body)[:300] or member.description,
+                    "name": member.name if other_name(member.npc_id, path.stem) == member.name else path.stem,
+                    "description": _one_line(body)[:300] or member.description,
                     "title": _one_line(meta.get("title")), "wants": _one_line(meta.get("wants")),
                     "fears": _one_line(meta.get("fears")),
                     "pronouns": meta.get("pronouns") if meta.get("pronouns") in ("she", "he", "they") else member.pronouns,
@@ -393,7 +395,7 @@ class Vault:
         for key, (path, meta, body) in people.items():
             if key.startswith("new:"):
                 problems.add(self._rel(path), "a new person is met in a game: write the note under Games/<character>/People")
-        cast_names = {member.name.casefold(): member.npc_id for member in cast} | {m.npc_id: m.npc_id for m in cast}
+        cast_names = _both_names({member.name.casefold(): member.npc_id for member in cast} | {m.npc_id: m.npc_id for m in cast})
         threads = dict(base.threads)
         for key, (path, meta, body) in self._notes(self.root / "Secrets" / "Threads").items():
             if key not in threads:
@@ -565,7 +567,8 @@ class Vault:
             if row is not None and row["data"]:
                 try:
                     meta, body = parse(own.read_text(encoding="utf-8"))
-                    cast_names = {m.name.casefold(): m.npc_id for m in content.cast} | {m.npc_id: m.npc_id for m in content.cast}
+                    cast_names = _both_names(
+                        {m.name.casefold(): m.npc_id for m in content.cast} | {m.npc_id: m.npc_id for m in content.cast})
                     thread = read_thread(meta, body, ThreadDef.model_validate_json(row["data"]),
                                          lambda v: written.get((unlink(v) or "").casefold()), cast_names)
                     apply.vault_own_thread(conn, campaign_id, player, thread.model_dump_json())
