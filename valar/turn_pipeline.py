@@ -327,6 +327,8 @@ FORMULA_FIELD = ' (with magic also "formula": "formula name" or null)'
 # decision 301: the plain instructions of the tasks, for the engine room
 OUTCOME_TASK = ("Narrate the outcome exactly as the code decided it, and propose its changes. Go on from where the run-up"
                 " stopped, repeating none of it; never mention a roll, a die or luck with one.")
+OUTCOME_COPIED = ("The last try only repeated what is told already, and the player never read what came of it. Begin after its last"
+                  " sentence: who does or says what now that the result stands. No sentence from before.")
 OPENING_TASK = ("Put the character at once into a situation that asks for a decision now: someone asks, threatens, offers,"
                 " or something happens before their eyes. Do not list options; end with the open situation.")
 
@@ -763,7 +765,15 @@ class Storyteller(GameMaster):
                                         adapter, schema_name="ausgang")
         except ModelError as error:
             return GmResult(request_id, None, turn, error=error, more=tuple(r for _, r in (earlier or _Applied()).steps))
-        story = _unrepeated(_story(reply.value.text), "\n".join([*memory.history, prefix]))
+        told = "\n".join([*memory.history, prefix])
+        if _only_copied(_story(reply.value.text), told):  # measured: the verdict of a hearing was never told (344)
+            try:
+                again = self.client.request(self._messages(built, memory, text, ["# Result of the code", *result, "", *task,
+                                                                                OUTCOME_COPIED]), adapter, schema_name="ausgang")
+                reply = again if not _only_copied(_story(again.value.text), told) else reply
+            except ModelError:
+                pass  # the copy is better than no story
+        story = _unrepeated(_story(reply.value.text), told)
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
         changes = self._where_meant(tuple(_as_said(change, "", reply.value.text) for change in reply.value.changes), "", story)
@@ -2550,6 +2560,13 @@ def _unrepeated(story: str, earlier: str) -> str:
         parts[i] = _SENTENCE.sub(cut, parts[i])
     new = re.sub(rf"(?<={speech.CLOSING})(?=\w)", " ", "".join(parts)).strip()
     return new if len(new) >= MIN_LEFT else story
+
+
+def _only_copied(story: str, earlier: str) -> bool:
+    """Nearly all of a story, speech too, stands word for word in what was told before."""
+    pieces = [piece.strip() for piece in re.split(r"\[\[[^\[\]]*\]\]|(?<=[.!?…“”])\s+|\n+", story) if piece.strip()]
+    copied = sum(len(piece) for piece in pieces if piece in earlier)
+    return copied >= MIN_LEFT and sum(len(piece) for piece in pieces) - copied < MIN_LEFT
 
 
 def _without_announcement(text: str) -> str:

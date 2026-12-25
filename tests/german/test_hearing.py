@@ -414,3 +414,21 @@ def test_the_day_of_the_new_hearing_is_told(conn):  # measured: granted, and the
     assert conn.execute("SELECT count(*) FROM appointment").fetchone()[0] == 1
     assert f"on day {hearings(conn)[0][0]} at 13:15" in asked(transport)
     assert any(e.type == "add_appointment" for step in result.more for e in step.effects)
+
+
+RUN_LONG = ("Die Rektorin hebt eine Hand, und sofort wird es stiller im Raum, als hätte jemand den Atem angehalten. "
+            "[[Rektorin Mechthild Raabe]]„Ich höre, was du zu sagen hast, aber bedenke, dass Worte nichts ungeschehen machen.“ "
+            "Die Kristallleuchter über den Tischen flackern im Wind, der durch die offene Tür hereinweht.")
+
+
+def test_an_outcome_that_only_copies_is_asked_for_again(conn):  # measured: the verdict was never told (344)
+    at(conn, "storm_hall", HEARING)
+    bring(conn, "storm_hall", "raabe", "dornhagen", "hartig")
+    charged(conn)
+    summoned(conn)
+    verdict = "Sie klappt das Buch zu. [[Rektorin Mechthild Raabe]]„Du bleibst, und ich behalte dich im Auge. Geh jetzt in den Unterricht, bevor ich es mir überlege.“"
+    transport = FakeTransport(story(RUN_LONG), story(RUN_LONG), story(verdict))
+    game = teller(conn, transport)
+    game.play("t1", "„Er hat mich seit Wochen bedroht.“")
+    result = game.roll("t2", 20)
+    assert "Du bleibst" in result.narration and len(transport.requests) == 3

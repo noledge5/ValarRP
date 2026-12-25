@@ -1416,4 +1416,5 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        name it or pay, or the story tells the paying.
      - A new hearing that is granted is told to the player with its day and hour, whatever the story makes of it; the
        story sets no other appointment with the Rector in that turn.
+     - An outcome that only copies what was told before is asked for once more (measured: the verdict was never told).
      - "Ich lege mich in der Versunkenen Glocke schlafen" and "ins Bett" mean the night.
