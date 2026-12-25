@@ -46,7 +46,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, journal, keys, llm, pictures, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -1197,6 +1197,28 @@ class App:
 
     # --- the engine room (decision 301) ---
 
+    def turns_page(self, query: Form) -> Response:
+        """How the turns of a character went between storyteller and engine (decision 347); only read."""
+        before = query.get("vor")
+        if before and not re.fullmatch(r"\d{1,12}", before):
+            raise HttpError("400 Bad Request", u("Invalid value."))
+        settings = self.model_settings()[0]
+        prices = {provider.model: provider for provider in settings.provider} if settings else {}
+
+        def cost(model: str, read: int, written: int) -> int | None:
+            return llm.cost_micro_eur(prices[model], read, written) if model in prices else None
+
+        with closing(self._connect()) as conn, self.journal.reading() as log:
+            players = self.players(conn)
+            player_id = query.get("figur") or insight.last_played(conn) or next(iter(players), "")
+            if player_id not in players:
+                raise HttpError("404 Not Found", u("There is no such character."))
+            with db.read_only(conn):
+                session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
+                turns, more = insight.turns(conn, log, session.campaign_id, player_id, before=int(before) if before else None)
+                body = insight_web.page(session, turns, more, players=players, cost=cost)
+        return Response("200 OK", page(u("Turns · Engine room"), body))
+
     def engine_room(self, path: str, method: str, query: Form, form: Form) -> Response:
         room = self.room
         notice = engine_web.NOTICES.get(query.get("ok"))
@@ -1206,6 +1228,8 @@ class App:
             return Response("200 OK", page(u("Engine room"), body))
         if path == "/werkstatt/regeln" and method == "GET":
             return Response("200 OK", page(u("Rules · Engine room"), engine_web.rules_page(room, notice=notice)))
+        if path == "/werkstatt/zuege" and method == "GET":  # decision 347
+            return self.turns_page(query)
         if path == "/werkstatt/bilder" and method == "GET":  # decision 302
             body = engine_web.pictures_page(self.painter, notice=notice, reach=_comfy_answers())
             return Response("200 OK", page(u("Pictures · Engine room"), body))

@@ -1440,3 +1440,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      tap and it paints that moment, beside play. The words come from the save, without a call to the language model: the
      place, the light by the hour, up to three people named in the turn with their looks, the character from behind, and
      what the narration shows without its spoken words. The prompt is in the engine room, the pictures too.
+
+347. **The engine room shows how each turn went** (the author: communication between agent and engine). A page of its own,
+     nothing in play: for every turn the player's words, what the storyteller was given to read (as bars, and word for
+     word when unfolded), each change it proposed with what the engine made of it (taken over, the die decides, refused,
+     no effect), what the engine did on its own from the player's words and the rules, what the storyteller is told next
+     turn, and time, tokens and cost. Put together from the save and the log when the page is opened (`insight.py`); the
+     turn itself is not changed by it. Turns older than the log keeps show the engine's part only.

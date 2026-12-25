@@ -15,8 +15,8 @@ import os
 import sqlite3
 import sys
 import unicodedata
-from collections.abc import Callable, Iterable
-from contextlib import closing
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -165,6 +165,16 @@ class Journal:
         conn = sqlite3.connect(self.path, timeout=5, isolation_level=None)
         conn.row_factory = sqlite3.Row
         return conn
+
+    @contextmanager
+    def reading(self) -> Iterator[sqlite3.Connection | None]:
+        """The log for a page that only reads it, or None when it is not usable (decision 347)."""
+        if not self.usable:
+            yield None
+            return
+        with closing(self._connect()) as conn:
+            conn.execute("PRAGMA query_only = ON")
+            yield conn
 
     def _stamp(self) -> str:
         return stamp(self.now())
