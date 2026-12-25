@@ -41,8 +41,8 @@ html:not(.js) .nur-js{display:none!important}
 .schmal{max-width:46rem;margin:.6rem auto 2rem}
 
 /* Kopf */
-.kopf{display:flex;align-items:center;gap:1rem;padding:.5rem 16px;font-family:var(--sans);font-size:.95rem}
-.kopf a{color:var(--holz-hell);text-decoration:none}.kopf a:hover{color:var(--papier-hell)}
+.kopf{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding:.5rem 16px;font-family:var(--sans);font-size:.95rem}
+.kopf a{color:var(--holz-hell);text-decoration:none;white-space:nowrap}.kopf a:hover{color:var(--papier-hell)}
 .kopf .marke{font-family:var(--fraktur);font-size:1.7rem;color:var(--papier);margin-right:auto;line-height:1}
 
 /* Formularteile */
@@ -155,7 +155,7 @@ button.gefahr{background:var(--rot);color:var(--papier);border-color:var(--rot)}
 .art{grid-column:1/-1;display:flex;gap:0}
 .art label{position:relative;cursor:pointer}
 .art input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
-.art span{display:block;padding:.2rem .9rem;font:500 .85rem var(--sans);border:1px solid var(--tinte);color:var(--tinte);background:var(--papier-hell)}
+.art span{display:block;white-space:nowrap;padding:.2rem .7rem;font:500 .85rem var(--sans);border:1px solid var(--tinte);color:var(--tinte);background:var(--papier-hell)}
 .art label+label span{border-left:0}
 .art input:checked+span{background:var(--tinte);color:var(--papier-hell)}
 .art input:focus-visible+span{outline:2px solid var(--rot);outline-offset:2px}
@@ -301,7 +301,8 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 @media (max-width:860px){
   :root{--rand:16px}
   body{font-size:18px}
-  .kopf{padding:.45rem 16px}
+  .kopf{padding:.45rem 16px;column-gap:.6rem;font-size:.82rem}
+  .kopf .marke{font-size:1.4rem}
   /* Am Handy fließt die Seite wie jede Webseite (Entscheidung 192): kein festgehaltener Bildschirm, keine innere
      Scrollleiste. Kopf und Eingabe kleben oben und unten am Rand; das kann jeder Browser, auch altes Safari. */
   body.seite-spiel{height:auto;overflow:visible;display:block}
@@ -348,7 +349,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .lage .chips::-webkit-scrollbar{display:none}
   .seite-auf{min-height:2.5rem;display:inline-flex;align-items:center;border-radius:var(--ecke);padding:0 .9rem}
   .vorschlag{display:inline-flex;align-items:center;padding:0 .9rem;font-size:.95rem;border-radius:1.375rem}
-  .art span{display:flex;align-items:center;padding:0 1.1rem;font-size:.95rem}
+  .art span{display:flex;align-items:center;padding:0 clamp(.6rem,3.6vw,1.1rem);font-size:.95rem}
   .art label:first-child span{border-radius:var(--ecke) 0 0 var(--ecke)}.art label:last-child span{border-radius:0 var(--ecke) var(--ecke) 0}
   .eingabe{grid-template-columns:minmax(0,1fr) auto}
   .eingabe button{height:auto;min-height:2.9rem;align-self:stretch}

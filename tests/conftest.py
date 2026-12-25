@@ -6,9 +6,9 @@ from pathlib import Path
 # with VALAR_SETTING=academy (test_academy_suite.py). The setting is read once, at import, so this comes first.
 if os.environ.get("VALAR_SETTING") != "academy":
     os.environ["VALAR_SETTING"] = "valar1"
-    collect_ignore = ["academy"]
-else:
-    collect_ignore_glob = ["test_*.py", "unit/*"]
+    collect_ignore = ["academy", "german"]
+else:  # a German game has a process of its own too (test_german_suite.py, decision 310)
+    collect_ignore_glob = ["test_*.py", "unit/*", "academy/test_*.py" if os.environ.get("VALAR_GERMAN") else "german/*"]
 
 import pytest  # noqa: E402
 

@@ -121,7 +121,7 @@ class EmbeddingSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     base_url: str = "https://openrouter.ai/api/v1"
-    model: str = "openai/text-embedding-3-small"
+    model: str = "openai/text-embedding-3-large"  # decision 330
     key_env: str = Field(default="", pattern=r"^([A-Z][A-Z0-9_]*)?$")  # empty: the key of an OpenRouter provider
     dimensions: int = Field(default=512, ge=64, le=4096)
     timeout_s: float = Field(default=15, gt=0, le=120)
@@ -408,12 +408,17 @@ class ModelClient:
         schema_name: str,
     ) -> tuple[T, int]:
         conversation = list(messages)
+        rest: dict | None = None  # decision 325: the reply without its story; the second call asks for that alone
         for attempt in (1, 2):
             if self.ledger.spent_micro_eur(month) >= self.settings.budget.stop_eur * 1_000_000:
                 raise ModelError("budget", f"Monthly budget of {self.settings.budget.stop_eur:g} € reached.")
-            answer = self._call(provider, key, month, conversation, adapter, schema_name, attempt)
+            answer = self._call(provider, key, month, conversation, adapter, schema_name, attempt,
+                                plain=rest is not None)
             try:
-                value = adapter.validate_json(_strip_fences(answer.text or ""))
+                text = _strip_fences(answer.text or "")
+                if rest is not None:
+                    text = json.dumps(rest | {"text": _told(text)})
+                value = _read(adapter, text, last=attempt == 2)
             except ValidationError as error:
                 answer.log("invalid", error=_redact(_problems(error), key))
                 self.ledger.record(
@@ -427,6 +432,11 @@ class ModelClient:
                     raise _Failed(
                         ModelError("invalid_reply", f"{provider.name}: the retry does not fit the schema either.")
                     ) from None
+                rest = _storyless(answer.text or "") if schema_name in STREAMED else None
+                if rest is not None:
+                    conversation += [{"role": "assistant", "content": json.dumps(rest, ensure_ascii=False)},
+                                     {"role": "user", "content": STORY_ONLY}]
+                    continue
                 conversation += [
                     {"role": "assistant", "content": answer.text or ""},
                     {"role": "user", "content": _correction(error)},
@@ -452,21 +462,26 @@ class ModelClient:
         adapter: TypeAdapter[T],
         schema_name: str,
         attempt: int = 1,
+        plain: bool = False,
     ) -> _Answer:
         body: dict = {"model": provider.model, "messages": messages}
         if provider.temperature is not None:
             body["temperature"] = provider.temperature
         if provider.max_tokens is not None:
             body["max_tokens"] = provider.max_tokens
-        if provider.output == "json_schema":
+        if plain:
+            pass  # decision 325: a story as it is, no JSON around it
+        elif provider.output == "json_schema":
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {"name": schema_name, "schema": provider_schema(adapter.json_schema())},
             }
         elif provider.output == "json_object":
             body["response_format"] = {"type": "json_object"}
-        if "openrouter.ai" in provider.base_url and provider.model.startswith(THINK_LESS):
-            body["reasoning"] = {"effort": "low"}  # decision 272: Grok thinks up to 70 s a turn otherwise
+        if "openrouter.ai" in provider.base_url and provider.model not in NO_REASONING_FIELD:
+            reasoning = thinking(provider.model, schema_name)
+            if reasoning is not None:
+                body["reasoning"] = reasoning
         if "response_format" in body and "openrouter.ai" in provider.base_url:
             # Nur Unteranbieter, die das Format können; sonst entscheidet der Zufall (Entscheidung 214).
             body["provider"] = {"require_parameters": True}
@@ -509,7 +524,7 @@ class ModelClient:
                 )
                 if status == 200:
                     try:
-                        text, usage = read_stream(lines, self.on_text)
+                        text, usage = read_stream(lines, self.on_text, plain)
                     except ValueError as error:
                         failed("error", status=200, error=str(error))
                         raise _Failed(ModelError("provider_error", f"{provider.name}: error in the stream.")) from None
@@ -529,6 +544,11 @@ class ModelClient:
         if response.status in UNAVAILABLE:  # Entscheidungen 210, 213, 223: der nächste, dieser ruht
             failed("quota" if response.status == 429 else "error", status=response.status, error=_error_body(response))
             raise _Unavailable()
+        if response.status in (400, 404) and "reasoning" in body:
+            # decision 311: this model does not take the wish to think less; ask again without it, and remember it
+            failed("error", status=response.status, error=_error_body(response))
+            NO_REASONING_FIELD.add(provider.model)
+            return self._call(provider, key, month, messages, adapter, schema_name, attempt)
         if response.status != 200:
             failed("error", status=response.status, error=_error_body(response))
             raise _Failed(ModelError("provider_error", f"{provider.name}: error {response.status}."))
@@ -550,8 +570,26 @@ class ModelClient:
         )
 
 
-# Models that think long before they write; on OpenRouter they get low reasoning effort (decision 272).
-THINK_LESS = ("x-ai/",)
+# Models that think before they write; on OpenRouter they are asked to think less (decisions 272, 311).
+# While the player waits for the story (STREAMED), as the table says; the summaries, secrets and nights after it
+# too, for the next turn waits for them. Only the character's own questline, written once, is worth a little thought
+# (measured: left alone, it took up to 47 s). Measured on one turn of 7,800 tokens:
+# DeepSeek 0.7 to 1.9 s to the first word instead of 5 to 30 s, GLM about 1 s instead of up to 12.6 s.
+TURN_THINKING: dict[str, dict] = {
+    "deepseek/": {"enabled": False},
+    **{prefix: {"effort": "low"} for prefix in
+       ("x-ai/", "z-ai/", "google/gemini-", "qwen/", "moonshotai/", "minimax/", "openai/gpt-5")},
+}
+NO_REASONING_FIELD: set[str] = set()  # models that refused the field since the start
+
+
+def thinking(model: str, purpose: str) -> dict | None:
+    """What is asked of the model's thinking in this call (OpenRouter's `reasoning`), or None to leave it alone."""
+    found = next((wish for prefix, wish in TURN_THINKING.items() if model.startswith(prefix)), None)
+    if found is None:
+        return None
+    return {"effort": "low"} if purpose == "eigene" else dict(found)
+
 
 # --- Streaming (decision 270) ---
 
@@ -590,9 +628,12 @@ def story_text(partial: str) -> str | None:
     return "".join(out)
 
 
-def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
+MAX_BLANK = 400  # characters of nothing: a small model that writes only blanks until its limit is cut off (decision 319)
+
+
+def read_stream(lines, on_text: Callable[[str], None], plain: bool = False) -> tuple[str, dict]:
     """Reads an OpenAI-style event stream: the whole content and the usage; on_text gets the story so far."""
-    content, usage, shown = [], {}, None
+    content, usage, shown, blank, piece = [], {}, None, 0, None
     for raw in lines:
         line = raw.decode("utf-8", errors="replace").strip()
         if not line.startswith("data:"):
@@ -611,10 +652,14 @@ def read_stream(lines, on_text: Callable[[str], None]) -> tuple[str, dict]:
             piece = (choice.get("delta") or {}).get("content")
             if piece:
                 content.append(piece)
-        text = story_text("".join(content))
+        so_far = "".join(content)
+        text = so_far if plain and so_far.strip() and so_far.lstrip()[0] not in "{`" else story_text(so_far)
         if text is not None and text != shown:
             shown = text
             on_text(text)
+        blank = blank + len(piece) if piece and not piece.strip() else 0 if piece else blank
+        if blank > MAX_BLANK:
+            break
     return "".join(content), usage
 
 
@@ -825,7 +870,7 @@ def provider_schema(schema: dict) -> dict:
             return walk(defs[name], seen + (name,))
         flat: dict = {}
         for key, value in node.items():
-            if key in _DROPPED_KEYS:
+            if key in _DROPPED_KEYS or (key == "description" and isinstance(value, str)):  # the code's own notes (324)
                 continue
             if key == "oneOf":
                 flat["anyOf"] = walk(value, seen)
@@ -846,6 +891,142 @@ def _strip_fences(text: str) -> str:
     return match.group(1) if match else text
 
 
+MAX_REPAIRS = 6  # rounds; a reply that needs more is asked again
+
+
+def _read(adapter: TypeAdapter[T], text: str, *, last: bool) -> T:
+    """The reply as the schema wants it. What is only too long is cut without a second call (decision 319; measured: a
+    small model's description of 230 instead of 200 characters threw whole turns away). On the `last` try the story also
+    survives a field nobody asked for, a broken end of the JSON or a broken entry of a list. Raises the first
+    ValidationError when that does not help."""
+    try:
+        return adapter.validate_json(text)
+    except ValidationError as error:
+        first = problem = error
+    if any(e["type"] == "json_invalid" for e in first.errors()):
+        data, whole = _salvaged(text)
+        if not data or not (whole or last):
+            raise first
+    else:
+        data = json.loads(text)
+    if not isinstance(data, dict):
+        raise first
+    for _ in range(MAX_REPAIRS):
+        try:
+            return adapter.validate_json(json.dumps(data))
+        except ValidationError as error:
+            problem = error
+        if not _mended(data, problem, last):
+            break
+    raise first
+
+
+STORY_ONLY = ("The rest of this reply is fine and stays. Only the story is missing. Write it now: the story alone as plain text, no"
+              " JSON, no field name, no heading. It fits the changes above; what the answer above says is spoken in it. With a"
+              " roll it ends before the outcome.")
+
+
+def _storyless(text: str) -> dict | None:
+    """A reply that is whole but for its story (measured with a small model: "text": [[true]], twice in a row), without
+    the story; None when more is wrong with it (decision 325)."""
+    data, _ = _salvaged(_strip_fences(text))
+    if "changes" not in data or not isinstance(data["changes"], list) or isinstance(data.get("text"), str):
+        return None
+    return {key: value for key, value in data.items() if key in ("answer", "changes", "roll")}
+
+
+def _told(text: str) -> str:
+    """The story from a reply that should hold nothing else."""
+    if text.lstrip().startswith("{"):
+        found = _salvaged(text)[0].get("text")
+        return found if isinstance(found, str) else ""
+    text = re.sub(r'^\s*"?text"?\s*:\s*', "", text).strip()
+    return text[1:-1] if len(text) > 1 and text[0] == text[-1] == '"' else text
+
+
+def _salvaged(text: str) -> tuple[dict, bool]:
+    """The top-level fields of a JSON object that can still be read, and whether nothing that counts was lost."""
+    decoder, found = json.JSONDecoder(strict=False), {}
+    at = text.find("{")
+    if at < 0:
+        return {}, False
+    try:
+        data, _ = decoder.raw_decode(text, at)
+        return (data, True) if isinstance(data, dict) else ({}, False)
+    except (ValueError, RecursionError):
+        pass
+    at += 1
+    done = at
+    try:
+        while True:
+            at = _blank(text, at)
+            key, at = decoder.raw_decode(text, at)
+            at = _blank(text, at)
+            if not isinstance(key, str) or text[at : at + 1] != ":":
+                if isinstance(key, str) and len(key) > 100:  # the story without a name, whole (measured, decision 319)
+                    found[key], done = None, at
+                break
+            found[key], at = decoder.raw_decode(text, _blank(text, at + 1))
+            at = _blank(text, at)
+            done = at
+            if text[at : at + 1] != ",":
+                break
+            at += 1
+    except (ValueError, RecursionError):
+        pass
+    # changes and a story are whole, and what broke off behind them was no roll: nothing is lost
+    whole = "changes" in found and len(found) > 1 and '"roll' not in text[done:] and '"text' not in text[done:]
+    return found, whole
+
+
+def _blank(text: str, at: int) -> int:
+    while at < len(text) and text[at].isspace():
+        at += 1
+    return at
+
+
+def _mended(data: dict, problem: ValidationError, last: bool) -> bool:
+    """Mends in place what the errors name; False when nothing could be done."""
+    done, drop = False, set()
+    for error in problem.errors():
+        holder, key = _at(data, error["loc"])
+        if holder is None:
+            continue
+        value, limit = holder[key], (error.get("ctx") or {}).get("max_length")
+        if error["type"] == "string_too_long" and isinstance(value, str):
+            holder[key] = _shorter(value, limit)
+        elif last and error["type"] == "extra_forbidden" and isinstance(holder, dict) and "text" in data:  # a story is at stake
+            del holder[key]
+        elif last and len(error["loc"]) > 1 and isinstance(error["loc"][1], int) and isinstance(data.get(error["loc"][0]), list):
+            drop.add(error["loc"][:2])
+            continue
+        else:
+            continue
+        done = True
+    for field, number in sorted(drop, key=lambda one: -one[1]):
+        if number < len(data[field]):
+            del data[field][number]
+            done = True
+    return done
+
+
+def _at(data, loc: tuple) -> tuple[dict | list | None, str | int | None]:
+    """Holder and key of the value an error names. Pydantic puts the kind of a union into the path; it is no key."""
+    holder, key = None, None
+    here = data
+    for part in loc:
+        if isinstance(here, dict) and part in here or isinstance(here, list) and isinstance(part, int) and part < len(here):
+            holder, key, here = here, part, here[part]
+    return holder, key
+
+
+def _shorter(text: str, limit: int) -> str:
+    """Cut to `limit`, a long text behind its last whole sentence."""
+    cut = text[:limit]
+    end = max(cut.rfind(mark) for mark in (". ", "! ", "? ", ".“", "!“", "?“", '."', ".\n"))
+    return cut[: end + 2].rstrip() if end > limit // 2 else cut
+
+
 def _problems(error: ValidationError) -> str:
     return "; ".join(f"{'.'.join(str(p) for p in e['loc']) or 'Antwort'}: {e['msg']}" for e in error.errors()[:5])
 
@@ -853,7 +1034,11 @@ def _problems(error: ValidationError) -> str:
 def _correction(error: ValidationError) -> str:
     """Der Hinweis für den einen Wiederholungsversuch: was am JSON nicht passte, ohne die Eingabe zu wiederholen."""
     # decision 294: in English like every instruction (the game is English, decision 292)
-    return f"The reply does not fit the schema ({_problems(error)}). Reply only with valid JSON that fits the schema."
+    hint = ""
+    if any(e["loc"] == ("text",) for e in error.errors()):  # measured: "text": [[null]] twice in a row (decision 319)
+        hint = (' "text" must hold the whole story as one string in double quotes; it opens with a word of narration, never'
+                " with a bracket.")
+    return f"The reply does not fit the schema ({_problems(error)}).{hint} Reply only with valid JSON that fits the schema."
 
 
 def _error_body(response: HttpResponse) -> str | None:

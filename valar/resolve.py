@@ -29,6 +29,7 @@ from valar.models import (
     AddWord,
     MarkSpread,
     BorrowMoney,
+    BuyItem,
     AddDebt,
     ReduceDebt,
     OpenPlace,
@@ -120,6 +121,7 @@ from valar.models import (
     TakeFromNpc,
     Sentence,
 )
+from valar.ui import u
 from valar.wiki import GameFields, ItemDef, Occurrence, Page, Wiki, default_wiki, slug, with_pages
 
 
@@ -165,6 +167,7 @@ def resolve(
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
         calendar += _duel_exchange(conn, campaign_id, player_id, content, resolution.check)
+        calendar += _duel_left(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _talk(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])
         if days or moves or calendar:
             return Accepted([*resolution.effects, *days, *moves, *calendar], resolution.check)
@@ -220,13 +223,13 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
             out.append(SetAppointment(appointment_id=row["appointment_id"], status="missed", what=row["what"]))
             if row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
                 out.append(AwardPoints(circle_id=player["circle"], points=-2 * detention.points,
-                                       reason="missed detention"))
+                                       reason=u("missed detention")))
             elif row["npc_id"]:
                 bond = conn.execute("SELECT attitude FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
                                     (campaign_id, row["npc_id"], player_id)).fetchone()
                 attitude = bond["attitude"] if bond else 0
                 out.append(SetBond(npc_id=row["npc_id"], attitude=max(-2, attitude - 1),
-                                   text=f"Waited in vain for the character: {row['what']}"[:200]))
+                                   text=u("Waited in vain for the character: {what}", what=row["what"])[:200]))
     return out
 
 
@@ -362,11 +365,12 @@ def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: C
     for effect in effects:
         if isinstance(effect, AwardPoints) and abs(effect.points) >= TALK_POINTS and effect.circle_id in content.circles:
             circle = content.circles[effect.circle_id].name
-            verb = "won" if effect.points > 0 else "lost"
-            out.append(AddTalk(day=day, text=f"{circle} {verb} {abs(effect.points)} points because of {name}:"
-                                             f" {effect.reason}"[:300]))
+            told = ("{circle} won {points} points because of {name}: {reason}" if effect.points > 0
+                    else "{circle} lost {points} points because of {name}: {reason}")
+            out.append(AddTalk(day=day, text=u(told, circle=circle, points=abs(effect.points), name=name,
+                                               reason=effect.reason)[:300]))
         elif isinstance(effect, AddAppointment) and effect.kind == "detention":
-            out.append(AddTalk(day=day, text=f"{name} has earned a detention."))
+            out.append(AddTalk(day=day, text=u("{name} has earned a detention.", name=name)))
         elif isinstance(effect, SetAppointment) and effect.status == "missed" and (effect.what.startswith("Detention")
                 or (content.detention is not None and effect.what == content.detention.what)):
             out.append(AddTalk(day=day, text=f"{name} skipped detention."))
@@ -411,6 +415,29 @@ def _resolve_duel(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
     return Accepted([SetDuel(npc_id=action.npc_id)])
 
 
+DUEL_PAUSE = 60  # minutes: when this long passes at once, nobody is fighting any more (decision 338)
+
+
+def _breaks_duel(effects: list[Effect]) -> bool:
+    return any(isinstance(effect, EnterLocation) for effect in effects) or DUEL_PAUSE <= sum(
+        effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+
+
+def _duel_left(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
+               effects: list[Effect]) -> list[Effect]:
+    """Whoever walks away from a duel ends it (measured: it went on after a nap, and a theft won a round, decision 336).
+    Before the first exchange nobody has lost anything."""
+    if not _breaks_duel(effects):
+        return []
+    on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
+                      (campaign_id, player_id)).fetchone()
+    if on is None or any(isinstance(effect, MoveNpc) and effect.npc_id == on["npc_id"] for effect in effects):
+        return []  # the rival comes along: they fight on elsewhere
+    if on["wins"] or on["losses"]:
+        return _duel_end(conn, campaign_id, player_id, content, on["npc_id"], False, "the character walked away")
+    return [SetDuel(npc_id=on["npc_id"], over=True)]
+
+
 def _duel_exchange(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
                    check: CheckResult | None) -> list[Effect]:
     """Every real roll during a duel is an exchange: success or better wins it; two exchanges win the duel."""
@@ -438,6 +465,11 @@ def _resolve_appoint(conn: sqlite3.Connection, campaign_id: str, player_id: str,
     begins = appointment_minute(action.day, action.start, content)
     if begins <= now or begins > now + APPOINTMENT_DAYS * rules.MINUTES_PER_DAY:
         return Rejected("bad_appointment", "An appointment lies ahead, within two weeks.")
+    if action.npc_id is not None and conn.execute(  # the same meeting said again (measured: Lene twice at six, 335)
+            "SELECT 1 FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open' AND npc_id = ?"
+            " AND location_id = ? AND day = ? AND ABS(start - ?) <= 60",
+            (campaign_id, player_id, action.npc_id, action.location_id, action.day, action.start)).fetchone() is not None:
+        return Rejected("already_agreed", "That is agreed already.")
     count = conn.execute("SELECT COUNT(*) FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open'",
                          (campaign_id, player_id)).fetchone()[0]
     if count >= MAX_APPOINTMENTS:
@@ -470,6 +502,8 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
                                 " circle FROM npc WHERE campaign_id = ?", (campaign_id,))
     }
     moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
+    if not _breaks_duel(effects):  # nobody leaves a duel for a lesson (decision 338)
+        moved_along |= {row["npc_id"] for row in conn.execute("SELECT npc_id FROM duel WHERE campaign_id = ?", (campaign_id,))}
     meeting = {  # decision 265: whoever has an appointment with the character waits there
         row["npc_id"]: row["location_id"]
         for row in conn.execute("SELECT npc_id, location_id, day, start FROM appointment WHERE campaign_id = ?"
@@ -486,6 +520,16 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
     return moves
+
+
+def places_after(conn: sqlite3.Connection, campaign_id: str, content: Content, minutes: int) -> dict[str, str]:
+    """Where everyone who can be met is once `minutes` have passed: who is there when the character arrives (328)."""
+    places = {row["npc_id"]: row["location_id"] for row in conn.execute(
+        "SELECT npc_id, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL", (campaign_id,))}
+    if minutes:
+        places |= {move.npc_id: move.location_id for move in _cast_moves(
+            conn, campaign_id, content, [AdvanceTime(minutes=minutes)]) if move.npc_id in places}
+    return places
 
 
 def _resolve(
@@ -569,6 +613,8 @@ def _resolve(
             return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
+        case BuyItem():  # decision 335
+            return _resolve_buy(conn, campaign_id, player_id, action, wiki)
         case GiveItem():
             return _resolve_give_item(conn, campaign_id, player_id, action)
         case KeepSecret():
@@ -682,8 +728,8 @@ def _resolve_move(
                                    f" {rules.format_money(money)}.")
     # Companions come along (decision 252).
     companions = conn.execute(
-        "SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? AND location_id = ? ORDER BY npc_id",
-        (campaign_id, player_id, player["location_id"]),
+        "SELECT npc_id FROM npc WHERE campaign_id = ? AND (follows = ? OR npc_id IS ?) AND location_id = ? ORDER BY npc_id",
+        (campaign_id, player_id, getattr(action, "along", None), player["location_id"]),
     ).fetchall()
     return Accepted(
         [
@@ -868,19 +914,21 @@ def _guarded_move(
     enter = EnterLocation(location_id=destination, arrived_at=arrived_at)
     if lock is not None:
         skill_id = max(lock.skills, key=lambda s: player_bonus(conn, campaign_id, player, s))
-        difficulty, reason = lock.difficulty, f"Get past {lock.text}"
+        difficulty, reason = lock.difficulty, u("Get past {lock}", lock=lock.text)
         won: tuple = (Unlock(location_id=gate), enter)
-        label = f"you get into {target.name}, and the way stays open"
+        label = u("you get into {place}, and the way stays open", place=target.name)
     else:
         skill_id, difficulty = patrol.skill, patrol.difficulty
         place = content.locations[destination].name
-        reason, won, label = f"Slip through the dark corridors to {place} after curfew", (enter,), f"you reach {place} unseen"
+        reason, won, label = u("Slip through the dark corridors to {place} after curfew", place=place), (enter,), u(
+            "you reach {place} unseen", place=place)
     stakes = [Stake(outcomes=SUCCEEDED, effects=won, label=label)]
     if patrol is not None:
         caught = (EnterLocation(location_id=circle.common_room, arrived_at=arrived_at),
-                  AwardPoints(circle_id=circle.circle_id, points=-patrol.points, reason=f"out after curfew, caught by {patrol.by}"))
+                  AwardPoints(circle_id=circle.circle_id, points=-patrol.points, reason=u("out after curfew, caught by {who}", who=patrol.by)))
         stakes.append(Stake(outcomes=CAUGHT, effects=caught,
-                            label=f"{patrol.by} catches you: −{patrol.points} points for {circle.name}, back to bed"))
+                            label=u("{who} catches you: −{points} points for {circle}, back to bed", who=patrol.by,
+                                    points=patrol.points, circle=circle.name)))
     roll = _open_roll(conn, campaign_id, player, content, skill_id=skill_id, difficulty=difficulty, reason=reason,
                       minutes=minutes, on_success=tuple(stakes))
     if roll.dc - roll.bonus <= rules.ROUTINE_NEEDED:
@@ -1414,6 +1462,9 @@ def _day_changes(
             home = content.families.get(family[who] or "")
             allowance = home.allowance_pennies if home and content.weekdays and schedule.weekday(content, day) == 1 else 0
             players.append(PlayerDay(player_id=who, ate=ate, hunger=hunger[who], allowance=allowance))
+        # decision 321: the cast has its own money again at the start of the week, so there is something to borrow or win
+        purses = {m.npc_id: m.money_pennies for m in content.cast if m.money_pennies} \
+            if content.weekdays and schedule.weekday(content, day) == 1 else {}
         roll = rules.weather_roll(campaign["seed"], day)
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
@@ -1427,7 +1478,7 @@ def _day_changes(
             cup_year = year - 1
             cup_winner = next((key for key, c in content.circles.items() if c.name == standings[0][0]), None) \
                 if standings and standings[0][1] > 0 else None
-        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players),
+        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players), purses=purses,
                               points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner))
     return days
 
@@ -1454,7 +1505,14 @@ def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
     if player is None:
         return Rejected("unknown_player", "There is no such character.")
     now = _game_minutes(conn, campaign_id)
-    minutes = rules.sleep_minutes(now, content.start_minute_of_day)
+    # decision 316: nobody wakes into the curfew, or the way to breakfast is a crime (measured)
+    wake = rules.WAKE_MINUTE_OF_DAY
+    if content.curfew is not None and schedule.curfew(content, wake):
+        wake = schedule.minute_of(content.curfew[1])
+    minutes = rules.sleep_minutes(now, content.start_minute_of_day, wake)
+    woken = (rules.clock(now, content.start_minute_of_day)[1] + minutes) % rules.MINUTES_PER_DAY
+    if content.curfew is not None and schedule.curfew(content, woken):  # early to bed: twelve hours end before dawn (325)
+        minutes += (wake - woken) % rules.MINUTES_PER_DAY
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
     effects: list[Effect] = [
         AdvanceTime(minutes=minutes),
@@ -1709,6 +1767,31 @@ def _resolve_receive_gift(
         return Rejected("nothing_to_give", f"{action.item} is worth more than {npc['name']} can give.")
     value, effects = ware
     return Accepted([*effects, TakeFromNpc(npc_id=action.npc_id, pennies=value)])
+
+
+def _resolve_buy(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: BuyItem, wiki: Wiki | None) -> Resolution:
+    """Money for a thing (decision 335). A known ware costs at least its value, so nothing is bought to be sold dearer."""
+    if action.npc_id is not None:
+        npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+        if isinstance(npc, Rejected):
+            return npc
+    has = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
+                       (campaign_id, player_id)).fetchone()
+    if has is None:
+        return Rejected("unknown_player", "There is no such character.")
+    page = campaign_wiki(conn, campaign_id, wiki or default_wiki()).pages.get(slug(action.item) or "ware")
+    known = page.game.item.value_pennies if page is not None and page.game.item is not None else None
+    price = max(action.pennies, (known or 0) * action.quantity)
+    if price > has["money_pennies"]:
+        return Rejected("not_enough_money", f"It costs {rules.format_money(price)}; the character has"
+                                            f" {rules.format_money(has['money_pennies'])}.")
+    each = max(1, price // action.quantity)
+    ware = _ware(conn, campaign_id, Gain(kind="ware", source=action.npc_id or FUND, item=action.item, pennies=each), each,
+                 f"bought for {rules.format_money(price)}", wiki)
+    if ware is None:
+        return Rejected("nothing_to_give", f"{action.item} is not to be had for that.")
+    effects = [e.model_copy(update={"quantity": action.quantity}) if e.type == "add_items" else e for e in ware[1]]
+    return Accepted([PayMoney(pennies=price, npc_id=action.npc_id), *effects])
 
 
 def _resolve_give_item(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: GiveItem) -> Resolution:

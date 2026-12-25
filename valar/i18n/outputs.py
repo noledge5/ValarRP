@@ -188,4 +188,19 @@ Ohne ! bleiben diese Befehle: schau, status, notizen, hilfe, ende, wurf ZAHL. Je
     "Too easy": "Zu leicht",
     "Great": "Toll",
     "{file} is not usable ({error}); playing without a log.": "{file} ist nicht nutzbar ({error}); gespielt wird ohne Protokoll.",
+    # decision 316: rolls of the code's own
+    "Get past {lock}": "{lock} überwinden",
+    "you get into {place}, and the way stays open": "du kommst hinein ({place}), und der Weg bleibt offen",
+    "Slip through the dark corridors to {place} after curfew": "Nach der Sperrstunde durch die dunklen Gänge schleichen ({place})",
+    "you reach {place} unseen": "du kommst ungesehen an ({place})",
+    "out after curfew, caught by {who}": "nach der Sperrstunde unterwegs, erwischt von {who}",
+    "{who} catches you: −{points} points for {circle}, back to bed": "{who} erwischt dich: −{points} Punkte für {circle}, zurück ins Bett",
+    # decision 327: what the code itself writes into the memory of the game
+    "Waited in vain for the character: {what}": "Hat vergeblich gewartet: {what}",
+    "summoned: {what}": "vorgeladen: {what}",
+    "{circle} won {points} points because of {name}: {reason}": "{circle} hat {points} Punkte gewonnen, wegen {name}: {reason}",
+    "{circle} lost {points} points because of {name}: {reason}": "{circle} hat {points} Punkte verloren, wegen {name}: {reason}",
+    "{name} has earned a detention.": "{name} muss nachsitzen.",
+    "missed detention": "Nachsitzen versäumt",
+    "assaulting {names}": "Angriff auf {names}",
 }

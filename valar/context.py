@@ -14,10 +14,12 @@ from typing import Literal
 
 import zlib
 
-from valar import places, queries, rules, schedule
+from valar import places, queries, rules
+from valar import said as said_in
+from valar import schedule
 from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
-from valar.setting import shown
+from valar.setting import german_words, shown
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # Tokens für Weltwissen je Zug (Entscheidung 138, Vorschlag)
@@ -214,9 +216,10 @@ def build_context(
     present = {npc.npc_id: npc for npc in seen.npcs}
     cast = {member.npc_id: member for member in content.cast}
     # In a crowd (a meal, a lesson) only those the player or the last narration names bring their thread (262).
-    said = f"{player_input}\n{narration}".casefold()
+    spoken = f"{player_input}\n{narration}"
+    said = spoken.casefold()
     close = set(present) if len(present) <= CROWD else {
-        npc.npc_id for npc in seen.npcs if any(part.casefold() in said for part in npc.name.split() if len(part) > 3)}
+        npc.npc_id for npc in seen.npcs if _name_said(npc.name, spoken)}
     threads = threads_of(conn, campaign_id, player_id, content)  # the school's and the character's own (285)
     candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn, said, threads)
     for npc in seen.npcs:
@@ -270,7 +273,7 @@ def build_context(
     gone = {row[0]: (row[1], row[2]) for row in conn.execute(
         "SELECT npc_id, gone, gone_why FROM npc WHERE campaign_id = ? AND gone IS NOT NULL", (campaign_id,))}
     away = [m for m in content.cast if m.npc_id not in present and m.npc_id not in gone]
-    named = [m for m in away if any(part.casefold() in said for part in m.name.split() if len(part) > 3)]
+    named = [m for m in away if _name_said(m.name, spoken)]
     parts = [f"{m.name} ({_cast_note(m, content, school_year)})" for m in named]
     rest = [m.name for m in away if m not in named]
     # decision 284: the people met in play belong to the world too; those with a role at school are named with the cast
@@ -279,7 +282,7 @@ def build_context(
                             " WHERE campaign_id = ? AND gone IS NULL ORDER BY name", (campaign_id,)):
         if row["npc_id"] in written or row["npc_id"] in present:
             continue
-        if any(part.casefold() in said for part in row["name"].split() if len(part) > 3):
+        if _name_said(row["name"], spoken):
             circle = content.circles.get(row["circle"]) if row["circle"] else None
             where = content.locations.get(row["location_id"])
             note = (f"{row['role']}{', ' + circle.name if circle else ''}" if row["role"]
@@ -374,7 +377,7 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
     for key, thread in threads.items():
         if thread.year > school_year:  # a secret of a later year does not exist yet (decision 282)
             continue
-        spoken = any(_said(word, said) for word in thread.words)
+        spoken = any(_said(word, said) for word in (*thread.words, *german_words("threads").get(key, ())))
         if location_id not in thread.places and not present & set(thread.people) and not spoken:
             continue
         found = sum(1 for note in notes if note.subject == key)
@@ -403,9 +406,26 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
     return out
 
 
-def _said(word: str, text: str) -> bool:
-    """A trigger word as a whole word or phrase in what was said (decision 282)."""
-    return bool(word) and re.search(rf"(?<!\w){re.escape(word.casefold())}(?!\w)", text) is not None
+def _said(word: str, text: str) -> re.Match[str] | None:
+    """Where a trigger word stands in the casefolded text, as a whole word or phrase (decision 282)."""
+    if not word:
+        return None
+    if said_in.GERMAN:  # in any case and number (decision 310)
+        return said_in.phrase(word).search(text)
+    return re.search(rf"(?<!\w){re.escape(word.casefold())}(?!\w)", text)
+
+
+FILLERS = {"von", "van", "der", "the"}
+
+
+def _name_said(name: str, text: str) -> bool:
+    """A part of a person's name stands in the text as a word of its own, also "Idas" (decision 310: "Kehr" stood in
+    every "zurückkehren", and "weil" is no magister). Short names ("Ida") count too: whole words are safe."""
+    return any(said_in.names(part, text) for part in name.split() if len(part) >= 3 and part.casefold() not in FILLERS
+               and part.casefold() not in TITLES)
+
+
+TITLES = {"magister", "magistra", "mother", "brother", "sister", "rector", "father"}
 
 
 def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, str]],
@@ -494,8 +514,9 @@ def _mentioned(world: Wiki, text: str) -> list[Page]:
     for page in world.pages.values():
         if page.status == "deprecated" or page.type in ("Region", "Landschaft"):
             continue
-        for name in (page.title, page.page_id.replace("-", " "), *page.game.aliases):
-            match = re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", lowered)
+        for name in (page.title, page.page_id.replace("-", " "), *page.game.aliases,
+                     *german_words("wiki").get(page.page_id, ())):
+            match = _said(name, lowered)
             if match:
                 found.append((match.start(), page.page_id, page))
                 break

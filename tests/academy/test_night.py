@@ -69,3 +69,11 @@ def test_someone_in_charge_summons_the_character_and_a_witness_moves_on(conn):
     assert conn.execute("SELECT state FROM npc WHERE npc_id = 'pfaff'").fetchone()[0] == "Has asked to change dormitories."
     rows = conn.execute("SELECT npc_id, what FROM appointment").fetchall()
     assert [tuple(r) for r in rows] in ([], [("grimm", "summoned: explain the blood on her floor")]) and today >= 1
+
+
+def test_a_summons_to_a_place_that_does_not_exist_is_to_where_they_are(conn):  # decision 313
+    deed(conn, "pfaff", "raabe")
+    transport = run_night(conn, night_reply(summons=[
+        {"who": "Rector Mechthild Raabe", "place": "Rector's office", "at": "23:30", "what": "the assault"}]))
+    assert [r[0] for r in conn.execute("SELECT npc_id FROM appointment")] == ["raabe"]
+    assert "# Places of the college" in transport.requests[0]["body"]["messages"][1]["content"]

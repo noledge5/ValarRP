@@ -3,6 +3,7 @@
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic.json_schema import SkipJsonSchema
 
 from valar.setting import SETTING
 
@@ -75,6 +76,8 @@ class Move(BaseModel):
 
     type: Literal["move"] = "move"
     destination_id: str = Field(min_length=1)
+    # who comes for the duel fought there: set by the code, no model is shown it (decision 337)
+    along: SkipJsonSchema[str | None] = Field(default=None, min_length=1)
 
 
 class SneakMove(BaseModel):
@@ -356,6 +359,19 @@ class GiveMoney(BaseModel):
     reason: str = Field(min_length=1, max_length=120)
 
 
+class BuyItem(BaseModel):
+    """The character buys something (decision 335): the money goes and the thing is in the pack, both or neither. `npc_id`
+    is the seller when the game knows them; `pennies` is the price of all of it."""
+
+    model_config = _STRICT
+
+    type: Literal["buy_item"] = "buy_item"
+    item: str = Field(min_length=1, max_length=60)
+    quantity: int = Field(default=1, ge=1, le=100)
+    pennies: int = Field(gt=0, le=1_000_000)
+    npc_id: str | None = Field(default=None, min_length=1)
+
+
 class MarkScarcity(BaseModel):
     """Erzählte Knappheit (Entscheidung 123): Etwas, das hier vorkommt, ist knapp oder ganz weg, für eine Zeit.
     Das Modell kann damit nur erschweren, nie erleichtern."""
@@ -557,6 +573,7 @@ Action = Annotated[
     | SpreadWord
     | CloseNight
     | BorrowMoney
+    | BuyItem
     | Sentence,
     Field(discriminator="type"),
 ]
@@ -852,6 +869,7 @@ class DayChange(BaseModel):
     weather_roll: int = Field(ge=1, le=20)
     weather: str = Field(min_length=1)
     players: tuple[PlayerDay, ...] = ()
+    purses: dict[str, int] = {}  # what people of the cast have again at the start of the week (decision 321)
     points: dict[str, int] = {}  # Circle points the other students won that day (decision 256)
     cup_year: int | None = None  # a new school year begins: the Cup of this year is awarded and reset (decision 266)
     cup_winner: str | None = None
@@ -1301,7 +1319,7 @@ RejectCode = Literal[
     "bad_loan",  # decision 297
     "no_fare",  # decision 298
     "no_law",
-    "sentenced_already",
+    "sentenced_already", "already_agreed",
 ]
 
 

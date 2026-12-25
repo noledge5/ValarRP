@@ -70,7 +70,7 @@ def measure(conn: sqlite3.Connection, client: llm.ModelClient, campaign_id: str,
     return result
 
 
-def _rank(conn, embedder, campaign_id: str, player_id: str, question: str) -> list[int] | None:
+def _rank(conn, embedder, campaign_id: str, player_id: str, question: str) -> dict[int, int] | None:
     for _ in range(3):  # a timeout now and then (measured); in play it means words alone for that turn
         try:
             return vectors.rank(conn, embedder, campaign_id, player_id, question)

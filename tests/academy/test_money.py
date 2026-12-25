@@ -2,12 +2,13 @@
 
 import json
 
-from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
+from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller, turn  # noqa: F401 (fixture)
 from tests.academy.test_edges import alone_with, seen
 from tests.academy.test_night import night_reply, run_night
 from tests.helpers import FakeTransport
-from valar import night, rules, schedule
+from valar import night, queries, rules, schedule
 from valar.content import CONTENT
+from valar.models import PassTime
 
 
 def money(conn):
@@ -95,8 +96,19 @@ def test_money_already_handed_over_becomes_the_loan_and_is_not_paid_again(conn):
 
 def test_nobody_lends_what_they_do_not_have(conn):
     before = money(conn)
-    lend(conn, amount=5000, owed=5000)
-    assert money(conn) == before and conn.execute("SELECT COUNT(*) FROM debt").fetchone()[0] == 0
+    has = conn.execute("SELECT money_pennies FROM npc WHERE npc_id = 'dornhagen'").fetchone()[0]
+    lend(conn, amount=5000, owed=5000)  # they lend what they have (decision 320)
+    assert money(conn) == before + has and conn.execute("SELECT lent, owed FROM debt").fetchall()[0][:] == (has, has)
+
+
+def test_the_cast_has_its_own_money_again_at_the_start_of_the_week(conn):
+    conn.execute("UPDATE npc SET money_pennies = 0 WHERE npc_id IN ('pfaff', 'dornhagen')")
+    conn.execute("UPDATE npc SET money_pennies = 9000 WHERE npc_id = 'kessler'")
+    day = next(d for d in range(3, 12) if schedule.weekday(CONTENT, d) == 1)
+    conn.execute("UPDATE campaign SET game_minutes = ?", ((day - 2) * rules.MINUTES_PER_DAY + 5 * 60,))  # the evening before
+    turn(conn, "monday", PassTime(minutes=120))
+    has = dict(conn.execute("SELECT npc_id, money_pennies FROM npc").fetchall())
+    assert has["pfaff"] == 60 and has["dornhagen"] == 600 and has["kessler"] == 9000
 
 
 def test_paying_the_lender_pays_the_debt_down(conn):
@@ -120,3 +132,16 @@ def test_an_overdue_debt_is_a_reason_for_the_night_and_the_lender_acts_once(conn
     assert conn.execute("SELECT pressed FROM debt").fetchone()[0] == 1
     transport = run_night(conn, night_reply())
     assert transport.requests == []  # pressed once; his state carries it on
+
+
+def test_a_lender_beside_the_character_is_paid_back_when_the_reply_forgets_it(conn):  # decision 334
+    here = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).location_id
+    conn.execute("UPDATE npc SET location_id = ? WHERE npc_id = 'pfaff'", (here,))
+    conn.execute("INSERT INTO debt (campaign_id, player_id, npc_id, lent, owed, due_day, terms, game_minutes)"
+                 " VALUES (?, ?, 'pfaff', 30, 30, 9, '', 0)", (CAMPAIGN, PLAYER))
+    transport = FakeTransport(story("Wendel nods and pockets the coins."), story("Wendel nods and pockets the coins."))
+    game = teller(conn, transport)
+    game.play("t1", "I promise to pay Wendel back tomorrow.")
+    assert conn.execute("SELECT owed FROM debt").fetchone()[0] == 30
+    game.play("t2", "I pay Wendel back the three Groschen.")
+    assert conn.execute("SELECT owed FROM debt").fetchone()[0] == 0

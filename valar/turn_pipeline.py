@@ -20,8 +20,11 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, queries, resolve, rules, schedule
+from valar import apply, queries, resolve, rules, schedule, speech
+from valar import said as said_in  # what the player's words mean in German (decision 310)
 from valar.changes import (
+    NUMBERS,
+    Answer,
     CirclePoints,
     DuelChange,
     MakeAppointment,
@@ -42,6 +45,7 @@ from valar.changes import (
     Leaves,
     LoreChange,
     BorrowChange,
+    Buy,
     SentenceChange,
     ConditionChange,
     DeedChange,
@@ -82,6 +86,7 @@ from valar.models import (
     Sentence,
     KeepLore,
     BorrowMoney,
+    BuyItem,
     NoteCondition,
     NoteDeed,
     NoteState,
@@ -117,10 +122,12 @@ from valar.models import (
     TurnResult,
 )
 from valar.resolve import campaign_wiki
-from valar.setting import SETTING, TRANSLATED, shown
+from valar.setting import SETTING, TRANSLATED, german_words, shown
 from valar.texts import t
+from valar.i18n import refusals
 from valar.turns import RequestIdConflict, stored_action
-from valar.wiki import Wiki, default_wiki
+from valar.ui import u
+from valar.wiki import Wiki, default_wiki, slug
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "storyteller.md"
 MAX_HARD = 4  # hard changes per call; more is a correction
@@ -142,6 +149,12 @@ FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # mea
 # decision 289: the player's own words to wait through an event ("I wait", "until the feast ends")
 WAIT_WORDS = re.compile(r"\b(?:wait|waits|waiting|until|till|ends?|finish|finishes|skip|rest of|sit through)\b",
                         re.IGNORECASE)
+NAP_WORDS = re.compile(  # sleep the character means to have now, by day a nap (decision 317)
+    r"(?<!n't )(?<!not )\b(?:go(?:es)?\s+(?:back\s+)?to\s+(?:sleep|bed)|(?:take|have)\s+a\s+(?:short\s+)?nap|nap|fall\s+asleep|turn\s+in"
+    r"|(?:I|and|then)\s+sleep)\b(?!\s+with\b)", re.IGNORECASE)
+MONEY_WORDS = re.compile(r"\b(?:borrow|lend|loan|money|groschen|gulden|pfennigs?|penn(?:y|ies)|coins?|bet)\b", re.IGNORECASE)
+LOAN_WORDS = re.compile(r"\b(?:borrow(?:s|ed|ing)?|lend(?:s|ing)?|lent|loans?)\b", re.IGNORECASE)
+MAX_NAP = 90  # minutes
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|my room|sleeping quarters|common room)\b", re.IGNORECASE)
 # decision 299: laying hands on someone is a body act, rolled on the body, and success at it is no favour (the
 # author's play: a grope rolled as Persuasion, an 18, and the prefect let the hand stay and confessed a secret)
@@ -185,25 +198,43 @@ def rebuild_acts() -> None:
 rebuild_acts()
 
 
+PLAYFUL = re.compile(r"\b(?:playful(?:ly)?|jokingly|teasing(?:ly)?|friendly|gently|in jest|for fun|as a joke)\b", re.IGNORECASE)
+HURTS = re.compile(r"\b(?:face|nose|teeth|stomach|belly|throat|neck|fists?|unconscious|bloody|dead)\b", re.IGNORECASE)
+
+
+def _playful(text: str) -> bool:
+    """A cuff among friends, no assault (measured: 20 points for a playful tap on the shoulder, decision 325)."""
+    return (_says(PLAYFUL, "PLAYFUL", text) and not _says(HURTS, "HURTS", text) and not INTIMATE.search(text)
+            and not (said_in.GERMAN and said_in.intimate(text)))
+
+
 def _blow(text: str) -> bool:
-    return HARM_ACT.search(NOT_BLOW.sub(" ", text)) is not None
+    if _playful(text):
+        return False
+    return HARM_ACT.search(NOT_BLOW.sub(" ", text)) is not None or (said_in.GERMAN and said_in.blow(text))
 
 
 def body_act(text: str) -> bool:
     """A hand laid on someone, wanted or not (decision 299): rolled on the body, never talked into being."""
-    return bool(_blow(text) or TOUCH_ACT.search(text))
+    return bool(_blow(text) or TOUCH_ACT.search(text) or (said_in.GERMAN and said_in.touch(text)))
 
 
 def unwanted_act(text: str) -> bool:
     """A hand laid on someone that is wrong without a contest: a blow, or a grab at an intimate place."""
-    return bool(_blow(text) or (TOUCH_ACT.search(text) and INTIMATE.search(text)))
+    return bool(_blow(text) or (TOUCH_ACT.search(text) and INTIMATE.search(text))
+                or (said_in.GERMAN and said_in.touch(text) and said_in.intimate(text)))
+
+
+def _says(english: re.Pattern[str], german: str, text: str | None) -> bool:
+    """The player's words mean it, in English or, in a German game, in German (decision 310)."""
+    return bool(text) and bool(english.search(text) or (said_in.GERMAN and getattr(said_in, german).search(text)))
 
 
 WORD_SKILLS = ("Persuasion", "Deception", "Intimidation")  # words meant to change a mind
 CONFESSION_SKILLS = (*WORD_SKILLS, "Insight")  # only talk wins a secret (decision 239)
 BODY_SKILL = "Athletics"
 HANDS_POINTS = 20  # laying hands on someone before those in charge, when they take nothing themselves
-NAME_FILLERS = {"von", "van", "der", "the", "magister", "magistra", "mother", "father", "master", "brother", "sister"}
+NAME_FILLERS = {"bruder", "schwester", "mutter", "vater", "meister", "rector", "von", "van", "der", "the", "magister", "magistra", "mother", "father", "master", "brother", "sister"}
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
 ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
 CHANGE_FORMS = (
@@ -211,13 +242,17 @@ CHANGE_FORMS = (
     ' place that is not in the list but that a place like that plainly has (a latrine, a washroom, a stair, an alcove,'
     ' a store room, a balcony, a yard), "to" is its new name, "new_place" one sentence of what it is like, "near" the'
     ' listed place it lies off (null: here). The code keeps it as part of the world',
-    '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone comes along or stays behind',
+    '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone walks with the character from now on, also'
+    " to other places, or stops doing so (sitting, talking or eating together here is neither)",
     # decision 297: money as it is said (measured: "amount": 3 meant three Groschen and was read as three Pfennig)
     "Amounts of money as they are said, with the coin: " + ", ".join(
         f'"2 {name}"' for name, _ in rules.CURRENCY) + f" (a bare number is {rules.CURRENCY[-1][0]}).",
     f'- {{"type": "pay", "amount": "2 {rules.CURRENCY[-2][0] if len(rules.CURRENCY) > 1 else rules.CURRENCY[0][0]}",'
-    ' "to": "name" or null, "reason": "short"}: paying a lender back is pay to them',
-    '- {"type": "borrow", "lender": "name here", "amount": "5 Groschen", "owed": "6 Groschen", "due": "in a week" or "day 12" or a'
+    ' "to": "name" or null, "reason": "short"}: paying a lender back is pay to them; the ferry and the toll the code pays',
+    '- {"type": "buy", "item": "thing", "quantity": 1, "amount": "2 Groschen", "seller": "name" or null}: the character buys'
+    ' a thing and has it from now on; amount is the whole price. A purchase needs no roll and no pay beside it. A meal, a'
+    ' bed or a service is pay',
+    '- {"type": "borrow", "lender": "name here", "amount": "5 Groschen", "owed": null, "due": "in a week" or "day 12" or a'
     ' weekday, "terms": "short (what happens if it is late, what was pledged)"}: a loan the lender agreed to; owed is'
     ' what must come back. The loan is the money: no receive beside it, and a roll for whether they lend wins nothing',
     '- {"type": "sentence", "penalty": "fine" or "stocks" or "cell", "amount": "1 Groschen", "hours": 4, "reason":'
@@ -273,7 +308,8 @@ MAX_CONDITIONS, MAX_STATES, MAX_DEEDS = 3, 3, 2  # decision 294
 def _means_character(who: str, name: str) -> bool:
     """"the character", "me", "you" or the character's own name (decision 294)."""
     said = " ".join(who.casefold().split())
-    return said in ("the character", "character", "me", "you", "i", "player") or said == name.casefold() \
+    return said in ("the character", "character", "me", "you", "i", "player",
+                    "die figur", "der charakter", "figur", "ich", "du", "dich", "dir", "mich", "spieler") or said == name.casefold() \
         or said in name.casefold().split()
 ROLL_FORM = (
     'roll: null, or {"skill": "skill name", "difficulty": "average", "against": "name" or null, "reason": "short, in the'
@@ -284,7 +320,8 @@ ROLL_FORM = (
 )
 FORMULA_FIELD = ' (with magic also "formula": "formula name" or null)'
 # decision 301: the plain instructions of the tasks, for the engine room
-OUTCOME_TASK = "Narrate the outcome exactly as the code decided it, and propose its changes."
+OUTCOME_TASK = ("Narrate the outcome exactly as the code decided it, and propose its changes. Go on from where the run-up"
+                " stopped, repeating none of it; never mention a roll, a die or luck with one.")
 OPENING_TASK = ("Put the character at once into a situation that asks for a decision now: someone asks, threatens, offers,"
                 " or something happens before their eyes. Do not list options; end with the open situation.")
 
@@ -293,6 +330,60 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
     """The game master the settings ask for (decision 252): `one_call` or the old `two_calls`."""
     return (Storyteller if pipeline == "one_call" else GameMaster)(conn, client, **kwargs)
 
+
+WALK_WORDS = (r"(?:go|walk|run|head|hurry|stroll|climb|sneak|creep|return|wander|march|stride|ride|slip|set out|make my way|lead|take|follow)")
+TALK_WORDS = re.compile(r"\?|[“”„\"][^“”„\"]{2,}[“”\"]|\b(?:ask|asks|tell|tells|say|says|talk to|speak to|promise|beg|greet)\b", re.IGNORECASE)
+REPLIES = ('The player\'s words speak to someone. First decide in "answer" who answers and their very words (an answer, a lie,'
+           ' a dodge or a no; "" when they really stay silent), true to what they know and remember. Then tell the story up'
+           ' to these words and what comes with them; never stop before them. Only where you propose a roll does the story'
+           ' end before the answer.')
+HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
+             " sentence or two and play the arrival there; someone they want along may refuse or come later.")
+THERE = (" There when they arrive: {who}. Of the others with a name nobody is there but who walks along from here: they may be"
+         " spoken of or missed, but they do not stand, speak or act there.")
+NOBODY_THERE = " Nobody with a name is there when they arrive, but who walks along from here."
+MAX_THERE = 6  # people described on arrival; the rest by name
+SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, nowhere else."
+AT_HAND = ("{who}, whom they look for, is right here at {place}: nobody walks anywhere to find them. Play the meeting here;"
+           " propose no move.")
+ABSENT = "{who} is not here now: nobody answers or acts for them, and they do not turn up. Tell that they are not to be found here."
+CHALLENGE = ("The player's words challenge someone to a formal duel. That needs no roll: whoever is challenged answers as they"
+             " are. If they accept, propose duel with them, and the next turns are the duel.")
+STEALING = ("The player's words steal. Whether it works the die decides: propose the roll (win: money or item, source: whose it"
+            " is, against: who might notice) and end the story just before the grasp succeeds or fails.")
+STEAL_WORDS = re.compile(r"\b(?:steal|pickpocket|pilfer|filch)\b", re.IGNORECASE)
+DUEL_WORDS = re.compile(r"\bchallenge\b[^.!?;]*\bduel\b", re.IGNORECASE)
+ADDRESS_WORDS = (r"(?:ask|tell|kiss|hug|thank|greet|challenge|insult|rob|show|give|(?:talk|speak|say|apologi[sz]e) (?:to|with)|sit"
+                 r" (?:down )?(?:with|beside|next to))")
+SMALL_CHANGE = 2  # everyday coins (Groschen): up to this a plain "I buy" is settled without asking back (336)
+FARE_ROUTE = r"(?:fährmann|fährfrau|ferryman|boatman|kutscher)"
+CLOSE_BY = 15  # minutes: so near one goes over to speak to someone without saying so (336)
+WAIT_UNTIL = re.compile(r"\bwait\b[^.!?;]*?\buntil\s+(\d{1,2})(?::(\d\d))?\s*(?:o'clock|pm|am|h\b|(?=[ .,;!?]|$))", re.IGNORECASE)
+AT_THE_DOOR = " The locked door to {place} is there: they stand before it and stay outside; propose no move behind it."
+AT_DOOR = re.compile(r"\b(?:listen|eavesdrop|knock|(?:look at|examine|study|inspect)\b[^.!?;]*\bdoor)\b", re.IGNORECASE)
+GET_IN = re.compile(r"\b(?:pick|open|break|force|enter|slip in|get in|inside|unlock)\b", re.IGNORECASE)
+PAYS_BACK = re.compile(r"\b(?:i\s+)?(?:pay|give|hand)\b[^.!?;]*\bback\b|\b(?:i\s+)?(?:repay|settle|clear)\b", re.IGNORECASE)
+NOT_NOW = re.compile(r"\b(?:not|don't|never|later|tomorrow|soon|if|when|until|unless|promise|offer|could|would|want|wish)\b", re.IGNORECASE)
+LOCK_SKILL = re.compile(r"\b(?:locks?|bolts?|break(?:ing)? in)\b", re.IGNORECASE)
+NOT_WAITING = re.compile(r"\b(?:not|don't|never|if|while)\b", re.IGNORECASE)
+BUY_WORDS = re.compile(r"\b(?:buy|purchase)\b", re.IGNORECASE)
+PAY_WORDS = re.compile(r"\b(?:pay|give|hand|buy|offer|tip|toss|slip|repay|settle)\b", re.IGNORECASE)
+FARE_WORDS = re.compile(r"ferry|toll|fähr|überfahrt|übersetzen|zoll|maut|passage|crossing", re.IGNORECASE)
+MEET_WORDS = re.compile(r"(?=.*\b(?:ask|invite|suggest|arrange|meet|will you|come)\b)"
+                        r"(?=.*\b(?:tomorrow|tonight|later|this evening|(?:mon|tues|wednes|thurs|fri|satur|sun)day|at \w+ o'clock|after)\b)"
+                        r"(?=.*\b(?:with me|with us|meet|join|come)\b)", re.IGNORECASE | re.DOTALL)
+BUYING = ("The player's words buy something. If someone here, or where they arrive in this turn, sells it, settle it in this"
+          " turn: they name the price, the character pays and holds the thing, and you propose buy, no roll. Without buy they"
+          " do not have it. If nobody there sells it, tell where one might get it.")
+MEETING = ("The player's words ask someone for a meeting at a later time. If they agree, propose the appointment with who, place,"
+           " day and a clock time: without it nobody comes. If they refuse, none.")
+OWED_WORDS = re.compile(r"\b(?:debts?|money|owe|loan)\b", re.IGNORECASE)
+SEEK_WORDS = r"(?:look(?:ing)? for|search for|find|seek out|visit|go(?:es)? (?:over )?to|walk (?:over )?to|run to|head to|return to)"
+HEADS_PAST = ("It is after curfew: whether the character reaches {place} unseen is the die's, and the code rolls it. Tell only"
+              " how they set out, nothing of the way or the arrival, and propose no roll.")
+OWN_ROOM = r"(?:common room|dormitory|dorm|room)"
+WORD_REACH = 120  # minutes on the way: so far a German word for a place means the written place (decision 316)
+PLACE_LEAD = re.compile(r"^(?:(?:in|an|am|im|auf|zu|zum|zur|ins|ans|nach|vor|bei|beim)\s+)?(?:(?:der|die|das|den|dem)\s+)?")
 
 PROMPT_TEXT: str | None = None  # the author's own storyteller prompt from the engine room (decision 301)
 WORLD_TEXT: str | None = None  # the author's own world text from the engine room
@@ -304,13 +395,25 @@ SPEAKER_RULE = (  # decision 306: added by the code, also to the author's own pr
     " the same person. The reader never sees the marks; they only put the right face beside the words.")
 
 
+SPEAKER_RULE_GERMAN = (  # decision 312: with German quotation marks, and no mark without them (measured)
+    "\n\nMark who speaks: put the speaker's name in double square brackets right before every opening quotation mark,"
+    " e.g. [[Lene Achterberg]]„Punkt acht.“ Sie dreht sich um. [[der Hausmeister]]„Stiefel aus.“ Every spoken line"
+    " stands in quotation marks, opened with „ and closed with “ where the speech ends; narration stays outside them."
+    " Never write a mark without the quotation marks. Mark every quote, also a second one by the same person. The"
+    " reader never sees the marks; they only put the right face beside the words.")
+# measured: small models set a speaker's mark at the start of the story before the quotation mark, and the reply broke (319)
+TEXT_FORM = '"text" is one JSON string in double quotes: it opens with a sentence of narration, never with a mark.'
+SPEECH_FORM = ('In "text", every spoken line stands in „…“ with its speaker right before it: [[Name]]„Gesprochenes.“'
+               " Narration stays outside the quotation marks and never follows a [[Name]] directly.")
+
+
 def load_story_prompt(path: Path = PROMPT_PATH, world: str | None = None) -> str:
     """The storyteller's prompt; `world`: the world text as the author keeps it in the vault (decision 291). The
     engine room's own versions stand in for the built-in prompt and world (decision 301)."""
     text = PROMPT_TEXT if PROMPT_TEXT is not None and path == PROMPT_PATH else path.read_text(encoding="utf-8").strip()
     if world is None:
         world = WORLD_TEXT if WORLD_TEXT is not None else SETTING.world
-    text = text if "[[" in text else text + SPEAKER_RULE
+    text = text if "[[" in text else text + (SPEAKER_RULE_GERMAN if said_in.GERMAN else SPEAKER_RULE)
     skill_names = {skill.name for skill in rules.SKILLS.values()}
     for english, german in TRANSLATED.items():  # decision 308: the prompt names the skills as the reply must
         if german in skill_names and english != german:
@@ -364,50 +467,116 @@ class Storyteller(GameMaster):
 
         if self._status().open_roll is not None and self.content.timetable:
             raise RollFirst(t("roll_first"))  # the school's web page shows the die; text would only be refused (254)
+        self._sought = self._at_hand = self._absent = self._door = None  # what the words of this turn mean (_heads_for)
+        waited = self._wait_until(request_id, text)
         memory = self._memory()
         built = self._context(text, memory.last_narration)
         can_roll = self._status().open_roll is None
-        magic = can_roll and (uses_magic(text) or self._status().duel is not None)  # a duel's turn is a roll (268)
-        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic)
+        fights = self._status().duel is not None and not self._bedtime(text) and self._heads_for(text) is None  # else they leave (338)
+        magic = can_roll and (uses_magic(text) or fights)  # a duel's turn is a roll (268)
+        speaks = can_roll and self._speaks(text)
+        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, speaks=speaks)
+        form = len(lines)  # what follows are the hints of this turn
         appointment = self._appointment(text) if can_roll else None
+        struck = self._struck(text) if can_roll and not magic else ""
+        if struck:
+            lines.append(struck)
         if appointment is not None:  # decision 258: the code walks there and waits; the model tells it
             lines.append(self._appointment_line(*appointment))
         ending = self._ending(text) if can_roll and appointment is None else None
         note = self._not_now(text) if appointment is None and ending is None else None
         if note:  # "I go to Storm Lore" after it ended (measured, 258)
             lines.append(note)
+        nap = self._nap(text) if can_roll and appointment is None and ending is None else None
+        self._napping = nap
+        if nap is not None:  # measured: the story told a whole night, the clock stayed in the afternoon (317)
+            now = self._status().clock.time
+            wakes = schedule.minute_of(now) + nap
+            lines.append(f"It is {now}, broad day, no time for the night's sleep: the character sleeps only a short while and"
+                         f" wakes at {wakes // 60:02d}:{wakes % 60:02d}, the same day. Tell where they lie down (move there if it"
+                         " is another place), the nap and the waking, never a night or a morning. Propose sleep; the code"
+                         " lets that time pass.")
         if ending is not None:  # "After the lesson I ask Funck …" (measured, 258)
             lines.append(f"Timetable: the player's words wait for the end of {ending.what} ({ending.end}). The clock runs on"
                          f" to {ending.end}: tell the rest of it in a sentence and play what comes after; propose no time.")
+        free = can_roll and appointment is None and ending is None and nap is None
+        bedtime = free and self._bedtime(text)
+        if bedtime:  # measured: a small model told the night and forgot the sleep; the clock stood at six in the evening (320)
+            lines.append("The character goes to bed for the night: the code takes them to their bed and lets the night pass."
+                         " Tell how the day ends and how they fall asleep, nothing of the morning.")
+        if can_roll and _says(BUY_WORDS, "BUYS", SPEECH.sub(" ", text)):  # decision 335
+            lines.append(BUYING)
+        if can_roll and self.content.timetable and self._here()[0] and _says(MEET_WORDS, "ASKS_TO_MEET", text):
+            lines.append(MEETING)  # measured: Lene said yes to tomorrow evening, and the game forgot it (335)
+        if speaks:  # measured: the story ended before the answer (324)
+            lines.append(REPLIES)
+        purses = self._purses(text) if can_roll else ""
+        if purses:
+            lines.append(purses)
+        goal = self._heads_for(text) if free and not bedtime else None
+        self._goal = goal
+        self._walks_off = goal is not None or not free or bool(bedtime)  # the player's own words leave (a duel, 338)
+        if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
+            lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name)
+                         + self._there(goal)
+                         + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else "")
+                         + (AT_THE_DOOR.format(place=self.content.locations[self._door].name) if self._door else ""))
+        if waited is not None:
+            lines.append(f"The character has waited: it is {self._status().clock.time} now. Tell the waiting in a sentence and play"
+                         " on from this hour; propose no time.")
+        if can_roll and self.content.timetable and _says(DUEL_WORDS, "CHALLENGES", SPEECH.sub(" ", text)):
+            lines.append(CHALLENGE)
+        if can_roll and _says(STEAL_WORDS, "STEALS", plain := SPEECH.sub(" ", text)) and not _says(NOT_WAITING, "NOT_WAITING", plain):
+            lines.append(STEALING)
+        if free and goal is None and self._absent is not None:
+            lines.append(ABSENT.format(who=self._absent))
+        at_hand = self._at_hand if free and not bedtime and goal is None else None
+        if at_hand is not None:  # measured: the story walked off to look for the one beside them and paid nobody (334)
+            lines.append(AT_HAND.format(who=at_hand, place=self.content.locations[self._status().location_id].name))
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
             if not magic or error.code != "invalid_reply":
                 raise
             # decision 256: a model that will not roll for magic still gets its turn, without the rule
-            adapter, lines = self._reply_form(roll=can_roll)
-            if appointment is not None:
-                lines.append(self._appointment_line(*appointment))
-            if ending is not None:
-                lines.append(f"Timetable: the player's words wait for the end of {ending.what} ({ending.end}). The clock"
-                             f" runs on to {ending.end}: tell the rest of it in a sentence and play what comes after;"
-                             " propose no time.")
+            adapter, plain = self._reply_form(roll=can_roll, speaks=speaks)
+            lines = plain + lines[form:]  # with all the hints of this turn (decision 333)
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
-        story = _story(reply.value.text)
+        story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
                                        "recalled": len(memory.recalled)}
-        applied = self._apply(request_id, reply.value.changes, check=None, manifest=manifest, said=text,
-                              appointment=appointment, ending=ending, rolling=can_roll and reply.value.roll is not None)
+        changes = reply.value.changes
+        changes = tuple(_as_said(change, text, reply.value.text) for change in changes)
+        rolls = can_roll and reply.value.roll is not None
+        meets = rolls and self._sought is not None and _named_in(self._sought, reply.value.roll.against or "")
+        if goal is not None and (not rolls or meets or self._patrolled(goal)):  # the roll is where the other one is (336)
+            changes = self._arriving(changes, goal)
+        if at_hand is not None:
+            changes = tuple(change for change in changes if not isinstance(change, MoveTo))
+        listens = goal is not None and self._door is not None and rolls and self._names_lock(reply.value.roll)
+        rolls = rolls and not listens  # they only listen or look: no roll for getting in (measured, 334)
+        if listens:
+            changes = self._arriving(changes, goal)
+        if can_roll and not rolls:
+            changes = self._paid_back(changes, text)
+            changes = self._bought(changes, text, story)
+            changes = self._given(changes, text, story)
+        if (bedtime or nap is not None) and not rolls:  # by day too: they lay down in the tower and stood at the lake (324)
+            changes = self._to_bed(changes, walk=bedtime or _says(BED_WORDS, "TO_BED", SPEECH.sub(" ", text)))
+        applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text,
+                              appointment=appointment, ending=ending, rolling=rolls)
+        if waited is not None:
+            applied.steps.insert(0, waited)
         ideas = _suggestions(reply.value.ideas)
 
         turn = None
-        if applied.opened is None and can_roll and reply.value.roll is not None:
+        if applied.opened is None and rolls:
             applied.opened = self._lock_instead(request_id, text, reply.value.roll.reason)
         if applied.opened is not None:  # a lock or the patrol: the code's roll comes first (decision 256)
             turn = applied.opened
             announce = _announcement(turn)
             story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
-        elif can_roll and reply.value.roll is not None:
+        elif rolls:
             action, problem = self._roll_action(reply.value.roll, said=text)
             if isinstance(action, AttemptAction) and action.formula_id is not None:
                 # practising what the lesson or the book here teaches is learning it (measured, decision 256)
@@ -420,7 +589,7 @@ class Storyteller(GameMaster):
             else:
                 turn = self._submit_step(request_id, "a", action, self._status().revision, None if applied.steps else manifest)
                 if turn.status == "rejected":
-                    applied.corrections.append(f"Keine Probe: {turn.message}")
+                    applied.corrections.append(f"Keine Probe: {self._why(turn)}")
                 elif turn.status == "accepted":  # routine (decision 252): no roll, the outcome is told right away
                     self._record_story(request_id, text, turn.request_id, None, applied, [(action, turn)])
                     return self._outcome(request_id, text, turn, recorded=True, prefix=story, earlier=applied,
@@ -428,10 +597,27 @@ class Storyteller(GameMaster):
                 else:  # awaiting the roll: the code announces it (decision 233)
                     announce = _announcement(turn)
                     story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
+        self._said_now = text
+        if turn is None and speaks:
+            story = self._answered(story, reply.value.answer)[:NARRATION_CHARS]
         rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if (
             turn and turn.status != "rejected" and turn is not applied.opened) else []
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
         return self._result(request_id, story, turn, applied, ideas, reply.budget_warning)
+
+    def _struck(self, text: str) -> str:
+        """The player's words strike or grope someone here: said once more beside the task that the die decides
+        (decision 313; measured: a punch was told to its end, blood and all, without a roll)."""
+        seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
+        names = {npc.npc_id: npc.name for npc in seen.npcs}
+        hit = [names[npc_id] for npc_id in laid_hands(text, names)]
+        if not hit and names and unwanted_act(text) and PRONOUN.search(text):
+            hit = ["the one they mean"]  # several people here: the story knows who "him" is
+        if not hit:
+            return ""
+        return (f"The character lays hands on {hit[0]}: the die decides whether it succeeds, not you (rules 14 and 15)."
+                f' Propose the roll with that person as "against", tell only the run-up and stop before the hand or the blow'
+                " arrives. No roll only when they cannot resist at all (asleep, bound, senseless).")
 
     def _roll(self, request_id: str, value: int) -> GmResult:
         text = f"wurf {value}"
@@ -492,11 +678,13 @@ class Storyteller(GameMaster):
                                         adapter, schema_name="ausgang")
         except ModelError as error:
             return GmResult(request_id, None, turn, error=error, more=tuple(r for _, r in (earlier or _Applied()).steps))
-        story = _story(reply.value.text)
+        story = _unrepeated(_story(reply.value.text), "\n".join([*memory.history, prefix]))
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
-        applied = self._apply(request_id, reply.value.changes, check=turn.check, letter="b",
-                              rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {})
+        changes = tuple(_as_said(change, "", reply.value.text) for change in reply.value.changes)
+        applied = self._apply(request_id, changes, check=turn.check, letter="b",
+                              rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {},
+                              settled=frozenset(effect.type for effect in turn.effects))
         if applied.opened is not None:  # decision 256: the outcome walks into a lock or the patrol
             announce = _announcement(applied.opened)
             narration = narration[:NARRATION_CHARS - len(announce)] + announce
@@ -519,7 +707,7 @@ class Storyteller(GameMaster):
         stored = self._stored(request_id, OPENING_INPUT)
         if stored is not None and stored.narration is not None:
             return self._replay_story(request_id, stored)
-        self._own_story()  # decision 285: written before the opening, so the first scene can already brush it
+        self._aside("_own_story")  # decision 285; decision 311: beside the opening, not before it
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         rng = rng or random.Random()
         seeds = [t.title for t in seen.things if t.type in OPENING_SEEDS]
@@ -546,6 +734,7 @@ class Storyteller(GameMaster):
         self, request_id: str, changes: tuple, *, check: CheckResult | None, manifest: dict | None = None, letter: str = "",
         said: str = "", rolled_skill: str | None = None, appointment: tuple[ScheduleEntry, int] | None = None,
         ending: ScheduleEntry | None = None, rolling: bool = False, laid: dict[str, str] | None = None,
+        settled: frozenset[str] = frozenset(),
     ) -> _Applied:
         """Submits the proposed changes as actions: new people first, then hard changes in their order, then notes,
         memory and the place. Every refusal or trim of a hard change becomes a correction line."""
@@ -581,6 +770,9 @@ class Storyteller(GameMaster):
                 except RequestIdConflict:
                     pass
         here, attitudes = self._here()
+        if rolling:  # what the die decides has not happened yet (measured: a theft in everybody's mouth that failed, 336)
+            changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange)) and not (
+                isinstance(c, HandOver) and not any(len(w) > 3 and w.casefold() in said.casefold() for w in c.item.split())))
         hard = []
         counted = company = 0
         learning = []
@@ -612,6 +804,10 @@ class Storyteller(GameMaster):
                     self._taken[effect.npc_id] = self._taken.get(effect.npc_id, 0) + effect.pennies
         # what a roll's stake took from someone is all they give in this reply (measured: stake and receive both paid)
         givers = ({match(c.lender, here) for c in hard if isinstance(c, BorrowChange)} | set(self._taken)) - {None}
+        if "award_points" in settled:  # the patrol took them already (measured: ten points twice for one night, 338)
+            hard = [c for c in hard if not (isinstance(c, CirclePoints) and c.amount < 0)]
+        if "add_money" in settled:  # the roll's win is paid by the code already (measured: 5 Pfennig and 30 for one purse, 336)
+            hard = [c for c in hard if not (isinstance(c, Receive) and c.what == "money")]
         hard = [c for c in hard if not (isinstance(c, Receive) and c.what == "money" and match(c.giver, here) in givers)]
         # decision 299: the one it is done to and those who saw it; an assault never earns points (measured: a prefect
         # gave five "for nerve" after a grope at supper)
@@ -619,7 +815,29 @@ class Storyteller(GameMaster):
             laid = {} if self._status().duel else laid_hands(said, here)
         if laid and HANDS_ANSWER:
             hard = [c for c in hard if not (isinstance(c, CirclePoints) and c.amount > 0)]
+        bought = [c for c in hard if isinstance(c, Buy)]  # the price is in the purchase: no pay for it beside (335)
+        hard = [c for c in hard if not (isinstance(c, Pay) and any(
+            c.amount == b.amount or (c.to and b.seller and slug(c.to) == slug(b.seller)) for b in bought))]
+        first = next((i for i, c in enumerate(hard) if isinstance(c, MoveTo)), None)
+        if first is not None:  # money for nobody here is paid where they arrive, or it was the fare (335)
+            late = [c for c in hard[:first] if isinstance(c, Pay) and match(c.to, here) is None]
+            hard = [c for c in hard[:first] if c not in late] + [hard[first], *late] + hard[first + 1:]
+        # on the way to supper a gift is given at the table, not before the walk (measured: "Ida is not here", 338)
+        there = [c for c in hard if isinstance(c, (HandOver, Pay)) and c.to and match(c.to, here) is None] if (
+            appointment is not None) else []
+        hard = [c for c in hard if c not in there]
+        fare = 0
+        # a duel agreed here and fought elsewhere: the rival goes there too (measured: he stayed behind at breakfast, 337)
+        self._rival = next((match(c.with_, here) for c in hard if isinstance(c, DuelChange) and c.with_), None)
+        if self._rival is None and not getattr(self, "_walks_off", False):  # the story moved the fight, not the player (338)
+            row = self.conn.execute("SELECT npc_id FROM duel WHERE campaign_id = ? AND player_id = ?",
+                                    (self.campaign_id, self.player_id)).fetchone()
+            self._rival = row["npc_id"] if row else None
         for number, change in enumerate(hard, start=1):
+            if fare and isinstance(change, Pay) and match(change.to, here) is None and change.amount <= fare and (
+                    change.amount == fare or FARE_WORDS.search(f"{change.to} {change.reason}")):
+                fare = 0  # the code paid the ferry with the move (measured: two Pfennig twice, 335)
+                continue
             action, problem = self._hard_action(change, here, failed, title, after_roll=check is not None)
             if isinstance(action, OpenPlace):  # decision 289: the place grows first, then the move goes there
                 try:
@@ -629,9 +847,10 @@ class Storyteller(GameMaster):
                 manifest = None
                 added = next((e.location_id for e in grew.effects if e.type == "add_place"), None)
                 if grew.status != "accepted" or added is None:
-                    out.corrections.append(t("not_happened", what=f"{t('no_place', to=action.name)} ({grew.message})"))
+                    out.corrections.append(t("not_happened", what=f"{t('no_place', to=action.name)} ({self._why(grew)})"))
                     continue
-                action = SneakMove(destination_id=added) if getattr(self, "_unseen", False) else Move(destination_id=added)
+                action = SneakMove(destination_id=added) if getattr(self, "_unseen", False) else Move(
+                    destination_id=added, along=self._rival)
             if action is None:
                 if problem:  # no problem: nothing was meant (a placeholder name, leaving without following)
                     out.corrections.append(t("not_happened", what=problem))
@@ -654,8 +873,8 @@ class Storyteller(GameMaster):
             if result.status == "awaiting_roll":  # the move meets a lock or the patrol: the rest waits for the die
                 out.opened = result
                 break
-            if result.status == "rejected" and result.reject_code != "already_there":  # going where one is: no news
-                out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
+            if result.status == "rejected" and result.reject_code not in ("already_there", "already_agreed", "duel_on"):  # going where one is: no news
+                out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
             elif isinstance(change, Receive):
                 got = sum(e.pennies for e in result.effects if e.type == "take_from_npc")
                 if change.amount and got < change.amount:
@@ -663,7 +882,11 @@ class Storyteller(GameMaster):
                         "trimmed_gift", who=here.get(action.npc_id, action.npc_id), got=rules.format_money(got),
                         asked=rules.format_money(change.amount),
                     ))
+            elif isinstance(change, BorrowChange) and isinstance(action, BorrowMoney) and action.pennies < change.amount:
+                out.corrections.append(t("trimmed_gift", who=here.get(action.npc_id, action.npc_id),
+                                         got=rules.format_money(action.pennies), asked=rules.format_money(change.amount)))
             if result.status == "accepted" and isinstance(action, (Move, SneakMove)):
+                fare = sum(e.pennies for e in result.effects if e.type == "pay_money")
                 here, attitudes = self._here()
 
         took_time = any(r.status == "accepted" and any(e.type == "advance_time" for e in r.effects) for _, r in out.steps)
@@ -674,6 +897,20 @@ class Storyteller(GameMaster):
             learning = []
         if appointment is not None and check is None and out.opened is None:
             manifest = self._keep(request_id, letter, out, appointment, manifest)
+            here, attitudes = self._here()
+            for number, change in enumerate(there if out.opened is None else (), start=len(hard) + 1):
+                action, problem = self._hard_action(change, here, failed, title)
+                if action is None:
+                    out.corrections += [t("not_happened", what=problem)] if problem else []
+                    continue
+                try:
+                    result = self._submit_step(request_id, f"{letter}x{number}", action, self._status().revision, manifest)
+                except RequestIdConflict:
+                    continue
+                manifest = None
+                out.steps.append((action, result))
+                if result.status == "rejected":
+                    out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
         elif rolling:  # the roll takes its own time; waiting first put a night's sleep before a lock (measured, 258)
             pass
         elif check is None and out.opened is None and not slept and (span or not took_time):  # decision 254: on a timetable, talk takes time too
@@ -701,7 +938,8 @@ class Storyteller(GameMaster):
                 except RequestIdConflict:
                     pass
 
-        if not learning and said and rules.FORMULAS and re.search(r"\blearn", said, re.IGNORECASE):
+        if not learning and said and rules.FORMULAS and (re.search(r"\blearn", said, re.IGNORECASE)
+                                                         or (said_in.GERMAN and said_in.learns(said))):
             taught = self._status().magic.taught_here  # "I learn what Kaltenbach teaches" (measured, decision 256)
             named = [name for name in taught if _names(name, said)]
             learning = [LearnSpell(formula=name) for name in (named or taught)[:2]]
@@ -723,7 +961,7 @@ class Storyteller(GameMaster):
             manifest = None
             out.steps.append((action, result))
             if result.status == "rejected" and result.reject_code != "formula_known":  # knowing it already: no news
-                out.corrections.append(t("not_happened", what=f"{self._action_text(action, title)} ({result.message})"))
+                out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
 
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
         # decision 299: whoever the character lays hands on never thinks better of them for it, whatever the die said
@@ -806,12 +1044,14 @@ class Storyteller(GameMaster):
         """The action for a hard change, with names matched; or None and why not."""
         match change:
             case MoveTo():
-                places = {key: location.name for key, location in self.content.locations.items()}
-                destination = match(change.to, places)
+                destination = self._place_named(change.to, change.near if change.new_place else None)
+                if destination is None and change.new_place and getattr(self, "_goal", None) is not None:
+                    # the place the player's words named, described as if it were new (measured, 318)
+                    destination = self._goal if self._place_named(change.to) == self._goal else None
                 if destination is None:  # "the History room": the place where that subject is taught (254)
                     subjects = {entry.location_id: entry.what for entry in self.content.timetable if entry.kind == "class"}
                     destination = match(change.to.lower().replace(" room", "").replace(" class", ""), subjects)
-                if destination is None and BED_WORDS.search(change.to):  # "the dormitory": the Circle's tower (258)
+                if destination is None and _says(BED_WORDS, "BED", change.to):  # "the dormitory": the Circle's tower (258)
                     circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
                                                (self.campaign_id, self.player_id)).fetchone()["circle"]
                     destination = self.content.circles[circle].common_room if circle in self.content.circles else None
@@ -827,7 +1067,7 @@ class Storyteller(GameMaster):
                     return None, ""
                 if getattr(self, "_unseen", False):  # decision 256
                     return SneakMove(destination_id=destination), ""
-                return Move(destination_id=destination), ""
+                return Move(destination_id=destination, along=getattr(self, "_rival", None)), ""
             case Joins() | Leaves():
                 if placeholder(change.who):
                     return None, ""
@@ -855,19 +1095,44 @@ class Storyteller(GameMaster):
                     count = {"a": 1, "one": 1, "two": 2, "three": 3}.get(weeks.group(1)) or int(weeks.group(1))
                     due = today + count * (7 if weeks.group(2).startswith("week") else 1)
                 else:
-                    due = self._day_named(change.due, 0) or today + 7
+                    ahead = said_in.day_ahead(change.due)
+                    due = today + ahead if ahead else self._day_named(change.due, 0) or today + 7
                 owed = change.owed or change.amount
                 taken = getattr(self, "_taken", {}).get(lender)
                 if taken:  # the roll's stake already moved the money: the loan is what was taken
                     return BorrowMoney(npc_id=lender, pennies=taken, owed=max(taken, owed * taken // change.amount),
                                        due_day=max(due, today + 1), terms=_clean(change.terms)[:120], paid=True), ""
-                return BorrowMoney(npc_id=lender, pennies=change.amount, owed=owed,
+                has = self.conn.execute("SELECT money_pennies FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                                        (self.campaign_id, lender)).fetchone()[0]
+                lent = min(change.amount, has) or change.amount  # decision 320: they lend what they have; nothing is refused
+                return BorrowMoney(npc_id=lender, pennies=lent, owed=max(lent, owed * lent // change.amount),
                                    due_day=max(due, today + 1), terms=_clean(change.terms)[:120]), ""
             case SentenceChange():  # decision 298
                 return Sentence(penalty=change.penalty, pennies=change.amount, hours=change.hours,
                                 reason=_clean(change.reason)[:120]), ""
             case Pay():
-                return GiveMoney(pennies=change.amount, npc_id=match(change.to, here), reason=_clean(change.reason)[:120]), ""
+                to = match(change.to, here)
+                if to is None:  # paid to "nobody" while the player pays someone here: the debt stood on (measured, 322)
+                    named = [key for key, name in here.items() if _named_in(name, getattr(self, "_said", "") or "")]
+                    to = named[0] if len(named) == 1 else None
+                    if to is None:  # someone the game knows, but elsewhere: the coins were gone, the debt stood (334)
+                        known = {row[0]: row[1] for row in self.conn.execute(
+                            "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+                        away = match(change.to, known)
+                        if away is not None:
+                            return None, t("not_here_paid", who=known[away])
+                said = getattr(self, "_said", "")
+                if to is not None and said and not _says(PAY_WORDS, "PAYS", said):
+                    owed = self.conn.execute("SELECT SUM(owed) FROM debt WHERE campaign_id = ? AND player_id = ? AND npc_id = ?",
+                                             (self.campaign_id, self.player_id, to)).fetchone()[0]
+                    if owed == 0:  # quits: "are we even now?" pays nothing again (measured, 335)
+                        return None, ""
+                return GiveMoney(pennies=change.amount, npc_id=to, reason=_clean(change.reason)[:120]), ""
+            case Buy():  # decision 335
+                if failed:
+                    return None, t("failed_gives", who=change.seller or change.item)
+                return BuyItem(item=_clean(change.item)[:60], quantity=change.quantity, pennies=change.amount,
+                               npc_id=match(change.seller, here)), ""
             case Receive():
                 if placeholder(change.giver):
                     return None, ""
@@ -887,14 +1152,20 @@ class Storyteller(GameMaster):
                 item_id = match(change.item, pack)
                 if item_id is None:
                     return None, t("not_in_pack", item=change.item)
+                everyone = {row[0]: row[1] for row in self.conn.execute(
+                    "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+                if match(change.to, here) is None and match(change.to, everyone) is not None:
+                    return None, t("not_here", who=change.to)  # nothing is handed to someone who is elsewhere (338)
                 return GiveItem(item_id=item_id, quantity=change.quantity, npc_id=match(change.to, here),
                                 reason=t("as_told")), ""
             case GoToSleep():
                 clock = self._status().clock
                 minute = int(clock.time[:2]) * 60 + int(clock.time[3:])
-                early = minute >= EARLY_BED and SLEEP_WORDS.search(getattr(self, "_said", "") or "")  # "to bed early" (258)
+                early = minute >= EARLY_BED and _says(SLEEP_WORDS, "SLEEP", getattr(self, "_said", ""))  # "to bed early" (258)
                 # before waking, not in the curfew's last half hour (measured: asleep again at 06:00 for a day, 258)
                 if self.content.timetable and not (minute >= EVENING or early or minute < rules.WAKE_MINUTE_OF_DAY):
+                    if getattr(self, "_napping", None):  # decision 317
+                        return PassTime(minutes=self._napping), ""
                     return None, t("no_day_sleep")  # measured: a night's sleep at 08:35 skipped the school day
                 return Sleep(), ""
             case CirclePoints():  # decision 256
@@ -903,8 +1174,8 @@ class Storyteller(GameMaster):
                     return None, "" if after_roll else t("not_here", who=change.by)
                 return GivePoints(npc_id=npc_id, points=change.amount, reason=_clean(change.reason)[:120]), ""
             case MakeAppointment():  # decision 265
-                places = {key: place.name for key, place in self.content.locations.items()}
-                location_id = match(change.place, places)
+                # "Shore Path" for a walk the player's words set by the lake: their place counts (measured, 337)
+                location_id = self._place_named(change.place) or self._place_said(self._said)
                 if location_id is None:
                     return None, t("no_appointment_place", place=change.place)
                 day = self._day_named(change.day, schedule.minute_of(change.at))
@@ -916,7 +1187,7 @@ class Storyteller(GameMaster):
                                start=schedule.minute_of(change.at), what=_clean(change.what)[:120]), ""
             case DuelChange():  # decision 268
                 if change.with_ is None:
-                    return Duel(), ""
+                    return (Duel() if self._status().duel else None), ""  # nothing on, nothing to yield: no news (338)
                 npc_id = match(change.with_, here)
                 if npc_id is None:
                     return None, t("not_here", who=change.with_)
@@ -958,6 +1229,348 @@ class Storyteller(GameMaster):
                 return JoinCircle(circle_id=circle_id), ""
         return None, t("unknown_change")
 
+    def _heads_for(self, said: str) -> str | None:
+        """The place the player's own words set out for ("I walk to the library", "Ich gehe zum See"), when it is known,
+        elsewhere and near (decision 318)."""
+        plain = SPEECH.sub(" ", said)
+        content = self.content
+        here = self._status().location_id
+        words = german_words("places")
+        found: list[tuple[int, str]] = []
+        for key, place in content.locations.items():
+            if key == here or (place.grown and place.parent_id != content.anchor(here)):
+                continue
+            name = re.escape(place.name)
+            if re.search(rf"\b{WALK_WORDS}\b[^.!?;]*\b(?:to|into|for|down to|up to)\s+(?:the\s+)?{name}\b", plain, re.IGNORECASE):
+                found.append((len(place.name), key))
+            elif said_in.GERMAN:
+                found += [(len(name), key) for name in (place.name, *words.get(key, ())) if said_in.heads_for((name,), plain)]
+        circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                                   (self.campaign_id, self.player_id)).fetchone()["circle"]
+        room = self.content.circles[circle].common_room if circle in self.content.circles else None
+        if not found and room not in (None, here) and (  # "the common room" is the one of their own Circle (328)
+                re.search(rf"\b{WALK_WORDS}\b[^.!?;]*\b(?:to|into)\s+(?:the|my|our)\s+{OWN_ROOM}\b", plain, re.IGNORECASE)
+                or (said_in.GERMAN and said_in.to_own_room(plain))):
+            found.append((0, room))
+        locked = self._locked()  # there the reply says whether they want in or only look at the door (decision 316)
+        self._sought = self._at_hand = self._absent = None
+        if not found:  # decision 322: "Ich suche Wendel": they are where the game has them, not where the story puts them
+            sought = self._seeks(plain)
+            if sought is not None and sought[1] == here:
+                self._at_hand = sought[0]
+            if sought is not None and sought[1] != here:  # by the time one gets there they may have gone on (328)
+                sought = sought[0], self._met_at(*sought)
+            if sought is not None and sought[1] != here:
+                self._sought, key = sought
+                found.append((0, key))
+            elif sought is None and (asked := self._addressed(plain)) is not None:
+                # measured: "Ich frage Casimir" with him elsewhere, and he stood there all the same (336)
+                name, key = asked[0], self._met_at(*asked)
+                way = content.path_minutes(here, key)
+                lesson = any(e.location_id == here and e.kind == "class" for e in schedule.active(
+                    content, self._status().clock.day, schedule.minute_of(self._status().clock.time)))
+                if key != here and way is not None and way <= CLOSE_BY and not lesson and key not in locked and not self._patrolled(key):
+                    self._sought = name
+                    found.append((0, key))
+                elif asked[1] != here:
+                    self._absent = name
+        self._door = None
+        for _, key in sorted(found, reverse=True):
+            if key in locked and _says(AT_DOOR, "AT_DOOR", plain) and not _says(GET_IN, "GET_IN", plain):
+                # decision 325: to listen at a locked door one stands before it
+                before = [r.a if r.b == key else r.b for r in content.routes if key in (r.a, r.b)]
+                if not before or before[0] == here:
+                    return None
+                self._door, key = key, before[0]
+            if key in locked:
+                return None
+            minutes = content.path_minutes(here, key)
+            if minutes is not None and minutes <= WORD_REACH:
+                return key
+        return None
+
+    def _place_said(self, said: str) -> str | None:
+        """The one known place the player's words name to go to, now or later: the lake in "ob sie mit zum See geht"."""
+        words = german_words("places")
+        named = {key for key, place in self.content.locations.items() if not place.grown and (
+            re.search(rf"\b(?:to|at|by)\s+(?:the\s+)?{re.escape(place.name)}\b", said, re.IGNORECASE)
+            or (said_in.GERMAN and said_in.names_place((place.name, *words.get(key, ())), said)))}
+        return named.pop() if len(named) == 1 else None
+
+    def _met_at(self, name: str, place: str) -> str:
+        """Where the one looked for is when the character gets there."""
+        row = self.conn.execute("SELECT npc_id FROM npc WHERE campaign_id = ? AND name = ? AND gone IS NULL",
+                                (self.campaign_id, name)).fetchone()
+        minutes = self.content.path_minutes(self._status().location_id, place)
+        if row is None or minutes is None:
+            return place
+        return resolve.places_after(self.conn, self.campaign_id, self.content, minutes).get(row["npc_id"], place)
+
+    def _there(self, goal: str, wait: int = 0, first: str | None = None) -> str:
+        """Who is met on arrival, so the story does not guess (measured: in 1 of 10 arrivals someone stood who was really
+        there, with this in 9 of 10, decision 328)."""
+        if not wait and self._patrolled(goal):
+            return ""
+        minutes = max(wait, self.content.path_minutes(self._status().location_id, goal) or 0)
+        there = {key for key, place in resolve.places_after(self.conn, self.campaign_id, self.content, minutes).items()
+                 if place == goal}
+        pronouns = {member.npc_id: member.pronouns for member in self.content.cast if member.pronouns}
+        along, met, more = [], [], []
+        # in a full hall those the character knows come first, then their own Circle
+        for row in self.conn.execute(
+                "SELECT n.npc_id, n.name, n.description, n.follows FROM npc n JOIN player p ON p.campaign_id = n.campaign_id"
+                " AND p.player_id = ? LEFT JOIN npc_bond b ON b.campaign_id = n.campaign_id AND b.npc_id = n.npc_id"
+                " AND b.player_id = p.player_id WHERE n.campaign_id = ? AND n.gone IS NULL"
+                " ORDER BY n.npc_id IS NOT ?, b.npc_id IS NULL, n.circle IS NOT p.circle, n.name",
+                (self.player_id, self.campaign_id, first)):
+            if row["follows"] == self.player_id:
+                along.append(row["name"])
+            elif row["npc_id"] in there:
+                about = "; ".join(part for part in (pronouns.get(row["npc_id"]), _clean(row["description"] or "")[:160]) if part)
+                if len(met) < MAX_THERE:
+                    met.append(f"{row['name']} ({about})" if about else row["name"])
+                else:
+                    more.append(row["name"])
+        if more:  # a full hall is no roll call (measured: thirteen names in one arrival)
+            met.append(f"further off, to be named only if it matters: {', '.join(more)}")
+        return ((f" With the character: {', '.join(along)}." if along else "")
+                + (THERE.format(who="; ".join(met)) if met else NOBODY_THERE))
+
+    def _speaks(self, said: str) -> bool:
+        """The player's own words speak to someone who is here or whom they go to find (decision 324)."""
+        return bool(_says(TALK_WORDS, "SPEAKS", said) and (self._here()[0] or self._heads_for(said)))
+
+    def _answered(self, story: str, answer: Answer | None) -> str:
+        """The story with the answer the model settled on, where the story stopped before it (decision 324)."""
+        words = _clean(answer.words).strip(speech.QUOTE + " ") if answer is not None else ""
+        words = speech.ANY_MARK.sub("", words).strip(speech.QUOTE + " ")
+        if len(words) < 2 or words[:25].casefold() in story.casefold():
+            return story
+        everyone = {row["npc_id"]: row["name"] for row in self.conn.execute(
+            "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+        known = match(answer.who, everyone)
+        who = everyone[known] if known else _clean(answer.who).strip("[] ")
+        said = {name.casefold() for name in speech.MARK.findall(story)}
+        for found in re.finditer(r"(\[\[[^\[\]]*\]\]\s*)?[„“]([^“”]{12,})[“”](?!\s*,?\s*(?:fragst|sagst|rufst|murmelst|you\b))", story):
+            if not found[1] and found[2][:20].casefold() not in self._said_now.casefold():
+                return story  # they speak already, without a mark (measured: two answers that did not fit, 325)
+        parts = {part for part in who.casefold().split() if len(part) >= 3 and part not in NAME_FILLERS}
+        if not who or placeholder(who) or any(parts & set(name.split()) for name in said) or _means_character(
+                who, self._status().name):
+            return story
+        return f"{story} [[{who}]]{speech.OPENING}{words}{speech.CLOSING}"
+
+    def _seeks(self, plain: str) -> tuple[str, str] | None:
+        """Name and place of a person of the cast the player's own words go to find (decision 322)."""
+        for row in self.conn.execute("SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL",
+                                     (self.campaign_id,)):
+            if row["location_id"] not in self.content.locations:
+                continue
+            for part in row["name"].split():
+                if len(part) < 3 or part.casefold() in NAME_FILLERS:
+                    continue
+                if re.search(rf"\b{SEEK_WORDS}\s+(?:\w+\s+)?{re.escape(part)}\b(?!['’])", plain, re.IGNORECASE) or (
+                        said_in.GERMAN and said_in.seeks(part, plain)):
+                    return row["name"], row["location_id"]
+        return None
+
+    def _addressed(self, plain: str) -> tuple[str, str] | None:
+        """Name and place of someone the words speak to or touch who is not here (decision 336)."""
+        here = self._here()[0]
+        for row in self.conn.execute("SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL",
+                                     (self.campaign_id,)):
+            if row["npc_id"] in here or row["location_id"] not in self.content.locations:
+                continue
+            for part in row["name"].split():
+                if len(part) >= 3 and part.casefold() not in NAME_FILLERS and (
+                        re.search(rf"\bI\s+(?:\w+ly\s+)?{ADDRESS_WORDS}\s+(?:\w+\s+)?{re.escape(part)}\b(?!['’])", plain, re.IGNORECASE)
+                        or (said_in.GERMAN and said_in.addresses(part, plain))):
+                    return row["name"], row["location_id"]
+        return None
+
+    def _wait_until(self, request_id: str, said: str):
+        """The hours the player's own words wait ("Ich warte bis 22 Uhr und …") pass before the story is told: who is where,
+        the lessons and the curfew are those of that hour (measured: the sneak was rolled at supper, decision 336)."""
+        status = self._status()
+        if not self.content.timetable or status.open_roll is not None or status.duel is not None:
+            return None
+        waited = stored_action(self.conn, self.campaign_id, f"{request_id}/w")
+        if waited is not None:  # the story behind it failed, and the same input comes again: waited once is enough
+            return waited, self._submit_step(request_id, "w", waited, status.revision, None)
+        plain = SPEECH.sub(" ", said)
+        found = (said_in.WAIT_UNTIL.search(plain) if said_in.GERMAN else None) or WAIT_UNTIL.search(plain)
+        if found is None or _says(NOT_WAITING, "NOT_WAITING", plain):
+            return None
+        hour = int(found[1]) if found[1].isdigit() else NUMBERS.get(found[1].casefold(), {"elf": 11, "eins": 1}.get(found[1].casefold(), 0))
+        past = int(found[2] or (found[3] if found.re.groups > 2 else None) or 0)
+        now = schedule.minute_of(status.clock.time)
+        then = next((m for m in (hour * 60 + past, (hour + 12) * 60 + past) if now < m < schedule.DAY_MINUTES), None)
+        if then is None or past > 59:
+            return None
+        action = PassTime(minutes=then - now)
+        result = self._submit_step(request_id, "w", action, status.revision, None)
+        return (action, result) if result.status == "accepted" else None
+
+    def _arriving(self, changes: tuple, goal: str) -> tuple:
+        """The changes with the move to where the player's words set out for. A move that ends on the way there is taken
+        for the way (measured: a small model stopped in the court, 320); one to somewhere else is the story's."""
+        if any(isinstance(change, GoToSleep) for change in changes):
+            return changes
+        move = next((change for change in changes if isinstance(change, MoveTo)), None)
+        whole = MoveTo(to=self.content.locations[goal].name)
+        if move is None:
+            return (whole, *changes)
+        if self._sought is not None:  # they are there and nowhere else (measured: a made-up chamber instead, 335)
+            return tuple(whole if change is move else change for change in changes)
+        if self._door is not None and self._place_named(move.to) in (self._door, None):
+            return tuple(whole if change is move else change for change in changes)
+        way = {end for route in self.content.path(self._status().location_id, goal) or () for end in (route.a, route.b)}
+        if self._place_named(move.to, move.near if move.new_place else None) in way:
+            return tuple(whole if change is move else change for change in changes)
+        return changes
+
+    def _names_lock(self, roll) -> bool:
+        """A roll for getting past the door the character only listens at (decision 334)."""
+        words = f"{roll.reason} {roll.skill}"
+        return _says(GET_IN, "GET_IN", words) or _says(LOCK_SKILL, "LOCKS", words)
+
+    def _given(self, changes: tuple, said: str, story: str) -> tuple:
+        """The changes with the thing of the pack the player's own words give to someone, where the reply forgot it
+        (measured: a honey sweet lay on Ida's table and in the pack, in three of three plays, decision 338)."""
+        if not said_in.GERMAN or any(isinstance(change, HandOver) for change in changes):
+            return changes
+        plain, title = SPEECH.sub(" ", said), self._title_of()
+        pack = {key: (title(key), have) for key, have in self._status().inventory.items() if have}
+        gift = said_in.gives(plain, pack)
+        if gift is None or said_in.DECLINES.search(story):
+            return changes
+        people = [row["name"] for row in self.conn.execute(
+            "SELECT name FROM npc WHERE campaign_id = ? AND gone IS NULL", (self.campaign_id,)) if _named_in(row["name"], plain)]
+        if len(people) != 1:
+            return changes
+        return (*changes, HandOver(item=gift[0], quantity=gift[1], to=people[0]))
+
+    def _bought(self, changes: tuple, said: str, story: str) -> tuple:
+        """The changes with the small thing the player's own words buy, where the seller names the price and the reply
+        stops there (measured: two honey sweets, a price, and nothing in the pack in either model, decision 336). A
+        dearer thing is left to ask: the money goes only where the player would not think twice."""
+        ware = said_in.ware(SPEECH.sub(" ", said)) if said_in.GERMAN else None
+        if ware is None or any(isinstance(change, (Buy, Receive)) for change in changes):
+            return changes
+        count, item = ware
+        offers = [(who, words) for who, words in _spoken_lines(story) if _money_said(words)]
+        if not offers or re.search(rf"\b{FARE_ROUTE}", offers[-1][0], re.IGNORECASE):
+            return changes
+        who, words = offers[-1]
+        price, each = _first_price(words)
+        total = price * count if each else price
+        everyday = rules.CURRENCY[-2][1] if len(rules.CURRENCY) > 1 else rules.CURRENCY[-1][1]
+        if not 0 < total <= min(SMALL_CHANGE * everyday, self._status().money_pennies):
+            return changes
+        return (*changes, Buy(item=item, quantity=count, amount=f"{total} {rules.CURRENCY[-1][0]}", seller=who or None))
+
+    def _paid_back(self, changes: tuple, said: str) -> tuple:
+        """The changes with the money the player's own words pay back to a lender, where the reply forgot it: the debt
+        stood on although the story took the coins (measured, decision 334)."""
+        plain = SPEECH.sub(" ", said)
+        if any(isinstance(change, (Pay, HandOver)) for change in changes):
+            return changes
+        clause = next((part for part in re.split(r"[.!?;]", plain) if _says(PAYS_BACK, "PAYS_BACK", part)
+                       and not _says(NOT_NOW, "NOT_NOW", part)), None)
+        if clause is None:
+            return changes
+        debts = self._status().debts
+        named = {debt.npc_id for debt in debts if _named_in(debt.name, plain)}
+        here = self._here()[0]
+        lenders = named or {debt.npc_id for debt in debts if debt.npc_id in here}
+        if len(lenders) != 1:
+            return changes
+        lender = lenders.pop()
+        mine = [debt for debt in debts if debt.npc_id == lender]
+        amount = _money_said(clause) or (sum(debt.owed for debt in mine) if _says(OWED_WORDS, "OWED", clause) else 0)
+        if not amount:
+            return changes
+        return (*changes, Pay(amount=amount, to=mine[0].name, reason=t("as_told")))
+
+    def _bedtime(self, said: str) -> bool:
+        """The player's own words end the day: sleep in the evening or at night (decision 320)."""
+        if not said or not self.content.timetable or not _says(NAP_WORDS, "NAP", SPEECH.sub(" ", said)):
+            return False
+        minute = schedule.minute_of(self._status().clock.time)
+        return minute >= EARLY_BED or minute < rules.WAKE_MINUTE_OF_DAY
+
+    def _to_bed(self, changes: tuple, walk: bool = True) -> tuple:
+        """The changes with the walk to bed and the sleep, where the reply forgot them. Away from the college they sleep
+        where they are."""
+        kept = tuple(change for change in changes if not isinstance(change, (TimePasses, GoToSleep)))
+        bed = None if not walk or self.content.away(self._status().location_id) else self._bed()
+        if bed is not None and not any(isinstance(change, MoveTo) for change in kept):
+            kept = (MoveTo(to=self.content.locations[bed].name), *kept)
+        return (*kept, GoToSleep())
+
+    def _purses(self, said: str) -> str:
+        """What the people here can give when the player's words are about money, so the story lends no more than there
+        is (measured: five Groschen from a boy with twenty Pfennig, decision 320)."""
+        if not _says(MONEY_WORDS, "MONEY", said):
+            return ""
+        here, _ = self._here()
+        purses = [f"{here[row['npc_id']]} {rules.format_money(row['money_pennies'])}" for row in self.conn.execute(
+            "SELECT npc_id, money_pennies FROM npc WHERE campaign_id = ?", (self.campaign_id,)) if row["npc_id"] in here]
+        mine = rules.format_money(self.conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
+                                                    (self.campaign_id, self.player_id)).fetchone()[0])
+        return (f"Money: the character has {mine}" + (f"; people here have {', '.join(purses)}" if purses else "")
+                + ". Nobody pays, gives or lends more than they have; what others have the character does not know.")
+
+    def _patrolled(self, goal: str) -> bool:
+        """The way there is the patrol's: after curfew, inside the college, not to their own common room (decision 256)."""
+        content, status = self.content, self._status()
+        circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                                   (self.campaign_id, self.player_id)).fetchone()["circle"]
+        here = status.location_id
+        return (content.patrol is not None and circle in content.circles
+                and schedule.curfew(content, schedule.minute_of(status.clock.time))
+                and content.anchor(goal) not in (content.circles[circle].common_room, content.anchor(here))
+                and not (content.away(here) and content.away(goal)))
+
+    def _nap(self, said: str) -> int | None:
+        """The minutes a nap takes when the player's own words mean to sleep by day, up to the next thing on their
+        timetable; None at night, in the evening, or when they mean no sleep (decision 317)."""
+        if not said or not self.content.timetable or not _says(NAP_WORDS, "NAP", SPEECH.sub(" ", said)):
+            return None
+        clock = self._status().clock
+        minute = schedule.minute_of(clock.time)
+        if minute >= EARLY_BED or minute < rules.WAKE_MINUTE_OF_DAY:
+            return None
+        found = schedule.agenda(self.content, clock.day, minute)
+        ahead = (schedule.minute_of(found.next.start) - minute
+                 if found is not None and found.next is not None and found.next_day is None else MAX_NAP)
+        return min(MAX_NAP, ahead) if ahead >= 10 else 10
+
+    def _place_named(self, said: str, near: str | None = None) -> str | None:
+        """The place a name means: a place's own name, or what German speech calls it ("Bibliothek", "zum Seetor";
+        decision 316). The German words hold only for places within WORD_REACH of the character: "die Halle" said in a
+        far town is not the Storm Hall. `near`: where a place the story wants to add lies; elsewhere it is a new one."""
+        content = self.content
+        places = {key: location.name for key, location in content.locations.items()}
+        found = match(said, places)
+        words = german_words("places")
+        if found is not None or not words or placeholder(said):
+            return found
+        bare = re.sub(r"\s*\([^()]*\)", "", said).strip()
+        if bare and bare != said.strip():  # "Alter Flügel (zugemauert)" grew a second Old Wing without a lock (334)
+            return self._place_named(bare, near)
+        plain = PLACE_LEAD.sub("", " ".join(said.casefold().split()))
+        meant = [key for key, names in words.items() if key in places and any(said_in.phrase(name).fullmatch(plain) for name in names)]
+        here = content.anchor(self._status().location_id)
+        beside = match(near, places) if near else None
+        for key in meant:
+            if beside is not None and content.anchor(beside) not in (key, here) and key not in self._locked():
+                continue
+            minutes = 0 if key == here else content.path_minutes(here, key)
+            if minutes is not None and minutes <= WORD_REACH:
+                return key
+        return None
+
     def _day_named(self, said: str, start: int) -> int | None:
         """The game day a word names (decision 265): today, tomorrow, a weekday (the next one; today if still ahead),
         or "day 12"."""
@@ -968,7 +1581,10 @@ class Storyteller(GameMaster):
             return today
         if word == "tomorrow":
             return today + 1
-        found = re.fullmatch(r"day\s+(\d{1,3})", word)
+        ahead = said_in.day_ahead(word)  # a German reply names days in German (decision 310)
+        if ahead is not None:
+            return today + ahead
+        found = re.fullmatch(r"(?:day|tag)\s+(\d{1,3})", word)
         if found:
             return int(found.group(1))
         names = [name.casefold() for name in self.content.weekdays]
@@ -996,12 +1612,23 @@ class Storyteller(GameMaster):
             words = {name, *APPOINTMENT_ALIASES.get(name, ())}
             if len(first) > 3 and first not in APPOINTMENT_COMMON:
                 words.add(first)
+            if said_in.GERMAN and said_in.attends(said_in.lesson_words(entry.what), plain) \
+                    and not said_in.MORNING.search(plain):
+                return entry, max(0, start - minute)
             pattern = "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True))
+            if said_in.GERMAN:  # the German names are read above, with the German ways to skip them (decision 310)
+                continue
             if re.search(rf"\b{NOT_ATTENDING}\s+(?:the\s+|my\s+|this\s+|today's\s+)?(?:{pattern})\b", plain, re.IGNORECASE):
                 continue
             if re.search(rf"\b(?:{pattern})\b", plain, re.IGNORECASE):
                 return entry, max(0, start - minute)
-        if MORNING_WORDS.search(plain):  # "In the morning I go to Formulae", said the evening before (measured, 258)
+        if re.search(rf"\b{WALK_WORDS}\b[^.!?;]*\bto\s+(?:my\s+|the\s+)?(?:next\s+)?(?:class|lessons?)\b", plain, re.IGNORECASE) or (
+                said_in.GERMAN and said_in.to_class(plain)):
+            # "Ich gehe in den Unterricht": the next one (measured: it began at 07:10 in an empty room, 335)
+            for entry in schedule.on_day(self.content, status.clock.day):
+                if entry.kind == "class" and schedule.minute_of(entry.end) > minute and entry.location_id in self.content.locations:
+                    return entry, max(0, schedule.minute_of(entry.start) - minute)
+        if _says(MORNING_WORDS, "MORNING", plain):  # "In the morning I go to Formulae", said the evening before (measured, 258)
             for entry in schedule.on_day(self.content, status.clock.day + 1):
                 start = schedule.minute_of(entry.start)
                 if start >= 12 * 60 or entry.location_id not in self.content.locations:
@@ -1010,7 +1637,8 @@ class Storyteller(GameMaster):
                 first = name.split()[0]
                 words = {name, *APPOINTMENT_ALIASES.get(name, ())} | (
                     {first} if len(first) > 3 and first not in APPOINTMENT_COMMON else set())
-                if any(re.search(rf"\b{re.escape(word)}\b", plain, re.IGNORECASE) for word in words):
+                if said_in.attends(said_in.lesson_words(entry.what), plain) if said_in.GERMAN else any(
+                        re.search(rf"\b{re.escape(word)}\b", plain, re.IGNORECASE) for word in words):
                     return entry, schedule.DAY_MINUTES - minute + start
         return None
 
@@ -1023,7 +1651,8 @@ class Storyteller(GameMaster):
         status = self._status()
         names = {e.what for e in self.content.timetable if e.kind == "class"}
         named = next((name for name in sorted(names, key=len, reverse=True)
-                      if re.search(rf"\b{re.escape(name)}\b", plain, re.IGNORECASE)), None)
+                      if (said_in.attends(said_in.lesson_words(name), plain) if said_in.GERMAN else
+                          re.search(rf"\b{re.escape(name)}\b", plain, re.IGNORECASE))), None)
         if named is None:
             return None
         minute = schedule.minute_of(status.clock.time)
@@ -1049,6 +1678,8 @@ class Storyteller(GameMaster):
             if entry.location_id != status.location_id or entry.kind == "event":
                 continue
             name = entry.what.split(":")[0].strip().lower()
+            if said_in.GERMAN and said_in.ends(said_in.lesson_words(entry.what), plain):
+                return entry
             words = {"lesson", "class", "the meal", name, *APPOINTMENT_ALIASES.get(name, ())}
             pattern = "|".join(re.escape(word) for word in sorted(words, key=len, reverse=True))
             article = r"(?:the\s+|this\s+|today's\s+)?"
@@ -1058,7 +1689,7 @@ class Storyteller(GameMaster):
         return None
 
     def _appointment_line(self, entry: ScheduleEntry, wait: int) -> str:
-        return self._appointment_text(entry, wait) + "".join(
+        return self._appointment_text(entry, wait) + self._there(entry.location_id, wait, entry.teacher) + "".join(
             f" It teaches {', '.join(rules.FORMULAS[f].name for f in entry.teaches if f in rules.FORMULAS)} (these"
             " names exactly)." for _ in [0] if any(f in rules.FORMULAS for f in entry.teaches))
 
@@ -1125,7 +1756,7 @@ class Storyteller(GameMaster):
                 out.opened = result
                 return manifest
             if result is not None and result.status == "rejected" and result.reject_code != "already_there":
-                out.corrections.append(t("not_happened", what=f"{self._action_text(move, self._title_of())} ({result.message})"))
+                out.corrections.append(t("not_happened", what=self._refusal(move, self._title_of(), result)))
         rest = start - schedule.minute_of(self._status().clock.time)
         if 0 < rest <= APPOINTMENT_LEAD * 4:
             step("u", PassTime(minutes=rest))
@@ -1173,6 +1804,8 @@ class Storyteller(GameMaster):
         found = schedule.agenda(self.content, day, minute)
         if passes == "until":  # decision 256: "in the evening", "until supper"
             target = schedule.minute_of(at) if at else None
+            if target is not None and target <= minute and arrived:
+                return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""  # the way took until then: no news (338)
             if target is None or target <= minute:
                 return None, t("wait_past", at=at or "?")
             event = next((e for e in (found.now if found else ()) if e.location_id == status.location_id
@@ -1195,7 +1828,8 @@ class Storyteller(GameMaster):
             said = getattr(self, "_said", "") or ""
             # waiting for tomorrow in the evening is going to bed, but only when the player says so (measured: "after
             # the feast I go to the common room" slept the night through, 258)
-            if (minute >= EVENING or found.curfew) and (SLEEP_WORDS.search(said) or MORNING_WORDS.search(said)):
+            if (minute >= EVENING or found.curfew) and (
+                    _says(SLEEP_WORDS, "SLEEP", said) or _says(MORNING_WORDS, "MORNING", said)):
                 return Sleep(), ""
             if minute >= EVENING or found.curfew:
                 return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""
@@ -1206,7 +1840,7 @@ class Storyteller(GameMaster):
         """Decision 289: an event is played, not skipped by the model on its own (measured, 254), but the player may
         wait it out in their own words (measured: "I wait" at the feast was refused, twice). Not before the character
         has a Circle, where the setting has the Trial."""
-        if not WAIT_WORDS.search(getattr(self, "_said", "") or ""):
+        if not _says(WAIT_WORDS, "WAIT", getattr(self, "_said", "")):
             return False
         circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
                                    (self.campaign_id, self.player_id)).fetchone()["circle"]
@@ -1221,19 +1855,25 @@ class Storyteller(GameMaster):
             magic = self._status().magic
             names = {f.formula_id: f.name for f in magic.formulas} | {
                 key: f.name for key, f in rules.FORMULAS.items() if f.name in magic.taught_here}
-            formula_id = next((key for key, name in names.items() if _names(name, f"{proposal.reason} {said}")), None)
+            if said_in.GERMAN and not rules.effect_skill(skill_id or ""):
+                # an everyday word in the reason ("damit er dich in Ruhe lässt") casts nothing (decision 310)
+                formula_id = next((key for key, name in names.items() if said_in.casts(name, said)), None)
+            else:
+                formula_id = next((key for key, name in names.items() if _names(name, f"{proposal.reason} {said}")), None)
         if formula_id is not None:
             skill_id = rules.FORMULAS[formula_id].effect
         if skill_id is None:
             return None, t("no_skill", skill=proposal.skill)
         here, _ = self._here()
         gain = None
-        if proposal.win != "nothing":
+        words = f"{said} {proposal.reason}"
+        # a roll for a loan wins nothing: the loan is the money (297; measured: three Groschen "found", nothing owed, 326)
+        if proposal.win != "nothing" and not (proposal.win == "money" and _says(LOAN_WORDS, "LOAN", words)):
             source = FUND if (proposal.source or FOUND).strip().casefold() in (FOUND, FUND) else match(proposal.source, here)
             if source is not None:
                 item = _clean(proposal.item)[:60] if proposal.item and proposal.item.strip() else None
                 gain = Gain(kind="geld" if proposal.win == "money" or not item else "ware", source=source, item=item,
-                            pennies=proposal.worth)
+                            pennies=proposal.worth * _coin_said(proposal.worth, words))
         reason = _clean(proposal.reason)[:200]
         against = match(proposal.against, here)
         body = _skill_named(BODY_SKILL)
@@ -1272,13 +1912,30 @@ class Storyteller(GameMaster):
         pick = (next((n for n in sorted(laid) if n in roles), None)
                 or next((n for n, role in sorted(roles.items()) if role == "teacher"), None) or sorted(roles)[0])
         names = ", ".join(here[n] for n in sorted(laid) if n in here) or "someone"
-        action = GivePoints(npc_id=pick, points=-HANDS_POINTS, reason=f"assaulting {names}"[:120])
+        action = GivePoints(npc_id=pick, points=-HANDS_POINTS, reason=u("assaulting {names}", names=names)[:120])
         try:
             result = self._submit_step(request_id, f"{letter}k", action, self._status().revision, None)
         except RequestIdConflict:
             return
         if result.status == "accepted":
             out.steps.append((action, result))
+
+    def _why(self, result: TurnResult) -> str:
+        return (refusals.WHY.get(result.reject_code) if SETTING.rules.language == "German" else None) or result.message
+
+    def _refusal(self, action: Action, title, result: TurnResult) -> str:
+        """What did not happen and why, in the game's language (decision 320: a German game showed "borrow_money")."""
+        if SETTING.rules.language != "German":
+            return f"{self._action_text(action, title)} ({result.message})"
+        names = self._npc_names()
+        npc = getattr(action, "npc_id", None)
+        place = self.content.locations.get(getattr(action, "destination_id", None) or "")
+        what = refusals.WHAT.get(action.type, refusals.OTHER).format(
+            who=names.get(npc, npc or "jemand"), place=place.name if place else "",
+            money=rules.format_money(getattr(action, "pennies", 0) or 0),
+            item=getattr(action, "item", None) or title(getattr(action, "item_id", "") or "") or "")
+        why = refusals.WHY.get(result.reject_code)
+        return f"{what} ({why})" if why else what
 
     def _here(self) -> tuple[dict[str, str], dict[str, int]]:
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
@@ -1295,7 +1952,8 @@ class Storyteller(GameMaster):
 
     # --- the reply form and the record ---
 
-    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False):
+    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
+                    speaks: bool = False):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
@@ -1309,14 +1967,16 @@ class Storyteller(GameMaster):
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
                           and not (model is DuelChange and not rules.FORMULAS))
-        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll)
+        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
         allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
         forms = [line for line in CHANGE_FORMS if allowed is None or any(f'"type": "{kind}"' in line for kind in allowed)]
         lines = [
-            'Answer with {"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
-            + "}.",  # decision 300: no ideas asked for; the page shows none
+            *([SPEECH_FORM] if said_in.GERMAN else []),
+            'Answer with {' + ('"answer": {"who": "name", "words": "…"}, ' if speaks else "")
+            + '"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
+            + "}. " + TEXT_FORM,  # decision 300: no ideas asked for; the page shows none
             "Forms in changes:", *forms,
             "People here: " + (", ".join(people) or "nobody"),
         ]
@@ -1338,7 +1998,8 @@ class Storyteller(GameMaster):
             lines.append("Locked: " + ", ".join(f"{name} ({self.content.locations[key].lock.text})"
                                                  for key, name in locked.items())
                          + ": to get in, propose only the move there and narrate only up to the lock; the code rolls"
-                         " for it and the die decides whether they get in.")
+                         " for it and the die decides whether they get in. Looking at a locked door or listening at it is"
+                         " no move.")
         if choosing and (allowed is None or "circle" in allowed):
             lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
         if templates and (allowed is None or "new_person" in allowed):
@@ -1422,6 +2083,8 @@ MAGIC_WORDS = re.compile(r"\b(cast|casts|casting|spell|spells|draw raw|draws raw
 def uses_magic(text: str) -> bool:
     if not rules.FORMULAS:
         return False
+    if said_in.GERMAN:  # decision 310: "in Ruhe" is no casting, though Ruhe is a formula
+        return MAGIC_WORDS.search(text) is not None or said_in.magic(text, [f.name for f in rules.FORMULAS.values()])
     if MAGIC_WORDS.search(text):
         return True
     for formula in rules.FORMULAS.values():
@@ -1441,7 +2104,7 @@ def _skill_named(name: str) -> str | None:
 
 def _named_in(name: str, text: str) -> bool:
     """A person named in the player's words by any part of their name (measured: "grete Sommerfell")."""
-    return any(_names(part, text) for part in name.split() if len(part) >= 3 and part.casefold() not in NAME_FILLERS)
+    return any((said_in.names(part, text) if said_in.GERMAN else _names(part, text)) for part in name.split() if len(part) >= 3 and part.casefold() not in NAME_FILLERS)
 
 
 def laid_hands(said: str, here: dict[str, str]) -> dict[str, str]:
@@ -1450,20 +2113,111 @@ def laid_hands(said: str, here: dict[str, str]) -> dict[str, str]:
     or a grab at an intimate place."""
     if not said or not unwanted_act(said):
         return {}
-    return {npc_id: said for npc_id, name in here.items() if _named_in(name, said)}
+    named = {npc_id: said for npc_id, name in here.items() if _named_in(name, said)}
+    if not named and len(here) == 1 and PRONOUN.search(said):  # "I punch him", with one person here (decision 313)
+        return dict.fromkeys(here, said)
+    return named
+
+
+PRONOUN = re.compile(r"\b(?:him|her|them|ihn|ihm|ihr|sie|ihnen)\b", re.IGNORECASE)
 
 
 def _names(name: str, text: str) -> bool:
     return re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
 
 
+def _as_said(change, said: str, story: str = ""):
+    """A bare number of a payment in the coin the player named: "5 Groschen" came back as 5, the smallest coin
+    (measured, decision 321)."""
+    amount = getattr(change, "amount", 0)
+    if isinstance(change, Buy) and len(rules.CURRENCY) > 1:
+        small, coin = rules.CURRENCY[-1][0], rules.CURRENCY[-2][1]
+        bare = amount // coin  # a price of 2 was read as two Groschen; where the story says "zwei Pfennig", it is that
+        # the whole price or that of one piece: "zwei Pfennig das Stück" for two came out at 4 Groschen (measured, 338)
+        prices = {bare} | ({bare // change.quantity} if bare % change.quantity == 0 else set())
+        words = f"{said} {story}"
+        if amount % coin == 0 and bare and any(_named_coin(price, small, words) for price in prices) and not any(
+                _named_coin(price, rules.CURRENCY[-2][0], words) for price in prices):
+            return change.model_copy(update={"amount": bare})
+        return change
+    if not isinstance(change, (BorrowChange, Pay, Receive)) or not amount:
+        return change
+    value = _coin_said(amount, said)
+    if value == 1 and not _named_coin(amount, rules.CURRENCY[-1][0], f"{said} {story}"):
+        value = _coin_said(amount, story)  # "Zwei Groschen", says the seller, and the change says 2 (measured, 335)
+    if value > 1:
+        owed = getattr(change, "owed", None)
+        return change.model_copy(update={"amount": amount * value} | (
+            {"owed": owed * value} if owed and owed < amount * value else {}))
+    return change
+
+
+def _named_coin(amount: int, coin: str, words: str) -> bool:
+    counts = "|".join([str(amount), *(word for word, number in NUMBERS.items() if number == amount)])
+    return re.search(rf"\b(?:{counts})\s+{re.escape(coin)}", words, re.IGNORECASE) is not None
+
+
+def _money_said(said: str) -> int:
+    """The money named in the player's words, in the smallest coin: "3 Groschen", "einen Groschen"; else 0."""
+    counts = "|".join(sorted(NUMBERS, key=len, reverse=True))
+    return sum((int(count) if count.isdigit() else NUMBERS[count.casefold()]) * value for coin, value in rules.CURRENCY
+               for count in re.findall(rf"\b(\d{{1,6}}|{counts})\s+{re.escape(coin)}", said, re.IGNORECASE))
+
+
+def _spoken_lines(story: str) -> list[tuple[str, str]]:
+    """Who says what in a story: the name of the mark, or nothing, and the words."""
+    return [(found[1] or "", found[2]) for found in
+            re.finditer(r"(?:\[\[([^\[\]\n]{1,80})\]\]\s*)?[„“\"]([^„“”\"\n]+)[“”\"]", story)]
+
+
+def _first_price(words: str) -> tuple[int, bool]:
+    """The first price in someone's words, in the smallest coin, and whether it is for one piece."""
+    counts = "|".join(sorted(NUMBERS, key=len, reverse=True))
+    coins = "|".join(re.escape(coin) for coin, _ in rules.CURRENCY)
+    found = re.search(rf"\b(?:\d{{1,6}}|{counts})\s+(?:{coins})\w*", words, re.IGNORECASE)
+    if found is None:
+        return 0, False
+    before, after = words[:found.start()], words[found.end():found.end() + 14]
+    return _money_said(found[0]), said_in.PIECE.search(f"{before[-14:]} | {after}") is not None
+
+
+def _coin_said(amount: int, said: str) -> int:
+    """What one of these coins is worth where the words name that many of them, in figures or in words; else 1."""
+    counts = "|".join([str(amount), *(word for word, number in NUMBERS.items() if number == amount)])
+    return next((value for coin, value in rules.CURRENCY
+                 if value > 1 and re.search(rf"\b(?:{counts})\s+{coin}", said, re.IGNORECASE)), 1)
+
+
 def _story(text: str) -> str:
     """The model's story, cleaned; in an English game German low quotes become English ones (measured: „For you,
     first-year.“, decision 258)."""
-    story = _clean(text)
+    story = re.sub(r"^[\s{}\[\],:]*[{}\],:][\s{}\],:]*", "", _clean(text))  # left over from broken JSON (measured, 320)
+    story = re.sub(r"\[\[([^\[\]]{1,60})\]\](['’]?s)\b", r"\1\2", story)  # "[[Ida Kessler]]s Finger": nobody speaks (323)
+    if SETTING.rules.language == "German":  # "Ida Kessler s Finger" (measured, 320)
+        story = re.sub(r"(?<=[A-Za-zäöüß]{2}) s (?=[A-ZÄÖÜ])", "s ", story)
     if SETTING.rules.language == "English":
         story = story.replace("„", "“").replace("‚", "‘")
-    return story
+    return speech.tidy(story)  # decision 312
+
+
+_SENTENCE = re.compile(r"[^.!?…]+[.!?…]+[\s]*")
+MIN_COPIED = 30  # characters: a shorter sentence may come twice
+MIN_LEFT = 80  # characters of story that must be left, else the copy stays
+
+
+def _unrepeated(story: str, earlier: str) -> str:
+    """The story without sentences of narration that stand word for word in the last turns (decision 323). Speech is
+    never cut: people may say a thing twice."""
+    parts = re.split(r"(\[\[[^\[\]]*\]\]\s*|„[^“]*“|“[^”]*”|\"[^\"]*\")", story)
+    before = ""  # what stood before this piece: behind half a sentence nothing is cut
+    for i in range(0, len(parts), 2):
+        def cut(found: re.Match[str], lead: str = before) -> str:
+            whole = found.start() > 0 or not lead or re.search(r"[.!?…][“”\"]?$", lead)
+            return "" if whole and len(found[0].strip()) >= MIN_COPIED and found[0].strip() in earlier else found[0]
+        before = "".join(parts[max(i - 1, 0):i + 2]).rstrip()
+        parts[i] = _SENTENCE.sub(cut, parts[i])
+    new = re.sub(rf"(?<={speech.CLOSING})(?=\w)", " ", "".join(parts)).strip()
+    return new if len(new) >= MIN_LEFT else story
 
 
 def _without_announcement(text: str) -> str:

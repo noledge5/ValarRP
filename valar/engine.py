@@ -209,6 +209,9 @@ def _texts() -> dict[str, Text]:
         Text("prompt.days", "The diary", "Prompts",
              "The system prompt that sums up a finished day for the memory of later turns.", "280",
              *_attribute("valar.days", "PROMPT"), check=_not_empty),
+        Text("prompt.chapter", "The long memory", "Prompts",
+             "The system prompt that retells the story so far once the older days no longer fit into a turn, and says"
+             " which lasting facts still hold.", "315", *_attribute("valar.days", "CHAPTER_PROMPT"), check=_not_empty),
     ]
     from valar import pictures
     items += [

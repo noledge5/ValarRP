@@ -144,7 +144,7 @@ def test_the_one_call_turn_runs_the_school_day(conn):
     assert "\nCircles: " not in transport.requests[2]["body"]["messages"][1]["content"]  # chosen once
 
     master.play("r4", "After the feast I go to bed.")
-    assert (clock(conn).day, clock(conn).time) == (2, "06:00")  # waiting for tomorrow in the evening is sleep
+    assert (clock(conn).day, clock(conn).time) == (2, "06:30")  # when the curfew ends (316); waiting for tomorrow in the evening is sleep
 
 
 def test_measured_slips_of_the_school_day(conn):

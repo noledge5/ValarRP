@@ -7,7 +7,8 @@ import re
 import typing
 from typing import Annotated, Literal, Union
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, ValidationError, create_model, model_validator
+from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from valar import rules
 from valar.wiki import slug
@@ -15,14 +16,42 @@ from valar.wiki import slug
 _STRICT = ConfigDict(extra="forbid", frozen=True)
 # decision 297: money as it is said ("3 Groschen"); a bare number is the smallest coin (measured: "amount": 3 meant
 # three Groschen and was read as three Pfennig)
-Money = Annotated[int, BeforeValidator(rules.parse_money)]
 
 MAX_CHANGES = 8
 MAX_TEXT = 2000
 
 
 NUMBERS = {"one": 1, "a": 1, "an": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
-           "nine": 9, "ten": 10, "twelve": 12}
+           "nine": 9, "ten": 10, "twelve": 12,
+           # a German reply counts in German (decision 310)
+           "ein": 1, "eine": 1, "einen": 1, "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8,
+           "neun": 9, "zehn": 10, "zwölf": 12}
+
+
+def _money(value):
+    """Money as it is said, the count in words too: "zwei Groschen" (decision 335)."""
+    if isinstance(value, str):
+        value = re.sub(r"[^\W\d_]+", lambda m: str(NUMBERS.get(m[0].casefold(), m[0])), value)
+    return rules.parse_money(value)
+
+
+def _price(value):
+    """A price without its coin is meant in the everyday one, as the seller says it (measured: gloves for 2 Pfennig, 335)."""
+    if len(rules.CURRENCY) > 1 and (isinstance(value, int) or (isinstance(value, str) and value.strip().isdigit())):
+        return int(value) * rules.CURRENCY[-2][1]
+    return _money(value)
+
+
+def _worth(value):
+    """What is at stake, where it is said at all: "Casimirs Geldbeutel (unbekannter Inhalt)" lost a whole turn (336)."""
+    try:
+        return _money(value)
+    except ValueError:
+        return 0
+
+
+Money = Annotated[int, BeforeValidator(_money)]
+Price = Annotated[int, BeforeValidator(_price)]
 
 
 def _hours(value):
@@ -34,7 +63,8 @@ def _hours(value):
         said = value.strip().casefold()
         found = re.search(r"\d+", said)
         count = int(found.group()) if found else next((n for word, n in NUMBERS.items() if re.search(rf"\b{word}\b", said)), 0)
-        unit = 24 if "day" in said else 12 if "night" in said else 1  # a night in the cell is twelve hours
+        unit = (7 * 24 if "week" in said or "woche" in said else 24 if "day" in said or "tag" in said
+                else 12 if "night" in said or "nacht" in said else 1)  # a night in the cell is twelve hours
         return (count or (1 if unit > 1 else 0)) * unit
     return value
 
@@ -266,6 +296,17 @@ class BorrowChange(BaseModel):
     terms: Annotated[str, _cut(120)] = Field(default="", max_length=120)
 
 
+class Buy(BaseModel):
+    """The character buys something: price and thing in one change (decision 335)."""
+
+    model_config = _STRICT
+    type: Literal["buy"] = "buy"
+    item: Annotated[str, _cut(60)] = Field(min_length=1, max_length=60)
+    quantity: int = Field(default=1, ge=1, le=100)
+    amount: Price = Field(gt=0, le=1_000_000)  # the price of all of it
+    seller: str | None = Field(default=None, max_length=80)
+
+
 class SentenceChange(BaseModel):
     """The watch of the town here sentences the character (decision 298)."""
 
@@ -309,9 +350,9 @@ class DeedChange(BaseModel):
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
-          | ConditionChange | StateChange | DeedChange | BorrowChange | SentenceChange)
+          | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
-        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange,
+        MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange, Buy,
         SentenceChange)  # become game turns with consequences
 
 
@@ -347,7 +388,7 @@ class RollProposal(BaseModel):
     loss: bool = False
     formula: str | None = Field(default=None, max_length=60)  # a formula cast with an effect skill (decision 255)
     # decision 298: what is at stake is worth what it is worth (measured: a stolen honey cake came out at a Gulden)
-    worth: Money = Field(default=0, ge=0, le=1_000_000)
+    worth: Annotated[int, BeforeValidator(_worth)] = Field(default=0, ge=0, le=1_000_000)
 
 
 class Suggestion(BaseModel):
@@ -356,13 +397,58 @@ class Suggestion(BaseModel):
     text: str = Field(min_length=1, max_length=120)
 
 
+def _usable_ideas(value):
+    """Nobody sees the ideas any more (decision 300): one that does not fit is dropped, it never costs a second call."""
+    kept = []
+    for one in value if isinstance(value, (list, tuple)) else ():
+        try:
+            kept.append(Suggestion.model_validate(one))
+        except ValidationError:
+            continue
+    return tuple(kept[:3])
+
+
+class Answer(BaseModel):
+    """What the one spoken to says, decided before the story is written (decision 324)."""
+
+    model_config = _STRICT
+    who: str = Field(min_length=1, max_length=80)
+    words: str = Field(max_length=400)
+
+
+def _usable_answer(value):
+    """An answer that cannot be read is no reason to lose the turn."""
+    try:
+        return Answer.model_validate(value) if value else None
+    except ValidationError:
+        return None
+
+
 class StoryReply(BaseModel):
     model_config = _STRICT
     # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
     text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
     changes: Annotated[tuple[Change, ...], FirstChanges] = Field(default=(), max_length=MAX_CHANGES)
     roll: RollProposal | None = None
-    ideas: tuple[Suggestion, ...] = Field(default=(), max_length=3)
+    # not in the schema a provider gets: small models wrote ideas nobody sees, before the story (decision 321)
+    ideas: SkipJsonSchema[Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)]] = Field(default=(), max_length=3)
+
+    answer: SkipJsonSchema[Annotated[Answer | None, BeforeValidator(_usable_answer)]] = None  # asked for by `speaks`
+
+    @model_validator(mode="before")
+    @classmethod
+    def _story_as_key(cls, data):
+        """Measured with a small model: "text": [[null]] with the story behind it as the name of a field, because the
+        speaker's mark came before the quotation mark (decision 319). The story is taken from where it stands."""
+        if isinstance(data, dict) and not isinstance(data.get("text"), str):
+            strays = [key for key in data if key not in cls.model_fields]
+            if any(len(key) > 100 for key in strays) or any(isinstance(data[key], str) and len(data[key]) > 100 for key in strays):
+                told = [part for key in strays for part in (key, data[key]) if isinstance(part, str) and part.strip()]
+                text = "\n".join(re.sub(r"\s{2,}", " ", part) for part in told if re.search(r"[.!?…“”]", part))
+                end = max(text.rfind(mark, 0, MAX_TEXT) for mark in (". ", "! ", "? ", "“", "\n"))
+                text = text if len(text) <= MAX_TEXT else text[: end + 1 if end > MIN_TEXT else MAX_TEXT]
+                return {k: v for k, v in data.items() if k not in strays} | {"text": text}
+        return data
 
     @model_validator(mode="after")
     def _one_script(self) -> "StoryReply":
@@ -383,7 +469,8 @@ class MagicReply(StoryReply):
 
 
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
-                  kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False) -> TypeAdapter:
+                  kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
+                  speaks: bool = False) -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
     places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field."""
     members = []
@@ -400,6 +487,8 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
         fields["roll"] = (proposal | None, None)
     else:
         fields["roll"] = (None, None)
+    if speaks:  # in the schema it must be there; a reply without it still counts
+        fields["answer"] = (Annotated[Answer | None, BeforeValidator(_usable_answer), WithJsonSchema(Answer.model_json_schema())], None)
     base = MagicReply if roll and must_roll else StoryReply
     return TypeAdapter(create_model("StoryReply", __base__=base, **fields))
 

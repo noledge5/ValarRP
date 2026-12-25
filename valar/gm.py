@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, night, own_story, places, queries, recall, rules, schedule, vectors
+from valar import apply, context, days, night, own_story, places, queries, recall, rules, schedule, speech, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -43,6 +43,8 @@ from valar.models import (
     Gather,
     Gain,
     GiveItem,
+    BorrowMoney,
+    BuyItem,
     GiveMoney,
     IntroduceNpc,
     JoinCircle,
@@ -293,6 +295,7 @@ class _Memory:
     lasting: list[str] = field(default_factory=list)
     last_narration: str = ""
     first_verbatim: int | None = None  # the oldest exchange in the history, word for word (decision 283)
+    story: str = ""  # what lies before those days, retold (decision 315)
     recalled: list[str] = field(default_factory=list)  # older moments the input touches (decision 283)
 
 
@@ -327,16 +330,52 @@ class GameMaster:
 
     # --- Einstieg ---
 
+    # decision 311: what the player need not wait for (the own questline, a secret, the day summary, the night, new
+    # vectors). None: done before the reply returns, as before. A list: the jobs are left in it for `catch_up`, which
+    # the web server runs beside the player's reading, before the next turn may begin.
+    later: list[tuple[str, tuple]] | None = None  # (method, its arguments): another game master may do them
+
+    def _aside(self, job: str, *args) -> None:
+        if self.later is None:
+            getattr(self, job)(*args)
+        else:
+            self.later.append((job, args))
+
+    def catch_up(self) -> None:
+        """Does what was left for later, in order. One failed job costs only itself: each is tried again by a later
+        turn, as when its model call fails (decisions 239, 264, 285, 295)."""
+        jobs, self.later = self.later or [], None
+        for job, args in jobs:
+            try:
+                getattr(self, job)(*args)
+            except Exception:
+                traceback.print_exc()
+        self._sync_vectors()
+
+    def _sync_vectors(self) -> None:
+        """Embeds what the turn added, so the next turn only has to embed the player's words (decision 311)."""
+        embedder = self._vectors()
+        if embedder is None:
+            return
+        try:
+            vectors.sync(self.conn, embedder, self.campaign_id)
+        except vectors.EmbedError:
+            pass
+
     def play(self, request_id: str, player_input: str) -> GmResult:
         """Ein freier Zug. Fehler in Aufruf A (ModelError) ändern nichts; scheitert B, steht die Aktion."""
-        self._own_story()
+        self._aside("_own_story")
         day = self._status().clock.day
         result = self._play(request_id, player_input)
-        if not result.replayed and result.narration is not None:  # decision 251: not after a failed narration
-            self._give_secret(request_id)
-        if not result.replayed:
-            self._end_of_day(day)
+        self._after_turn(request_id, day, result)
         return result
+
+    def _after_turn(self, request_id: str, day: int, result: GmResult) -> None:
+        if result.replayed:
+            return
+        if result.narration is not None:  # decision 251: not after a failed narration
+            self._aside("_give_secret", request_id)
+        self._aside("_end_of_day", day)
 
     def _end_of_day(self, day: int) -> None:
         """When a new day has begun, the one before is summed up (decision 264). A failed summary costs nothing: the
@@ -345,6 +384,7 @@ class GameMaster:
             return
         try:
             days.summarize(self.conn, self.client, self.campaign_id, self.player_id, day)
+            days.retell(self.conn, self.client, self.campaign_id, self.player_id)  # decision 315
         except ModelError:
             pass
         self._night()
@@ -363,7 +403,7 @@ class GameMaster:
             except RequestIdConflict:
                 continue
 
-    def _vector_hits(self, text: str) -> list[int] | None:
+    def _vector_hits(self, text: str) -> dict[int, int] | None:
         """Decision 288: the records closest in meaning to the input, after embedding what is new; None without
         vectors (no key, an error), and recall goes on with words alone. Asked once per input."""
         if text == OPENING_INPUT or not text.strip():
@@ -371,17 +411,22 @@ class GameMaster:
         cached = getattr(self, "_vector_cache", None)
         if cached is not None and cached[0] == text:
             return cached[1]
-        if not hasattr(self, "_embedder"):
-            self._embedder = vectors.embedder_for(self.client)
         hits = None
-        if self._embedder is not None:
+        if self._vectors() is not None:
             try:
-                vectors.sync(self.conn, self._embedder, self.campaign_id)
+                # a long backlog (an older save) is embedded beside the reading, not before the turn (decision 311)
+                vectors.sync(self.conn, self._embedder, self.campaign_id,
+                             vectors.PER_TURN if self.later is None else vectors.BATCH)
                 hits = vectors.rank(self.conn, self._embedder, self.campaign_id, self.player_id, text)
             except vectors.EmbedError:
                 hits = None
         self._vector_cache = (text, hits)
         return hits
+
+    def _vectors(self) -> vectors.Embedder | None:
+        if not hasattr(self, "_embedder"):
+            self._embedder = vectors.embedder_for(self.client)
+        return self._embedder
 
     def _own_story(self) -> None:
         """Decision 285: the character's own questline, written once; if the model fails, play goes on without it."""
@@ -393,10 +438,7 @@ class GameMaster:
         """Der Spieler trägt seinen W20 ein; ohne Aufruf A. Ein abgelehnter Wurf wird nicht erzählt."""
         day = self._status().clock.day
         result = self._roll(request_id, value)
-        if not result.replayed and result.narration is not None:
-            self._give_secret(request_id)
-        if not result.replayed:
-            self._end_of_day(day)
+        self._after_turn(request_id, day, result)
         return result
 
     def _give_secret(self, request_id: str) -> None:
@@ -795,14 +837,15 @@ class GameMaster:
             (self.campaign_id, self.player_id),
         ).fetchall()
         rows = [row for row in rows if row["request_id"] != exclude]
-        memory = _Memory(days=summed.days, lasting=summed.lasting)
+        memory = _Memory(days=summed.days, lasting=summed.lasting, story=summed.story)
         remaining, verbatim = HISTORY_BUDGET, 0
         older = []
         for index, row in enumerate(rows):
             if row["narration"] is None:
                 older.append(row)
                 continue
-            entry = f"Player: {row['player_input']}\nGame master: {row['narration']}"
+            # an older story teaches no bad form of speech (decision 312)
+            entry = f"Player: {row['player_input']}\nGame master: {speech.tidy(row['narration'])}"
             if row["corrections"]:  # decision 252: what did not happen stays next to the story that claimed it
                 entry += "\nCorrections (did not happen): " + " / ".join(row["corrections"].splitlines())
             if verbatim < HISTORY_EXCHANGES and context.estimate_tokens(entry) <= remaining:
@@ -882,6 +925,8 @@ class GameMaster:
         parts = []
         if memory.lasting:
             parts += ["# What stays with the character", *(f"- {line}" for line in memory.lasting), ""]
+        if memory.story:  # decision 315
+            parts += ["# The story so far, in short", memory.story, ""]
         if memory.days:
             parts += ["# Earlier days", *(f"- {line}" for line in memory.days), ""]
         if memory.chronicle:
@@ -1150,6 +1195,12 @@ class GameMaster:
                 return f"{npcs.get(action.npc_id, action.npc_id)} {'dies' if action.how == 'dead' else 'vanishes'}: {action.why}"
             case Appoint():  # decision 265
                 return f"appointment on day {action.day}, {action.start // 60:02d}:{action.start % 60:02d}: {action.what}"
+            case GiveMoney():
+                return f"pay {rules.format_money(action.pennies)}"
+            case BuyItem():  # decision 335
+                return f"buy {action.item} for {rules.format_money(action.pennies)}"
+            case BorrowMoney():  # decision 320
+                return f"borrow {rules.format_money(action.pennies)} from {npcs.get(action.npc_id, action.npc_id)}"
             case LearnFormula():  # decision 255
                 formula = rules.FORMULAS.get(action.formula_id)
                 return f"learn the formula {formula.name if formula else action.formula_id}"

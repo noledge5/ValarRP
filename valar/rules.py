@@ -350,10 +350,10 @@ def exhaustion(debt: int, awake_since: int, now: int) -> int:
     return min(MAX_STAGE, debt + sum(1 for limit in EXHAUSTION_HOURS if hours >= limit))
 
 
-def sleep_minutes(game_minutes: int, start_minute_of_day: int) -> int:
-    """Schlafen bis zum nächsten Morgen um 6 Uhr, höchstens 12 Stunden, mindestens 1 Minute."""
+def sleep_minutes(game_minutes: int, start_minute_of_day: int, wake: int = WAKE_MINUTE_OF_DAY) -> int:
+    """Schlafen bis zum nächsten Morgen um 6 Uhr (oder `wake`), höchstens 12 Stunden, mindestens 1 Minute."""
     _, minute = clock(game_minutes, start_minute_of_day)
-    until_morning = (WAKE_MINUTE_OF_DAY - minute) % MINUTES_PER_DAY or MINUTES_PER_DAY
+    until_morning = (wake - minute) % MINUTES_PER_DAY or MINUTES_PER_DAY
     return max(1, min(until_morning, MAX_SLEEP_MINUTES))
 
 

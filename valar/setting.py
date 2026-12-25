@@ -231,7 +231,7 @@ GERMAN_FIELDS = {
         ("weekdays", "*"), ("start_kits", "*", "name"), ("start_kits", "*", "description"), ("families", "*", "name"),
         ("families", "*", "description"), ("titles", "*"), ("year", "terms", "*", "name"), ("year", "end_feast"),
         ("detention", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
-        ("timetable", "*", "what"), ("locations", "*", "description"), ("cast", "*", "title"),
+        ("timetable", "*", "what"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "title"),
         ("cast", "*", "description")),
 }
 TRANSLATED: dict[str, str] = {}  # English -> German, for what the game shows in German since the start
@@ -259,6 +259,20 @@ def in_german(data: Any, path: tuple[str, ...], table: dict[str, str]) -> Any:
 def german_table(folder: Path) -> dict[str, str]:
     path = folder / GERMAN_FILE
     return {str(k): str(v) for k, v in (_read(path) or {}).items()} if path.is_file() else {}
+
+
+WORDS_FILE = "german_words.yaml"
+
+
+@cache
+def german_words(kind: str, name: str | None = None) -> dict[str, tuple[str, ...]]:
+    """German words for what the storyteller reads in English (decision 310): kind "threads", "wiki" or "places", key -> words.
+    Empty in an English game."""
+    if SETTING.rules.language != "German":
+        return {}
+    path = SETTINGS_DIR / (name or SETTING.name) / WORDS_FILE
+    data = (_read(path) or {}).get(kind) or {} if path.is_file() else {}
+    return {str(key): tuple(str(word) for word in words) for key, words in data.items()}
 
 
 def own_data_dir() -> Path | None:
@@ -340,3 +354,10 @@ def builtin_data(file_name: str, name: str | None = None) -> str:
 SETTING = load()
 BUILTIN_LANGUAGE = (_read(SETTINGS_DIR / SETTING.name / "rules.yaml") or {}).get("language", "English")
 CHOSEN_LANGUAGE = BUILTIN_LANGUAGE  # the engine room's knob points here; the language itself applies at the start
+
+
+def in_language(prompt: str) -> str:
+    """A helper call's prompt with the game's language in it. "The language of the days" was not enough: 3 of 17 day
+    summaries of a German game came in English, and the German words of the recall found nothing in them (decision 327)."""
+    language = SETTING.rules.language
+    return prompt if language == "English" else f"{prompt}\nWrite every text in {language}; names stay as they are."

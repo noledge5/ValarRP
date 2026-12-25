@@ -1047,3 +1047,286 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        click shows the picture large over the page, a click or Escape closes it; without JavaScript the link opens it.
      - New pictures are kept larger so they hold up when shown large: portraits 768 px, places 1024 px wide. Older
        ones stay as they are until painted again.
+
+310. **The code understands German words** (the author plays in German: "Teste und verbesser alles … Immersiv,
+     persistent, realistisch"). Completes 305, 307 and 308. Measured: every pattern with which the code reads the
+     player's words was English, so in a German game the rules of 254, 256, 258, 289 and 299 were silently off; and
+     formulas whose German names are everyday words (Ruhe, Schein, Finden) forced a roll on magic where nobody cast
+     anything ("Ich lasse sie in Ruhe": two invalid replies, 21 s instead of 3 s).
+     - `valar/said.py` answers for German sentences: a blow, a touch, an intimate one, magic, sleep, waiting, tomorrow,
+       bed, learning, the way to a lesson or past it, "nach der Stunde", days, names. Separable verbs count ("schlage
+       vor" is no blow), and a formula with an everyday name is cast only with a casting word. A German game asks these
+       beside the English patterns; the word lists of the engine room stay and count in both. An English game is
+       unchanged.
+     - `valar/settings/academy/german_words.yaml`: German words that bring a thread or a wiki page into the scene, in
+       any case and number. The threads and pages themselves stay English (308).
+     - People are found by whole words of their name ("Kehr" no longer stands in every "zurückkehren").
+
+311. **Nobody waits for what they do not read** (the author: "100x schneller"). Changes 272 and 285.
+     - On OpenRouter, models that think are asked not to, or to think little, while the player waits
+       (`llm.TURN_THINKING`): DeepSeek off, Grok, GLM, Gemini, Qwen, Kimi, MiniMax and GPT-5 low. A model that refuses
+       the field is asked again without it, once per start. Measured on a turn of 7,800 tokens: DeepSeek v4.1 2.5 to
+       4 s instead of 8 to 14 s, GLM 1 to 3 s instead of 6 to 14 s; DeepSeek v4 no longer thinks for 15 to 30 s now
+       and then.
+     - The character's own questline, an NPC's secret, the day summary, the night and new vectors run after the reply,
+       in a thread that holds the lock of the turns: the next turn begins when they are done, so nothing is told
+       before the day is summed up. Measured: "Ich gehe ins Bett" answers after 4 s instead of 35 s. The first scene
+       no longer waits for the questline, and so cannot brush it yet. The command line and the tests do it all at once.
+
+312. **Speech stands in quotation marks.** Changes 306. Measured in German with DeepSeek: 2 of 7 marked lines had
+     quotation marks. The model took `[[Name]]` for a heading and copied its own bad form from the history.
+     - In a German game the rule for the marks shows German quotation marks, and one line beside the reply's form says
+       it again. Measured: DeepSeek v4 16 of 19, v4.1 36 of 36, Gemini Flash-Lite 9 of 9 with a clean history.
+     - The code tidies marks (`valar/speech.py`): one used as a heading moves to the spoken line that follows, and
+       short sentences before the narrator takes over get their quotation marks. The history of older saves is tidied
+       on its way to the model; the save keeps what was stored. While the story streams in, marks are hidden.
+
+313. **A blow is the die's, and a summons finds its place.**
+     - When the player's words strike or grope someone here, one line beside the task repeats that the die decides
+       (rules 14 and 15 of the prompt). Measured: of three punches two were told to the end without a roll and
+       one told its outcome before the roll; with the line the one punch tried was rolled, the run-up ending in time. Nothing is forced: against someone who cannot resist no roll is needed. "Him" and "her"
+       count when only one person is here.
+     - The night is given the names of the college's places. A summons to a place the world does not have ("Rector's
+       office") is to where that person is at that hour, instead of being dropped.
+
+314. **Recall finds German words.** Changes 288. The full-text index knows English stems only, and German hides its words in
+     compounds and forms.
+     - Fillers of German and the frame of a question ("Weißt du noch, wie …") are left out; a word is searched by its
+       beginning ("Kristallen" finds "Kristallkammer"); the ranking by meaning counts 1.5 instead of 0.5.
+     - Measured on 140 German scenes written by a model for the purpose (found within four hits; questions in the words of
+       the scene / in other words): before 103 / 58, now 124 / 101. Without vectors 85 / 32 before, 103 / 40 now. Other
+       embedding models gained too little to embed every save again.
+     - The player waits at most 4 s for the vector of their words, then words alone do. A backlog of an older save is
+       embedded beside the reading.
+
+315. **The story so far.** Completes 280. A prompt holds 700 tokens of day summaries and 400 of lasting facts; in a long
+     game the older days left it for good, and settled debts crowded out what still held.
+     - Once five day summaries lie outside the prompt, one call in the evening (`kapitel`, after the day summary) retells
+       the story so far with them in it, at most 220 words, and names at most twelve lasting facts that still hold. The
+       next one builds on it. New table `chapter`, schema 36. The day summaries stay; recall still finds them.
+     - A failed call costs nothing, the days wait for the next evening. The prompt keeps its size however long the game
+       goes on (tested over 100 days with replies made up for the test). Tried on one made-up German game of 19 days
+       with three small models: debts paid and wounds healed were dropped, bonds, enemies and secrets kept. One model
+       took the Circle's name for the character's, so the prompt now names the character. That fix has not been tried
+       with a model yet.
+     - The prompt is an item of the engine room ("The long memory").
+
+316. **German names for places, and a morning without curfew.** Found playing in German.
+     - `german_words.yaml` says what German speech calls a place ("Seetor", "Bibliothek", "Krankenflügel"). Before, such a
+       name was refused or grew a twin beside the written place. The words count only within two hours' way: "die Halle"
+       in a far town is not the Storm Hall. The places' own names stay as they are (305).
+     - Sleep ends when the curfew does (06:30, not 06:00): the way to breakfast was a stealth roll.
+     - The rolls the code opens itself (a lock, the patrol) speak the game's language.
+     - "comes along" is said more exactly to the model: sitting together is not walking together. Listening at a locked
+       door is no move. The outcome of a roll goes on from the run-up and never mentions the die.
+
+317. **Sleep by day is a nap.** Changes 258. Measured: "Ich gehe schlafen" at three in the afternoon was told as a whole
+     night, the code refused it, and the story went on in the morning while the clock stayed in the afternoon.
+     - When the player's own words mean sleep between waking and 17:00, the model is told the hour of waking (at most 90
+       minutes on, not past the next thing on the timetable) and tells a nap; the code lets that time pass. Sleep the
+       model proposes on its own by day stays refused.
+     - Ideas in a reply that do not fit are dropped (nobody sees them since 300) instead of failing the reply: one such
+       turn cost a second call.
+
+318. **Who sets out arrives.** Completes 254 and 258. Measured with DeepSeek v4 Flash and six ways of saying it: in 4 of 18
+     turns the story walked to the lake while the character stayed in the library, and the next turns were played at the
+     wrong place.
+     - When the player's own words set out for a known place near by ("Ich gehe zum See", "I walk to the library"; not
+       tomorrow, not "wenn", not in talk), the model is told that the code takes them there, and the code does it when the
+       reply forgets. Another move in the reply counts instead; a roll in the reply comes first. Measured: 18 of 18
+       arrived, one of them at a twin of the place, which is prevented now.
+     - After curfew the model is told that the way is the die's, so the story no longer arrives before the roll. A locked
+       place is left to the reply: whoever only looks at the door does not break in.
+
+319. **A small fault does not throw a story away.** Changes 252 and 297. Measured with Mistral Small, a small and cheap
+     model: 5 to 9 of 18 turns were lost because both tries were refused.
+     - The cause: the story opened with a speaker's mark set before the quotation mark, and the JSON broke. One sentence
+       in the task ("text" opens with narration) helps: 20 of 20 first replies valid instead of 17 of 20.
+     - Where the mark still comes first, the reply reads "text": [[true]], "the whole story": the story is put together
+       from the pieces behind it. A reply that goes on writing blanks is cut off.
+     - A text that is too long is cut (behind a whole sentence) without a second call; words behind the JSON are ignored;
+       a story found where a field's name belongs is taken from there. On the second try a broken end, an unknown field
+       or one broken change no longer costs the story. Without a story the reply stays invalid.
+
+320. **Story and state stay together with a small model too.** Completes 317 and 318. Found playing four days in German with
+     DeepSeek v4 Flash and Mistral Small.
+     - Whoever says they go to bed in the evening sleeps: the code walks them to their bed and lets the night pass when
+       the reply forgets it. Away from the college they sleep where they are. Mistral had told the night and gone on at
+       breakfast while the clock stood at six in the evening.
+     - A move that ends on the way to the place the player named is taken for the way there.
+     - When the player's words are about money, the model is told what the character and the people here have. Someone who
+       has less than asked lends what they have, and the page says so; before, the story lent five Groschen and the code
+       refused the loan. Nobody with an empty purse lends anything.
+     - Refusals are told in German in a German game (before: "borrow_money (… does not have that much to lend)").
+     - Leftovers of broken JSON at the start of a story are removed.
+
+321. **The cast has money, and a coin is the coin that was named.** Changes 297.
+     - 18 of the 21 people of the first cast had no money at all, so there was nothing to borrow, win or steal. Each has a
+       purse that fits them now (a baker's son 6 Groschen, the rector 15 Gulden). At the start of a week everyone of the
+       cast has at least that much again, in older saves too.
+     - A bare number in the reply counts in the coin the player named: "5 Groschen" came back as 5, which is 5 Pfennig.
+     - "Ich gehe frühstücken" goes to breakfast like "zum Frühstück".
+     - The ideas nobody sees (300) are no longer in the schema a provider gets. Small models wrote them, and the player
+       waited for it. With this and 319, Mistral Small gave 31 of 32 turns.
+
+322. **Whoever is sought is met where they are.** Completes 318. Measured: "Ich suche Wendel und zahle ihm die 5 Groschen
+     zurück" was played in a kitchen the story made up; the money left the purse, was paid to nobody, and the debt stood.
+     - When the player's own words go to find someone the game knows ("Ich suche Wendel", "I look for Ida"), the code takes
+       the character to where that person is at this hour, within two hours' way, and tells the model so.
+     - A payment to "nobody" goes to the one person here the player's words name.
+     - The form for a loan no longer shows interest nobody spoke of (an example of 6 for 5 Groschen was copied).
+
+323. **No sentence of the last turns comes back word for word.** Measured in the four-day play: a model opened the walk to the
+     lake with last night's "Du stehst auf und schiebst die Holzbank zurück", another told five of eight sentences of the
+     lake again on the way to bed.
+     - The code cuts sentences of narration (from 30 characters) that stand word for word in the turns the model was shown,
+       and in an outcome those of its run-up. Speech stays: people may say a thing twice. When less than 80 characters
+       would be left, the story stays as it is.
+     - "[[Ida Kessler]]s Finger" is a genitive, not a speaker.
+
+324. **Whoever is asked answers in the same turn.** Measured: in 8 to 11 of 40 turns that asked or told someone something,
+     the story ended before the person spoke, and the player had to ask again. Saying so in the task changed little (9 of 40).
+     - When the player's words speak to someone, the reply has one more field in front of the story: who answers, and their
+       words. The model settles that first. Where the story then stops before it, the code sets the words behind it, with
+       the speaker's mark. An empty answer means the person stays silent. With it 39 of 40 turns had an answer (DeepSeek v4
+       Flash and Mistral Small, five German questions; the one left was an invalid reply).
+     - With a roll the story still ends before the answer.
+     - "Ich gehe ins Bett" by day walks to the bed and lets the nap pass even when the reply forgets it (completes 317).
+     - A marked name in the middle of a sentence ("Drinnen sitzt [[Ida Kessler]] am Tisch") is no speaker.
+     - The code's own notes (descriptions) are no longer part of the schema a provider gets.
+     - Tried in a play of nine days: after a week Ida still knew the sister's name, her illness and the promised moonstone,
+       and Wendel his five Groschen and the day they are due (DeepSeek v4 Flash).
+
+325. **A missing story is asked for alone, and four things a play of the school showed.**
+     - Mistral Small still left the story out of about one reply in four ("text": [[true]]), often twice in a row; 2 of 14
+       turns were lost. When everything but the story is there, the second call asks for the story alone, as plain text
+       without JSON, and the code joins it to the first reply's changes and roll. It streams like any other story.
+     - A playful tap is no assault ("Ich schlage Rosamund spielerisch gegen die Schulter" cost 20 points and a demerit). In
+       the face, with a fist or at an intimate place it stays one, however playful.
+     - Early to bed no longer wakes into the curfew: the twelve hours of sleep run on to its end (completes 316).
+     - Whoever listens at a locked door or looks at it stands before it; nothing is rolled for that. To pick or open it is the
+       lock's roll as before. (Changes 316, where the code left the walk to the reply.)
+     - An answer (324) is not set in when the person already speaks without a mark. Two refusals were still half English.
+
+326. **What a roll wins counts in the coin that was named, and a roll for a loan wins no money.** Measured on the bench: the
+     die decided about three Groschen, and success would have "found" 3 Pfennig with nothing owed.
+     - A bare number at stake takes the coin of the player's words or the roll's reason, in figures or in words (completes
+       321, where only figures counted).
+     - When the words are about lending, success wins nothing by itself: the loan is made in the outcome, with its debt (297).
+
+327. **The helpers write in the game's language, and the page is German to the end.** Completes 307 and 320. Seen in the
+     browser with real saves.
+     - 3 of 17 day summaries of German games were English, although the days were German. German recall finds nothing in
+       them, and the diary showed them. The calls for the day, the chapter, the night and the own story now name the
+       language, and the day's call the character ("Der Spieler" before). Tried on five saves with DeepSeek v4 Flash and
+       Mistral Small: 20 of 20 in German, with the name.
+     - The timetable ("with", "teaches", "Next", the curfew), "Wealth", "Ruled by", "Now: Day 7" and what the code writes
+       into talk and bonds (points lost, a detention, waited in vain) are German where the player reads them. What the
+       model gets of the state stays English.
+     - On a phone the header and the buttons "Handlung", "Rede", "Notiz" no longer break inside a word.
+     - What follows a speaker's mark behind a colon is speech ("und sagt: [[Casimir]]Du suchst mich?" showed the name and the
+       words run together).
+
+328. **Who arrives is told who is there.** Completes 318 and 322.
+     - The turn that walked somewhere named the place and not the people there, so the model guessed. Ten walks at ten
+       hours with Mistral Small: in one of ten someone stood who was really there; in five only people from the place
+       just left, or from elsewhere, spoke. Now the task names those the timetable has there on arrival, with a line on
+       each (at most six; first those the character knows, then their own Circle), who walks along, and that no other
+       named person is there. The same ten walks: the people of the place in nine of ten with Mistral Small and with
+       DeepSeek v4 Flash (the tenth is the empty shore). Someone from elsewhere still spoke in two of twenty, both
+       with Mistral.
+     - In a full hall the others are named as "further off", because Mistral greeted thirteen people in one arrival.
+       This last wording has not been tried with a model yet.
+     - Whoever is looked for is met where they are when the character gets there, not where they were on leaving.
+     - "In den Gemeinschaftsraum", "in mein Zimmer" without a Circle's name is the character's own.
+     - After curfew the way is the patrol's (256); there the task stays silent on who is at the other end.
+
+329. **Nonsense breaks nothing.** 1,200 turns of random German input against random and broken replies (no model, no
+     cost): no crash, no negative money, nobody in a place that does not exist; the only turns lost were those whose replies
+     held no story at all. A small version runs with the German tests. Mended on the way: half a speaker's mark ("[[")
+     no longer shows in the story, and an error while a turn is being answered always frees the lock of the turns.
+
+330. **The better model of meaning for recall.** Changes 288 and 314. The default is `openai/text-embedding-3-large` at the same
+     512 dimensions, so a save grows no faster and a turn takes no longer.
+     - Measured with the whole recall (words and meaning, four hits) on 155 German scenes among 340 real ones: asked in the
+       words of the scene 128 before, 136 now; asked in other words 81 before, 108 now. 314 had found the gain too small
+       for embedding every save again; hidden among other scenes it is not.
+     - Direct questions are found among 1,200 scenes 15 of 15 times, in at most 5 ms beside the request for the vector.
+     - It costs about 8 cents per 1,000 turns instead of 1. An older save is embedded again beside the reading, 256 records
+       a turn; until then words find what has no vector yet. Vectors of another model are dropped. An `[embedding]` section
+       in the model settings still wins.
+
+331. **A scene is remembered by its moment.** Changes 288. A long record is embedded in pieces of a few sentences (with what
+     the player did before each), and what comes back is the piece that was meant with what stands around it, up to 750
+     characters; before, a hit by meaning alone brought the beginning of its story. Recalled lines may take 600 tokens (350).
+     - Measured on the 155 German scenes of 330, each now standing somewhere inside a real narration. Found, asked in the
+       words of the scene / in other words: 106 / 58 before, 120 / 90 now. At least half of the moment stands in the prompt:
+       41 / 22 before, 111 / 82 now. A turn sends about 270 tokens more, 3 percent.
+     - Schema 37: the table of vectors is made anew; vectors come from the texts, so nothing is lost. A save opened with this
+       version cannot go back to an older one.
+
+332. **A lesson or meal the player goes to names who is there.** Extends 328 to the timetable (258, 265): the task names the
+     teacher first, then those the character knows and their own Circle. The same rule as 328, not measured apart.
+     - The web app was stormed without a model: 2,169 posts to every form with scripts, over-long and broken text, every
+       page and link after it. No server error, no script got through, no key showed, foreign hosts and origins stayed out,
+       no path left the vault.
+
+333. **A turn asked again keeps its hints.** When a model twice leaves out the roll for magic, the turn is asked for again
+     without that rule (256). That second task knew only the timetable; now it carries every hint of the turn: where the
+     words set out for, who is there, who answers, what people have in their purses.
+
+334. **Found where they stand, and paid.** A played week of 28 inputs with two models (nothing lost, about 5 seconds a turn)
+     showed what tests had not. Extends 316, 322 and 325:
+     - Whoever the player looks for and who stands beside them is met there. The task said nothing, so both models walked
+       off and paid Wendel's three Groschen to an empty hall; the debt stood on.
+     - Money the player's own words pay back is paid to the lender when the reply forgets it. Not for a promise, a
+       condition or words in quotes. Money for someone who is elsewhere stays in the purse, with a correction line.
+     - A written place under a longer name ("Alter Flügel (zugemauert)") is that place and grows no second one without its
+       lock.
+     - Who only listens at a locked door rolls for no lock.
+
+335. **Buying, and four more gaps of the played week.** Nothing in the game could buy: money went by `pay`, and a thing came
+     only from someone the game knew. Extends 252, 258, 265 and 297:
+     - `buy` (item, quantity, whole price, seller): the money goes and the thing is in the pack, both or neither. No roll,
+       no `pay` beside it. A known ware costs at least its value. A price without a coin is meant in the everyday coin
+       (Groschen), unless the story names the smallest one. Counts in words are read ("zwei Groschen").
+     - The ferry is paid once: the code charged it and the reply paid it again.
+     - "I go to class" means the next lesson of the day: the code waits for its bell.
+     - Whoever asks someone for a later meeting: the task asks for the appointment if they agree. The same meeting said
+       again is kept once.
+     - Who is quits with a lender is not paid again for asking so. The one looked for is met where they are, not in a room
+       the reply made up. A speaker's mark behind the words goes before them.
+     - Tried with two models, five times each, before the last touches: to class 10 of 10 at the bell; the meeting kept
+       wherever Mistral's Lene agreed and twice of three with DeepSeek; a thing bought and in the pack in 12 of 20 turns,
+       the rest mostly sellers who asked back or did not have it.
+     - Tried and dropped: a line that asks for another beginning than the last three stories. Repeated runs of four words
+       went from 6.6 to 5.6 percent in twenty turns with Mistral, too little to tell from chance.
+
+336. **What the player's words say is what happens.** A third played week with two models (curfew, duel, theft, gifts,
+     memory) showed what the reply still decided instead of the words. Extends 256, 268, 297, 318, 322, 334 and 335:
+     - Whoever is spoken to, touched or robbed by name and is elsewhere, but within fifteen minutes: the character goes
+       to them first. Further away, in a lesson or behind the curfew: the task says they are not here and do not turn up.
+       A roll against someone sought is made where they are, not in a passage the reply made up.
+     - "I wait until 22:00 and …": the code lets the hours pass before the story is told, so the curfew, the lessons and
+       who is where are those of that hour. If the story then fails, the same input does not wait twice, and it can be
+       taken back.
+     - What the die decides has not happened yet: in a reply with a roll, `receive`, `deed` and `bond` are dropped, and so
+       is a thing handed over that the player's words do not name. A roll's win is paid once.
+     - A challenge to a duel needs no roll. Whoever walks away ends the duel; after the first exchange that is a defeat.
+     - "I buy two honey sweets", a seller names the price, and the reply stops there: up to two Groschen the code settles
+       it (German play only). A dearer thing is left for the player to agree to.
+     - A stake that is not a number counts as none and no longer fails the reply.
+
+337. **Three gaps the second look at that week left.** Extends 265, 268 and 336. Whether a theft works the die decides: the
+     task says so when the player's words steal (once a purse was simply gone, without a roll and without its coins). A
+     meeting at a place nobody knows ("Shore Path") is where the player's words set it, if they name one known place. A
+     duel agreed in one place and fought in another takes the rival along.
+
+338. **Gifts leave the pack, a duel holds together.** 43 more turns with two models, none lost. Extends 256, 268, 334 and 336:
+     - The player's words give someone a thing of the pack and the reply forgot it (three of three plays): the code hands it
+       over, unless the story tells a refusal (German play only). Nothing is handed to someone who is elsewhere.
+     - The points the patrol took are not taken again by the prefect who tells of it.
+     - A duel is left only by the player's own words, or when an hour passes at once. Where the story moves the fight, the
+       rival comes along, and no lesson calls the rival away. Yielding when no duel is on is no news.
+     - Tried and dropped: a line asking that the story never open with a speaker's mark. Mistral Small still wrote an empty
+       list instead of the story in 5 of 29 calls, against 16 of 81 before; the second request (325) stays what saves them.

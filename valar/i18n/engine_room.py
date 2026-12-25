@@ -174,6 +174,9 @@ DE: dict[str, str] = {
     "The system prompt that writes one hidden questline for the character from their sheet and background.":
         ("Der Systemprompt, der aus Bogen und Hintergrund der Figur einen verborgenen Handlungsstrang für sie "
          "schreibt."),
+    "The long memory": "Das lange Gedächtnis",
+    "The system prompt that retells the story so far once the older days no longer fit into a turn, and says which lasting facts still hold.":
+        "Der System-Prompt, der die bisherige Geschichte neu erzählt, sobald die älteren Tage nicht mehr in einen Zug passen, und sagt, welche bleibenden Fakten noch gelten.",
     "The diary": "Das Tagebuch",
     "The system prompt that sums up a finished day for the memory of later turns.":
         "Der Systemprompt, der einen abgeschlossenen Tag für das Gedächtnis späterer Züge zusammenfasst.",

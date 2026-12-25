@@ -48,7 +48,7 @@ from valar.models import (
 )
 from valar.resolve import campaign_wiki
 from valar.turns import submit_turn
-from valar.ui import u
+from valar.ui import status_line, u
 from valar.wiki import Wiki, default_wiki, plain_text
 
 CAMPAIGN = "kampagne-1"
@@ -573,7 +573,7 @@ class Session:
             self.say("  " + u("none"))
         if seen.regions:
             landscapes = [u("Landscape: {names}", names=", ".join(seen.landscapes))] if seen.landscapes else []
-            self.say(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))
+            self.say(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *map(status_line, seen.standing)]))
         for text in seen.known_here:
             self.say("  " + u("You know: {fact}", fact=text))
         if seen.things:
@@ -652,7 +652,7 @@ class Session:
         if status.circle:
             self.say(u("Circle: {name}", name=status.circle))
         for line in status.agenda:
-            self.say(line)
+            self.say(status_line(line))
         if status.cup:  # decision 256
             self.say(u("Circle Cup: {standings}", standings=" · ".join(f"{name} {points}" for name, points in status.cup)))
         if status.magic is not None:  # decision 255
