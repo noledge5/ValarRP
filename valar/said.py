@@ -345,7 +345,7 @@ NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
 # --- the way to a place (decision 318) ---
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
-            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|treffe|will|möchte)\b")
+            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|reise?|treffe|will|möchte)\b")
 _LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
 _WHEN = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor)\b")
 _IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
@@ -407,6 +407,9 @@ def addresses(name: str, plain: str) -> bool:
     return False
 
 
+MIDNIGHT = _rx(r"\b(?:warte?|bleibe?|ruhe)\b[^.!?;]*?\b(?:bis|auf)\s+(?:gegen\s+|zur?\s+)?mitternacht\b")
+STAKES = _rx(r"\b(?:bestech\w*|bestich\w*|schmier\w*|wette\w*|verwette\w*|einsatz|karten|würfeln?|würfele?|glücksspiel\w*|feilsch\w*"
+             r"|handeln|handele?|kaufen?|verkaufen?)\b")
 WAIT_UNTIL = _rx(r"\b(?:warte?|bleibe?|ruhe)\b[^.!?;]*?\bbis\s+(?:um\s+|gegen\s+)?(\d{1,2}|zwölf|elf|zehn|neun|acht|sieben|sechs|fünf|vier|drei"
                   r"|zwei|eins|ein)(?::(\d\d))?\s*uhr\b(?:\s*(\d\d)\b)?")
 

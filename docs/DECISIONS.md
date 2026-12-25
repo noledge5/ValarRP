@@ -1354,3 +1354,19 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        notes of the vault renamed unless the author gave the name. A save takes the new names when the program starts.
      - "Die Rektorin" alone means her. "Mutter" or "Bruder" alone means nobody of the cast: that is the player's own.
      - A person is also found by title and last name ("Bruder Hartig").
+
+341. **What the story tells and what the game keeps stay the same.** 54 turns with two models on new ground (violence, lies,
+     the impossible, travel, trade), none lost; these were plain faults. Extends 256, 258, 289, 298, 316 and 336:
+     - A failed roll costs coins only where coins are in play: something to win, or money, a bet, a bribe or a trade in the
+       words. A missed stab had paid its victim 15 Pfennig, another one the whole purse. A blow never costs coins.
+     - Whoever cannot pay the ferry or the toll is told so before the story begins. The code had promised the arrival, the
+       story landed across the lake, and the character still stood in the library for the next five turns.
+     - Away from the college the character sleeps where they are, whatever the reply proposes. From a room at the inn the
+       code had taken them home over the lake, ferry fare included.
+     - "Ich warte bis Mitternacht" waits until midnight, by the player's words or the reply's "00:00". With another place in
+       the same words they go there first.
+     - A move that describes a new place but names a known one nobody speaks of is a mix-up of fields: the new place under
+       "near" is meant (the inn, not the watch house), or no move at all. A stab in the hall had moved the character to the
+       court, and points, bonds and the injury were lost with it.
+     - "Die Hand des Charakters" becomes "deine Hand", where no verb has to change.
+     - From now on the author is asked before anything that changes how the game feels or tells (their word).

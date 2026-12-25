@@ -39,6 +39,24 @@ def tidy(text: str, opening: str = OPENING, closing: str = CLOSING) -> str:
     return "\n".join(_paragraph(line, opening, closing) for line in text.split("\n"))
 
 
+_YOURS = {"die": "deine", "das": "dein", "den": "deinen", "dem": "deinem"}  # "der" may be either gender's: left alone
+
+
+def as_you(text: str) -> str:
+    """German: the player is "du", also where a small model wrote "der Charakter" as its instructions do (measured in 3
+    of 14 turns of a fight: "die Hand des Charakters", "sieht den Charakter an", decision 341). Only what can be put
+    right without touching a verb; "der Charakter eines Menschen" and what someone says out loud stay."""
+    def narrated(part: str) -> str:
+        part = re.sub(r"\b([Dd]ie|[Dd]as|[Dd]en|[Dd]em) ([A-ZÄÖÜ][\wäöüß]+) des Charakters\b",
+                      lambda m: (_YOURS[m[1].lower()].capitalize() if m[1][0] == "D" else _YOURS[m[1]]) + f" {m[2]}", part)
+        for case, you in (("den", "dich"), ("dem", "dir")):
+            part = re.sub(rf"\b{case} Charakter\b(?!\s+(?:de[rs]|dieser|dieses|eine[rs]|seine[rs]|ihre[rs]|von|nach)\b)", you, part)
+        return part
+
+    parts = re.split(r"([„“][^„“”]*[“”])", text)
+    return "".join(part if at % 2 else narrated(part) for at, part in enumerate(parts))
+
+
 def _paragraph(line: str, opening: str, closing: str) -> str:
     out, pos = [], 0
     while (found := _HEADING.search(line, pos)) is not None:
