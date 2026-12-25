@@ -114,6 +114,7 @@ DE: dict[str, str] = {
     "very hard": "sehr schwer",
     "extreme": "extrem",
     "legendary": "legendär",
+    "Pick up": "Aufheben",
     "sums up the day": "fasst den Tag zusammen",
     "keeps the long memory": "pflegt das lange Gedächtnis",
     "writes your own storyline": "schreibt deinen eigenen Handlungsfaden",

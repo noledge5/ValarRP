@@ -90,6 +90,7 @@ from valar.models import (
     KeepLore,
     BorrowMoney,
     BuyItem,
+    PickUp,
     NoteCondition,
     NoteDeed,
     NoteState,
@@ -358,6 +359,19 @@ CHALLENGE = ("The player's words challenge someone to a formal duel. That needs 
              " are. If they accept, propose duel with them, and the next turns are the duel.")
 STEALING = ("The player's words steal. Whether it works the die decides: propose the roll (win: money or item, source: whose it"
             " is, against: who might notice) and end the story just before the grasp succeeds or fails.")
+TAKING = ("The player's words take something in a house where everything belongs to someone: propose the roll (win: item, item:"
+          " what it is, source: found, or whose it is; against: who might notice, or null; easy when nobody is near) and end the"
+          " story just before the hand closes on it.")  # decision 348
+TRIFLE = ('The player\'s words pick up something that lies about outdoors. A trifle (a stone, a feather) needs no roll: tell it and'
+          ' propose {"type": "receive", "giver": "found", "what": "item", "item": "what it is", "amount": "0", "reason": "picked'
+          ' up"}. Anything of worth, or somebody\'s, needs the roll (win: item).')
+TAKE_WORDS = re.compile(r"\b(?:pocket|pick\s+up|(?:take|grab|snatch)\b[^.!?;]*\b(?:from the|off the|with me)|(?:put|slip|stuff|pack)\b[^.!?;]*"
+                        r"\b(?:in|into)\s+(?:my|the)\s+(?:pack|bag|pocket|coat|cloak|satchel))\b", re.IGNORECASE)
+CALLED = re.compile(  # the name spoken words begin with, titles and a greeting before it left out (348)
+    r"\W*(?:(?:hey|he|hello|hi|hallo|good \w+|guten \w+|excuse me|entschuldigt?|verzeiht?|magister|magistra|rector|rektorin"
+    r"|brother|bruder|mother|mutter|herr|frau|liebe[rs]?|dear)\W+){0,3}(\w+(?: (?:von )?\w+)?)\s*[,!?.…:]", re.IGNORECASE)
+FOUND_WORDS = {"found", "find", "gefunden", "fund", "the room", "the shelf", "das regal", "der raum"}
+LETTER = re.compile(r"\b(?:letter|note|write|message|brief|nachricht|zettel|schreibe?|richte)\b", re.IGNORECASE)
 STEAL_WORDS = re.compile(r"\b(?:steal|pickpocket|pilfer|filch)\b", re.IGNORECASE)
 DUEL_WORDS = re.compile(r"\bchallenge\b[^.!?;]*\bduel\b", re.IGNORECASE)
 ADDRESS_WORDS = (r"(?:ask|tell|kiss|hug|thank|greet|challenge|insult|rob|show|give|(?:talk|speak|say|apologi[sz]e) (?:to|with)|sit"
@@ -523,7 +537,10 @@ class Storyteller(GameMaster):
         fights = self._status().duel is not None and not self._bedtime(text) and self._heads_for(text) is None  # else they leave (338)
         magic = can_roll and (uses_magic(text) or fights)  # a duel's turn is a roll (268)
         speaks = can_roll and self._speaks(text)
-        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, speaks=speaks)
+        takes = can_roll and not magic and self._takes(SPEECH.sub(" ", text))
+        self._trifle = takes and not self.content.locations[self._status().location_id].indoors
+        grasps = takes and not self._trifle and self._heads_for(text) is None  # somebody's house: the die decides (348)
+        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, grasps=grasps, speaks=speaks)
         form = len(lines)  # what follows are the hints of this turn
         appointment = self._appointment(text) if can_roll else None
         struck = self._struck(text) if can_roll and not magic else ""
@@ -594,6 +611,10 @@ class Storyteller(GameMaster):
             lines.append(CHALLENGE)
         if can_roll and _says(STEAL_WORDS, "STEALS", plain := SPEECH.sub(" ", text)) and not _says(NOT_WAITING, "NOT_WAITING", plain):
             lines.append(STEALING)
+        elif self._trifle:
+            lines.append(TRIFLE)
+        if free and goal is None and self._absent is None and (called := self._called(text)):
+            self._absent = called[0]  # only called to: nobody walks for that, and nobody answers (348)
         if free and goal is None and self._absent is not None:
             lines.append(ABSENT.format(who=self._absent))
         at_hand = self._at_hand if free and not bedtime and goal is None else None
@@ -602,7 +623,7 @@ class Storyteller(GameMaster):
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
-            if not magic or error.code != "invalid_reply":
+            if not (magic or grasps) or error.code != "invalid_reply":
                 raise
             # decision 256: a model that will not roll for magic still gets its turn, without the rule
             adapter, plain = self._reply_form(roll=can_roll, speaks=speaks)
@@ -631,7 +652,7 @@ class Storyteller(GameMaster):
             changes = self._arriving(changes, goal)
         if can_roll and not rolls:
             changes = self._paid_back(changes, text)
-            changes = self._given(changes, text, story)
+            changes = self._picked(self._given(changes, text, story), text, story)
             changes = self._unagreed(changes, text, story)
             changes = self._paid(changes, text, story, memory.last_narration, takes=room is not None and room[0] == "take")
             if room is not None and room[0] == "ask":
@@ -689,6 +710,15 @@ class Storyteller(GameMaster):
             turn and turn.status != "rejected" and turn is not applied.opened) else []
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
         return self._result(request_id, story, turn, applied, ideas, reply.budget_warning)
+
+    def _takes(self, plain: str) -> bool:
+        """The words pocket a thing that lies or stands there (decision 348; measured: the story pocketed the oldest book
+        of the Sealed Stacks, and the pack stayed empty). Not what is in the pack already, bought, or a person."""
+        if not _says(TAKE_WORDS, "TAKES", plain) or _says(NOT_WAITING, "NOT_WAITING", plain) or _says(ORDERS, "ORDERS", plain):
+            return False
+        title = self._title_of()
+        own = [title(item_id) for item_id, quantity in self._status().inventory.items() if quantity]
+        return not any(_names(part, plain) for name in [*self._here()[0].values(), *own] for part in re.findall(r"\w{4,}", name))
 
     def _struck(self, text: str) -> str:
         """The player's words strike or grope someone here: said once more beside the task that the die decides
@@ -1245,6 +1275,11 @@ class Storyteller(GameMaster):
                 if failed:
                     return None, t("failed_gives", who=change.giver)
                 npc_id = match(change.giver, here)
+                if npc_id is None and not after_roll and change.giver.strip().casefold() in FOUND_WORDS:
+                    if getattr(self, "_trifle", False) and change.item:
+                        self._trifle = False  # one a turn
+                        return PickUp(item=_clean(change.item)[:60]), ""
+                    return None, t("found_not_won", item=change.item or change.giver)
                 if npc_id is None:  # after a roll its stake decided what was won (measured: "from" a place)
                     places = {key: location.name for key, location in self.content.locations.items()}
                     if not after_roll and match(change.giver, places) is not None:  # found, not given (measured, 258)
@@ -1289,7 +1324,12 @@ class Storyteller(GameMaster):
                     return None, t("no_appointment_day", day=change.day)
                 people = {row[0]: row[1] for row in self.conn.execute(
                     "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
-                return Appoint(npc_id=match(change.who, people), location_id=location_id, day=day,
+                who = match(change.who, people)
+                if who is not None and who not in here and _says(MEET_WORDS, "ASKS_TO_MEET", self._said) and not LETTER.search(
+                        self._said) and any(_names(part, self._said) for part in people[who].split() if len(part) > 2):
+                    # measured: Fenna was in class over the lake and yet had agreed to six o'clock (348)
+                    return None, t("not_here", who=people[who])
+                return Appoint(npc_id=who, location_id=location_id, day=day,
                                start=schedule.minute_of(change.at), what=_clean(change.what)[:120]), ""
             case DuelChange():  # decision 268
                 if change.with_ is None:
@@ -1503,6 +1543,25 @@ class Storyteller(GameMaster):
                     return row["name"], row["location_id"]
         return None
 
+    def _called(self, said: str) -> tuple[str, str] | None:
+        """Someone who is not here called by name as the spoken words begin: "Magister Weil, was wisst Ihr …" (decision 348;
+        measured: said in the locked archive, and Weil stood in its door while the game had him in the library)."""
+        spoken = SPEECH.search(said)
+        called = CALLED.match(spoken.group()) if spoken else None
+        if called is None:
+            return None
+        here = self._here()[0]
+        words = {word.casefold() for word in called.group(1).split()} - NAME_FILLERS
+        for row in self.conn.execute("SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL",
+                                     (self.campaign_id,)):
+            parts = {part.casefold() for part in row["name"].split() if len(part) >= 3} - NAME_FILLERS
+            if words and words <= parts:
+                if row["npc_id"] in here:
+                    return None
+                if row["location_id"] in self.content.locations:
+                    return row["name"], row["location_id"]
+        return None
+
     def _wait_until(self, request_id: str, said: str):
         """The hours the player's own words wait ("Ich warte bis 22 Uhr und …") pass before the story is told: who is where,
         the lessons and the curfew are those of that hour (measured: the sneak was rolled at supper, decision 336)."""
@@ -1602,6 +1661,16 @@ class Storyteller(GameMaster):
         """A roll for getting past the door the character only listens at (decision 334)."""
         words = f"{roll.reason} {roll.skill}"
         return _says(GET_IN, "GET_IN", words) or _says(LOCK_SKILL, "LOCKS", words)
+
+    def _picked(self, changes: tuple, said: str, story: str) -> tuple:
+        """The changes with the trifle the player's words pick up outdoors, where the reply forgot it (measured: one in
+        three, decision 348)."""
+        if not getattr(self, "_trifle", False) or not said_in.GERMAN or any(isinstance(c, Receive) for c in changes):
+            return changes
+        thing = said_in.PICKED.search(SPEECH.sub(" ", said))
+        if thing is None or thing[1].casefold() not in story.casefold():
+            return changes
+        return (*changes, Receive(giver=FOUND, what="item", item=thing[1], reason="picked up"))
 
     def _given(self, changes: tuple, said: str, story: str) -> tuple:
         """The changes with the thing of the pack the player's own words give to someone, where the reply forgot it
@@ -2272,7 +2341,7 @@ class Storyteller(GameMaster):
     # --- the reply form and the record ---
 
     def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                    speaks: bool = False):
+                    grasps: bool = False, speaks: bool = False):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
@@ -2286,7 +2355,7 @@ class Storyteller(GameMaster):
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
                           and not (model is DuelChange and not rules.FORMULAS))
-        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks)
+        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll or grasps, speaks=speaks)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
         allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
@@ -2332,6 +2401,8 @@ class Storyteller(GameMaster):
                 lines.append("Taught here now (learn): " + ", ".join(magic.taught_here))
         if must_roll:
             lines.append("The character uses magic in this turn: propose the roll (rule 15) and stop at the run-up.")
+        if grasps:
+            lines.append(TAKING)
         if roll:
             lines += [
                 ROLL_FORM + (FORMULA_FIELD if rules.FORMULAS else ""),
