@@ -773,6 +773,15 @@ def test_a_gift_at_supper_is_given_at_the_table(conn, reply):  # decision 338
     assert status(conn).location_id == "storm_hall" and pack(conn)["honigbonbons"] == 1 and not result.corrections
 
 
+@pytest.mark.parametrize("told, paid", [("„Kosten zwei Pfennig das Stück.“", 4), ("„Zwei Groschen das Stück.“", 40), ("Er schiebt sie dir hin.", 40)])
+def test_a_price_for_each_piece(conn, told, paid):  # decision 338
+    at(conn, "kesselhaven", DAY)
+    before = purse(conn)
+    teller(conn, FakeTransport(story(f"Der Krämer deutet auf ein Glas. {told}", [
+        {"type": "buy", "item": "Honigbonbon", "quantity": 2, "amount": 4, "seller": "der Krämer"}]))).play("t1", "Ich kaufe zwei Honigbonbons.")
+    assert purse(conn) == before - paid
+
+
 def test_the_rival_comes_along_to_a_new_place(conn):  # decision 338
     at(conn, "storm_hall", DAY)
     conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'dornhagen'")

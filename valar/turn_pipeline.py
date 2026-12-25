@@ -2133,8 +2133,11 @@ def _as_said(change, said: str, story: str = ""):
     if isinstance(change, Buy) and len(rules.CURRENCY) > 1:
         small, coin = rules.CURRENCY[-1][0], rules.CURRENCY[-2][1]
         bare = amount // coin  # a price of 2 was read as two Groschen; where the story says "zwei Pfennig", it is that
-        if amount % coin == 0 and bare and _named_coin(bare, small, f"{said} {story}") and not _named_coin(
-                bare, rules.CURRENCY[-2][0], f"{said} {story}"):
+        # the whole price or that of one piece: "zwei Pfennig das Stück" for two came out at 4 Groschen (measured, 338)
+        prices = {bare} | ({bare // change.quantity} if bare % change.quantity == 0 else set())
+        words = f"{said} {story}"
+        if amount % coin == 0 and bare and any(_named_coin(price, small, words) for price in prices) and not any(
+                _named_coin(price, rules.CURRENCY[-2][0], words) for price in prices):
             return change.model_copy(update={"amount": bare})
         return change
     if not isinstance(change, (BorrowChange, Pay, Receive)) or not amount:
