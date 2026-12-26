@@ -248,6 +248,7 @@ class App:
         old = db.set_aside_outdated(self.db_path)  # decision 227: an old save stays as a file
         if old is not None:
             print(f"The old save is now {old.name}; a new game starts with schema {db.SCHEMA_VERSION}.", file=sys.stderr)
+            rewind.forget_all(self.db_path)  # decision 365: an input taken back would bring the old save back
         other = db.set_aside_other_setting(self.db_path, SETTING.name)  # decision 254: a save of another setting
         if other is not None:
             print(f"The save of another setting is now {other.name}; a new game of {SETTING.name} starts.", file=sys.stderr)
@@ -301,9 +302,9 @@ class App:
             response = self.handle(environ)
         except HttpError as error:
             response = error_response(error.status, str(error), wants_json)
-        except Exception:
+        except Exception as error:
             traceback.print_exc(file=environ.get("wsgi.errors", sys.stderr))
-            message = u("Internal error. Please reload the page; the game stays in the database.")
+            message = internal_error(error)
             response = error_response("500 Internal Server Error", message, wants_json)
         headers = [("Content-Type", response.content_type), *HEADERS, ("Cache-Control", response.cache), *response.extra]
         if response.location:
@@ -374,7 +375,9 @@ class App:
             templates.forget(self.data_dir, forgotten.group(1))
             return redirect("/erschaffen?ok=vergessen")
         if path == "/erschaffen" and method == "GET" and query.get("zufall"):
-            return self.create(None, proposal=form_from(character.random_sheet(self.content, random.Random())))
+            with closing(self._connect()) as conn:
+                taken = self.players(conn)
+            return self.create(None, proposal=form_from(character.random_sheet(self.content, random.Random(), taken)))
         if path == "/erschaffen":
             return self.create(form if method == "POST" else None, notice=shown_notice(NOTICES, query.get("ok")))
         if path == "/einstellungen" and method == "GET":
@@ -474,12 +477,20 @@ class App:
                 return redirect("/erschaffen" + ("?ok=figur_geloescht" if notice else ""))
             cards = []
             for player_id, name in players.items():
-                status = queries.status(conn, campaign_id=self._campaign(conn, player_id), player_id=player_id, content=self.content)
+                tools = self.character_tools(player_id, name, player_id in saved)
+                try:
+                    status = queries.status(
+                        conn, campaign_id=self._campaign(conn, player_id), player_id=player_id, content=self.content)
+                except Exception:  # decision 365: one broken character does not close the selection; it can be deleted
+                    traceback.print_exc()
+                    cards.append(f'<li><div class="figur-karte"><span class="figur-name">{e(name)}</span>'
+                                 f'<span>{u("This game cannot be read.")}</span></div>{tools}</li>')
+                    continue
                 cards.append(
                     f'<li><a class="figur-karte" href="{e(play_url(player_id))}"><span class="figur-name">{e(name)}</span>'
                     "<span>" + e(u("{place}, day {day}, {time}", place=status.location_name, day=status.clock.day, time=status.clock.time))
                     + (f'</span><span class="offen">{e(u("Roll pending"))}' if status.open_roll else "") + "</span></a>"
-                    + f"{self.character_tools(player_id, name, player_id in saved)}</li>"
+                    + f"{tools}</li>"
                 )
         shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
         body = f"""<div class="blatt schmal"><h1>{u("Characters")}</h1>{shown}<ul class="figuren">{"".join(cards)}</ul>
@@ -771,9 +782,9 @@ class App:
                 events.put(("done", response.body))
             except HttpError as error:
                 events.put(("error", str(error)))
-            except Exception:
+            except Exception as error:
                 traceback.print_exc(file=errors)
-                events.put(("error", u("Internal error. Please reload the page; the game stays in the database.")))
+                events.put(("error", internal_error(error)))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -1760,6 +1771,14 @@ def play_url(player_id: str) -> str:
 
 def redirect(location: str) -> Response:
     return Response("303 See Other", "", location=location)
+
+
+def internal_error(error: Exception) -> str:
+    """What the page says when the code failed: with the kind and the line, so that a picture of the page is enough to
+    find it (decision 365). Never the error's own text, which may hold a part of the story or a key."""
+    where = traceback.extract_tb(error.__traceback__)[-1]
+    return u("Internal error. Please reload the page; the game stays in the database.") + (
+        f" ({type(error).__name__}, {Path(where.filename).name}:{where.lineno})")
 
 
 def error_response(status: str, message: str, as_json: bool) -> Response:

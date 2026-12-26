@@ -856,7 +856,8 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     seen = session.look()
     parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
     parts = [f'<h2{key_attr("ort")}>{e(seen.name)}</h2>']
-    parts.append(place_image(seen.location_id, seen.name, "ort-bild", land=session.content.locations[seen.location_id].land))  # decision 302
+    place = session.content.locations.get(seen.location_id)  # None: the world lost the place (decision 365)
+    parts.append(place_image(seen.location_id, seen.name, "ort-bild", land=place.land if place else ()))  # decision 302
     if parent:
         parts.append(f'<p class="klein">{u("in {place}", place=e(parent.name))}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")
@@ -936,11 +937,11 @@ def spot_of(content, drawn, location_id: str) -> str | None:
     """The place on a painted map a location belongs to: itself or the place it is in; on the open land else the
     nearest one, if it is close by (364)."""
     place: str | None = location_id
-    while place is not None:
+    while place in content.locations:  # a place the world lost is on no map (365)
         if place in drawn.spots:
             return place
         place = content.locations[place].parent_id
-    if drawn.inside:
+    if drawn.inside or location_id not in content.locations:
         return None
     here = content.locations[location_id]
     away, key = min((math.hypot(content.locations[key].x - here.x, content.locations[key].y - here.y), key) for key in drawn.spots)
@@ -949,7 +950,7 @@ def spot_of(content, drawn, location_id: str) -> str | None:
 
 def is_on(content, drawn, location_id: str) -> bool:
     place: str | None = location_id
-    while place is not None:
+    while place in content.locations:
         if place in drawn.spots:
             return True
         place = content.locations[place].parent_id
@@ -1015,7 +1016,8 @@ def render_painted_maps(session: cli.Session, with_master: bool) -> str:
     maps = session.content.maps
     current = next((n for n, drawn in enumerate(maps) if is_on(session.content, drawn, seen.location_id)), len(maps) - 1)
     beyond = ""
-    if not any(spot_of(session.content, drawn, seen.location_id) for drawn in maps):  # decision 364: off the paintings
+    if seen.location_id in session.content.locations and not any(
+            spot_of(session.content, drawn, seen.location_id) for drawn in maps):  # decision 364: off the paintings
         svg, roads = drawn_map(session, seen, with_master)
         beyond, current = (f'<details class="karten-blatt" name="karte" open><summary>{u("Around {place}", place=e(seen.name))}</summary>'
                            f'{svg}{roads}</details>'), None
