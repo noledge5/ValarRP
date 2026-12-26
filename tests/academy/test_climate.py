@@ -5,7 +5,7 @@ import pytest
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, turn  # noqa: F401 (fixture)
 from tests.academy.test_taking import put
 from tests.academy.test_threads import seen
-from valar import climate, queries, rules
+from valar import climate, places, queries, rules
 from valar.content import CONTENT
 from valar.models import OpenPlace
 from valar.wiki import SEASONS, default_wiki
@@ -70,14 +70,23 @@ def test_no_pike_in_the_library(conn):
 
 
 def test_a_founded_place_has_climate_and_beasts_of_its_land(conn):
-    put(conn, "rabenforst")
-    assert turn(conn, "g1", OpenPlace(name="Eibenau", description="A hamlet.", minutes=120)).status == "accepted"
+    put(conn, "sturmhagen")
+    assert turn(conn, "g1", OpenPlace(name="Eibenau", description="A hamlet in the old woods.", minutes=120)).status == "accepted"
     conn.execute("UPDATE player SET location_id = (SELECT location_id FROM grown_place)")
-    assert "Red deer" in things(conn) and "Season: " in seen(conn)
+    assert "Red deer" in things(conn) and "Glass boar" not in {
+        t.title for t in queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER).things if t.frequency == "uncommon"}
+    assert "Season: " in seen(conn) and "Rauhenau: " in seen(conn)
+
+
+@pytest.mark.parametrize("text, land", [
+    ("Birkenau A hamlet of charcoal burners.", {"old-forest", "settlement"}), ("Dunnow A village.", {"farmland", "settlement"}),
+    ("Harrow Pass A gap in the ridge.", {"high-moor"}), ("The burnt mill A mill by a stream.", {"farmland"}),
+])
+def test_the_land_of_a_founded_place_is_in_its_words(text, land):
+    assert set(places.land_of(text)) == land and all(page in WIKI.pages for page in land)
 
 
 def test_an_animal_named_brings_its_page(conn):
-    from tests.academy.test_academy import turn  # noqa: F401
     from valar.context import build_context
     put(conn, "library")
     text = build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="I read about the glass boar.").render()

@@ -841,10 +841,11 @@ def render_look(session: cli.Session, with_master: bool) -> str:
         parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))}</p>')
     for text in seen.known_here:
         parts.append(f'<p><b class="etikett">{u("You know:")}</b> {e(text)}</p>')
-    if seen.things:
+    listed = [t for t in seen.things if t.frequency in cli.SEEN_AT_ONCE or not session.content.grounds]
+    if listed:
         things = "".join(
-            f"<li><span>{e(t.title)} <small>({e(t.type)}, {cli.FREQUENCY_NAMES[t.frequency]}{u(', gatherable') if t.gatherable else ''})</small></span></li>"
-            for t in seen.things
+            f"<li><span>{e(t.title)} <small>({e(u(cli.TYPE_NAMES.get(t.type, t.type)))}, {cli.FREQUENCY_NAMES[t.frequency]}{u(', gatherable') if t.gatherable else ''})</small></span></li>"
+            for t in listed
         )
         parts.append(f'<p class="etikett">{u("Found here:")}</p><ul class="liste">{things}</ul>')
     return "".join(parts)

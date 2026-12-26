@@ -68,7 +68,8 @@ def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Conte
             continue
         if row[4] is not None:  # decision 361
             locations[row[0]] = LocationDef(location_id=row[0], name=row[2], description=row[3], x=row[4], y=row[5],
-                                            founded=True, like=parent.like if parent.founded else parent.location_id)
+                                            founded=True, like=parent.like if parent.founded else parent.location_id,
+                                            land=land_of(f"{row[2]} {row[3]}"))
             continue
         locations[row[0]] = LocationDef(location_id=row[0], name=row[2], description=row[3], x=parent.x, y=parent.y,
                                         parent_id=parent.location_id, indoors=parent.indoors, grown=True)
@@ -82,6 +83,22 @@ def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Conte
     _cache[key] = (signature, content, built)
     _bases[id(built)] = (built, content)
     return built
+
+
+# decision 362: the land a founded place lies in, by the words it is described with; else farmland
+LAND_WORDS = {
+    "bog": r"bogs?|marsh\w*|fens?|peat\w*|swamps?|mires?",
+    "old-forest": r"forests?|woods?|woodland|birch\w*|oaks?|spruces?|pines?|firs?|charcoal|timber|logg\w+|clearing",
+    "lake-and-shore": r"lakes?|lakeside|shores?|fisher\w*|fishing|jetty|boats?",
+    "high-moor": r"hills?|hilltop|moors?|pass|ridges?|heath\w*|shepherds?|crags?|mountains?|quarry|mines?|cliffs?",
+    "storm-ground": r"crystals?|shards?|storm-torn|lightning",
+    "settlement": r"villages?|towns?|hamlet|market|city|port|inn|streets?",
+}
+
+
+def land_of(text: str) -> tuple[str, ...]:
+    found = tuple(land for land, words in LAND_WORDS.items() if re.search(rf"\b(?:{words})\b", text, re.IGNORECASE))
+    return found if set(found) - {"settlement"} else ("farmland", *found)
 
 
 def trailhead(content: Content, location_id: str) -> str:

@@ -319,13 +319,13 @@ def wiki_session(db_path, tmp_path):
 def test_1e_look_lists_what_occurs_here(wiki_session):
     out = play(wiki_session, "schau")
     assert "Region: testland · Landscape: moor" in out
-    assert "  Sumpfkraut (Pflanze, common, gatherable)" in out
-    assert "  wolf (Tier, uncommon)" in out
+    assert "  Sumpfkraut (plant, common, gatherable)" in out
+    assert "  wolf (animal, uncommon)" in out
 
 
 def test_1e_examine_and_gather_by_name(wiki_session):
     out = play(wiki_session, "betrachte Sumpfkraut")
-    assert "Sumpfkraut (Pflanze)" in out and "You know: Naturkunde leicht." in out
+    assert "Sumpfkraut (plant)" in out and "You know: Naturkunde leicht." in out
     assert turns(wiki_session.conn) == []  # examining is no turn
 
     out = play(wiki_session, "untersuche sumpfkraut", "wurf 20")
@@ -358,7 +358,7 @@ def test_1f_meet_talk_note_and_page(wiki_session):
 
     out = play(wiki_session, 'seite heilkraut "Graue Minze" Wächst im Schlamm')
     assert "New campaign page: Graue Minze (Pflanze), ID graue-minze" in out
-    assert "Graue Minze (Pflanze, uncommon, gatherable)" in play(wiki_session, "schau")
+    assert "Graue Minze (plant, uncommon, gatherable)" in play(wiki_session, "schau")
 
 
 def test_1f_wrong_input(wiki_session):

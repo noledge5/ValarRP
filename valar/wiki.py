@@ -19,7 +19,7 @@ import re
 import sys
 from collections.abc import Mapping
 from functools import cache
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Literal, NamedTuple
 from urllib.parse import unquote
@@ -247,7 +247,9 @@ class Wiki:
         if founded.founded:  # it has no page of its own, but it lies in a region (decision 361)
             if founded.like not in content.locations:
                 return Surroundings(None, (), (), ())
-            return replace(self.surroundings(content, founded.like), location=None)
+            around = self.surroundings(content, founded.like)
+            land = tuple(self.pages[page_id] for page_id in founded.land if page_id in self.pages) or around.landscapes
+            return Surroundings(None, around.regions, land, self._occurring(None, land, around.regions))
         current: str | None = location_id
         while current is not None and page is None:
             location = content.locations[current]
@@ -259,7 +261,11 @@ class Wiki:
 
         regions = tuple(self.region_chain(page.game.region))
         landscapes = tuple(self.pages[i] for i in page.game.landscapes)
-        rank = {page.page_id: 0} | {p.page_id: 1 for p in landscapes}
+        return Surroundings(page, regions, landscapes, self._occurring(page, landscapes, regions))
+
+    def _occurring(self, page: Page | None, landscapes: tuple[Page, ...],
+                   regions: tuple[Page, ...]) -> tuple[tuple[Page, Frequency], ...]:
+        rank = ({page.page_id: 0} if page is not None else {}) | {p.page_id: 1 for p in landscapes}
         rank |= {p.page_id: 2 + depth for depth, p in enumerate(regions)}
 
         occurring = []
@@ -270,7 +276,7 @@ class Wiki:
             if matches:
                 occurring.append((other, min(matches)[1]))
         occurring.sort(key=lambda pair: (FREQUENCIES.index(pair[1]), pair[0].title))
-        return Surroundings(page, regions, landscapes, tuple(occurring))
+        return tuple(occurring)
 
 
 def plain_text(text: str) -> str:

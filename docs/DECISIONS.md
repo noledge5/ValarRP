@@ -1595,7 +1595,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        walk at a time, 600 per game.
      - Fixed as before: the written places and how they connect, locks, hidden threads. Out of the college there is still
        no way but the ferry. A second way to a founded place is allowed and never shorter than the straight road.
-     - A founded place shares region and landscape with the written place it lies nearest to by its ways.
+     - A founded place shares the region of the written place it lies off by its ways; its landscape is read from the words it
+       is described with, else it is farmland.
      - Storylines: `story` with a title, where it stands and whether it is over (`storyline`). The state names six, those of
        the place and of the player's words first, with how long ago each stood so. The player does not see the list, since
        it may hold what the character does not know.
@@ -1617,4 +1618,6 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        every day; whatever the words name brings its page. Rooms inside another place have none. The material came from the
        first Valar's `welt/`, translated, thinned and widened.
      - A founded place (361) has climate, plants and animals of its land.
+     - The player's list of what is found here names the usual things only, in English words; the rare ones the story brings.
+       Any page can be looked up (`lookup`).
      - The wiki is the same for every game. What a game invents belongs to that game alone.

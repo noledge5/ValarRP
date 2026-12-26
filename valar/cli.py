@@ -137,6 +137,12 @@ DURATION_WORDS: dict[str, AttemptDuration] = {
     "halber-tag": "half_day",
 }
 DURATION_NAMES = {"moment": "moment", "hour": "hour", "half_day": "half a day"}
+TYPE_NAMES = {  # the wiki's page types as the player reads them; the stored names stay (359)
+    "Region": "region", "Ort": "place", "Landschaft": "landscape", "Pflanze": "plant", "Tier": "animal", "Rohstoff": "material",
+    "Gegenstand": "thing", "NPC-Typ": "people", "Ereignis": "event", "Brauch": "custom", "Person": "person", "Macht": "power",
+    "Wissen": "lore",
+}
+SEEN_AT_ONCE = ("common", "uncommon")  # what is rarer here is not listed: the story brings it (362)
 FREQUENCY_NAMES = {"common": "common", "uncommon": "uncommon", "rare": "rare", "very_rare": "very rare"}
 OUTCOME_TEXT = {
     "critical_success": "critical success",
@@ -576,11 +582,12 @@ class Session:
             self.say(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))
         for text in seen.known_here:
             self.say("  " + u("You know: {fact}", fact=text))
-        if seen.things:
+        listed = [t for t in seen.things if t.frequency in SEEN_AT_ONCE or not self.content.grounds]
+        if listed:
             self.say(u("Found here:"))
-        for thing in seen.things:
+        for thing in listed:
             mark = u(", gatherable") if thing.gatherable else ""
-            self.say(f"  {thing.title} ({thing.type}, {u(FREQUENCY_NAMES[thing.frequency])}{mark})")
+            self.say(f"  {thing.title} ({u(TYPE_NAMES.get(thing.type, thing.type))}, {u(FREQUENCY_NAMES[thing.frequency])}{mark})")
 
     def show_lookup(self, text: str) -> None:
         hits = queries.lookup(self.conn, campaign_id=self.campaign_id, query=text, wiki=self.wiki)
@@ -627,7 +634,7 @@ class Session:
         except queries.UnknownPage:
             self.say(u("That is not here."))
             return
-        self.say(f"{seen.title} ({seen.type})")
+        self.say(f"{seen.title} ({u(TYPE_NAMES.get(seen.type, seen.type))})")
         self.say(plain(seen.text))
         for text in seen.known:
             self.say("  " + u("You know: {fact}", fact=text))
