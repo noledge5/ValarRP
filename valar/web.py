@@ -50,7 +50,7 @@ from valar import apply, backup, character, cli, db, engine, engine_web, gm, ins
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
-from valar.ui import german, u
+from valar.ui import u
 from valar.wiki import Wiki, default_wiki
 
 DB_FILE = "spiel.db"
@@ -1793,7 +1793,7 @@ def _with_ok(url: str, ok: str) -> str:
 
 def page(title: str, body: str, kind: str = "seite-blatt") -> str:
     return f"""<!doctype html>
-<html lang="{"de" if german() else "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light"><meta name="theme-color" content="#1d1712">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/symbol-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">

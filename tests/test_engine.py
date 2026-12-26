@@ -76,17 +76,10 @@ def test_the_pages_edit_save_and_keep_a_failed_edit(tmp_path, test_wiki):
         engine.Room(tmp_path / "leer").apply()
 
 
-def test_the_language_is_picked_in_the_engine_room_and_read_at_the_start(room, tmp_path, monkeypatch):  # decision 305
-    other = next(name for name in setting.LANGUAGES if name != setting.BUILTIN_LANGUAGE)
-    assert "English or German" in room.set_value("rule.language", "Klingon")
-    assert room.set_value("rule.language", other.lower()) is None
-    assert setting.CHOSEN_LANGUAGE == other
-    monkeypatch.setenv(setting.DATA_ENV, str(tmp_path / "daten"))
-    assert setting.chosen_language() == other
-    setting.load.cache_clear()
-    try:
-        assert setting.load(setting.DEFAULT_SETTING).rules.language == other
-    finally:
-        monkeypatch.delenv(setting.DATA_ENV)
-        setting.load.cache_clear()
-    assert setting.load().rules.language == setting.BUILTIN_LANGUAGE
+def test_a_language_stored_by_an_older_version_is_passed_over(tmp_path):  # decision 359
+    folder = tmp_path / "werkstatt"
+    folder.mkdir()
+    (folder / "rules.json").write_text('{"rule.language": "German", "rule.day_sleep_unknown": 3}', encoding="utf-8")
+    room = engine.Room(tmp_path)
+    room.apply()
+    assert "rule.language" not in engine.KNOBS and setting.LANGUAGE == "English"

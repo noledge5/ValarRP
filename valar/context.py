@@ -19,7 +19,6 @@ from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
-from valar.setting import german_words, shown
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # Tokens für Weltwissen je Zug (Entscheidung 138, Vorschlag)
@@ -378,7 +377,7 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
     for key, thread in threads.items():
         if thread.year > school_year:  # a secret of a later year does not exist yet (decision 282)
             continue
-        spoken = any(_said(word, said) for word in (*thread.words, *german_words("threads").get(key, ())))
+        spoken = any(_said(word, said) for word in thread.words)
         if location_id not in thread.places and not present & set(thread.people) and not spoken:
             continue
         found = sum(1 for note in notes if note.subject == key)
@@ -411,12 +410,10 @@ def _said(word: str, text: str) -> re.Match[str] | None:
     """Where a trigger word stands in the casefolded text, as a whole word or phrase (decision 282)."""
     if not word:
         return None
-    if said_in.GERMAN:  # in any case and number (decision 310)
-        return said_in.phrase(word).search(text)
     return re.search(rf"(?<!\w){re.escape(word.casefold())}(?!\w)", text)
 
 
-FILLERS = {"von", "van", "der", "the", "brother", "mother", "bruder", "mutter"}  # "my mother" is not Mother Holm (340)
+FILLERS = {"von", "van", "der", "the", "brother", "mother"}  # "my mother" is not Mother Holm (340)
 
 
 def _name_said(name: str, text: str) -> bool:
@@ -515,8 +512,7 @@ def _mentioned(world: Wiki, text: str) -> list[Page]:
     for page in world.pages.values():
         if page.status == "deprecated" or page.type in ("Region", "Landschaft"):
             continue
-        for name in (page.title, page.page_id.replace("-", " "), *page.game.aliases,
-                     *german_words("wiki").get(page.page_id, ())):
+        for name in (page.title, page.page_id.replace("-", " "), *page.game.aliases):
             match = _said(name, lowered)
             if match:
                 found.append((match.start(), page.page_id, page))
@@ -589,7 +585,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     if status.duel:  # decision 268
         lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn is one exchange: tell the"
                      " character's move up to the moment it lands and propose the roll against the opponent, on a"
-                     f" magic effect with the formula used (or {shown('Athletics')} to dodge); the code counts the score.")
+                     f" magic effect with the formula used (or Athletics to dodge); the code counts the score.")
     if status.demerits:  # decision 265
         lines.append(f"Demerits: {status.demerits} (three bring a detention)")
     if status.magic is not None:  # decision 255

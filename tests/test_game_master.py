@@ -145,7 +145,7 @@ def test_1_a_check_is_announced_and_the_player_rolls(conn, scene, test_wiki):
     opened = game_master.play("r1", "Ich breche die Tür auf.")
     assert opened.turn.status == "awaiting_roll" and opened.notes == ()
     # Vor dem Wurf erzählt der Code (Entscheidung 233): kein Aufruf B, nichts über den Ausgang
-    assert len(transport.requests) == 1 and opened.narration == "Du setzt an: Tür aufbrechen. Jetzt entscheidet der Wurf."
+    assert len(transport.requests) == 1 and opened.narration == "You set out to: Tür aufbrechen. Now the die decides."
 
     game_master.play("r2", "Ich warte noch.")  # bei offener Probe kann das Modell nur erzählen
     assert action_schema(transport, 1)["properties"]["action"]["properties"]["type"]["enum"] == ["narrate"]

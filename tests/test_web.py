@@ -312,7 +312,7 @@ def test_2_an_open_roll_shows_a_die_field_and_the_roll_is_narrated(game_db, data
     page = browser.say("Ich breche die Tür auf.")
 
     assert 'name="wurf"' in page.text and "Roll: <strong>" in page.text and "DC 12" not in page.text  # decision 296
-    assert "Jetzt entscheidet der Wurf." in page.text
+    assert "Now the die decides." in page.text
     rolled = browser.post(f"/spiel/{PLAYER}", {"request_id": page.request_id(), "wurf": "15"})
     assert "Die Tür gibt nach." in rolled.text and "d20 15:" in rolled.text and "DC 12" not in rolled.text
     assert 'name="wurf"' not in rolled.text
@@ -651,7 +651,7 @@ def test_8_the_game_survives_a_restart_of_the_server(game_db, data_dir, test_wik
     restarted = Browser(make_app(data_dir, test_wiki))
     page = restarted.get(f"/spiel/{PLAYER}")
 
-    assert "Du trittst hinaus." in page.text and "Jetzt entscheidet der Wurf." in page.text
+    assert "Du trittst hinaus." in page.text and "Now the die decides." in page.text
     assert 'name="wurf"' in page.text  # die offene Probe ist wieder da
 
 

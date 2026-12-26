@@ -41,7 +41,7 @@ import yaml
 from valar import apply, places, turns
 from valar.content import Content, ThreadDef
 from valar.models import IntroduceNpc, OpenPlace
-from valar.setting import other_name, written_names
+from valar.setting import OLDER_NAMES, other_name
 from valar.wiki import Wiki, WikiError, load as load_wiki
 
 FOLDER = "vault"
@@ -118,7 +118,7 @@ def unlink(value) -> str | None:
 
 def _both_names(names: dict[str, str]) -> dict[str, str]:
     """Name (lower case) -> id with the names in the other language too: older notes link to them (339)."""
-    written, ids = written_names(), set(names.values())
+    written, ids = OLDER_NAMES, set(names.values())
     other = {name.casefold(): key for key in written if key in ids for name in written[key]}
     return other | names
 
@@ -280,10 +280,10 @@ class Vault:
     def _renamed(self, key: str, path: Path | None, stem: str) -> Path | None:
         """A place's or person's note under the name of the game's language, when it still has the other language's written name
         (decision 339). A name the author gave stays."""
-        if path is None or path.stem == stem or path.parent.name not in ("Places", "People") or key not in written_names():
+        if path is None or path.stem == stem or path.parent.name not in ("Places", "People") or key not in OLDER_NAMES:
             return path
         new = path.with_name(f"{stem}.md")
-        if path.stem not in map(file_name, written_names()[key]) or new.exists():
+        if path.stem not in map(file_name, OLDER_NAMES[key]) or new.exists():
             return path
         path.replace(new)
         entry = self.index.pop(self._rel(path), None)

@@ -95,9 +95,9 @@ def test_5_look_shows_direction_and_distance_without_a_turn(conn, roll_scenario)
     assert (seen.x, seen.y) == (20_000, 20_000)
     assert [(e.location_id, e.direction, e.distance_m, e.minutes) for e in seen.exits] == [
         (GUILD_HALL, "S", 400, 5),
-        (TAVERN, "NO", 391, 5),
-        (CRYSTAL_FIELD, "NO", 7_500, 90),
-        (VILLAGE, "O", 15_962, 240),
+        (TAVERN, "NE", 391, 5),
+        (CRYSTAL_FIELD, "NE", 7_500, 90),
+        (VILLAGE, "E", 15_962, 240),
     ]
 
 

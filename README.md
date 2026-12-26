@@ -154,7 +154,7 @@ valar/
                  world.md and an optional wiki/
   settings/      academy (Sturmfels, the default) and valar1 (the old crystal rush, test data)
   schedule.py    the academy's timetable: what is on now and next, where the cast is
-  texts.py       code strings shown in the story, in the setting's language
+  texts.py       code strings shown in the story
   content.py     shape and checks of the content (places, routes, quests, starting kits)
   db.py          schema and connection
   resolve.py     reads state, returns effects; never writes

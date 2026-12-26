@@ -1553,3 +1553,19 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - For comparison, DeepSeek V4.1 Flash 1214 over OpenRouter: 23 of 24, 2.7 s, 0.03, 8 of 10; Nemotron 3.5 Super told 2 of 10.
      - No model refused outright; those that hold back let a person step in. The love scene claimed a past the game does not
        know, so a "we met yesterday" there is also a sound answer.
+
+359. **English again, everything** (the author: "we make everything English again"). Replaces 305, 307 and 308 and ends what
+     310, 313, 314, 316, 325, 327, 339, 340 and 345 did only for a German game; the rules those found in play stay, in English.
+     - There is one language. The German tables, the overlay of the setting's data, the German word patterns and the
+       engine room's language rule are gone; a `rule.language` stored by an older version is passed over.
+     - The rules that understood only German sentences have English ones (`valar/said.py`): setting out for a place, seeking
+       or addressing a person, whom one takes along, what is given, sold, bought or paid, nights and mornings, lessons and
+       what comes after them, attacks on life and limb. Plans, questions and talk about a thing are not the thing.
+     - `words.yaml` says what everyday speech calls a place ("the jetty", "the great hall"), within two hours' walk of it.
+       "The tower" is the one near by, "the Tower" the one of that name.
+     - `older_names.yaml` keeps the German names of places and people. A save or a note from the German game is opened with
+       the English names, and what a model reads of older stories has them too. The older stories themselves stay German, so a
+       new game is the better start.
+     - The search in older moments weighs words and meaning as measured in English (288).
+     - `valar1`, the setting the engine tests run on, is played in English; its world data are German until they are replaced.
+     - The German tests were carried over sentence by sentence. Not measured with a model: the storyteller's prompt is unchanged.

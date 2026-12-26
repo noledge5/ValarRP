@@ -10,7 +10,7 @@ from typing import Callable
 from urllib.parse import quote
 
 from valar import cli, gm, insight, queries, rules, speech, webview
-from valar.ui import german, u
+from valar.ui import u
 
 e = html.escape
 MAX_BARS = 8
@@ -52,7 +52,7 @@ NO_CALLS = "The log holds no calls for this turn: it was made without the storyt
 
 def _number(value: float, digits: int = 0) -> str:
     text = f"{value:,.{digits}f}"
-    return text.translate(str.maketrans(",.", ".,")) if german() else text
+    return text
 
 
 def _bars(parts: list[tuple[str, int]]) -> str:
@@ -116,7 +116,7 @@ class _Names:
             text = self.session.out.getvalue()
         finally:
             self.session.out = out
-        lines = [webview.shown_line(line.strip()) for line in text.splitlines() if line.strip() and not line.startswith("Now:")]
+        lines = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("Now:")]
         passed = sum(x.minutes for x in step.result.effects if x.type == "advance_time")
         return lines + ([u("{minutes} min pass", minutes=passed)] if passed else [])
 
@@ -172,7 +172,7 @@ def _turn(turn: insight.Turn, names: _Names, cost: Callable[[str, int, int], int
                if refused else "")
     told = " ".join(speech.unmarked(turn.narration or "").split())
     told = f'<li class="station st-erzaehlt"><h3>{u("Story")}</h3><p>{e(told[:260])}{"…" if len(told) > 260 else ""}</p></li>' if told else ""
-    return (f'<article class="fluss" id="z{turn.number}"><p class="klein">{e(webview.shown_line("Now: " + turn.clock).removeprefix("Jetzt: ").removeprefix("Now: ") if turn.clock.startswith("Day") else "")}</p>'
+    return (f'<article class="fluss" id="z{turn.number}"><p class="klein">{e(turn.clock if turn.clock.startswith("Day") else "")}</p>'
             f'<ol><li class="station st-du"><h3>{u("You")}</h3><p>{e(_said(turn.said))}</p></li>{calls}{own}{refused}{told}</ol></article>')
 
 

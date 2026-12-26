@@ -274,7 +274,7 @@ def test_second_success_in_the_scene_says_why_there_are_no_ticks(session):
 def test_look_shows_exits_with_direction_distance_and_time(session):
     output = play(session, "gehe Sturmhagen", "schau")
     assert "Sturmhagen · Day 1, 08:05" in output
-    assert "  Glasgrund (NO, 7.5 km, 90 min)" in output
+    assert "  Glasgrund (NE, 7.5 km, 90 min)" in output
     assert "  Zunfthaus (S, 400 m, 5 min)" in output
 
 

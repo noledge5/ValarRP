@@ -74,9 +74,9 @@ def test_missing_headings_and_place_fields_are_only_warnings(root):
     report = wiki.scan(root)
     assert report.errors == []
     assert {m for m in messages(report.warnings) if "fehlen" in m} == {
-        "orte/anderswo.md: Überschriften fehlen: ## Stimmung, ## Leute, ## Konflikte",
+        "orte/anderswo.md: Überschriften fehlen: ## Mood, ## People, ## Conflicts",
         "orte/anderswo.md: Felder fehlen: valar.wealth, valar.ruled_by",
-        "npc-typen/koehler.md: Überschriften fehlen: ## Stimme, ## Will, ## Fürchtet",
+        "npc-typen/koehler.md: Überschriften fehlen: ## Voice, ## Wants, ## Fears",
     }
 
 

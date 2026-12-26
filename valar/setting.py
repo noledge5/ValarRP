@@ -15,6 +15,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+LANGUAGE = "English"  # what the game is told in (decision 359)
 SETTINGS_DIR = Path(__file__).parent / "settings"
 DEFAULT_SETTING = "academy"
 
@@ -119,7 +120,7 @@ class MagicDef(_Data):
 
 
 class RulesData(_Data):
-    language: str = "English"  # the language the game master narrates in (decision 252)
+    language: str = "English"  # read by nobody since decision 359; an author's own rules.yaml may still have it
     meals_provided: bool = False  # the academy feeds everyone: no rations, no hunger (decision 254)
     multi_hop_moves: bool = False  # a move may cross several routes, the shortest way (the campus; decision 254)
     turn_minutes: int = Field(default=0, ge=0, le=60)  # a turn in which nothing else takes time takes this (254)
@@ -219,99 +220,55 @@ OWN_DATA = ("rules.yaml", "content.yaml")
 OWN_LOADED: dict[str, str] = {}  # the author's data files in use since the start: name -> their text
 OWN_PROBLEMS: dict[str, str] = {}  # the author's data files that could not be used at the start: name -> why
 
-# Decision 308: the setting's data in German. german.yaml beside the data files maps the English text of the fields
-# below to German; a field whose text the author changed in the engine room is not in the table and stays as written.
-GERMAN_FILE = "german.yaml"
-GERMAN_FIELDS = {
-    "rules.yaml": (
-        ("attributes", "*", "name"), ("skills", "*", "name"), ("skills", "*", "group"), ("weather", "*", "name"),
-        ("magic", "burn", "*", "name"), ("magic", "burn", "*", "text"), ("formulas", "*", "name"),
-        ("formulas", "*", "description"), ("names", "hunger", "*"), ("names", "exhaustion", "*"),
-        ("names", "attitude", "*"), ("names", "wealth", "*")),
-    "content.yaml": (
-        ("weekdays", "*"), ("maps", "*", "title"), ("start_kits", "*", "name"), ("start_kits", "*", "description"), ("families", "*", "name"),
-        ("families", "*", "description"), ("titles", "*"), ("prices", "*", "what"), ("year", "terms", "*", "name"), ("year", "end_feast"),
-        ("detention", "what"), ("hearing", "what"), ("circles", "*", "effect"), ("circles", "*", "colours"), ("circles", "*", "reputation"),
-        ("timetable", "*", "what"), ("locations", "*", "name"), ("locations", "*", "description"), ("locations", "*", "lock", "text"), ("cast", "*", "name"), ("cast", "*", "title"),
-        ("cast", "*", "description")),
-}
-PLACE_NAMES: dict[str, tuple[str, str]] = {}  # location id -> (English, German) name as written (decision 339)
-CAST_NAMES: dict[str, tuple[str, str]] = {}  # npc id -> the same for the people, whose titles are German (decision 340)
-TRANSLATED: dict[str, str] = {}  # English -> German, for what the game shows in German since the start
-
-
-def shown(english: str) -> str:
-    """A name from the data as the game shows it: German when the data is German (decision 308)."""
-    return TRANSLATED.get(english, english)
-
-
-def in_german(data: Any, path: tuple[str, ...], table: dict[str, str]) -> Any:
-    """`data` with the text at `path` ("*": every entry) put into German where the table has it."""
-    if not path:
-        return table.get(data, data) if isinstance(data, str) else data
-    key, rest = path[0], path[1:]
-    if key == "*":
-        if isinstance(data, dict):
-            return {k: in_german(v, rest, table) for k, v in data.items()}
-        return [in_german(v, rest, table) for v in data] if isinstance(data, list) else data
-    if isinstance(data, dict) and key in data:
-        return {**data, key: in_german(data[key], rest, table)}
-    return data
-
-
-def german_table(folder: Path) -> dict[str, str]:
-    path = folder / GERMAN_FILE
-    return {str(k): str(v) for k, v in (_read(path) or {}).items()} if path.is_file() else {}
-
-
-WORDS_FILE = "german_words.yaml"
+# Decision 359: the game is English again. What it was called while it was played in German stays known for older saves.
+OLDER_FILE = "older_names.yaml"
+WORDS_FILE = "words.yaml"
+OLDER_NAMES: dict[str, tuple[str, str]] = {}  # id of a place or person -> (its name now, its German name)
 
 
 @cache
-def german_words(kind: str, name: str | None = None) -> dict[str, tuple[str, ...]]:
-    """German words for what the storyteller reads in English (decision 310): kind "threads", "wiki" or "places", key -> words.
-    Empty in an English game."""
-    if SETTING.rules.language != "German":
-        return {}
+def words(kind: str, name: str | None = None) -> dict[str, tuple[str, ...]]:
+    """Everyday words for what is written under another name: kind "places", location id -> words."""
     path = SETTINGS_DIR / (name or SETTING.name) / WORDS_FILE
     data = (_read(path) or {}).get(kind) or {} if path.is_file() else {}
-    found = {str(key): tuple(str(word) for word in words) for key, words in data.items()}
-    if kind == "places":  # the English name counts on: older stories and notes have it (decision 339)
-        found = {key: (*found.get(key, ()), *(PLACE_NAMES[key][:1] if key in PLACE_NAMES else ())) for key in {**found, **PLACE_NAMES}}
-    return found
+    return {str(key): tuple(str(word) for word in found) for key, found in data.items()}
+
+
+@cache
+def said_bare() -> frozenset[str]:
+    """Location ids whose name is said without "the"."""
+    path = SETTINGS_DIR / SETTING.name / WORDS_FILE
+    return frozenset((_read(path) or {}).get("bare") or ()) if path.is_file() else frozenset()
 
 
 @cache
 def _names_read() -> tuple[re.Pattern[str], dict[str, str]] | None:
-    """English place names and the German ones the storyteller reads instead; None in an English game."""
-    if SETTING.rules.language != "German":
+    path = SETTINGS_DIR / SETTING.name / OLDER_FILE
+    if not path.is_file():
         return None
-    pairs = {english.removeprefix("The "): german for english, german in PLACE_NAMES.values()
-             if english != german and not (english.startswith("The ") and " " not in english[4:])}  # "The Tower" is any tower
-    pairs |= {english: german for english, german in CAST_NAMES.values() if english != german}
-    pairs |= {english: words[0] for english, words in german_words("names").items()}
-    if not pairs:
-        return None
+    pairs = {older: now for now, older in OLDER_NAMES.values() if older not in now} | {
+        str(older): str(now) for older, now in (_read(path).get("phrases") or {}).items()}
     either = "|".join(re.escape(name).replace(r"\ ", r"\s+") for name in sorted(pairs, key=len, reverse=True))
     return re.compile(rf"(?<![\w-])({either})(?![\w-])"), pairs
 
 
-def written_names() -> dict[str, tuple[str, str]]:
-    """Id -> (English, German) name of every written place and person."""
-    return {**PLACE_NAMES, **CAST_NAMES}
-
-
 def other_name(key: str, name: str) -> str | None:
-    """The other language's written name of a place or person, if `name` is one of the two (decision 339)."""
-    english, german = written_names().get(key, ("", ""))
-    return None if english == german else german if name == english else english if name == german else None
+    """The other written name of a place or person, if `name` is one of the two (decision 339)."""
+    now, older = OLDER_NAMES.get(key, ("", ""))
+    return None if now == older else older if name == now else now if name == older else None
 
 
-def german_names(text: str) -> str:
-    """`text` with the German names of places and titles of people (340), for what a model reads: the wiki, the threads and older stories have the
-    English ones, and it would mix both (decision 339). The same text in an English game."""
-    names = _names_read()
-    return text if names is None else names[0].sub(lambda m: names[1][" ".join(m[1].split())], text)
+def older_names(text: str) -> list[str]:
+    """The German names of the places and people a text names: an older save's moments have only those (decision 339)."""
+    plain = text.casefold()
+    return [older.casefold() for now, older in OLDER_NAMES.values()
+            if re.search(rf"(?<!\w){re.escape(re.sub('^the ', '', now.casefold()))}(?!\w)", plain)]
+
+
+def current_names(text: str) -> str:
+    """`text` with the names of now for the German ones of an older save, for what a model reads and answers."""
+    found = _names_read()
+    return text if found is None else found[0].sub(lambda m: found[1][" ".join(m[1].split())], text)
 
 
 def own_data_dir() -> Path | None:
@@ -364,20 +321,13 @@ def load(name: str | None = None) -> Setting:
                     OWN_LOADED[file_name] = text
                 except (OSError, yaml.YAMLError, ValidationError) as error:
                     OWN_PROBLEMS[file_name] = str(error)[:2000]
-        chosen = chosen_language() if name == DEFAULT_SETTING else None
-        if chosen:  # decision 305: the language picked in the engine room wins over the data file's
-            data["rules.yaml"] = {**data["rules.yaml"], "language": chosen}
-        if name == DEFAULT_SETTING:
-            table = german_table(folder)
-            PLACE_NAMES.update({str(key): (place["name"], table[place["name"]]) for key, place in (
-                data["content.yaml"].get("locations") or {}).items() if isinstance(place, dict) and place.get("name") in table})
-            CAST_NAMES.update({member["npc_id"]: (member["name"], table[member["name"]]) for member in (
-                data["content.yaml"].get("cast") or []) if isinstance(member, dict) and member.get("npc_id") and member.get("name") in table})
-        if name == DEFAULT_SETTING and data["rules.yaml"].get("language") == "German":  # decision 308
-            for file_name, paths in GERMAN_FIELDS.items():
-                for path in paths:
-                    data[file_name] = in_german(data[file_name], path, table)
-            TRANSLATED.update(table)
+        if name == DEFAULT_SETTING and (folder / OLDER_FILE).is_file():
+            older = _read(folder / OLDER_FILE)["ids"]
+            now = {str(key): place["name"] for key, place in (data["content.yaml"].get("locations") or {}).items()
+                   if isinstance(place, dict) and place.get("name")}
+            now |= {member["npc_id"]: member["name"] for member in data["content.yaml"].get("cast") or []
+                    if isinstance(member, dict) and member.get("npc_id") and member.get("name")}
+            OLDER_NAMES.update({key: (now[key], str(german)) for key, german in older.items() if key in now})
         return Setting(
             name=name, rules=data["rules.yaml"], content=data["content.yaml"],
             world=world.read_text(encoding="utf-8").strip() if world.exists() else "",
@@ -387,35 +337,15 @@ def load(name: str | None = None) -> Setting:
         raise RuntimeError(f"Setting {name!r} cannot be loaded: {error}") from error
 
 
-LANGUAGES = ("English", "German")  # decision 305: what the game can be played in
-LANGUAGE_KEY = "rule.language"
-
-
-def chosen_language() -> str | None:
-    """The language the author picked in the engine room (DATEN/werkstatt/rules.json), read once at the start."""
-    folder = os.environ.get(DATA_ENV)
-    if not folder:
-        return None
-    try:
-        import json
-        value = json.loads((Path(folder) / "werkstatt" / "rules.json").read_text(encoding="utf-8")).get(LANGUAGE_KEY)
-    except (OSError, ValueError, AttributeError):
-        return None
-    return value if value in LANGUAGES else None
-
-
 def builtin_data(file_name: str, name: str | None = None) -> str:
     """The setting's own data file as shipped (decision 301)."""
     return (SETTINGS_DIR / (name or SETTING.name) / file_name).read_text(encoding="utf-8")
 
 
 SETTING = load()
-BUILTIN_LANGUAGE = (_read(SETTINGS_DIR / SETTING.name / "rules.yaml") or {}).get("language", "English")
-CHOSEN_LANGUAGE = BUILTIN_LANGUAGE  # the engine room's knob points here; the language itself applies at the start
 
 
 def in_language(prompt: str) -> str:
-    """A helper call's prompt with the game's language in it. "The language of the days" was not enough: 3 of 17 day
-    summaries of a German game came in English, and the German words of the recall found nothing in them (decision 327)."""
-    language = SETTING.rules.language
-    return prompt if language == "English" else f"{prompt}\nWrite every text in {language}; names stay as they are."
+    """A helper call's prompt with the game's language in it: a save begun in German has German days, and the model
+    would go on in the language it reads (decisions 327 and 359)."""
+    return f"{prompt}\nWrite every text in {LANGUAGE}; names stay as they are."

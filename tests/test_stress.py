@@ -137,6 +137,6 @@ def test_the_one_call_pipeline_is_measured_by_its_changes(tmp_path):
     assert [r.action for r in results] == ["move", "give_money", "sleep", "move"]
     assert [r.action_ok for r in results] == [True, False, True, True]
     assert [r.check_ok for r in results] == [True, True, True, True]
-    assert results[1].corrections and results[1].corrections[0].startswith("Nicht geschehen: ")
-    assert "- Korrekturen: Nicht geschehen: " in stress.transcript("probe", results)
+    assert results[1].corrections and results[1].corrections[0].startswith("Did not happen: ")
+    assert "- Korrekturen: Did not happen: " in stress.transcript("probe", results)
     assert len(transport.requests) == 4

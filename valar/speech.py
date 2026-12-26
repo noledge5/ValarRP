@@ -6,9 +6,7 @@ copied that from the history into every later turn. The page showed "Ida Kessler
 
 import re
 
-from valar.setting import SETTING
-
-OPENING, CLOSING = ("„", "“") if SETTING.rules.language == "German" else ("“", "”")
+OPENING, CLOSING = "“", "”"
 QUOTE = "\"“”„‘’'«»"
 MARK = re.compile(rf"\[\[([^\[\]\n]{{1,80}})\]\]\s*(?=[{QUOTE}])")  # [[Name]]“…”
 ANY_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
@@ -31,30 +29,10 @@ def tidy(text: str, opening: str = OPENING, closing: str = CLOSING) -> str:
     spoken line of its paragraph; without one, short sentences before the narrator takes over ("Ernst? Er zögert")
     are what was said and get their quotation marks."""
     text = _STRAY.sub(lambda m: m.group(1) or "", text)
-    if opening == "„":
-        text = re.sub(r"(?<![\w,]),,(?=\w)", "„", text)
     text = _BEHIND.sub(rf"\2{opening}\1{closing}", text)
     text = _INSIDE.sub(r"\1", text)  # a name in the middle of a sentence is no speaker (decision 324)
     text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w|\[\[|{opening})", " ", text)  # "dran?“Drinnen", "verflucht.“[[Fenna]]„Aber"
     return "\n".join(_paragraph(line, opening, closing) for line in text.split("\n"))
-
-
-_YOURS = {"die": "deine", "das": "dein", "den": "deinen", "dem": "deinem"}  # "der" may be either gender's: left alone
-
-
-def as_you(text: str) -> str:
-    """German: the player is "du", also where a small model wrote "der Charakter" as its instructions do (measured in 3
-    of 14 turns of a fight: "die Hand des Charakters", "sieht den Charakter an", decision 341). Only what can be put
-    right without touching a verb; "der Charakter eines Menschen" and what someone says out loud stay."""
-    def narrated(part: str) -> str:
-        part = re.sub(r"\b([Dd]ie|[Dd]as|[Dd]en|[Dd]em) ([A-ZÄÖÜ][\wäöüß]+) des Charakters\b",
-                      lambda m: (_YOURS[m[1].lower()].capitalize() if m[1][0] == "D" else _YOURS[m[1]]) + f" {m[2]}", part)
-        for case, you in (("den", "dich"), ("dem", "dir")):
-            part = re.sub(rf"\b{case} Charakter\b(?!\s+(?:de[rs]|dieser|dieses|eine[rs]|seine[rs]|ihre[rs]|von|nach)\b)", you, part)
-        return part
-
-    parts = re.split(r"([„“][^„“”]*[“”])", text)
-    return "".join(part if at % 2 else narrated(part) for at, part in enumerate(parts))
 
 
 def _paragraph(line: str, opening: str, closing: str) -> str:

@@ -17,9 +17,9 @@ from pathlib import Path
 from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades
 from valar import speech as voices
 from valar.models import TurnResult
-from valar.setting import german_words
+from valar.setting import said_bare
 from valar.turns import stored_result
-from valar.ui import german, status_line, u
+from valar.ui import u
 from valar.wiki import default_wiki
 
 STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
@@ -64,41 +64,6 @@ CONSEQUENCE_LABELS = (
     ("Game master unreachable", "Error"),
 )
 BAD_LABELS = {"Rejected", "Error", "Budget", "Correction"}
-# decision 307: the result lines stay English for the code that reads them; a German game shows them in German
-SHOWN_DE = (
-    ("Arrived: ", "Angekommen: "), ("Now: ", "Jetzt: "), ("d20 ", "W20 "), ("Routine ", "Routine "),
-    ("Comes with you: ", "Kommt mit: "), ("Stays behind: ", "Bleibt zurück: "), ("Correction: ", "Korrektur: "),
-    ("Open check: ", "Offene Probe: "), ("Check called: ", "Probe angesetzt: "),
-    ("Opposed roll: ", "Vergleichende Probe: "), ("No ticks: ", "Keine Striche: "), ("Reason: ", "Grund: "),
-    ("Stake: ", "Einsatz: "), ("Received: ", "Erhalten: "), ("Paid: ", "Bezahlt: "), ("Gathered: ", "Gesammelt: "),
-    ("Learned: ", "Gelernt: "), ("New campaign page: ", "Neue Kampagnenseite: "), ("New: ", "Neu: "),
-    ("Remembered by ", "In Erinnerung bei "), ("Place changed: ", "Ort verändert: "),
-    ("Noted (rumor): ", "Notiert (Gerücht): "), ("Noted (fact): ", "Notiert (Tatsache): "), ("Noted: ", "Notiert: "),
-    ("Marked: ", "Vermerkt: "), ("Midnight: ", "Mitternacht: "), ("Slept.", "Geschlafen."),
-    ("Quest done: ", "Auftrag erledigt: "), ("Level up: ", "Stufenaufstieg: "), ("Warning: ", "Warnung: "),
-    ("Rejected: ", "Abgelehnt: "), ("Game master unreachable", "Spielleitung nicht erreichbar"),
-    ("(Narration missing", "(Erzählung fehlt"),
-)
-SHOWN_DE_ANYWHERE = ((" New scene.", " Neue Szene."), ("Did not happen: ", "Nicht geschehen: "),
-                     (". Reason: ", ". Grund: "))
-
-
-def shown_line(line: str) -> str:
-    """A result line as the reader sees it: in a German game its fixed English start in German (decision 307)."""
-    if not german():
-        return line
-    for english, german_start in SHOWN_DE:
-        if line.startswith(english):
-            line = german_start + line[len(english):]
-            break
-    for english, german_text in SHOWN_DE_ANYWHERE:
-        line = line.replace(english, german_text)
-    if line.startswith(("Jetzt: ", "Mitternacht: ", "Took ")):  # "Took 5 min. Now: Day 7, 06:53", "Midnight: Day 3, weather: …"
-        line = re.sub(r"^Took (\d+) min\.", r"Dauer: \1 Min.", line)
-        line = re.sub(r"\bDay (\d+)", r"Tag \1", line).replace(" Now: ", " Jetzt: ").replace(", weather: ", ", Wetter: ")
-    return line
-
-
 ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll now:")  # stehen schon im Würfelfeld
 # Eingabe im Modus Rede (Entscheidung 192); older saves hold the German form
 SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
@@ -685,7 +650,7 @@ def render_consequences(lines: list[str]) -> str:
     for line in map(hide_numbers, lines):
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ""
-        items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(shown_line(line))}</li>")
+        items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(line)}</li>")
     return f'<ul class="folgen" aria-label="{u("Consequences")}">{"".join(items)}</ul>'
 
 
@@ -835,7 +800,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     entry comes what is next and the curfew. Without a timetable the agenda lines as before."""
     content = session.content
     if not content.timetable:
-        lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(status_line(line))}</li>" for n, line in enumerate(status.agenda))
+        lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
         return f'<h3>{u("Timetable")}</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
     minute = schedule.minute_of(status.clock.time)
     names = {member.npc_id: member.name for member in content.cast}
@@ -843,7 +808,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     for n, entry in enumerate(schedule.on_day(content, status.clock.day)):
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
-        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(status_line(schedule.describe(entry, content, names)))}</li>")
+        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
     for n, a in enumerate(status.appointments):  # decision 265
         when = u("now") if a.now else (a.time if a.day == status.clock.day else u("day {day}, {time}", day=a.day, time=a.time))
         who = u(" with {who}", who=a.who) if a.who else ""
@@ -851,9 +816,9 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
                     f"{e(when)}: {e(a.what)}{e(who)} ({e(a.place)})</li>")
     later = [line for line in status.agenda if line.startswith("Curfew") or (
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
-    rows += [f"<li{key_attr(f'agenda-{n}')}>{e(status_line(line))}</li>" for n, line in enumerate(later)]
+    rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
     title = u("{weekday}, day {day}", weekday=schedule.weekday_name(content, status.clock.day), day=status.clock.day)
-    term = "".join(f'<p class="klein">{e(status_line(line))}</p>' for line in status.calendar[1:])  # decision 266
+    term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
     return f'<h3>{u("Timetable")}</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
 
 
@@ -873,7 +838,7 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     parts.append(f'<p class="etikett">{u("Ways:")}</p>{render_exits(seen, with_master)}')
     if seen.regions:
         landscapes = [u("Landscape: {names}", names=", ".join(seen.landscapes))] if seen.landscapes else []
-        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *map(status_line, seen.standing)]))}</p>')
+        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))}</p>')
     for text in seen.known_here:
         parts.append(f'<p><b class="etikett">{u("You know:")}</b> {e(text)}</p>')
     if seen.things:
@@ -1227,8 +1192,9 @@ def go_prompt(place: str, with_master: bool, location_id: str | None = None) -> 
     """What a way button puts in the input field: a sentence for the game master, else the command."""
     if not with_master:
         return f"go {place}"
-    said = german_words("ways").get(location_id or "") if german() else None  # decision 345: "in die Bibliothek"
-    return f"Ich gehe {said[0]}." if said else u("I go to {place}.", place=place)
+    if (bare := said_bare()) and location_id not in bare:  # decision 359: "to the Library", but "to Kesselhaven"
+        place = "the " + re.sub(r"^the\s+", "", place, flags=re.IGNORECASE)
+    return u("I go to {place}.", place=place)
 
 
 def key_attr(key: str | None) -> str:

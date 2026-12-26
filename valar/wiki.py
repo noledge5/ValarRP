@@ -59,16 +59,9 @@ TYPES: dict[str, frozenset[str]] = {
     "Wissen": frozenset(),
 }
 PLACE_TYPES = ("Region", "Landschaft", "Ort")
-# Feste Überschriften im Text (Entscheidung 203); fehlt eine, gibt es einen Hinweis.
-HEADINGS: dict[str, tuple[str, ...]] = {
-    "Ort": ("Stimmung", "Leute", "Konflikte"),
-    "NPC-Typ": ("Stimme", "Will", "Fürchtet"),
-} if SETTING.rules.language == "German" else {  # decision 254: an English setting has English headings
-    "Ort": ("Mood", "People", "Conflicts"),
-    "NPC-Typ": ("Voice", "Wants", "Fears"),
-}
-_OTHER_HEADINGS = {"Ort": ("Mood", "People", "Conflicts"), "NPC-Typ": ("Voice", "Wants", "Fears")} \
-    if SETTING.rules.language == "German" else {"Ort": ("Stimmung", "Leute", "Konflikte"), "NPC-Typ": ("Stimme", "Will", "Fürchtet")}
+# The headings a page's text should have (decision 203); a missing one gives a hint. German pages keep theirs.
+HEADINGS: dict[str, tuple[str, ...]] = {"Ort": ("Mood", "People", "Conflicts"), "NPC-Typ": ("Voice", "Wants", "Fears")}
+_OTHER_HEADINGS = {"Ort": ("Stimmung", "Leute", "Konflikte"), "NPC-Typ": ("Stimme", "Will", "Fürchtet")}
 STATUSES = ("draft", "stable", "deprecated")
 FREQUENCIES: tuple[Frequency, ...] = ("common", "uncommon", "rare", "very_rare")
 

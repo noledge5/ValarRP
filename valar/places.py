@@ -16,7 +16,7 @@ import sqlite3
 import unicodedata
 
 from valar.content import Content, LocationDef, Route
-from valar.setting import german_names
+from valar.setting import current_names
 
 GROWN_MINUTES = 2  # from the written place to a place off it
 MAX_PER_PLACE = 12  # places grown off one written place
@@ -78,13 +78,13 @@ def new_id(name: str, taken) -> str:
 
 def lore_about(conn: sqlite3.Connection, campaign_id: str, subjects, limit: int = MAX_LORE_SHOWN) -> list[str]:
     """The newest lore whose subject is one of `subjects` (names of the place and the people here), oldest first."""
-    wanted = [f" {_fold(german_names(subject))} " for subject in subjects if subject and _fold(subject)]
+    wanted = [f" {_fold(current_names(subject))} " for subject in subjects if subject and _fold(subject)]
     if not wanted:
         return []
     found = []
     for row in conn.execute("SELECT about, text FROM lore WHERE campaign_id = ? ORDER BY lore_id DESC",
                             (campaign_id,)):
-        about = f" {_fold(german_names(row[0]))} "  # an older save has the English name (339)
+        about = f" {_fold(current_names(row[0]))} "  # an older save has the German name (339)
         if about.strip() and any(about in subject or subject in about for subject in wanted):  # "Ironwind", "Eck"
             found.append(f"{row[0]}: {row[1]}")
             if len(found) >= limit:
