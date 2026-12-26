@@ -1463,3 +1463,79 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      (`static/bilder/amt-<trade>.webp`, words in `trades.py`); the same trade has the same face everywhere. Someone called
      young, another or a second one keeps the empty frame, and so does "die Wirtin", who may be Johanna Harms. Whoever has
      a name of their own is still painted by the author's ComfyUI (302).
+
+350. **A form the model can take.** Extends 210 and 214. Measured in December 2026: every Gemini model refuses the turn's
+     reply form ("too many states for serving", after up to 30 s), so the author's free Gemini key told no turn any more.
+     Gemini gets the form without lengths and bounds from the start (valid replies from four models, 1 to 5 s a turn). Any
+     other model that refuses its form over the schema is asked again with the simpler one, then with "JSON" alone, and that
+     is remembered until the restart. The whole form is still checked by the code when the reply is there.
+
+351. **Five plays on Gemini's free quota.** What they turned up, each with a test:
+     - "I promise to help him tomorrow after the lesson" let the night pass (completes 258): words go on to the next day only
+       when they wait for it, sleep, or begin with it. What is said aloud no longer counts there.
+     - An answer longer than 400 characters was thrown away, and the story told of silence instead: it is cut after a sentence.
+     - A gift that is not in the pack ("schenke ihm meinen Goldring") was told and remembered as given. The storyteller is now
+       told that the thing is missing; what one wears, hands and words do not count as things.
+     - Not changed: after a roll the storyteller sometimes walks the character on (1 of 8 replies, with a sentence against it
+       0 of 6): too little to change the prompt for.
+
+352. **Three more plays on the free quota** (magic, theft, Ida, a duel), each with a test:
+     - Whoever left by the timetable in the minutes of a turn forgot that turn (4 of 15 turns): memories are kept for everyone
+       who was with the character in it (`was_here`).
+     - A purse pulled from a pocket was told as won and held nothing: words that steal a purse win money, whatever the
+       proposal says; "aus der Tasche ziehen" counts as stealing, out of one's own pocket it does not.
+
+353. **The player's words stand last, and what four more plays showed.** All on free quota, each with a test:
+     - The words of the player stood before five thousand characters of lists; small models told the turn before once more
+       (the letter instead of the duel). They are repeated at the very end now. Measured on Gemini 3.1 and 3.5 Flash-Lite,
+       six inputs three times each: 3 of 35 turns told the old story without it, 0 of 36 with it.
+     - A room rented from the street takes the character into the inn, where the price is named first (completes 344).
+     - Who agrees to a price they cannot pay gets nothing and sleeps nowhere: the storyteller tells the coins that do not
+       reach.
+     - "Comes along" counts before the walk, whatever the order in the reply: Fenna walked in the story and stayed in the hall.
+     - "In den Unterricht" after the last lesson: there is none, and the storyteller knows when the next one is.
+     - Climbing, swimming and jumping are rolled on the body, not on crystal lore; what is sold must be in the pack; the
+       sentence "Jetzt entscheidet der Wurf" stands once.
+
+354. **Where the story went and the game did not.** Four plays on free quota, each fault with a test:
+     - Playing cards with, borrowing from, accusing, helping or dancing with someone who sits elsewhere takes the character
+       to them, as asking them does (completes 336).
+     - "Ich schleiche nachts …" and "um Mitternacht" let the hours pass first (curfew and an hour), as "bis 22 Uhr" does.
+       Not for plans, habits, questions or sleep. "Abends" stays with the storyteller.
+     - "Nach der Stunde" said at breakfast sits through the next lesson and plays there; on a day without lessons the
+       storyteller knows there is none.
+     - Whoever is asked along ("mit ihr") decides by how they think of the character, and is told to the storyteller with it.
+     - A table is thrown over with the arms (Athletik), not with the magic of Force that is called Kraft in German; cards are
+       read in faces (Menschenkenntnis).
+     - "Ihre drei Groschen zurück", when only two were lent: what is owed is paid.
+
+355. **Nights, wages, company and bottles.** Six more plays on free quota, each fault with a test:
+     - "Ich gehe am Morgen …", said in the evening or at night: the night passes first, in the own bed at the college, else
+       where they are, for the price just named if they have it, badly without. Not for plans and promises.
+     - Hours of work for someone without a name pay: two Pfennig for an hour, a Groschen for a day at most (`EarnWage`).
+       Somebody with a name pays from their purse as before.
+     - Whoever is asked along and sits close by is fetched on the way, if they come.
+     - Taking a thing and going to bed in one breath: the die for the thing first. The form asked for a roll and the hint for
+       the bed, and the refusal spoke of magic: 52 seconds for one turn.
+     - What is won "from the brewing cellar" is in the pack: a place counts as found. "Hafen" is the harbour of the village,
+       not the landing of the college. Watching or following someone takes the character to them.
+
+356. **Dory 2.0 at home, in full weights** (asked by the author; [DORY.md](DORY.md)):
+     - Settings have a field for the address of a model at home. It becomes the provider `dory`, needs no key and plays only
+       where a slot of the rotation names it: a computer that is off must not hold up the fallback. Only addresses in the home
+       network or the tailnet.
+     - `tools/dory.sh` fetches NVIDIA's BF16 file, checks it, builds the llama.cpp branch the model card names and starts it.
+       No released llama.cpp, vLLM, Ollama or LM Studio loads the model yet. The server has its own chat page and offers any
+       other GGUF file beside it.
+     - What the player's words take in another house is won there: the walk comes first, then the die (completes 348).
+     - Per provider also `top_p` and `thinking` (sent as `enable_thinking`).
+     - Measured on one turn in each language (two loops, no long thinking): the form is right, the German unintelligible, the
+       English a copy of the prompt. It stays a choice, not a recommendation. NVIDIA names English as its only language.
+
+357. **NVIDIA's hosted models as a choice** (asked by the author): the settings offer the provider `nvidia`
+     (integrate.api.nvidia.com, key `NVIDIA_API_KEY`) without a change to modelle.toml. Like the model at home it plays only
+     where a slot names it; at its limit (reported as 40 requests a minute, a turn needs one to three) the next slot takes over.
+     "Load models" fetches its list; the built-in model is Nemotron 3.5 Super. Dory 2.0 is not in it (2026-12-26).
+     Not tested with a real key: there was none. Over OpenRouter's free offer Nemotron 3.5 Super thought 1,000 to 5,000 tokens a turn; asked not
+     to, its turns took 2 to 17 s instead of 19 to 101 s (one of twelve took 26 s), in English and in German.
+     The character's own questline is written without thinking there too: it had taken 35 to over 120 s.

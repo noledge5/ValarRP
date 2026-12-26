@@ -66,6 +66,7 @@ NOTICES = {
     "budget": "Budget saved.",
     "geprueft": "Provider checked.",
     "kette": "Rotation saved.",
+    "lokal_weg": "Model at home removed.",
     "figur_geloescht": "The character is deleted. Its sheet stays under Saved characters; a copy of the save is in backups.",
     "vorlage": "Saved: the sheet is under Saved characters on the creation page.",
     "vergessen": "The saved character is forgotten.",
@@ -116,6 +117,11 @@ CHAIN_HELP = (
     "You can choose from the model list of every provider with a key; at OpenRouter only models that\ncan do strict JSON,"
     " prices in euros per million tokens (input/output) including the fee. After the chosen slots come the\nother"
     " providers from {file}. A model that was not in the stress test may choose worse."
+)
+LOCAL_HELP = (
+    "NVIDIA's small model on your own computer: free and private. tools/dory.sh fetches the full weights (8.2 GB) and starts"
+    " it there; docs/DORY.md explains the steps. Enter the computer's address here, then choose dory in the rotation below."
+    " It was trained mainly for English, so its German is unproven. An empty address removes it."
 )
 LOG_HELP = (
     "For each model call the prompt, answer, duration and errors, never a key; also your reports and errors from the\n"
@@ -380,6 +386,8 @@ class App:
             return self.set_budget(form)
         if path == "/einstellungen/kette" and method == "POST":
             return self.set_chain(form)
+        if path == "/einstellungen/lokal" and method == "POST":
+            return self.set_local(form)
         if path == "/einstellungen/modelle" and method == "POST":
             return self.load_model_lists()
         if path == "/einstellungen/export" and method == "POST":
@@ -1156,7 +1164,7 @@ class App:
     def file_settings(self) -> llm.ModelSettings | None:
         """Die Anbieter, wie sie in `modelle.toml` stehen, ohne die gewählte Rotation: für Schlüssel und Auswahl."""
         try:
-            return llm.load_settings(self.settings_path)
+            return keys.with_offered(llm.load_settings(self.settings_path), self.data_dir)
         except (OSError, ValueError):
             return None
 
@@ -1310,7 +1318,8 @@ class App:
             rows = []
             for provider in own.provider:
                 state, tail = keys.key_state(provider.key_env, self.environ, self.keys)
-                shown = {"env": u("from the environment"), "file": u("set, ends in …{tail}", tail=tail), "missing": u("missing")}[state]
+                shown = {"env": u("from the environment"), "file": u("set, ends in …{tail}", tail=tail), "missing": u("missing"),
+                         "unneeded": u("not needed at home")}[state]
                 check = (
                     f'<form method="post" action="/einstellungen/pruefen" class="zeile">'
                     f'<input type="hidden" name="key_env" value="{e(provider.key_env)}">'
@@ -1338,6 +1347,7 @@ class App:
 {f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}
 {f'<p class="fehler" role="alert">{e(error)}</p>' if error else ""}
 <section><h2>{u("Keys")}</h2>{providers}</section>
+{self.local_section() if own is not None else ""}
 {self.chain_section(settings, own) if settings is not None and own is not None else ""}
 <section><h2>{u("Budget")}</h2>
 <p>{u("This month (UTC): {spent} · warning from {warn} · stop at {stop}", spent=euro(spent, 2), warn=euro(budget.warn_eur), stop=euro(budget.stop_eur))}</p>
@@ -1386,6 +1396,9 @@ class App:
     def check_provider(self, form: Form) -> Response:
         settings, _ = self.model_settings()
         key_env = form.get("key_env")
+        if settings is not None and (own := self.file_settings()) is not None:  # offered, but in no slot yet: checked all the same
+            named = {p.key_env for p in settings.provider}
+            settings = settings.model_copy(update={"provider": (*settings.provider, *(p for p in own.provider if p.key_env not in named))})
         if settings is None or key_env not in {p.key_env for p in settings.provider}:
             return self.settings_page(error=u("Unknown provider."), status="400 Bad Request")
         self.ping(settings, key_env)
@@ -1425,6 +1438,30 @@ class App:
 <p>{u("The chain as it applies now, in order:")}</p><ol class="klein">{now}</ol>
 <p class="klein">{u(CHAIN_HELP, file=e(self.settings_path.name))}</p>
 </section>"""
+
+    def local_section(self) -> str:
+        """The model at home (decision 356): its address; the slots above decide when it plays."""
+        local = keys.load_local(self.data_dir)
+        return f"""<section><h2>{u("Model at home: Dory 2.0")}</h2>
+<form method="post" action="/einstellungen/lokal" class="zeile">
+<label>{u("Address")} <input name="adresse" value="{e(local.base_url if local else "")}" maxlength="200" placeholder="http://192.168.1.20:8080/v1"></label>
+<button>{u("Save")}</button></form>
+<p class="klein">{u(LOCAL_HELP)}</p></section>"""
+
+    def set_local(self, form: Form) -> Response:
+        address = form.get("adresse").strip()
+        if self.file_settings() is None:
+            return self.settings_page(error=u("Unknown provider."), status="400 Bad Request")
+        try:
+            local = keys.local_provider(address) if address else None
+        except ValueError:
+            return self.settings_page(error=u("The address must start with http:// and lie in the home network or the tailnet."),
+                                      status="400 Bad Request")
+        with self.lock:
+            keys.save_local(self.data_dir, local)
+        if local is None:
+            return redirect("/einstellungen?ok=lokal_weg")
+        return self.check_provider(Form({"key_env": [keys.LOCAL_KEY]}))
 
     def set_chain(self, form: Form) -> Response:
         own = self.file_settings()
@@ -1474,6 +1511,9 @@ class App:
     def set_key(self, form: Form) -> Response:
         settings, _ = self.model_settings()
         key_env = form.get("key_env")
+        if settings is not None and (own := self.file_settings()) is not None:  # offered, but in no slot yet: checked all the same
+            named = {p.key_env for p in settings.provider}
+            settings = settings.model_copy(update={"provider": (*settings.provider, *(p for p in own.provider if p.key_env not in named))})
         if settings is None or key_env not in {p.key_env for p in settings.provider}:
             return self.settings_page(error=u("Unknown provider."), status="400 Bad Request")
         with self.lock:

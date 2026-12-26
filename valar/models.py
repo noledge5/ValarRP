@@ -147,6 +147,7 @@ class RememberNpc(BaseModel):
     npc_id: str = Field(min_length=1)
     text: str = Field(default="", max_length=200)
     step: Literal[-1, 0, 1] = 0
+    was_here: bool = False  # decision 352: with the character in this turn, before its minutes took one of them elsewhere
 
 
 class KeepSecret(BaseModel):
@@ -409,6 +410,16 @@ class PickUp(BaseModel):
     item: str = Field(min_length=1, max_length=60)
 
 
+class EarnWage(BaseModel):
+    """Pay for hours of work from someone without a name (decision 355): a day's work is a Groschen."""
+
+    model_config = _STRICT
+
+    type: Literal["earn_wage"] = "earn_wage"
+    pennies: int = Field(gt=0, le=10)
+    reason: str = Field(default="", max_length=120)
+
+
 class MarkScarcity(BaseModel):
     """Erzählte Knappheit (Entscheidung 123): Etwas, das hier vorkommt, ist knapp oder ganz weg, für eine Zeit.
     Das Modell kann damit nur erschweren, nie erleichtern."""
@@ -613,6 +624,7 @@ Action = Annotated[
     | BorrowMoney
     | BuyItem
     | PickUp
+    | EarnWage
     | Sentence,
     Field(discriminator="type"),
 ]

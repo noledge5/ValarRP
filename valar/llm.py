@@ -89,6 +89,9 @@ class ProviderSettings(BaseModel):
     # model reading a long prompt may need more. Also the longest pause between two pieces of the stream.
     first_token_s: float = Field(default=20, gt=0, le=300)
     temperature: float | None = Field(default=None, ge=0, le=2)  # None: the provider's default
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    # decision 356: False asks llama.cpp and vLLM to answer without the model's long thinking; None sends nothing
+    thinking: bool | None = None
     max_tokens: int | None = Field(default=None, gt=0, le=32_000)
 
     @field_validator("base_url")
@@ -471,13 +474,20 @@ class ModelClient:
             body["temperature"] = provider.temperature
         if provider.max_tokens is not None:
             body["max_tokens"] = provider.max_tokens
+        if provider.top_p is not None:
+            body["top_p"] = provider.top_p
+        if provider.thinking is not None:
+            body["chat_template_kwargs"] = {"enable_thinking": provider.thinking}
         if plain:
             pass  # decision 325: a story as it is, no JSON around it
-        elif provider.output == "json_schema":
+        elif provider.output == "json_schema" and (form := _schema_form(provider)) < NO_SCHEMA:
+            schema = provider_schema(adapter.json_schema())
             body["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": schema_name, "schema": provider_schema(adapter.json_schema())},
+                "json_schema": {"name": schema_name, "schema": without_limits(schema) if form else schema},
             }
+        elif provider.output == "json_schema":
+            body["response_format"] = {"type": "json_object"}
         elif provider.output == "json_object":
             body["response_format"] = {"type": "json_object"}
         if "openrouter.ai" in provider.base_url and provider.model not in NO_REASONING_FIELD:
@@ -551,6 +561,11 @@ class ModelClient:
             failed("error", status=response.status, error=_error_body(response))
             NO_REASONING_FIELD.add(provider.model)
             return self._call(provider, key, month, messages, adapter, schema_name, attempt)
+        if response.status == 400 and "json_schema" in body.get("response_format", {}) and "schema" in (_error_body(response) or "").casefold():
+            # decision 350: the reply's form is too much for this model; ask again with a simpler one, and remember it
+            failed("error", status=response.status, error=_error_body(response))
+            SCHEMA_FORM[provider.model] = _schema_form(provider) + 1
+            return self._call(provider, key, month, messages, adapter, schema_name, attempt)
         if response.status != 200:
             failed("error", status=response.status, error=_error_body(response))
             raise _Failed(ModelError("provider_error", f"{provider.name}: error {response.status}."))
@@ -578,6 +593,7 @@ class ModelClient:
 # (measured: left alone, it took up to 47 s). Measured on one turn of 7,800 tokens:
 # DeepSeek 0.7 to 1.9 s to the first word instead of 5 to 30 s, GLM about 1 s instead of up to 12.6 s.
 TURN_THINKING: dict[str, dict] = {
+    "nvidia/nemotron": {"enabled": False},  # thought 1,000 to 5,000 tokens a turn: 19 to 101 s (357)
     "deepseek/": {"enabled": False},
     **{prefix: {"effort": "low"} for prefix in
        ("x-ai/", "z-ai/", "google/gemini-", "qwen/", "moonshotai/", "minimax/", "openai/gpt-5")},
@@ -590,7 +606,9 @@ def thinking(model: str, purpose: str) -> dict | None:
     found = next((wish for prefix, wish in TURN_THINKING.items() if model.startswith(prefix)), None)
     if found is None:
         return None
-    return {"effort": "low"} if purpose == "eigene" else dict(found)
+    if purpose == "eigene" and not model.startswith("nvidia/nemotron"):  # a little thought took those 35 to over 120 s (357)
+        return {"effort": "low"}
+    return dict(found)
 
 
 # --- Streaming (decision 270) ---
@@ -784,6 +802,8 @@ def ping(
         return done(False, f"{text}; no test call, the monthly budget is reached", response.status)
     began = time.monotonic()
     body = {"model": provider.model, "messages": PING_MESSAGES, "max_tokens": PING_MAX_TOKENS}
+    if provider.thinking is not None:
+        body["chat_template_kwargs"] = {"enable_thinking": provider.thinking}
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     messages = json.dumps(PING_MESSAGES, ensure_ascii=False)
     try:
@@ -885,6 +905,27 @@ def provider_schema(schema: dict) -> dict:
         return flat
 
     return walk(schema, ())
+
+
+# Decision 350: how much of the reply's form a model is held to: 0 all of it, 1 without lengths and bounds, 2 only "JSON".
+# What comes back is checked against the whole form either way.
+SCHEMA_FORM: dict[str, int] = {}  # by model, since the start
+NO_SCHEMA = 2
+_LIMITS = {"minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern"}
+
+
+def _schema_form(provider: ProviderSettings) -> int:
+    # measured in December 2026: every Gemini model refuses the turn's whole form ("too many states"), after up to 30 s
+    return SCHEMA_FORM.get(provider.model, 1 if "generativelanguage.googleapis.com" in provider.base_url else 0)
+
+
+def without_limits(node: object, names: bool = False) -> object:
+    """The schema without lengths and bounds; `names`: the keys here are the fields' own names, not the schema's words."""
+    if isinstance(node, list):
+        return [without_limits(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    return {key: without_limits(value, key == "properties" and not names) for key, value in node.items() if names or key not in _LIMITS}
 
 
 def _strip_fences(text: str) -> str:

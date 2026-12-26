@@ -362,6 +362,39 @@ def gives(plain: str, things: dict[str, tuple[str, int]]) -> tuple[str, int] | N
     return None
 
 
+# "schenke ihm meinen Apfelkuchen": the thing of one's own that is given; not a body part, a word or money
+_OWN_THING = re.compile(r"\b[Mm]eine?[nms]?\s+(?:[a-zäöüß]+\s+){0,2}([A-ZÄÖÜ][\wäöüß-]{2,})")
+_NO_THING = _rx(r"(?:hand|hände?|arme?|finger|stirn|schulter|wange|mund|lippen|kopf|herz|leben|liebe|vertrauen|aufmerksamkeit|wort|ehrenwort"
+                r"|geheimnis\w*|geschichten?|information\w*|wissen|wahrheit|seele|neuigkeit\w*|versprechen|hilfe|segen|name|namen|geld|beutel|börse|münzen?|groschen|pfennige?|gulden|bestes|meinung|antwort"
+                r"|dank|respekt|zustimmung|einverständnis|schulden|anteil|mutter|vater|bruder|schwester|freund\w*|platz|körper"
+                # what one wears or has about them without its being in the pack
+                r"|\w*mantel|jacke|umhang|robe|kleid\w*|schal|tuch|taschentuch|\w*handschuhe?|hut|mütze|kapuze|schuhe?|stiefel|hemd|gürtel"
+                r"|decke|koffer|tasche|feder|heft|notizen|\w*aufgaben)$")
+
+
+# "verkaufe den Kristall": what is sold is one's own without "mein" (353)
+_SELLS = _rx(r"\b(?:verkaufe?|verpfände|versetze)\b([^.!?;]*)")
+_SOLD_THING = re.compile(r"\b(?:[Dd]en|[Dd]ie|[Dd]as|[Ee]inen?|[Ee]ine|[Mm]eine?n?)\s+(?:[a-zäöüß]+\s+){0,2}([A-ZÄÖÜ][\wäöüß-]{2,})")
+
+# acts of the body small models rolled on crystal lore (353)
+BODILY = _rx(r"\b(?:klettere?|erklimme|hangele?|schwimme|tauche?\s+(?:hin)?(?:unter|ab|durch)|springe|stemme|balanciere)\b")
+
+
+def gives_missing(plain: str, titles: list[str]) -> str | None:
+    """The thing of their own the player's words give away now that is not in the pack (decision 351)."""
+    if "?" in plain or _WHEN.search(plain):
+        return None
+    given = [(m[1], _OWN_THING.search(m[1])) for m in _GIVES.finditer(plain)]
+    given += [(m[1], _SOLD_THING.search(m[1])) for m in _SELLS.finditer(plain)]
+    for words, thing in given:
+        if thing is None or NOT_NOW.search(words) or _NO_THING.match(thing[1]):
+            continue
+        stem = _ENDING.sub("", thing[1].casefold())[:6]
+        if not any(stem in title.casefold() or title.casefold()[-5:] in thing[1].casefold() for title in titles):
+            return thing[1]
+    return None
+
+
 PAYS = _rx(r"\b(?:zahle?|bezahle?|begleiche?|gebe?|reiche?|drücke?|schenke?|kaufe?|spendiere?|lege?|werfe?|biete?|stecke?|schiebe?)\b")
 ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|triff|kommst|gehst|kommt|geht)\b)"
                    r"(?=.*(?:\b(?:morgen|übermorgen|heute\s+(?:abend|nacht)|nachher|später|(?:mon|diens|donners|frei|sams|sonn)tag\w*"
@@ -375,14 +408,19 @@ TAKES = _rx(r"\b(?:stecke?\b[^.!?;]*\b(?:ein|(?:in|unter)\s+(?:meinen?|die|den)\
             r"|hebe?\b(?:(?!\bund\b)[^.!?;])*\bauf|nehme?\b[^.!?;]*\b(?:mit|an\s+mich|aus\s+(?:dem|der)\s+(?:regal|schrank|truhe|kiste|lade|vitrine|schublade)|vom\s+(?:tisch|boden|regal|pult)))\b")
 PICKED = re.compile(r"\b(?:[Hh]ebe?|[Nn]ehme?|[Ss]tecke?|[Pp]acke?)\s+(?:mir\s+)?(?:eine[nrms]?|ein|die|den|das)\s+(?:[a-zäöüß]+\s+){0,3}"
                     r"([A-ZÄÖÜ][\wäöüß-]{2,})")  # the thing's own noun
-STEALS = _rx(r"\b(?:stehle?|bestehle?|klaue?|entwende|stibitze?|mopse)\b(?!\s+mich\b)")
+PURSE = _rx(r"\b(?:geld\w*|börse|beutel|münzen?|groschen|pfennige?|gulden)\b")
+STEALS = _rx(r"\b(?:stehle?n?|bestehle?n?|klaue?n?|entwenden?|stibitzen?|mopsen?|(?:be)?zu\s*stehlen|bestehlen)\b(?!\s+mich\b)"
+             # "dem nächsten Studenten heimlich die Geldbörse aus der Tasche ziehen" (352), not out of one's own
+             r"|\baus\s+(?:der|dem|seine[rm]|ihre[rm])\s+(?:\w+\s+)?\w*(?:tasche|mantel|gürtel|umhang|jacke)\b[^.!?;]*\b(?:ziehen?|nehmen|fischen|angeln)\b"
+             r"|\b(?:ziehe?|nehme?|fische?|angle)\s+(?:ihm|ihr|dem|der)\b[^.!?;]*\baus\s+(?:der|dem|seine[rm]|ihre[rm])\s+\w*(?:tasche|mantel|gürtel|umhang|jacke)\b")
 CHALLENGES = _rx(r"\b(?:fordere?|herausfordere?)\b[^.!?;]*\bduell\b")
 NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
 
 # --- the way to a place (decision 318) ---
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
-            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|reise?|treffe|will|möchte)\b")
+            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|reise?|treffe|will|möchte"
+            r"|miete|übernachte|schlafe|nächtige|esse|trinke|verbringe|lerne|lese|arbeite|studiere|sitze)\b")  # done only there (353)
 _LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
 _WHEN = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor)\b")
 _IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
@@ -428,8 +466,52 @@ def to_own_room(plain: str) -> bool:
 
 # someone is spoken to or touched by name: "Ich frage Casimir", "Ich sage zu Ida", "Ich küsse Lene" (decision 336)
 _ADDRESS = _rx(r"\b(?:frage?|bitte|erzähle?|sage?|verrate|gestehe|zeige?|gebe?|schenke?|küsse?|umarme?|begrüße?|fordere?|beleidige?|danke?"
-               r"|bestehle?|stehle?|entschuldige\s+mich|rede|spreche|setze\s+mich)\s+(?:(?:zu|mit|bei|neben|jetzt|dann|noch\s*mal|leise|heimlich"
+               r"|bestehle?|stehle?|entschuldige\s+mich|rede|spreche|setze\s+mich"
+               # measured: cards with Konrad, who sat elsewhere (354)
+               r"|spiele?|würfele?|wette?|tanze?|trinke?|esse|streite(?:\s+mich)?|kämpfe?|prügele?\s+mich|beschuldige?|verspotte|provoziere?"
+               r"|beobachte|verfolge|beschatte|belausche|verspreche?|belüge?|bedrohe?|helfe?|warne?|tröste?|folge?)\s+(?:(?:zu|mit|bei|neben|jetzt|dann|noch\s*mal|leise|heimlich"
                r"|dem|der|den|die|das|magister|magistra|bruder|mutter|rektorin)\s+){0,3}$")
+
+
+_BORROWS_FROM = _rx(r"\b(?:leihe?|borge?)\s+(?:mir|uns)\s+(?:\w+\s+){0,4}(?:von|bei)\s+(?:(?:dem|der)\s+)?$")
+
+# "Ich schleiche nachts zum Alten Flügel": the hour is part of the deed (measured: told at midnight, played at supper, 354)
+_AT_NIGHT = _rx(r"\b(?:nachts|(?:heute|mitten\s+in\s+der|spät\s+in\s+der|in\s+der)\s+nacht|nach\s+(?:der\s+)?sperrstunde)\b")
+_AT_MIDNIGHT = _rx(r"\bum\s+mitternacht\b")
+_GOES = _rx(r"\bich\b[^.!?;]*\b(?:gehe?|schleiche?|laufe?|steige?|klettere?|breche?|renne?|stehle?)\b"
+            r"|\b(?:gehe?|schleiche?|laufe?|steige?|klettere?|breche?|renne?|stehle?)\s+(?:ich|mich)\b")
+
+
+def by_night(plain: str) -> str | None:
+    """"night" or "midnight" when the character sets out at that hour in these very words, not as a plan or a habit."""
+    if "?" in plain or not_now(plain):
+        return None
+    for part in clauses(plain):
+        if _GOES.search(part) and not SLEEP.search(part) and not re.search(r"\bjede\s+nacht\b", part, re.IGNORECASE):
+            if _AT_MIDNIGHT.search(part):
+                return "midnight"
+            if _AT_NIGHT.search(part):
+                return "night"
+    return None
+
+
+WITH_WHOM = _rx(r"\bmit\s+(ihr|ihm|(?:(?:magister|magistra|bruder)\s+)?\w{3,})\b")
+WORKS = _rx(r"\b(?:arbeite|schufte|schleppe|packe\b[^.!?;]*\ban|helfe\b[^.!?;]*\b(?:aus|beim|bei\s+der)|verdiene)\b")
+# "Ich gehe am Morgen zum Gildenhaus", said at night (measured: played at half past midnight, 355)
+BY_MORNING = _rx(r"\b(?:gleich\s+)?(?:am\s+(?:nächsten\s+|frühen\s+)?(?:morgen|tag\s+darauf)|am\s+nächsten\s+tag|in\s+der\s+frühe?|nach\s+dem\s+aufwachen)\b")
+def by_morning(plain: str) -> bool:
+    """The character does something the next morning in these very words: they sleep first. Not a plan for others."""
+    if "?" in plain or _WHEN.search(plain):
+        return False
+    return any(BY_MORNING.search(part) and _ACTS.search(part) for part in clauses(plain))
+
+
+_ACTS = _rx(r"\bich\s+(?!(?:verspreche|sage|erzähle|frage|bitte|erkläre|denke|träume|will|möchte|werde|würde|plane)\b)\w+"
+            r"|\b(?:morgen|tag|frühe?|darauf|aufwachen)\s+(?!(?:verspreche|erkläre|will|möchte|werde|würde|plane)\b)\w+e?\s+ich\b")
+AFTER_CLASS = _rx(r"\bnach\s+(?:dem|der|meine[mr]|diese[mr])\s+(?:unterricht|(?:unterrichts)?stunde|vorlesung|lektion)\b")
+# strength of the arm, where a model reads the magic called Kraft (354)
+HEAVES = _rx(r"\b(?:werfe?\b[^.!?;]*\bum|kippe?|stemme|hebe?|drücke?|schiebe?|trete?|breche?|reiße?|rüttele?|zerre)\b")
+PLAYS_CARDS = _rx(r"\b(?:karten|kartenspiel\w*|würfeln?|würfele?|würfelspiel\w*)\b")
 
 
 def addresses(name: str, plain: str) -> bool:
@@ -439,7 +521,7 @@ def addresses(name: str, plain: str) -> bool:
         clause, start = plain[start:end], end
         found = re.search(rf"\b{re.escape(name)}\b", clause, re.IGNORECASE)
         # "Ich frage Lene, ob sie morgen mitkommt" asks now: tomorrow counts only beside the asking
-        if found and _ADDRESS.search(clause[:found.start()]) and not _WHEN.search(plain) and not _LATER.search(clause):
+        if found and (_ADDRESS.search(lead := clause[:found.start()]) or _BORROWS_FROM.search(lead)) and not _WHEN.search(plain) and not _LATER.search(clause):
             return True
     return False
 

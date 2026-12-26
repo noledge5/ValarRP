@@ -35,6 +35,7 @@ from valar.models import (
     MarkSpread,
     BorrowMoney,
     BuyItem,
+    EarnWage,
     PickUp,
     AddDebt,
     ReduceDebt,
@@ -631,6 +632,8 @@ def _resolve(
             return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
+        case EarnWage():  # decision 355
+            return Accepted([AddMoney(pennies=action.pennies)])
         case PickUp():  # decision 348
             ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=1), 1, "picked up", wiki)
             return Accepted(list(ware[1])) if ware else Rejected("nothing_to_give", f"{action.item} is no trifle.")
@@ -1869,7 +1872,7 @@ def _resolve_remember_npc(conn: sqlite3.Connection, campaign_id: str, player_id:
     npc = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
     if npc is None:
         return Rejected("unknown_npc", "There is no such NPC.")
-    if npc["location_id"] != player["location_id"]:
+    if npc["location_id"] != player["location_id"] and not action.was_here:
         return Rejected("not_here", "This NPC is not here.")
     old = attitude(conn, campaign_id, action.npc_id, player_id)
     new = max(-2, min(2, old + action.step))

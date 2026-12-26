@@ -164,6 +164,33 @@ def test_1_a_model_that_refuses_the_wish_to_think_less_is_asked_again_without_it
     assert ["reasoning" in r["body"] for r in transport.requests] == [True, False, False]
 
 
+@pytest.mark.parametrize("base_url, model", [
+    ("https://frei.example/v1", "frei-modell"), ("https://openrouter.ai/api/v1", "google/gemini-3.8-flash")])
+def test_1_a_form_too_large_for_the_model_is_asked_for_more_simply(conn, game, base_url, model):  # decision 350
+    settings = llm.ModelSettings(provider=(provider(base_url=base_url, model=model),))
+    refused = llm.HttpResponse(400, b'[{"error": {"code": 400, "message": "The specified schema produces a constraint that has'
+                                    b' too many states for serving."}}]')
+    transport = FakeTransport(*[refused] * (3 if "openrouter" in base_url else 2), chat(SLEEP), chat(SLEEP))
+    assert ask(conn, transport, settings=settings).value == ask(conn, transport, settings=settings).value
+    forms = [r["body"]["response_format"] for r in transport.requests]
+    assert forms[-2] == forms[-1] == {"type": "json_object"}  # remembered
+    whole, loose = json.dumps(forms[0]), json.dumps(forms[-3])
+    assert '"minimum"' in whole and '"minimum"' not in loose and '"required"' in loose
+
+
+def test_1_gemini_gets_the_form_without_limits_at_once(conn, game):
+    settings = llm.ModelSettings(provider=(provider(base_url="https://generativelanguage.googleapis.com/v1beta/openai", model="g"),))
+    transport = FakeTransport(chat(SLEEP))
+    ask(conn, transport, settings=settings)
+    schema = transport.requests[0]["body"]["response_format"]["json_schema"]["schema"]
+    assert schema == llm.without_limits(llm.provider_schema(ACTIONS.json_schema())) and '"minimum"' not in json.dumps(schema)
+
+
+def test_1_a_field_named_like_a_limit_stays():
+    assert llm.without_limits({"properties": {"minimum": {"type": "integer", "minimum": 1}}}) == {
+        "properties": {"minimum": {"type": "integer"}}}
+
+
 @pytest.mark.parametrize("base_url, model, expected", [
     ("https://openrouter.ai/api/v1", "x-ai/grok-4.7", {"effort": "low"}),
     ("https://openrouter.ai/api/v1", "deepseek/deepseek-v4-flash", {"enabled": False}),

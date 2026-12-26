@@ -26,7 +26,7 @@ KINDS = {  # a proposed change, in a word or two
 }
 STEPS = {  # an action the engine took on its own
     "move": "Walk", "sneak_move": "Sneak", "open_place": "New place", "pass_time": "Time passes", "sleep": "Sleep",
-    "give_money": "Pay", "receive_gift": "Receive", "buy_item": "Buy", "pick_up": "Pick up", "submit_roll": "Your die", "attempt": "Roll",
+    "give_money": "Pay", "receive_gift": "Receive", "buy_item": "Buy", "pick_up": "Pick up", "earn_wage": "Wage", "submit_roll": "Your die", "attempt": "Roll",
     "contest": "Roll", "plead": "Your defence", "note_offence": "Offence noted", "appoint": "Appointment",
     "remember_npc": "Remembers", "keep_secret": "Tells a secret", "note_condition": "Injury or state", "note_deed": "Deed others talk about",
     "note_state": "Where someone stands", "learn_formula": "Learn a formula", "give_points": "Circle points",

@@ -16,7 +16,7 @@ PER_PAGE = 8
 # the kind of a proposed change -> the actions the pipeline turns it into (turn_pipeline._apply, _hard_action)
 ACTIONS: dict[str, tuple[str, ...]] = {
     "move": ("move", "sneak_move", "open_place"), "joins": ("join_npc",), "leaves": ("leave_npc",), "pay": ("give_money",),
-    "receive": ("receive_gift", "pick_up"), "hand_over": ("give_item",), "sleep": ("sleep",), "new_person": ("introduce_npc", "meet_npc"),
+    "receive": ("receive_gift", "pick_up", "earn_wage"), "hand_over": ("give_item",), "sleep": ("sleep",), "new_person": ("introduce_npc", "meet_npc"),
     "bond": ("remember_npc", "keep_secret"), "note": ("record_fact",), "time": ("pass_time", "sleep"), "circle": ("join_circle",),
     "learn": ("learn_formula",), "points": ("give_points",), "appointment": ("appoint",), "thread": ("change_thread",),
     "gone": ("lose_npc",), "found": ("find_npc",), "duel": ("duel",), "place": ("note_place",), "lore": ("keep_lore",),

@@ -409,16 +409,24 @@ def _usable_ideas(value):
     return tuple(kept[:3])
 
 
+ANSWER_CHARS = 400
+
+
 class Answer(BaseModel):
     """What the one spoken to says, decided before the story is written (decision 324)."""
 
     model_config = _STRICT
     who: str = Field(min_length=1, max_length=80)
-    words: str = Field(max_length=400)
+    words: str = Field(max_length=ANSWER_CHARS)
 
 
 def _usable_answer(value):
-    """An answer that cannot be read is no reason to lose the turn."""
+    """An answer that cannot be read is no reason to lose the turn. One that runs on is cut after a sentence (measured with
+    Gemini: the innkeeper told the news at length, and the player read of her silence, decision 351)."""
+    if isinstance(value, dict) and isinstance(words := value.get("words"), str) and len(words) > ANSWER_CHARS:
+        kept = words[:ANSWER_CHARS]
+        end = max(kept.rfind(mark) for mark in ".!?…")
+        value = {**value, "words": kept[:end + 1] if end > 0 else kept[:ANSWER_CHARS - 1].rsplit(" ", 1)[0] + "…"}
     try:
         return Answer.model_validate(value) if value else None
     except ValidationError:
@@ -469,9 +477,20 @@ class MagicReply(StoryReply):
         return self
 
 
+class GraspReply(StoryReply):
+    """A reply to a turn in which the character takes something in somebody's house (decision 355)."""
+
+    @model_validator(mode="after")
+    def _rolled(self) -> "GraspReply":
+        if self.roll is None:  # it was told of magic, and three models in a row went to bed with the bottle (measured)
+            raise ValueError("the player's words take a thing that is not theirs: propose the roll for it (win: item), end the text"
+                             " just before the hand closes on it, and propose no move and no sleep")
+        return self
+
+
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
                   kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                  speaks: bool = False) -> TypeAdapter:
+                  speaks: bool = False, grasps: bool = False) -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
     places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field."""
     members = []
@@ -490,7 +509,7 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
         fields["roll"] = (None, None)
     if speaks:  # in the schema it must be there; a reply without it still counts
         fields["answer"] = (Annotated[Answer | None, BeforeValidator(_usable_answer), WithJsonSchema(Answer.model_json_schema())], None)
-    base = MagicReply if roll and must_roll else StoryReply
+    base = MagicReply if roll and must_roll else GraspReply if roll and grasps else StoryReply
     return TypeAdapter(create_model("StoryReply", __base__=base, **fields))
 
 
