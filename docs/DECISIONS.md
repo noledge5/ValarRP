@@ -1508,3 +1508,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A table is thrown over with the arms (Athletik), not with the magic of Force that is called Kraft in German; cards are
        read in faces (Menschenkenntnis).
      - "Ihre drei Groschen zurück", when only two were lent: what is owed is paid.
+
+355. **Nights, wages, company and bottles.** Six more plays on free quota, each fault with a test:
+     - "Ich gehe am Morgen …", said in the evening or at night: the night passes first, in the own bed at the college, else
+       where they are, for the price just named if they have it, badly without. Not for plans and promises.
+     - Hours of work for someone without a name pay: two Pfennig for an hour, a Groschen for a day at most (`EarnWage`).
+       Somebody with a name pays from their purse as before.
+     - Whoever is asked along and sits close by is fetched on the way, if they come.
+     - Taking a thing and going to bed in one breath: the die for the thing first. The form asked for a roll and the hint for
+       the bed, and the refusal spoke of magic: 52 seconds for one turn.
+     - What is won "from the brewing cellar" is in the pack: a place counts as found. "Hafen" is the harbour of the village,
+       not the landing of the college. Watching or following someone takes the character to them.

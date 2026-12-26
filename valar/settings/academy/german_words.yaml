@@ -54,7 +54,7 @@ names:
   Count Dornhagen: [Graf Dornhagen]
   Margrave Konrad: [Markgraf Konrad]
 places:
-  ferry_landing: [Fähranleger, Anleger, Landungssteg, Steg, Bootssteg, Seetor, Hafen]
+  ferry_landing: [Fähranleger, Anleger, Landungssteg, Steg, Bootssteg, Seetor]
   sturmfels: [Torhof, Schlosshof, Burghof, Innenhof, Hof, Schloss, Burg, Akademie]
   storm_hall: [Sturmhalle, Sturmsaal, Große Halle, Speisesaal, Halle, Festsaal]
   library: [Bibliothek, Bücherei, Lesesaal]

@@ -45,6 +45,7 @@ from valar.models import (
     GiveItem,
     BorrowMoney,
     BuyItem,
+    EarnWage,
     PickUp,
     GiveMoney,
     IntroduceNpc,
@@ -1210,6 +1211,8 @@ class GameMaster:
                 return f"pay {rules.format_money(action.pennies)}"
             case BuyItem():  # decision 335
                 return f"buy {action.item} for {rules.format_money(action.pennies)}"
+            case EarnWage():  # decision 355
+                return f"earn {rules.format_money(action.pennies)}"
             case PickUp():  # decision 348
                 return f"pick up {action.item}"
             case BorrowMoney():  # decision 320

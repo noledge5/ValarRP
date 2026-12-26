@@ -469,7 +469,7 @@ _ADDRESS = _rx(r"\b(?:frage?|bitte|erzähle?|sage?|verrate|gestehe|zeige?|gebe?|
                r"|bestehle?|stehle?|entschuldige\s+mich|rede|spreche|setze\s+mich"
                # measured: cards with Konrad, who sat elsewhere (354)
                r"|spiele?|würfele?|wette?|tanze?|trinke?|esse|streite(?:\s+mich)?|kämpfe?|prügele?\s+mich|beschuldige?|verspotte|provoziere?"
-               r"|verspreche?|belüge?|bedrohe?|helfe?|warne?|tröste?|folge?)\s+(?:(?:zu|mit|bei|neben|jetzt|dann|noch\s*mal|leise|heimlich"
+               r"|beobachte|verfolge|beschatte|belausche|verspreche?|belüge?|bedrohe?|helfe?|warne?|tröste?|folge?)\s+(?:(?:zu|mit|bei|neben|jetzt|dann|noch\s*mal|leise|heimlich"
                r"|dem|der|den|die|das|magister|magistra|bruder|mutter|rektorin)\s+){0,3}$")
 
 
@@ -496,6 +496,18 @@ def by_night(plain: str) -> str | None:
 
 
 WITH_WHOM = _rx(r"\bmit\s+(ihr|ihm|(?:(?:magister|magistra|bruder)\s+)?\w{3,})\b")
+WORKS = _rx(r"\b(?:arbeite|schufte|schleppe|packe\b[^.!?;]*\ban|helfe\b[^.!?;]*\b(?:aus|beim|bei\s+der)|verdiene)\b")
+# "Ich gehe am Morgen zum Gildenhaus", said at night (measured: played at half past midnight, 355)
+BY_MORNING = _rx(r"\b(?:gleich\s+)?(?:am\s+(?:nächsten\s+|frühen\s+)?(?:morgen|tag\s+darauf)|am\s+nächsten\s+tag|in\s+der\s+frühe?|nach\s+dem\s+aufwachen)\b")
+def by_morning(plain: str) -> bool:
+    """The character does something the next morning in these very words: they sleep first. Not a plan for others."""
+    if "?" in plain or _WHEN.search(plain):
+        return False
+    return any(BY_MORNING.search(part) and _ACTS.search(part) for part in clauses(plain))
+
+
+_ACTS = _rx(r"\bich\s+(?!(?:verspreche|sage|erzähle|frage|bitte|erkläre|denke|träume|will|möchte|werde|würde|plane)\b)\w+"
+            r"|\b(?:morgen|tag|frühe?|darauf|aufwachen)\s+(?!(?:verspreche|erkläre|will|möchte|werde|würde|plane)\b)\w+e?\s+ich\b")
 AFTER_CLASS = _rx(r"\bnach\s+(?:dem|der|meine[mr]|diese[mr])\s+(?:unterricht|(?:unterrichts)?stunde|vorlesung|lektion)\b")
 # strength of the arm, where a model reads the magic called Kraft (354)
 HEAVES = _rx(r"\b(?:werfe?\b[^.!?;]*\bum|kippe?|stemme|hebe?|drücke?|schiebe?|trete?|breche?|reiße?|rüttele?|zerre)\b")

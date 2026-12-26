@@ -5,6 +5,7 @@ import json
 import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
+from tests.academy.test_night import night_reply
 from tests.german.test_german_taking import put
 from tests.helpers import FakeTransport, chat
 from valar import changes, queries, said, turn_pipeline
@@ -258,3 +259,82 @@ def test_no_lesson_on_a_free_day(conn):
     fake = FakeTransport(story("Heute ist kein Unterricht, die Halle leert sich langsam."))
     teller(conn, fake).play("t1", "Nach der Stunde frage ich den Lehrer nach den Stürmen.")
     assert "is not on now; next" in str(fake.requests[0]["body"])
+
+
+@pytest.mark.parametrize("words, does", [
+    ("Ich gehe am Morgen zum Gildenhaus und frage nach Arbeit.", True), ("Am nächsten Morgen suche ich Wendel.", True),
+    ("Ich verspreche ihm, am Morgen zu kommen.", False), ("Ich frage Ida, was sie am Morgen macht.", False),
+    ("Ich gehe morgen zum See.", False), ("Gehst du am Morgen hin?", False),
+])
+def test_what_is_done_in_the_morning(words, does):
+    assert said.by_morning(words) is does
+
+
+def test_the_night_comes_before_the_morning(conn):
+    """Measured in Sturmhagen: "am Morgen zum Gildenhaus", said at 23:33, played at 00:37 (355)."""
+    put(conn, "kesselhaven_inn")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (27 * 60,))
+    conn.execute("UPDATE player SET money_pennies = 50")
+    offered(conn, "Rieke Harms mustert dich. [[Rieke Harms]]„Ein Bett kostet zwei Groschen die Nacht.“", "Ich suche mir ein Bett für die Nacht.")
+    fake = FakeTransport(story("Nach einer kurzen Nacht trittst du hinaus auf den nebligen Markt.", [{"type": "move", "to": "Kesselhaven"}]), night_reply())
+    result = teller(conn, fake).play("t1", "Ich gehe am Morgen auf den Markt und frage nach Arbeit.")
+    now = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
+    assert "06:30" <= now.clock.time < "09:00" and now.location_id == "kesselhaven"
+    assert conn.execute("SELECT money_pennies FROM player").fetchone()[0] == 30
+    assert "The night has passed" in str(fake.requests[0]["body"]) and result.narration
+
+
+@pytest.mark.parametrize("words, passes, earned", [
+    ("Ich arbeite bis zum Abend für den Schätzer.", "until_next", 10), ("Ich arbeite eine Stunde für ihn.", "hour", 2),
+    ("Ich rede mit ihm.", "hour", 0),
+])
+def test_a_day_of_work_is_paid(conn, words, passes, earned):
+    put(conn, "kesselhaven")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (15 * 60,))
+    before = conn.execute("SELECT money_pennies FROM player").fetchone()[0]
+    teller(conn, FakeTransport(story("Am Ende drückt dir der Schätzer ein paar Münzen in die Hand.", [
+        {"type": "receive", "giver": "der Schätzer", "what": "money", "item": None, "amount": "5 Groschen", "reason": "Lohn"},
+        {"type": "time", "passes": passes}]))).play("t1", words)
+    assert conn.execute("SELECT money_pennies FROM player").fetchone()[0] == before + earned
+
+
+@pytest.mark.parametrize("comes", [True, False])
+def test_who_sits_close_by_is_fetched_first(conn, comes):
+    put(conn, "ferry_landing")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (25 * 60,))
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'pfaff'")
+    fake = FakeTransport(story("Du holst Wendel aus der Halle, und ihr geht hinüber zum Üben.",
+                               [{"type": "move", "to": "Übungshalle"}] + ([{"type": "joins", "who": "Wendel Pfaff"}] if comes else [])))
+    teller(conn, fake).play("t1", "Ich gehe mit Wendel in die Übungshalle.")
+    assert "close by: the character passes there first" in str(fake.requests[0]["body"])
+    assert conn.execute("SELECT location_id FROM player").fetchone()[0] == "practice_hall"
+    assert (conn.execute("SELECT location_id FROM npc WHERE npc_id = 'pfaff'").fetchone()[0] == "practice_hall") is comes
+
+
+def test_taking_along_and_going_to_bed_is_the_taking_first(conn):
+    """Measured: the form wanted a roll, the hint wanted the bed; four replies refused, 52 seconds (355)."""
+    put(conn, "brewing_cellar")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (27 * 60,))
+    fake = FakeTransport(story("Deine Hand schließt sich um den kühlen Hals der Flasche.", roll=climb("Fingerfertigkeit")))
+    teller(conn, fake).play("t1", "Ich nehme eine Flasche davon mit und gehe schlafen.")
+    assert "goes to bed for the night" not in str(fake.requests[0]["body"])
+    assert conn.execute("SELECT 1 FROM open_roll").fetchone()
+
+
+def test_what_is_taken_from_a_place_is_in_the_pack(conn):
+    put(conn, "brewing_cellar")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (25 * 60,))
+    grab = climb("Fingerfertigkeit") | {"win": "item", "item": "Wahrheitstrank", "source": "Braukeller", "worth": "5 Pfennig"}
+    refused = story("Du steckst die Flasche ein und gehst zurück in deinen Turm.")
+    fake = FakeTransport(refused, story("Deine Hand nähert sich dem kühlen Hals der Flasche.", roll=grab),
+                         story("Die Flasche verschwindet in deinem Ärmel."))
+    master = teller(conn, fake)
+    master.play("t1", "Ich nehme eine Flasche davon mit.")
+    assert "take a thing that is not theirs" in str(fake.requests[1]["body"])
+    master.roll("t2", 19)
+    assert "wahrheitstrank" in {row[0] for row in conn.execute("SELECT item_id FROM inventory WHERE quantity > 0")}
+
+
+def test_the_harbour_is_not_the_landing_of_the_college(conn):
+    put(conn, "kesselhaven")
+    assert teller(conn, FakeTransport())._heads_for("Ich gehe zum Hafen und frage nach Arbeit.") != "ferry_landing"
