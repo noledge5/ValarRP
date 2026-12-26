@@ -362,6 +362,29 @@ def gives(plain: str, things: dict[str, tuple[str, int]]) -> tuple[str, int] | N
     return None
 
 
+# "schenke ihm meinen Apfelkuchen": the thing of one's own that is given; not a body part, a word or money
+_OWN_THING = re.compile(r"\b[Mm]eine?[nms]?\s+(?:[a-zäöüß]+\s+){0,2}([A-ZÄÖÜ][\wäöüß-]{2,})")
+_NO_THING = _rx(r"(?:hand|hände?|arme?|finger|stirn|schulter|wange|mund|lippen|kopf|herz|leben|liebe|vertrauen|aufmerksamkeit|wort|ehrenwort"
+                r"|versprechen|hilfe|segen|name|namen|geld|beutel|börse|münzen?|groschen|pfennige?|gulden|bestes|meinung|antwort"
+                r"|dank|respekt|zustimmung|einverständnis|schulden|anteil|mutter|vater|bruder|schwester|freund\w*|platz|körper"
+                # what one wears or has about them without its being in the pack
+                r"|\w*mantel|jacke|umhang|robe|kleid\w*|schal|tuch|taschentuch|\w*handschuhe?|hut|mütze|kapuze|schuhe?|stiefel|hemd|gürtel"
+                r"|decke|koffer|tasche|feder|heft|notizen|\w*aufgaben)$")
+
+
+def gives_missing(plain: str, titles: list[str]) -> str | None:
+    """The thing of their own the player's words give away now that is not in the pack (decision 351)."""
+    if "?" in plain or _WHEN.search(plain):
+        return None
+    for found in _GIVES.finditer(plain):
+        if NOT_NOW.search(found[1]) or (thing := _OWN_THING.search(found[1])) is None or _NO_THING.match(thing[1]):
+            continue
+        stem = _ENDING.sub("", thing[1].casefold())[:6]
+        if not any(stem in title.casefold() or title.casefold()[-5:] in thing[1].casefold() for title in titles):
+            return thing[1]
+    return None
+
+
 PAYS = _rx(r"\b(?:zahle?|bezahle?|begleiche?|gebe?|reiche?|drücke?|schenke?|kaufe?|spendiere?|lege?|werfe?|biete?|stecke?|schiebe?)\b")
 ASKS_TO_MEET = _rx(r"(?=.*\b(?:frage?|bitte?|lade|schlage|verabrede|treffen|triff|kommst|gehst|kommt|geht)\b)"
                    r"(?=.*(?:\b(?:morgen|übermorgen|heute\s+(?:abend|nacht)|nachher|später|(?:mon|diens|donners|frei|sams|sonn)tag\w*"

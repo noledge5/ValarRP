@@ -1469,3 +1469,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      Gemini gets the form without lengths and bounds from the start (valid replies from four models, 1 to 5 s a turn). Any
      other model that refuses its form over the schema is asked again with the simpler one, then with "JSON" alone, and that
      is remembered until the restart. The whole form is still checked by the code when the reply is there.
+
+351. **Five plays on Gemini's free quota.** What they turned up, each with a test:
+     - "I promise to help him tomorrow after the lesson" let the night pass (completes 258): words go on to the next day only
+       when they wait for it, sleep, or begin with it. What is said aloud no longer counts there.
+     - An answer longer than 400 characters was thrown away, and the story told of silence instead: it is cut after a sentence.
+     - A gift that is not in the pack ("schenke ihm meinen Goldring") was told and remembered as given. The storyteller is now
+       told that the thing is missing; what one wears, hands and words do not count as things.
+     - Not changed: after a roll the storyteller sometimes walks the character on (1 of 8 replies, with a sentence against it
+       0 of 6): too little to change the prompt for.

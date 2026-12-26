@@ -355,6 +355,8 @@ SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, now
 AT_HAND = ("{who}, whom they look for, is right here at {place}: nobody walks anywhere to find them. Play the meeting here;"
            " propose no move.")
 ABSENT = "{who} is not here now: nobody answers or acts for them, and they do not turn up. Tell that they are not to be found here."
+LACKS = ("The character has no {what} with them, whatever their words say: they reach for it and find it is not there. Nobody"
+         " gets one; tell how the one it was meant for takes that.")  # decision 351
 CHALLENGE = ("The player's words challenge someone to a formal duel. That needs no roll: whoever is challenged answers as they"
              " are. If they accept, propose duel with them, and the next turns are the duel.")
 STEALING = ("The player's words steal. Whether it works the die decides: propose the roll (win: money or item, source: whose it"
@@ -591,6 +593,10 @@ class Storyteller(GameMaster):
         if purses:
             lines.append(purses)
         goal = self._heads_for(text) if free and not bedtime else None
+        lacks = said_in.gives_missing(SPEECH.sub(" ", text), [title for title, _ in self._pack().values()]) if (
+            can_roll and said_in.GERMAN) else None
+        if lacks:
+            lines.append(LACKS.format(what=lacks))
         self._goal = goal
         self._walks_off = goal is not None or not free or bool(bedtime)  # the player's own words leave (a duel, 338)
         if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
@@ -1677,9 +1683,8 @@ class Storyteller(GameMaster):
         (measured: a honey sweet lay on Ida's table and in the pack, in three of three plays, decision 338)."""
         if not said_in.GERMAN or any(isinstance(change, HandOver) for change in changes):
             return changes
-        plain, title = SPEECH.sub(" ", said), self._title_of()
-        pack = {key: (title(key), have) for key, have in self._status().inventory.items() if have}
-        gift = said_in.gives(plain, pack)
+        plain = SPEECH.sub(" ", said)
+        gift = said_in.gives(plain, self._pack())
         if gift is None or said_in.DECLINES.search(story):
             return changes
         people = [row["name"] for row in self.conn.execute(
@@ -1687,6 +1692,10 @@ class Storyteller(GameMaster):
         if len(people) != 1:
             return changes
         return (*changes, HandOver(item=gift[0], quantity=gift[1], to=people[0]))
+
+    def _pack(self) -> dict[str, tuple[str, int]]:
+        title = self._title_of()
+        return {key: (title(key), have) for key, have in self._status().inventory.items() if have}
 
     def _agrees(self, said: str, before: str) -> bool:
         """The player's words take what was offered at a price a moment ago: "Ja, nehme ich", after an order (342)."""
@@ -2155,11 +2164,11 @@ class Storyteller(GameMaster):
         if busy is not None:  # an event is played, not skipped (measured: the Trial skipped to breakfast)
             return None, t("wait_busy", what=busy.what)
         if found.next_day is not None:
-            said = getattr(self, "_said", "") or ""
+            said = SPEECH.sub(" ", getattr(self, "_said", "") or "")
             # waiting for tomorrow in the evening is going to bed, but only when the player says so (measured: "after
             # the feast I go to the common room" slept the night through, 258)
             if (minute >= EVENING or found.curfew) and (
-                    _says(SLEEP_WORDS, "SLEEP", said) or _says(MORNING_WORDS, "MORNING", said)):
+                    _says(SLEEP_WORDS, "SLEEP", said) or _to_morning(said)):
                 return Sleep(), ""
             if minute >= EVENING or found.curfew:
                 return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""
@@ -2510,6 +2519,13 @@ def laid_hands(said: str, here: dict[str, str]) -> dict[str, str]:
 
 
 PRONOUN = re.compile(r"\b(?:him|her|them|ihn|ihm|ihr|sie|ihnen)\b", re.IGNORECASE)
+
+
+def _to_morning(said: str) -> bool:
+    """The words go on to the next day: "Am nächsten Morgen …", "Ich warte bis morgen". Not a promise for it (measured: "I
+    promise to help him tomorrow after the lesson", and the night was gone, decision 351)."""
+    found = MORNING_WORDS.search(said) or (said_in.MORNING.search(said) if said_in.GERMAN else None)
+    return found is not None and (_says(WAIT_WORDS, "WAIT", said) or len(re.findall(r"\w+", said[:found.start()])) <= 2)
 
 
 def _names(name: str, text: str) -> bool:

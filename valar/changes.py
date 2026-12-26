@@ -409,16 +409,24 @@ def _usable_ideas(value):
     return tuple(kept[:3])
 
 
+ANSWER_CHARS = 400
+
+
 class Answer(BaseModel):
     """What the one spoken to says, decided before the story is written (decision 324)."""
 
     model_config = _STRICT
     who: str = Field(min_length=1, max_length=80)
-    words: str = Field(max_length=400)
+    words: str = Field(max_length=ANSWER_CHARS)
 
 
 def _usable_answer(value):
-    """An answer that cannot be read is no reason to lose the turn."""
+    """An answer that cannot be read is no reason to lose the turn. One that runs on is cut after a sentence (measured with
+    Gemini: the innkeeper told the news at length, and the player read of her silence, decision 351)."""
+    if isinstance(value, dict) and isinstance(words := value.get("words"), str) and len(words) > ANSWER_CHARS:
+        kept = words[:ANSWER_CHARS]
+        end = max(kept.rfind(mark) for mark in ".!?…")
+        value = {**value, "words": kept[:end + 1] if end > 0 else kept[:ANSWER_CHARS - 1].rsplit(" ", 1)[0] + "…"}
     try:
         return Answer.model_validate(value) if value else None
     except ValidationError:
