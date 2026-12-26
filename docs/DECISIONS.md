@@ -1519,3 +1519,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        the bed, and the refusal spoke of magic: 52 seconds for one turn.
      - What is won "from the brewing cellar" is in the pack: a place counts as found. "Hafen" is the harbour of the village,
        not the landing of the college. Watching or following someone takes the character to them.
+
+356. **Dory 2.0 at home, in full weights** (asked by the author; [DORY.md](DORY.md)):
+     - Settings have a field for the address of a model at home. It becomes the provider `dory`, needs no key and plays only
+       where a slot of the rotation names it: a computer that is off must not hold up the fallback. Only addresses in the home
+       network or the tailnet.
+     - `tools/dory.sh` fetches NVIDIA's BF16 file, checks it, builds the llama.cpp branch the model card names and starts it.
+       No released llama.cpp, vLLM, Ollama or LM Studio loads the model yet. The server has its own chat page and offers any
+       other GGUF file beside it.
+     - What the player's words take in another house is won there: the walk comes first, then the die (completes 348).
+     - Per provider also `top_p` and `thinking` (sent as `enable_thinking`).
+     - Not measured: the model has not told a turn yet. NVIDIA names English as its only language.

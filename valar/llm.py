@@ -89,6 +89,9 @@ class ProviderSettings(BaseModel):
     # model reading a long prompt may need more. Also the longest pause between two pieces of the stream.
     first_token_s: float = Field(default=20, gt=0, le=300)
     temperature: float | None = Field(default=None, ge=0, le=2)  # None: the provider's default
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    # decision 356: False asks llama.cpp and vLLM to answer without the model's long thinking; None sends nothing
+    thinking: bool | None = None
     max_tokens: int | None = Field(default=None, gt=0, le=32_000)
 
     @field_validator("base_url")
@@ -471,6 +474,10 @@ class ModelClient:
             body["temperature"] = provider.temperature
         if provider.max_tokens is not None:
             body["max_tokens"] = provider.max_tokens
+        if provider.top_p is not None:
+            body["top_p"] = provider.top_p
+        if provider.thinking is not None:
+            body["chat_template_kwargs"] = {"enable_thinking": provider.thinking}
         if plain:
             pass  # decision 325: a story as it is, no JSON around it
         elif provider.output == "json_schema" and (form := _schema_form(provider)) < NO_SCHEMA:
@@ -792,6 +799,8 @@ def ping(
         return done(False, f"{text}; no test call, the monthly budget is reached", response.status)
     began = time.monotonic()
     body = {"model": provider.model, "messages": PING_MESSAGES, "max_tokens": PING_MAX_TOKENS}
+    if provider.thinking is not None:
+        body["chat_template_kwargs"] = {"enable_thinking": provider.thinking}
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     messages = json.dumps(PING_MESSAGES, ensure_ascii=False)
     try:

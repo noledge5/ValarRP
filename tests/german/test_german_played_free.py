@@ -338,3 +338,13 @@ def test_what_is_taken_from_a_place_is_in_the_pack(conn):
 def test_the_harbour_is_not_the_landing_of_the_college(conn):
     put(conn, "kesselhaven")
     assert teller(conn, FakeTransport())._heads_for("Ich gehe zum Hafen und frage nach Arbeit.") != "ferry_landing"
+
+
+def test_wine_from_the_cellar_is_won_there_not_found_at_the_landing(conn):
+    put(conn, "ferry_landing")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (25 * 60,))
+    grab = climb("Fingerfertigkeit") | {"win": "item", "item": "Flasche Beerenwein", "source": "found", "worth": "5 Pfennig"}
+    fake = FakeTransport(story("Du steigst hinab in den Keller, deine Hand nähert sich dem Regal.", roll=grab))
+    teller(conn, fake).play("t1", "Ich gehe in den Braukeller und nehme eine Flasche Beerenwein mit.")
+    assert conn.execute("SELECT location_id FROM player").fetchone()[0] == "brewing_cellar"
+    assert conn.execute("SELECT 1 FROM open_roll").fetchone()

@@ -564,8 +564,10 @@ class Storyteller(GameMaster):
         magic = can_roll and (uses_magic(text) or fights)  # a duel's turn is a roll (268)
         speaks = can_roll and self._speaks(text)
         takes = can_roll and not magic and self._takes(SPEECH.sub(" ", text))
-        self._trifle = takes and not self.content.locations[self._status().location_id].indoors
-        grasps = takes and not self._trifle and self._heads_for(text) is None  # somebody's house: the die decides (348)
+        # where the words take them, not where they stand: wine out of the cellar, asked for at the landing (355)
+        there = self.content.locations[(self._heads_for(text) if takes else None) or self._status().location_id]
+        self._trifle = takes and not there.indoors
+        grasps = takes and there.indoors  # somebody's house: the die decides (348)
         adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, grasps=grasps, speaks=speaks)
         form = len(lines)  # what follows are the hints of this turn
         appointment = self._appointment(text) if can_roll else None
@@ -684,7 +686,7 @@ class Storyteller(GameMaster):
             rolls = pleads
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses, CirclePoints)))
         meets = rolls and self._sought is not None and _named_in(self._sought, reply.value.roll.against or "")
-        if goal is not None and (not rolls or meets or self._patrolled(goal)):  # the roll is where the other one is (336)
+        if goal is not None and (not rolls or meets or grasps or self._patrolled(goal)):  # the roll is where the other one is (336)
             changes = self._arriving(changes, goal)
         if at_hand is not None:
             changes = tuple(change for change in changes if not isinstance(change, MoveTo))

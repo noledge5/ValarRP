@@ -17,6 +17,7 @@ import tempfile
 from collections import ChainMap
 from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,6 +26,10 @@ from valar import llm
 KEY_FILE = "schluessel.json"
 BUDGET_FILE = "budget.json"
 CHAIN_FILE = "kette.json"
+LOCAL_FILE = "lokal.json"
+LOCAL_KEY = "LOCAL_MODEL_KEY"
+LOCAL_NAME = "dory"  # the provider's name, and the model's name at the server (--alias)
+NO_KEY_NEEDED = "no-key-needed"  # sent where the server at home asks for none
 CHAIN_SLOTS = 3  # Plätze der Rotation, die man auf der Seite wählt (Entscheidung 236)
 KEY_ENV = re.compile(r"^[A-Z][A-Z0-9_]*$")
 KEY = re.compile(r"^[\x21-\x7e]{8,400}$")  # druckbar, ohne Leerzeichen: steht später im Kopf `Authorization`
@@ -70,7 +75,7 @@ class KeyStore:
 
     def environ(self, environ: Mapping[str, str] = os.environ) -> Mapping[str, str]:
         """Für den Modell-Client: die Umgebung geht vor, die Datei gilt, wenn die Variable fehlt."""
-        return ChainMap({k: v for k, v in environ.items() if v}, self.read())
+        return ChainMap({k: v for k, v in environ.items() if v}, self.read(), {LOCAL_KEY: NO_KEY_NEEDED})
 
     def _write(self, keys: dict[str, str]) -> None:
         _replace(self.path, json.dumps(keys))
@@ -82,7 +87,42 @@ def key_state(key_env: str, environ: Mapping[str, str], store: KeyStore) -> tupl
     key = store.read().get(key_env)
     if key:
         return "file", key[-SHOWN:]
-    return "missing", None
+    return ("unneeded" if key_env == LOCAL_KEY else "missing"), None
+
+
+def local_provider(address: str) -> llm.ProviderSettings:
+    """Dory 2.0 on a machine at home (decision 356). ValueError if the address leaves the home network."""
+    provider = llm.ProviderSettings(
+        name=LOCAL_NAME, base_url=address, model=LOCAL_NAME, key_env=LOCAL_KEY, temperature=1.0, top_p=0.95,  # NVIDIA's advice
+        thinking=False, max_tokens=4000, first_token_s=180, timeout_s=300,  # it reads 10,000 tokens before the first word
+    )
+    if not llm.home_host(urlsplit(provider.base_url).hostname or ""):
+        raise ValueError("The address must be in the home network or the tailnet")
+    return provider
+
+
+def load_local(data_dir: str | Path) -> llm.ProviderSettings | None:
+    """The model at home, or None when no address is set or the file is broken."""
+    try:
+        return local_provider(json.loads((Path(data_dir) / LOCAL_FILE).read_text(encoding="utf-8"))["address"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def save_local(data_dir: str | Path, provider: llm.ProviderSettings | None) -> None:
+    path = Path(data_dir) / LOCAL_FILE
+    if provider is None:
+        path.unlink(missing_ok=True)
+    else:
+        _replace(path, json.dumps({"address": provider.base_url}))
+
+
+def with_local(settings: llm.ModelSettings, data_dir: str | Path) -> llm.ModelSettings:
+    """The providers of the file and the model at home behind them; a provider of that name in the file stands."""
+    local = load_local(data_dir)
+    if local is None or any(p.name == local.name for p in settings.provider):
+        return settings
+    return settings.model_copy(update={"provider": (*settings.provider, local)})
 
 
 def load_budget(data_dir: str | Path) -> llm.BudgetSettings | None:
@@ -144,7 +184,11 @@ def effective_settings(settings: llm.ModelSettings, data_dir: str | Path) -> llm
     """Die Einstellungen aus der Datei, mit Budget-Grenzen und gewählter Rotation aus der Weboberfläche, falls gesetzt."""
     budget = load_budget(data_dir)
     settings = settings if budget is None else settings.model_copy(update={"budget": budget})
-    return apply_chain(settings, load_chain(data_dir))
+    chosen = apply_chain(with_local(settings, data_dir), load_chain(data_dir))
+    # the model at home plays only where a slot names it: a PC that is off would hold up the fallback (356)
+    if any(p.name == LOCAL_NAME for p in settings.provider) or not any(p.name == LOCAL_NAME for p in chosen.provider):
+        return chosen
+    return chosen.model_copy(update={"provider": tuple(p for p in chosen.provider if p.name != LOCAL_NAME)})
 
 
 def _replace(path: Path, text: str) -> None:
