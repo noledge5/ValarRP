@@ -99,6 +99,7 @@ STATIC = {
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
     f"/karten/{p.name}": (f"karten/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "karten").glob("*.webp"))} | {
+    f"/welt/{p.name}": (f"welt/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "welt").glob("*.webp"))} | {  # decision 363
     f"/film/{p.name}": (f"filme/{p.name}", "video/mp4") for p in sorted((STATIC_DIR / "filme").glob("*.mp4"))}  # decision 345
 FONT_CACHE = "public, max-age=604800"
 JSON_TYPE = "application/json; charset=utf-8"

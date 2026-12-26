@@ -319,8 +319,8 @@ def build_context(
         candidates.append(("schule", "schule", [("full", "; ".join(parts))]))
 
     # 3. Notes: first those on the place, on NPCs present and on what is named, then the newest.
-    mentioned = _mentioned(world, f"{player_input}\n{narration}")
-    relevant_keys = {place.page_id if place else None, *present, *(p.page_id for p in mentioned)}
+    named = mentioned(world, f"{player_input}\n{narration}")
+    relevant_keys = {place.page_id if place else None, *present, *(p.page_id for p in named)}
     ordered = sorted(
         enumerate(notes),
         key=lambda pair: (pair[1].subject not in relevant_keys and pair[1].source_npc_id not in present, -pair[0]),
@@ -331,7 +331,7 @@ def build_context(
         candidates.append(("notizen", f"fakt:{index + 1}", [("summary", f"{kind}: {note.text}{source}")]))
 
     # 4. Pages named: whole, if there is room.
-    for page in mentioned:
+    for page in named:
         candidates.append(("genannt", page.page_id, _levels(page, known(page), full=True)))
 
     # 5. Things in the pack with a page of their own.
@@ -348,7 +348,7 @@ def build_context(
         candidates.append(("vorkommen", page.page_id, _levels(page, thing.known)))
 
     # 7. Links one step far, from the place and from pages named.
-    for source in ([place] if place else []) + mentioned:
+    for source in ([place] if place else []) + named:
         for page_id in linked_pages(source, world):
             candidates.append(("verweis", page_id, _levels(world.pages[page_id], known(world.pages[page_id]))))
 
@@ -533,7 +533,7 @@ def _levels(page: Page, known: list[str], *, full: bool = False) -> list[tuple[L
     return levels
 
 
-def _mentioned(world: Wiki, text: str) -> list[Page]:
+def mentioned(world: Wiki, text: str) -> list[Page]:
     """Pages whose title, ID or alias stands in the text as a whole word, in the order they appear."""
     if not text.strip():
         return []

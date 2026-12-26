@@ -1,11 +1,13 @@
 """Season, climate and weather by region, and what grows and lives there (decision 362)."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, turn  # noqa: F401 (fixture)
 from tests.academy.test_taking import put
 from tests.academy.test_threads import seen
-from valar import climate, places, queries, rules
+from valar import climate, places, queries, rules, web, webview
 from valar.content import CONTENT
 from valar.models import OpenPlace
 from valar.wiki import SEASONS, default_wiki
@@ -91,3 +93,21 @@ def test_an_animal_named_brings_its_page(conn):
     put(conn, "library")
     text = build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="I read about the glass boar.").render()
     assert "shards grown into its hide" in text or "Larger than a pony" in text
+
+
+def test_every_landscape_has_a_photograph_and_a_founded_place_shows_that_of_its_land():  # decision 363
+    lands = {page.page_id for page in WIKI.pages.values() if page.type == "Landschaft"}
+    shipped = {path.stem for path in webview.WORLD_DIR.glob("*.webp")}
+    assert lands <= shipped <= set(WIKI.pages)
+    shown = webview.place_image("g_birkenau", "Birkenau", "ort-bild", land=("old-forest", "settlement"))
+    assert "/welt/old-forest.webp" in shown and "/welt/old-forest.webp" in web.STATIC
+    assert "/welt/settlement.webp" in webview.place_image("g_x", "Dunnow", "ort-bild", land=("farmland", "settlement"))
+    assert webview.place_image("g_x", "Cellar", "ort-bild") == ""
+
+
+def test_a_beast_the_story_names_is_shown_once():
+    session, shown = SimpleNamespace(wiki=None), set()
+    assert "/welt/glass-boar.webp" in webview.named_images(session, "Out of the pines breaks a glass boar.", shown)
+    assert webview.named_images(session, "The glass boar turns.", shown) == ""
+    assert webview.named_images(session, "A brown hare sits up.", shown) == ""  # no photograph
+    assert webview.named_images(session, None, shown) == ""

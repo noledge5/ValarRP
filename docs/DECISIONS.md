@@ -1621,3 +1621,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The player's list of what is found here names the usual things only, in English words; the rare ones the story brings.
        Any page can be looked up (`lookup`).
      - The wiki is the same for every game. What a game invents belongs to that game alone.
+
+363. **Photographs for the wider world** (the author: more Higgsfield artwork for the new things). Extends 345 and 362:
+     - `static/welt/<page>.webp`: the seven landscapes, and two plants and three storm beasts. A place the game invented shows
+       the photograph of its land until the author's ComfyUI has painted the place itself.
+     - A plant or beast with a photograph is shown once under the turn whose story names it, one a turn.
+     - `docs/world-draft`: pictures of the six great places of the draft. They are not in the game before the draft is accepted.

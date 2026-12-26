@@ -16,6 +16,7 @@ from pathlib import Path
 
 from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades
 from valar import speech as voices
+from valar.context import mentioned
 from valar.models import TurnResult
 from valar.setting import said_bare
 from valar.turns import stored_result
@@ -152,6 +153,7 @@ def render_story(
     reported = reports.reported([row["request_id"] for row in rows]) if reports else {}
     story, shown = [], False
     people = speaking_people(session)
+    pictured: set[str] = set()  # decision 363
     for row in reversed(rows):
         turn = stored_result(session.conn, session.campaign_id, row["turn_request_id"]) if row["turn_request_id"] else None
         if output is not None and row["request_id"] == current:
@@ -168,7 +170,8 @@ def render_story(
         )
         story.append(
             render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
-                            cast=people, edit=edit, scene=scenes(row["request_id"]) if scenes and row["narration"] else "")
+                            cast=people, edit=edit, scene=named_images(session, row["narration"], pictured)
+                            + (scenes(row["request_id"]) if scenes and row["narration"] else ""))
         )
         last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # chapter after the last step
         story.append(render_chapter(session, last))
@@ -279,7 +282,7 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
         place = session.content.locations[places[-1]]
         parts.append(place.name)
         # decision 304: the place's photograph in the story itself; decision 345: a few of them move
-        shown = place_image(place.location_id, place.name, "kapitel-bild", moving=True)
+        shown = place_image(place.location_id, place.name, "kapitel-bild", moving=True, land=place.land)
     return f'<h2 class="kapitel"><span>{e(" · ".join(parts))}</span></h2>{shown}' if parts else ""
 
 
@@ -336,6 +339,7 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
 
 PORTRAIT_DIR = Path(__file__).parent / "static" / "bilder"
 PHOTO_DIR = Path(__file__).parent / "static" / "orte"  # decision 345: photographs of the written places
+WORLD_DIR = Path(__file__).parent / "static" / "welt"  # decision 363: landscapes, beasts and plants, by page of the wiki
 FILM_DIR = Path(__file__).parent / "static" / "filme"  # decision 345: silent loops of a few of them
 PORTRAIT_TYPES = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
 NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "Bruder", "Mutter", "von"}
@@ -387,12 +391,34 @@ def place_film(location_id: str) -> Path | None:
     return film
 
 
-def place_image(location_id: str, name: str, css: str, *, moving: bool = False) -> str:
+def world_image(page_id: str, name: str, css: str) -> str:
+    """The photograph of a landscape, a beast or a plant that ships with the game (decision 363), where there is one."""
+    path = WORLD_DIR / f"{page_id}.webp"
+    if not path.is_file():
+        return ""
+    src = picture_url(path, f"/welt/{page_id}.webp")
+    return (f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(name)}">'
+            f'<img class="{css}" src="{e(src)}" alt="{e(name)}" loading="lazy"></a>')
+
+
+def named_images(session: cli.Session, narration: str | None, shown: set[str]) -> str:
+    """What the story names and a photograph shows, one picture a turn; `shown` keeps what the page has already."""
+    for page in mentioned(session.wiki or default_wiki(), voices.unmarked(narration)) if narration else ():
+        if page.type in ("Pflanze", "Tier") and page.page_id not in shown and (
+                image := world_image(page.page_id, page.title, "kapitel-bild")):
+            shown.add(page.page_id)
+            return image
+    return ""
+
+
+def place_image(location_id: str, name: str, css: str, *, moving: bool = False, land: tuple[str, ...] = ()) -> str:
     """A place's picture as a link to it large (decision 309). `moving`: with its loop laid over it, which the script
-    starts unless the reader asked for less motion."""
+    starts unless the reader asked for less motion. `land`: the landscapes of a place the game invented, whose
+    photograph stands in until ComfyUI has painted the place itself (decision 363)."""
     path = place_picture(location_id)
     if path is None:
-        return ""
+        best = [page_id for page_id in land if page_id != "farmland"] or land
+        return world_image(best[0], name, css) if best else ""
     src = picture_url(path, f"/bild/ort/{location_id}")
     film = place_film(location_id) if moving else None
     clip = f' data-film="{e(picture_url(film, f"/film/{location_id}.mp4"))}"' if film is not None else ""
@@ -826,7 +852,7 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     seen = session.look()
     parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
     parts = [f'<h2{key_attr("ort")}>{e(seen.name)}</h2>']
-    parts.append(place_image(seen.location_id, seen.name, "ort-bild"))  # decision 302
+    parts.append(place_image(seen.location_id, seen.name, "ort-bild", land=session.content.locations[seen.location_id].land))  # decision 302
     if parent:
         parts.append(f'<p class="klein">{u("in {place}", place=e(parent.name))}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")
