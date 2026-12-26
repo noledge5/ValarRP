@@ -21,8 +21,10 @@ from valar.content import GUILD_HALL  # noqa: E402
 def no_resting_providers():
     """Ruhende Anbieter gelten im ganzen Prozess (Entscheidung 223); jeder Test beginnt ohne."""
     llm.RESTING.clear()
+    llm.SCHEMA_FORM.clear()
     yield
     llm.RESTING.clear()
+    llm.SCHEMA_FORM.clear()
 
 
 @pytest.fixture

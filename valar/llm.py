@@ -473,11 +473,14 @@ class ModelClient:
             body["max_tokens"] = provider.max_tokens
         if plain:
             pass  # decision 325: a story as it is, no JSON around it
-        elif provider.output == "json_schema":
+        elif provider.output == "json_schema" and (form := _schema_form(provider)) < NO_SCHEMA:
+            schema = provider_schema(adapter.json_schema())
             body["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {"name": schema_name, "schema": provider_schema(adapter.json_schema())},
+                "json_schema": {"name": schema_name, "schema": without_limits(schema) if form else schema},
             }
+        elif provider.output == "json_schema":
+            body["response_format"] = {"type": "json_object"}
         elif provider.output == "json_object":
             body["response_format"] = {"type": "json_object"}
         if "openrouter.ai" in provider.base_url and provider.model not in NO_REASONING_FIELD:
@@ -550,6 +553,11 @@ class ModelClient:
             # decision 311: this model does not take the wish to think less; ask again without it, and remember it
             failed("error", status=response.status, error=_error_body(response))
             NO_REASONING_FIELD.add(provider.model)
+            return self._call(provider, key, month, messages, adapter, schema_name, attempt)
+        if response.status == 400 and "json_schema" in body.get("response_format", {}) and "schema" in (_error_body(response) or "").casefold():
+            # decision 350: the reply's form is too much for this model; ask again with a simpler one, and remember it
+            failed("error", status=response.status, error=_error_body(response))
+            SCHEMA_FORM[provider.model] = _schema_form(provider) + 1
             return self._call(provider, key, month, messages, adapter, schema_name, attempt)
         if response.status != 200:
             failed("error", status=response.status, error=_error_body(response))
@@ -885,6 +893,27 @@ def provider_schema(schema: dict) -> dict:
         return flat
 
     return walk(schema, ())
+
+
+# Decision 350: how much of the reply's form a model is held to: 0 all of it, 1 without lengths and bounds, 2 only "JSON".
+# What comes back is checked against the whole form either way.
+SCHEMA_FORM: dict[str, int] = {}  # by model, since the start
+NO_SCHEMA = 2
+_LIMITS = {"minLength", "maxLength", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern"}
+
+
+def _schema_form(provider: ProviderSettings) -> int:
+    # measured in December 2026: every Gemini model refuses the turn's whole form ("too many states"), after up to 30 s
+    return SCHEMA_FORM.get(provider.model, 1 if "generativelanguage.googleapis.com" in provider.base_url else 0)
+
+
+def without_limits(node: object, names: bool = False) -> object:
+    """The schema without lengths and bounds; `names`: the keys here are the fields' own names, not the schema's words."""
+    if isinstance(node, list):
+        return [without_limits(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    return {key: without_limits(value, key == "properties" and not names) for key, value in node.items() if names or key not in _LIMITS}
 
 
 def _strip_fences(text: str) -> str:

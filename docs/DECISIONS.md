@@ -1463,3 +1463,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      (`static/bilder/amt-<trade>.webp`, words in `trades.py`); the same trade has the same face everywhere. Someone called
      young, another or a second one keeps the empty frame, and so does "die Wirtin", who may be Johanna Harms. Whoever has
      a name of their own is still painted by the author's ComfyUI (302).
+
+350. **A form the model can take.** Extends 210 and 214. Measured in December 2026: every Gemini model refuses the turn's
+     reply form ("too many states for serving", after up to 30 s), so the author's free Gemini key told no turn any more.
+     Gemini gets the form without lengths and bounds from the start (valid replies from four models, 1 to 5 s a turn). Any
+     other model that refuses its form over the schema is asked again with the simpler one, then with "JSON" alone, and that
+     is remembered until the restart. The whole form is still checked by the code when the reply is there.
