@@ -64,6 +64,21 @@ def home_host(host: str) -> bool:
         return False
     return address.is_loopback or address.is_private or address in TAILNET
 
+UNCENSORED_HOST = "api.openuncensored.com"  # decision 358
+
+
+def uncensored_host(provider: "ProviderSettings") -> bool:
+    return urlsplit(provider.base_url).hostname == UNCENSORED_HOST
+
+
+def template_thinking(provider: "ProviderSettings") -> bool | None:
+    """What goes out as `enable_thinking`. OpenUncensored's models think at length unless told not to (measured with
+    DeepSeek V4.1 Flash, decision 358); its models named "-thinking" are chosen for it."""
+    if provider.thinking is None and uncensored_host(provider) and not provider.model.endswith("-thinking"):
+        return False
+    return provider.thinking
+
+
 OutputMode = Literal["json_schema", "json_object", "none"]
 Outcome = Literal["ok", "invalid", "quota", "error"]
 ErrorCode = Literal["budget", "no_provider", "invalid_reply", "provider_error"]
@@ -476,8 +491,8 @@ class ModelClient:
             body["max_tokens"] = provider.max_tokens
         if provider.top_p is not None:
             body["top_p"] = provider.top_p
-        if provider.thinking is not None:
-            body["chat_template_kwargs"] = {"enable_thinking": provider.thinking}
+        if (think := template_thinking(provider)) is not None:
+            body["chat_template_kwargs"] = {"enable_thinking": think}
         if plain:
             pass  # decision 325: a story as it is, no JSON around it
         elif provider.output == "json_schema" and (form := _schema_form(provider)) < NO_SCHEMA:
@@ -802,8 +817,8 @@ def ping(
         return done(False, f"{text}; no test call, the monthly budget is reached", response.status)
     began = time.monotonic()
     body = {"model": provider.model, "messages": PING_MESSAGES, "max_tokens": PING_MAX_TOKENS}
-    if provider.thinking is not None:
-        body["chat_template_kwargs"] = {"enable_thinking": provider.thinking}
+    if (think := template_thinking(provider)) is not None:
+        body["chat_template_kwargs"] = {"enable_thinking": think}
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     messages = json.dumps(PING_MESSAGES, ensure_ascii=False)
     try:

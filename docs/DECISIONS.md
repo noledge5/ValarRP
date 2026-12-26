@@ -1539,3 +1539,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      Not tested with a real key: there was none. Over OpenRouter's free offer Nemotron 3.5 Super thought 1,000 to 5,000 tokens a turn; asked not
      to, its turns took 2 to 17 s instead of 19 to 101 s (one of twelve took 26 s), in English and in German.
      The character's own questline is written without thinking there too: it had taken 35 to over 120 s.
+
+358. **OpenUncensored's models as a choice** (asked by the author): the settings offer the provider `openuncensored`
+     (api.openuncensored.com, key `OPENUNCENSORED_API_KEY`, prepaid) with four models tried here, before any list is loaded.
+     Like 356 and 357 it plays only where a slot names it. A provider with that address in modelle.toml stands, under any name.
+     - Its models are asked not to think at length unless `thinking` says otherwise or the model's name ends in "-thinking".
+     - A reply that is only a placeholder is invalid, and the client asks again (2 of 34 calls with DeepSeek Uncensored).
+     - Measured on 11 turns of school life and a hard fight in German and English, then on five explicit scenes at an inn.
+       Valid replies, median time, cost a turn in US cents, scenes really told (one run each):
+       DeepSeek V4.1 Flash Uncensored 23 of 23, 4.7 s, 0.39, 8 of 10; Qwen 3.8 27B 23 of 24, 3.9 s, 0.16, 9 of 10, its
+       German with mistakes; GLM 5.3 26 of 26, 10.7 s, 0.61, 3 of 10, the liveliest story, but it holds the player to what the
+       game knows; Muse Glimmer 1.5 24 of 40, 2.9 s, 0.28, 3 of 8, it often forgets the form, with `json_object` too.
+     - For comparison, DeepSeek V4.1 Flash 1214 over OpenRouter: 23 of 24, 2.7 s, 0.03, 8 of 10; Nemotron 3.5 Super told 2 of 10.
+     - No model refused outright; those that hold back let a person step in. The love scene claimed a past the game does not
+       know, so a "we met yesterday" there is also a sound answer.

@@ -122,11 +122,28 @@ NVIDIA = llm.ProviderSettings(name="nvidia", base_url="https://integrate.api.nvi
                               key_env="NVIDIA_API_KEY", thinking=False, max_tokens=4000, first_token_s=40, timeout_s=90)
 
 
+# Uncensored models of openuncensored.com (decision 358), prepaid. The author's model first, then the others tried with it.
+UNCENSORED = llm.ProviderSettings(name="openuncensored", base_url=f"https://{llm.UNCENSORED_HOST}/v1", model="deepseek-v4.1-flash-1214-uncensored",
+                                  key_env="OPENUNCENSORED_API_KEY", input_eur_per_million=0.32, output_eur_per_million=1.281,
+                                  max_tokens=4000, first_token_s=40, timeout_s=90)
+UNCENSORED_MODELS = (
+    llm.ModelOption(UNCENSORED.model, UNCENSORED.input_eur_per_million, UNCENSORED.output_eur_per_million),
+    llm.ModelOption("qwen3.8-27b-uncensored", 0.116, 0.582),
+    llm.ModelOption("glm-5.3-uncensored", 0.379, 1.281),
+    llm.ModelOption("muse-glimmer-1.5-30b-uncensored", 0.146, 0.582),
+)
+
+
+def tried_models(provider: llm.ProviderSettings) -> tuple[llm.ModelOption, ...]:
+    """Models to choose before the provider's list is loaded."""
+    return UNCENSORED_MODELS if llm.uncensored_host(provider) else ()
+
+
 def with_offered(settings: llm.ModelSettings, data_dir: str | Path) -> llm.ModelSettings:
-    """The providers of the file, then those the page offers by itself: NVIDIA and the model at home. A provider of that
-    name in the file stands."""
-    names = {p.name for p in settings.provider}
-    offered = tuple(p for p in (NVIDIA, load_local(data_dir)) if p is not None and p.name not in names)
+    """The providers of the file, then those the page offers by itself: NVIDIA, OpenUncensored and the model at home. A
+    provider of that name in the file stands, and OpenUncensored under any name."""
+    names = {p.name for p in settings.provider} | {UNCENSORED.name for p in settings.provider if llm.uncensored_host(p)}
+    offered = tuple(p for p in (NVIDIA, UNCENSORED, load_local(data_dir)) if p is not None and p.name not in names)
     return settings.model_copy(update={"provider": (*settings.provider, *offered)}) if offered else settings
 
 
@@ -194,7 +211,7 @@ def effective_settings(settings: llm.ModelSettings, data_dir: str | Path) -> llm
         return settings
     chosen = apply_chain(with_offered(settings, data_dir), chain)
     # what the page offers by itself plays only where a slot names it: a PC that is off would hold up the fallback (356)
-    offered = {NVIDIA.name, LOCAL_NAME} - {p.name for p in settings.provider}
+    offered = {NVIDIA.name, UNCENSORED.name, LOCAL_NAME} - {p.name for p in settings.provider}
     return chosen.model_copy(update={"provider": tuple(p for p in chosen.provider if p.name not in offered)})
 
 

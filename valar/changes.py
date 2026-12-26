@@ -76,6 +76,8 @@ MIN_TEXT = 20
 # Latin script, so a reply with CJK characters is invalid and the client asks again.
 FOREIGN_SCRIPT = re.compile("[%s]" % "".join(f"{chr(low)}-{chr(high)}" for low, high in (
     (0x3040, 0x30FF), (0x3400, 0x9FFF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF))))
+# measured (decision 358): two of 34 turns read "x — placeholder — will replace" and "placeholder will be replaced"
+DUMMY_TEXT = re.compile(r"\W*(?:x\W+)?placeholder\b[^.!?\n]{0,60}[.!]?\s*", re.IGNORECASE)
 # what models write when they mean nobody (measured: "niemand", "x"); such a name is no person
 PLACEHOLDERS = {"", "x", "niemand", "keiner", "keine", "nobody", "none", "null", "no-one", "noone", "unknown",
                 "unbekannt", "n-a"}
@@ -463,6 +465,8 @@ class StoryReply(BaseModel):
     def _one_script(self) -> "StoryReply":
         if FOREIGN_SCRIPT.search(self.model_dump_json()):
             raise ValueError("the reply must be written in the game's language, not in another script")
+        if DUMMY_TEXT.fullmatch(self.text):
+            raise ValueError("text must be the story itself, not a placeholder")
         return self
 
 
