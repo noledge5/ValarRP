@@ -1484,3 +1484,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        who was with the character in it (`was_here`).
      - A purse pulled from a pocket was told as won and held nothing: words that steal a purse win money, whatever the
        proposal says; "aus der Tasche ziehen" counts as stealing, out of one's own pocket it does not.
+
+353. **The player's words stand last, and what four more plays showed.** All on free quota, each with a test:
+     - The words of the player stood before five thousand characters of lists; small models told the turn before once more
+       (the letter instead of the duel). They are repeated at the very end now. Measured on Gemini 3.1 and 3.5 Flash-Lite,
+       six inputs three times each: 3 of 35 turns told the old story without it, 0 of 36 with it.
+     - A room rented from the street takes the character into the inn, where the price is named first (completes 344).
+     - Who agrees to a price they cannot pay gets nothing and sleeps nowhere: the storyteller tells the coins that do not
+       reach.
+     - "Comes along" counts before the walk, whatever the order in the reply: Fenna walked in the story and stayed in the hall.
+     - "In den Unterricht" after the last lesson: there is none, and the storyteller knows when the next one is.
+     - Climbing, swimming and jumping are rolled on the body, not on crystal lore; what is sold must be in the pack; the
+       sentence "Jetzt entscheidet der Wurf" stands once.

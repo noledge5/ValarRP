@@ -365,19 +365,29 @@ def gives(plain: str, things: dict[str, tuple[str, int]]) -> tuple[str, int] | N
 # "schenke ihm meinen Apfelkuchen": the thing of one's own that is given; not a body part, a word or money
 _OWN_THING = re.compile(r"\b[Mm]eine?[nms]?\s+(?:[a-zäöüß]+\s+){0,2}([A-ZÄÖÜ][\wäöüß-]{2,})")
 _NO_THING = _rx(r"(?:hand|hände?|arme?|finger|stirn|schulter|wange|mund|lippen|kopf|herz|leben|liebe|vertrauen|aufmerksamkeit|wort|ehrenwort"
-                r"|versprechen|hilfe|segen|name|namen|geld|beutel|börse|münzen?|groschen|pfennige?|gulden|bestes|meinung|antwort"
+                r"|geheimnis\w*|geschichten?|information\w*|wissen|wahrheit|seele|neuigkeit\w*|versprechen|hilfe|segen|name|namen|geld|beutel|börse|münzen?|groschen|pfennige?|gulden|bestes|meinung|antwort"
                 r"|dank|respekt|zustimmung|einverständnis|schulden|anteil|mutter|vater|bruder|schwester|freund\w*|platz|körper"
                 # what one wears or has about them without its being in the pack
                 r"|\w*mantel|jacke|umhang|robe|kleid\w*|schal|tuch|taschentuch|\w*handschuhe?|hut|mütze|kapuze|schuhe?|stiefel|hemd|gürtel"
                 r"|decke|koffer|tasche|feder|heft|notizen|\w*aufgaben)$")
 
 
+# "verkaufe den Kristall": what is sold is one's own without "mein" (353)
+_SELLS = _rx(r"\b(?:verkaufe?|verpfände|versetze)\b([^.!?;]*)")
+_SOLD_THING = re.compile(r"\b(?:[Dd]en|[Dd]ie|[Dd]as|[Ee]inen?|[Ee]ine|[Mm]eine?n?)\s+(?:[a-zäöüß]+\s+){0,2}([A-ZÄÖÜ][\wäöüß-]{2,})")
+
+# acts of the body small models rolled on crystal lore (353)
+BODILY = _rx(r"\b(?:klettere?|erklimme|hangele?|schwimme|tauche?\s+(?:hin)?(?:unter|ab|durch)|springe|stemme|balanciere)\b")
+
+
 def gives_missing(plain: str, titles: list[str]) -> str | None:
     """The thing of their own the player's words give away now that is not in the pack (decision 351)."""
     if "?" in plain or _WHEN.search(plain):
         return None
-    for found in _GIVES.finditer(plain):
-        if NOT_NOW.search(found[1]) or (thing := _OWN_THING.search(found[1])) is None or _NO_THING.match(thing[1]):
+    given = [(m[1], _OWN_THING.search(m[1])) for m in _GIVES.finditer(plain)]
+    given += [(m[1], _SOLD_THING.search(m[1])) for m in _SELLS.finditer(plain)]
+    for words, thing in given:
+        if thing is None or NOT_NOW.search(words) or _NO_THING.match(thing[1]):
             continue
         stem = _ENDING.sub("", thing[1].casefold())[:6]
         if not any(stem in title.casefold() or title.casefold()[-5:] in thing[1].casefold() for title in titles):
@@ -409,7 +419,8 @@ NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
 # --- the way to a place (decision 318) ---
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
-            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|reise?|treffe|will|möchte)\b")
+            r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|reise?|treffe|will|möchte"
+            r"|miete|übernachte|schlafe|nächtige|esse|trinke)\b")  # done only there (353)
 _LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
 _WHEN = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor)\b")
 _IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
