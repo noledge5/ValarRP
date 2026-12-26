@@ -54,3 +54,16 @@ def test_the_script_refuses_nonsense_before_it_fetches(tmp_path):
     assert subprocess.run(["bash", "-n", script]).returncode == 0
     assert subprocess.run(["bash", script, "start"], env=env | {"DORY_LOOPS": "9"}, capture_output=True).returncode == 2
     assert not (tmp_path / "dory").exists()
+
+
+def test_nvidia_is_offered_and_plays_only_in_a_slot(game_db, data_dir, test_wiki):
+    transport = FakeTransport(decide(TO_TOWN), tell())
+    browser = Browser(make_app(data_dir, test_wiki, transport, environ={"FREI_KEY": "k-12345678", "NVIDIA_API_KEY": "nvapi-12345678"}))
+    page = browser.get("/einstellungen").text
+    choice = "nvidia|nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert f'<option value="{choice}">' in page and "<li>nvidia" not in page and "nvapi" not in page
+    browser.post("/einstellungen/kette", {"platz1": choice})
+    browser.say("Los.")
+    asked = transport.requests[0]
+    assert asked["url"] == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert asked["body"]["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"

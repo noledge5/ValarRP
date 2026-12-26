@@ -1164,7 +1164,7 @@ class App:
     def file_settings(self) -> llm.ModelSettings | None:
         """Die Anbieter, wie sie in `modelle.toml` stehen, ohne die gewählte Rotation: für Schlüssel und Auswahl."""
         try:
-            return keys.with_local(llm.load_settings(self.settings_path), self.data_dir)
+            return keys.with_offered(llm.load_settings(self.settings_path), self.data_dir)
         except (OSError, ValueError):
             return None
 
@@ -1396,8 +1396,9 @@ class App:
     def check_provider(self, form: Form) -> Response:
         settings, _ = self.model_settings()
         key_env = form.get("key_env")
-        if settings is not None and key_env == keys.LOCAL_KEY and (local := keys.load_local(self.data_dir)) is not None:
-            settings = settings.model_copy(update={"provider": (local,)})  # in no slot yet, it can be checked all the same
+        if settings is not None and (own := self.file_settings()) is not None:  # offered, but in no slot yet: checked all the same
+            named = {p.key_env for p in settings.provider}
+            settings = settings.model_copy(update={"provider": (*settings.provider, *(p for p in own.provider if p.key_env not in named))})
         if settings is None or key_env not in {p.key_env for p in settings.provider}:
             return self.settings_page(error=u("Unknown provider."), status="400 Bad Request")
         self.ping(settings, key_env)
@@ -1510,8 +1511,9 @@ class App:
     def set_key(self, form: Form) -> Response:
         settings, _ = self.model_settings()
         key_env = form.get("key_env")
-        if settings is not None and key_env == keys.LOCAL_KEY and (local := keys.load_local(self.data_dir)) is not None:
-            settings = settings.model_copy(update={"provider": (local,)})  # in no slot yet, it can be checked all the same
+        if settings is not None and (own := self.file_settings()) is not None:  # offered, but in no slot yet: checked all the same
+            named = {p.key_env for p in settings.provider}
+            settings = settings.model_copy(update={"provider": (*settings.provider, *(p for p in own.provider if p.key_env not in named))})
         if settings is None or key_env not in {p.key_env for p in settings.provider}:
             return self.settings_page(error=u("Unknown provider."), status="400 Bad Request")
         with self.lock:

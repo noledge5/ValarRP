@@ -117,12 +117,17 @@ def save_local(data_dir: str | Path, provider: llm.ProviderSettings | None) -> N
         _replace(path, json.dumps({"address": provider.base_url}))
 
 
-def with_local(settings: llm.ModelSettings, data_dir: str | Path) -> llm.ModelSettings:
-    """The providers of the file and the model at home behind them; a provider of that name in the file stands."""
-    local = load_local(data_dir)
-    if local is None or any(p.name == local.name for p in settings.provider):
-        return settings
-    return settings.model_copy(update={"provider": (*settings.provider, local)})
+# NVIDIA's hosted models (decision 357): an account's free key, about 40 requests a minute
+NVIDIA = llm.ProviderSettings(name="nvidia", base_url="https://integrate.api.nvidia.com/v1", model="nvidia/nemotron-3.5-super-vl-120b-a12b",
+                              key_env="NVIDIA_API_KEY", thinking=False, max_tokens=4000, first_token_s=40, timeout_s=90)
+
+
+def with_offered(settings: llm.ModelSettings, data_dir: str | Path) -> llm.ModelSettings:
+    """The providers of the file, then those the page offers by itself: NVIDIA and the model at home. A provider of that
+    name in the file stands."""
+    names = {p.name for p in settings.provider}
+    offered = tuple(p for p in (NVIDIA, load_local(data_dir)) if p is not None and p.name not in names)
+    return settings.model_copy(update={"provider": (*settings.provider, *offered)}) if offered else settings
 
 
 def load_budget(data_dir: str | Path) -> llm.BudgetSettings | None:
@@ -184,11 +189,13 @@ def effective_settings(settings: llm.ModelSettings, data_dir: str | Path) -> llm
     """Die Einstellungen aus der Datei, mit Budget-Grenzen und gewählter Rotation aus der Weboberfläche, falls gesetzt."""
     budget = load_budget(data_dir)
     settings = settings if budget is None else settings.model_copy(update={"budget": budget})
-    chosen = apply_chain(with_local(settings, data_dir), load_chain(data_dir))
-    # the model at home plays only where a slot names it: a PC that is off would hold up the fallback (356)
-    if any(p.name == LOCAL_NAME for p in settings.provider) or not any(p.name == LOCAL_NAME for p in chosen.provider):
-        return chosen
-    return chosen.model_copy(update={"provider": tuple(p for p in chosen.provider if p.name != LOCAL_NAME)})
+    chain = load_chain(data_dir)
+    if not chain:
+        return settings
+    chosen = apply_chain(with_offered(settings, data_dir), chain)
+    # what the page offers by itself plays only where a slot names it: a PC that is off would hold up the fallback (356)
+    offered = {NVIDIA.name, LOCAL_NAME} - {p.name for p in settings.provider}
+    return chosen.model_copy(update={"provider": tuple(p for p in chosen.provider if p.name not in offered)})
 
 
 def _replace(path: Path, text: str) -> None:
