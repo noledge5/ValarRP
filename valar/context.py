@@ -33,6 +33,8 @@ RECENT_DAYS = 7
 CATCH_UP_MINUTES = 12 * 60  # apart this long: the storyteller tells how a person moved on (decision 294)
 MAX_HEARD = 2  # what a person has heard said of the character, newest (decision 295)
 MAX_SEEN_DEEDS = 3  # what a person saw the character do, newest first (decision 294)
+# "I hit him": whoever the last story named may be meant (366)
+HIM_OR_HER = re.compile(r"\b(?:he|him|his|she|her|hers|they|them|their)\b", re.IGNORECASE)
 CROWD = 5  # more people here than this: a thread's person counts only when named
 
 Level = Literal["full", "summary"]
@@ -235,7 +237,7 @@ def build_context(
     candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn, said, threads)
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
-        extra = f" {template.description}" if template and template.description else ""
+        extra = f" {template.description}" if template and template.description and npc.npc_id not in cast else ""
         soul = "".join(f" {label}: {text}" for label, text in (("Wants", npc.wants), ("Fears", npc.fears)) if text)
         bond = f" Attitude toward the character: {rules.ATTITUDE_NAMES[npc.attitude]}."
         past = f" So far between them: {' '.join(npc.memories)}" if npc.memories else ""
@@ -254,6 +256,14 @@ def build_context(
         # decision 293: how they meet what is done to them; a game begun before the edges takes them from the cast
         written = edges_text("", member.temperament, member.lines, member.pull) if member and not npc.edges else ""
         edges = f" {npc.edges or written}" if npc.edges or written else ""
+        # decision 366: with several here, only who is spoken to or acted on brings what lies beneath; measured: with
+        # everyone's wishes, fears and secrets in every turn, all of them played theirs out over the soup
+        if len(present) > 1 and not _name_said(npc.name, player_input) and not (
+                HIM_OR_HER.search(player_input) and _name_said(npc.name, narration)):
+            gender = re.match(r" Gender: [^.]*\.", edges)  # whether it is he or she must always be known
+            soul = secret = ""
+            edges, extra = "", extra + (gender[0] if gender else "")
+        beneath = f" Beneath, never shown unasked:{soul}{edges}{secret}" if soul or edges or secret else ""
         # decision 294: what their body carries, where they stand now, and a catch-up after time apart
         body = f" Carries: {', '.join(npc.body)}." if npc.body else ""
         now_line = f" Now: {npc.state}" if npc.state else ""
@@ -275,7 +285,7 @@ def build_context(
         heard = [row[2] for row in words if row[0] in holders and row[1] != npc.npc_id][:MAX_HEARD]
         if heard:
             witnessed += " Has heard said of the character: " + " ".join(_sentence(line) for line in reversed(heard))
-        line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{secret}"
+        line = f"{npc.name} ({role}): {npc.description}.{extra}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{beneath}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
     # decision 361: the game master's own storylines, those of this place and of the words first, then the latest

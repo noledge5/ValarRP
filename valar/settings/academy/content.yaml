@@ -642,6 +642,8 @@ start_minute_of_day: 1080
 first_weekday: 7
 weekdays: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
 curfew: ["21:30", "06:30"]
+# decision 366: from here to the curfew most students are in their common room, the teachers in their own rooms
+evening: "19:30"
 # decision 298: the college; a night outside it is a night away, and the patrol walks only here
 grounds: [ferry_landing, sturmfels]
 # decision 256: out of the common room after curfew, Grimm's lantern may find you

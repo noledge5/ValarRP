@@ -46,6 +46,8 @@ def test_a_person_grown_in_play_is_born_with_edges(conn):
     edges = conn.execute("SELECT edges FROM npc WHERE name = 'Edda Lutz'").fetchone()[0]
     assert edges == ("Gender: woman. Temperament: Sullen and quick to take offence. Lines: Spits in the soup of the"
                      " rude. Pull: Drawn to anyone who treats her as a person.")
+    assert "Gender: woman." in seen(conn) and "Spits in the soup" not in seen(conn)  # with others here: not in sight (366)
+    alone_with(conn, conn.execute("SELECT npc_id FROM npc WHERE name = 'Edda Lutz'").fetchone()[0])
     assert "Spits in the soup" in seen(conn)
 
 
