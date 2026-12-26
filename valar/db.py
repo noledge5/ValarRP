@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 38
+SCHEMA_VERSION = 39
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -717,6 +717,26 @@ INSERT INTO appointment (appointment_id, campaign_id, player_id, npc_id, locatio
     SELECT appointment_id, campaign_id, player_id, npc_id, location_id, day, start, what, kind, status FROM appointment_old;
 DROP TABLE appointment_old;
 """
+# decision 361: the open world. A grown place with a point on the map is one of its own out in the world; the ways to it; and
+# the storylines the game master began
+OPEN_WORLD = """
+CREATE TABLE IF NOT EXISTS grown_spot (
+    campaign_id TEXT NOT NULL, location_id TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, location_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS grown_way (
+    campaign_id TEXT NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, minutes INTEGER NOT NULL CHECK (minutes > 0),
+    PRIMARY KEY (campaign_id, a, b)
+) STRICT;
+CREATE TABLE IF NOT EXISTS storyline (
+    campaign_id TEXT NOT NULL, story_id TEXT NOT NULL, title TEXT NOT NULL,
+    now TEXT NOT NULL CHECK (length(now) BETWEEN 1 AND 400), location_id TEXT,
+    over INTEGER NOT NULL DEFAULT 0, begun INTEGER NOT NULL, touched INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, story_id)
+) STRICT;
+"""
+SCHEMA += OPEN_WORLD
+MIGRATIONS[38] = OPEN_WORLD
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

@@ -19,7 +19,7 @@ import re
 import sys
 from collections.abc import Mapping
 from functools import cache
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, NamedTuple
 from urllib.parse import unquote
@@ -221,6 +221,11 @@ class Wiki:
         If several occurrences of a page fit, the most exact counts: place, then landscape, then the nearest region.
         """
         page = None
+        founded = content.locations[content.top(location_id)]
+        if founded.founded:  # it has no page of its own, but it lies in a region (decision 361)
+            if founded.like not in content.locations:
+                return Surroundings(None, (), (), ())
+            return replace(self.surroundings(content, founded.like), location=None)
         current: str | None = location_id
         while current is not None and page is None:
             location = content.locations[current]

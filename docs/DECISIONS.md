@@ -1584,3 +1584,23 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A sale is `hand_over` and `receive` in one turn. Before, a buyer without a name took the thing and paid nothing.
      - The newest flying broom (90 Gulden) is in the list because the author named it as the touchstone.
      - Not measured on a model: the budget for paid tests was spent. The new lines stand only in turns about work and money.
+
+361. **The world grows with the character's journeys** (decided by the author: the school may be left, the model may invent
+     places, people and storylines with or without ties to known ones, within what the world allows; widens 289 and 298):
+     - Places out in the world: a farm, an inn on the road, a village, a ruin, a town. The game master gives a name, a
+       sentence, the listed place it lies off, how far on foot ("three hours", "two days") and a direction; either with the
+       move that goes there, or as `new_place` when somebody only names it. The code gives it a point on the map, a way and
+       a travel time, and keeps it (`grown_place`, `grown_spot`, `grown_way`; schema 39). From then on it counts like a
+       written place: corners grow off it, others lie beyond it, one may be on the way there by name. At most thirty days'
+       walk at a time, 600 per game.
+     - Fixed as before: the written places and how they connect, locks, hidden threads. Out of the college there is still
+       no way but the ferry. A second way to a founded place is allowed and never shorter than the straight road.
+     - A founded place shares region and landscape with the written place it lies nearest to by its ways.
+     - Storylines: `story` with a title, where it stands and whether it is over (`storyline`). The state names six, those of
+       the place and of the player's words first, with how long ago each stood so. The player does not see the list, since
+       it may hold what the character does not know.
+     - Long ways have nights in them: after ten hours on the road a camp of fourteen, and the character has slept.
+     - Every game has its own: founded places, ways and storylines belong to the one game, the written world to all.
+     - The prompt: rule 10 and the notes on the college say what is fixed and that everything between and beyond is the game
+       master's to fill. The ban on hooks of its own holds at the college only. Not measured on a model (no budget left).
+     - The painted maps do not show founded places; the ways named below the map do.

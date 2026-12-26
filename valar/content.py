@@ -147,6 +147,10 @@ class LocationDef(BaseModel):
     wiki: str | None = None
     lock: LockDef | None = None  # decision 256
     grown: bool = False  # imagined in play, off its written place `parent_id` (decision 289, places.py)
+    # decision 361: a place of its own out in the world that came up in play; `like`: the written place whose region and
+    # landscape are also its own
+    founded: bool = False
+    like: str | None = None
     law: LawDef | None = None  # decision 298: a town whose watch keeps the law
     secret: bool = False  # decision 345: on the map only after the character saw the way there
 

@@ -103,6 +103,8 @@ class TurnContext:
             "figur": "The character",
             "leute": "People here",
             "geschehen": "What happened here (true)",
+            "geschichten": "Stories under way in the world (true; the character knows only what they saw or heard; these"
+                           " go on without them; what stood so for days has moved on when it comes up again)",
             "notizen": "The character's notes",
             "genannt": "Mentioned",
             "gepaeck": "Pack",
@@ -265,6 +267,12 @@ def build_context(
             witnessed += " Has heard said of the character: " + " ".join(_sentence(line) for line in reversed(heard))
         line = f"{npc.name} ({role}): {npc.description}.{extra}{soul}{edges}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{secret}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
+
+    # decision 361: the game master's own storylines, those of this place and of the words first, then the latest
+    stories = _stories(conn, campaign_id, {seen.location_id, content.anchor(seen.location_id), content.top(seen.location_id)},
+                       said, status.clock.game_minutes)
+    if stories:
+        candidates.append(("geschichten", "stories", [("full", "\n".join(stories))]))
 
     # The written cast who are not here, one line each, so the model uses them and invents no doubles (254).
     # Decision 282: names only, so no doubles are invented; who is named gets their line; the dead and vanished apart.
@@ -456,6 +464,15 @@ def _cast_note(member, content: Content, year: int = 1) -> str:
     return "; ".join(part for part in (member.pronouns, title, circle) if part)
 
 
+def _stories(conn: sqlite3.Connection, campaign_id: str, here: set[str], said: str, now: int) -> list[str]:
+    rows = conn.execute("SELECT title, now, location_id, touched FROM storyline WHERE campaign_id = ? AND over = 0"
+                        " ORDER BY touched DESC, rowid DESC", (campaign_id,)).fetchall()
+    rows.sort(key=lambda row: not (row[2] in here or any(
+        len(word) > 4 and word in said for word in re.findall(r"\w+", row[0].casefold()))))
+    return [f"{row[0]}: {_sentence(row[1])}" + (f" (as of {_ago(now - row[3])})" if now - row[3] >= rules.MINUTES_PER_DAY else "")
+            for row in rows[:MAX_STORIES_SHOWN]]
+
+
 def _place_page(world: Wiki, content: Content, location_id: str) -> Page | None:
     if location_id not in content.locations:
         return None
@@ -520,6 +537,8 @@ def _mentioned(world: Wiki, text: str) -> list[Page]:
     return [page for _, _, page in sorted(found)]
 
 
+MAX_STORIES_SHOWN = 6  # storylines in the state (decision 361)
+MAX_FOUNDED_AFIELD = 8  # founded places among the far ones, the nearest first (361)
 MAX_AFIELD = 16  # decision 298: the far places named in the state (the whole written map, nearest first)
 
 
@@ -548,16 +567,16 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
         lines.append("Away from the college: missed classes count as absence, and a night away is noticed.")
     here = content.top(seen.location_id)
     near = {e.location_id for e in seen.exits} | {here}
-    far = []
+    far, founded = [], []
     for location_id, location in content.locations.items():
         if location.parent_id or location.grown or location_id in near:
             continue
         minutes = content.path_minutes(here, location_id)
         if minutes is not None:
-            far.append((minutes, location.name))
-    if far:
+            (founded if location.founded else far).append((minutes, location.name))
+    if far := sorted(far)[:MAX_AFIELD] + sorted(founded)[:MAX_FOUNDED_AFIELD]:
         lines.append("Further afield (on foot, by the roads): " + ", ".join(
-            f"{name} ({span(minutes)})" for minutes, name in sorted(far)[:MAX_AFIELD]))
+            f"{name} ({span(minutes)})" for minutes, name in sorted(far)))
     return lines
 
 

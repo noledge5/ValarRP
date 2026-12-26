@@ -21,7 +21,7 @@ KINDS = {  # a proposed change, in a word or two
     "sleep": "Sleep", "new_person": "New person", "bond": "Remembers", "note": "Note", "time": "Time passes",
     "circle": "Join a Circle", "learn": "Learn a formula", "points": "Circle points", "appointment": "Appointment",
     "thread": "Storyline", "gone": "Disappears", "found": "Found again", "duel": "Duel", "place": "The place changes",
-    "lore": "Truth of the world", "borrow": "Borrow", "buy": "Buy", "sentence": "Punishment", "condition": "Injury or state",
+    "lore": "Truth of the world", "new_place": "New place", "story": "Story under way", "borrow": "Borrow", "buy": "Buy", "sentence": "Punishment", "condition": "Injury or state",
     "state": "Where someone stands", "deed": "Deed others talk about", "roll": "Roll",
 }
 STEPS = {  # an action the engine took on its own
@@ -31,7 +31,7 @@ STEPS = {  # an action the engine took on its own
     "remember_npc": "Remembers", "keep_secret": "Tells a secret", "note_condition": "Injury or state", "note_deed": "Deed others talk about",
     "note_state": "Where someone stands", "learn_formula": "Learn a formula", "give_points": "Circle points",
     "ask_return": "Asks for a new hearing", "meet_npc": "New person", "introduce_npc": "New person", "record_fact": "Note",
-    "keep_lore": "Truth of the world", "note_place": "The place changes", "duel": "Duel", "talk": "Talk",
+    "keep_lore": "Truth of the world", "keep_story": "Story under way", "note_place": "The place changes", "duel": "Duel", "talk": "Talk",
     "change_thread": "Storyline", "join_npc": "Comes along", "leave_npc": "Goes off",
 }
 SECTIONS = {  # the headings of what the storyteller reads (turn_pipeline._messages)

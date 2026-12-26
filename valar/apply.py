@@ -22,6 +22,8 @@ from valar.models import (
     AddCondition,
     AddDeed,
     AddLore,
+    AddWay,
+    SetStory,
     AddWord,
     MarkSpread,
     AddDebt,
@@ -417,6 +419,20 @@ def apply_effects(
                              " game_minutes) VALUES (?, ?, ?, ?, ?, ?)",
                              (campaign_id, effect.location_id, effect.parent_id, effect.name, effect.description,
                               _game_minutes_now(conn, campaign_id)))
+                if effect.x is not None and effect.y is not None:  # decision 361
+                    conn.execute("INSERT INTO grown_spot (campaign_id, location_id, x, y) VALUES (?, ?, ?, ?)",
+                                 (campaign_id, effect.location_id, effect.x, effect.y))
+            case AddWay():  # decision 361
+                conn.execute("INSERT OR IGNORE INTO grown_way (campaign_id, a, b, minutes) VALUES (?, ?, ?, ?)",
+                             (campaign_id, effect.a, effect.b, effect.minutes))
+            case SetStory():
+                now = _game_minutes_now(conn, campaign_id)
+                conn.execute("INSERT INTO storyline (campaign_id, story_id, title, now, location_id, over, begun, touched)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (campaign_id, story_id) DO UPDATE SET"
+                             " now = excluded.now, location_id = coalesce(excluded.location_id, location_id),"
+                             " over = excluded.over, touched = excluded.touched",
+                             (campaign_id, effect.story_id, effect.title, effect.now, effect.location_id, int(effect.over),
+                              now, now))
             case AddCondition():  # decision 294
                 conn.execute("INSERT INTO body_condition (campaign_id, npc_id, player_id, kind, text, serious, since, until)"
                              " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (campaign_id, effect.npc_id, player_id, effect.kind,

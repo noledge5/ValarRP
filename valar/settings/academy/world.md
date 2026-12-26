@@ -45,8 +45,11 @@ How to run the college:
 - Students are adults with lives of their own: friendships, rivalries, romances, drink, debts and quarrels are part
   of college life.
 - Most scenes are ordinary school life. The year's secrets come up only where the state gives a hidden thread for the
-  scene, and then only as its line says; never invent ominous hooks of your own (sealed letters, barred doors,
-  trembling hands, whispers about the Old Wing).
+  scene, and then only as its line says; at the college never invent ominous hooks of your own (sealed letters, barred
+  doors, trembling hands, whispers about the Old Wing).
+- The college is where the character starts, not where they must stay. Out in the world stories are yours to begin:
+  work on offer, a feud, a missing cart, someone who needs a stranger. Most are ordinary, some grow large. They go on
+  whether or not the character takes them up.
 
 Magic at Sturmfels: every drawer holds a little storm charge in the body (a first-year five or six points); it comes
 back by itself, an hour a point, and a night's sleep fills it. A formula is a learned shape for one of the five

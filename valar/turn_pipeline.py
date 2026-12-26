@@ -44,6 +44,8 @@ from valar.changes import (
     Joins,
     Leaves,
     LoreChange,
+    NewPlaceChange,
+    StoryChange,
     BorrowChange,
     Buy,
     SentenceChange,
@@ -88,6 +90,7 @@ from valar.models import (
     Plead,
     Sentence,
     KeepLore,
+    KeepStory,
     BorrowMoney,
     BuyItem,
     EarnWage,
@@ -247,10 +250,18 @@ NAME_FILLERS = {"von", "van", "der", "the", "magister", "magistra", "mother", "f
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
 ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
 CHANGE_FORMS = (
-    '- {"type": "move", "to": "place name", "new_place": null, "near": null}: to a place of the list; for a small'
-    ' place that is not in the list but that a place like that plainly has (a latrine, a washroom, a stair, an alcove,'
+    '- {"type": "move", "to": "place name", "new_place": null, "near": null, "away": null, "direction": null}: to a place'
+    ' of the list; for a small place that is not in the list but that a place like that plainly has (a latrine, a washroom, a stair, an alcove,'
     ' a store room, a balcony, a yard), "to" is its new name, "new_place" one sentence of what it is like, "near" the'
-    ' listed place it lies off (null: here). The code keeps it as part of the world',
+    ' listed place it lies off (null: here). For a place of its own out in the world that is not in the list (a farm, an'
+    ' inn on the road, a village, a ruin, a town, a pass), the same with "away", how far it is on foot from "near" ("20'
+    ' minutes", "three hours", "two days"), and "direction" ("north"). The code keeps it as part of the world',
+    '- {"type": "new_place", "name": "place name", "text": "one sentence of what it is", "near": "listed place" or null,'
+    ' "away": "three hours", "direction": "north" or null}: a place of its own out in the world, not in the list, that'
+    ' somebody just named or the character sees from afar without going there; from now on it lies there',
+    '- {"type": "story", "title": "short, always the same", "now": "one or two sentences: who wants what, where it stands,'
+    ' what comes if nobody acts", "place": "place name" or null, "over": false}: a storyline of your own that began or'
+    ' moved on in this turn, beyond this one scene; over: true when it has ended, with how',
     '- {"type": "joins", "who": "name"} / {"type": "leaves", "who": "name"}: someone walks with the character from now on, also'
     " to other places, or stops doing so (sitting, talking or eating together here is neither)",
     # decision 297: money as it is said (measured: "amount": 3 meant three Groschen and was read as three Pfennig)
@@ -311,6 +322,8 @@ CHANGE_FORMS = (
     ' never a secret, never what the character learned (that is note), never what a new_place already says',
 )
 MAX_LORE = 2  # lines of lore per call (decision 289)
+MAX_NEW_PLACES, MAX_STORIES = 2, 2  # places out in the world and storylines per call (decision 361)
+MAX_PLACES_LISTED = 40  # founded places in the list of places, the nearest first (361)
 MAX_CONDITIONS, MAX_STATES, MAX_DEEDS = 3, 3, 2  # decision 294
 
 
@@ -1232,6 +1245,17 @@ class Storyteller(GameMaster):
         for number, lore in enumerate([c for c in changes if isinstance(c, LoreChange)][:MAX_LORE], start=1):
             self._soft(f"{request_id}/{letter}k{number}", KeepLore(about=_clean(lore.about)[:80],
                                                                    text=_clean(lore.text)[:200]))  # decision 289
+        listed = {key: location.name for key, location in self.content.locations.items()}
+        for number, new in enumerate([c for c in changes if isinstance(c, NewPlaceChange)][:MAX_NEW_PLACES], start=1):
+            if not placeholder(new.name):  # decision 361
+                self._soft(f"{request_id}/{letter}w{number}", OpenPlace(
+                    name=_clean(new.name)[:60], description=_clean(new.text)[:200], minutes=new.away or 60,
+                    near=match(new.near, listed) if new.near else None, direction=new.direction))
+        for number, told in enumerate([c for c in changes if isinstance(c, StoryChange)][:MAX_STORIES], start=1):
+            if not placeholder(told.title):
+                self._soft(f"{request_id}/{letter}g{number}", KeepStory(
+                    title=_clean(told.title)[:80], now=_clean(told.now)[:400], over=told.over,
+                    location_id=match(told.place, listed) if told.place else None))
         unique = list(dict.fromkeys(out.corrections))
         out.corrections = unique[:MAX_CORRECTIONS] + (
             [t("more", count=len(unique) - MAX_CORRECTIONS)] if len(unique) > MAX_CORRECTIONS else [])
@@ -1250,8 +1274,9 @@ class Storyteller(GameMaster):
                 if destination is None:  # "the History room": the place where that subject is taught (254)
                     subjects = {entry.location_id: entry.what for entry in self.content.timetable if entry.kind == "class"}
                     destination = match(change.to.lower().replace(" room", "").replace(" class", ""), subjects)
+                far = change.away if change.new_place and change.new_place.strip() else None  # out in the world (361)
                 inn = change.new_place and self.content.away(self._status().location_id)  # a room at the inn (measured, 341)
-                if destination is None and not inn and _says(BED_WORDS, change.to):  # "the dormitory": the Circle's tower (258)
+                if destination is None and not inn and not far and _says(BED_WORDS, change.to):  # "the dormitory": the Circle's tower (258)
                     circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
                                                (self.campaign_id, self.player_id)).fetchone()["circle"]
                     destination = self.content.circles[circle].common_room if circle in self.content.circles else None
@@ -1260,7 +1285,7 @@ class Storyteller(GameMaster):
                     written = {key: location.name for key, location in self.content.locations.items() if not location.grown}
                     near = match(change.near, written) if change.near else None
                     return OpenPlace(name=_clean(change.to)[:60], description=_clean(change.new_place)[:200],
-                                     near=near), ""
+                                     near=near, minutes=far, direction=change.direction if far else None), ""
                 if destination is None:
                     return None, t("no_place", to=change.to)
                 if failed and destination in self._locked():  # the lock held: no second roll at once (measured, 258)
@@ -2586,8 +2611,12 @@ class Storyteller(GameMaster):
         if (allowed is None or "move" in allowed) and rules.MULTI_HOP_MOVES:  # any place, the code finds the way (254)
             content = self.content
             anchor = content.anchor(seen.location_id)  # decision 289: grown places only of the place one is at
+            founded = sorted((minutes, key) for key, l in content.locations.items() if l.founded and (
+                minutes := content.path_minutes(seen.location_id, key)) is not None) if any(
+                l.founded for l in content.locations.values()) else []
+            close = {key for _, key in founded[:MAX_PLACES_LISTED]}
             lines.append("Places: " + ", ".join(l.name for k, l in content.locations.items() if k != seen.location_id
-                                                and (not l.grown or l.parent_id == anchor)))
+                                                and (not l.grown or l.parent_id == anchor) and (not l.founded or k in close)))
         elif allowed is None or "move" in allowed:
             lines.append("Places from here: " + (", ".join(e.name for e in seen.exits) or "none"))
         locked = self._locked() if allowed is None or "move" in allowed else {}

@@ -180,6 +180,21 @@ class OpenPlace(BaseModel):
     name: str = Field(min_length=2, max_length=60)
     description: str = Field(min_length=1, max_length=200)
     near: str | None = None
+    # decision 361: so many minutes on foot from there: a place of its own out in the world, not a corner of that one
+    minutes: int | None = Field(default=None, ge=1)
+    direction: str | None = Field(default=None, max_length=40)
+
+
+class KeepStory(BaseModel):
+    """A storyline the game master began or moved on (decision 361), by its title."""
+
+    model_config = _STRICT
+
+    type: Literal["keep_story"] = "keep_story"
+    title: str = Field(min_length=1, max_length=80)
+    now: str = Field(min_length=1, max_length=400)
+    location_id: str | None = None
+    over: bool = False
 
 
 ConditionKind = Literal["injury", "illness", "drink", "exhaustion", "other"]
@@ -621,6 +636,7 @@ Action = Annotated[
     | PassTime
     | OpenPlace
     | KeepLore
+    | KeepStory
     | NoteCondition
     | NoteState
     | NoteDeed
@@ -779,6 +795,32 @@ class AddPlace(BaseModel):
     parent_id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
+    x: int | None = None  # decision 361: with a point of its own it is a place out in the world
+    y: int | None = None
+
+
+class AddWay(BaseModel):
+    """A way between a founded place and another (decision 361)."""
+
+    model_config = _STRICT
+
+    type: Literal["add_way"] = "add_way"
+    a: str = Field(min_length=1)
+    b: str = Field(min_length=1)
+    minutes: int = Field(gt=0)
+
+
+class SetStory(BaseModel):
+    """A storyline as it stands now (decision 361)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_story"] = "set_story"
+    story_id: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    now: str = Field(min_length=1)
+    location_id: str | None = None
+    over: bool = False
 
 
 class AddCondition(BaseModel):
@@ -1357,6 +1399,8 @@ Effect = Annotated[
     | SetDuel
     | AddPlace
     | AddLore
+    | AddWay
+    | SetStory
     | AddCondition
     | SetNpcState
     | AddDeed

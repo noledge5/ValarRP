@@ -157,13 +157,13 @@ def test_2_no_midnight_no_day_change(conn, player):
 
 def test_3_a_turn_over_two_midnights_triggers_both(conn, player):
     long_road = Content(
-        **(dict(CONTENT) | {"routes": (*CONTENT.routes[:3], Route(a=BOOMTOWN, b=VILLAGE, minutes=30 * 60), CONTENT.routes[4])})
+        **(dict(CONTENT) | {"routes": (*CONTENT.routes[:3], Route(a=BOOMTOWN, b=VILLAGE, minutes=20 * 60), CONTENT.routes[4])})
     )
     add_player(conn, "wanderer", location_id=BOOMTOWN)
     give_rations(conn, 1, "wanderer")
     set_game_minutes(conn, MIDNIGHT - 60)
 
-    result = move(conn, "m1", 0, VILLAGE, player_id="wanderer", content=long_road)
+    result = move(conn, "m1", 0, VILLAGE, player_id="wanderer", content=long_road)  # 20 hours and a camp of 14 (361)
 
     assert [c.day for c in day_changes(result)] == [2, 3]
     wanderer = [next(p for p in c.players if p.player_id == "wanderer") for c in day_changes(result)]

@@ -7,20 +7,30 @@ short way from it, and nowhere else; so the map, the locks and the curfew stay a
 at the written place a grown one hangs off). Lore is the same for facts: a custom, a feature of a place, a rule of the
 house that the story set down is kept, so it stays true later.
 
+Out in the world more than corners may grow (decision 361): a village, an inn on the road, a ruin, a town somebody names
+or the character finds. Such a founded place has a point on the map and a way of its own, off any place outside the
+college, and from then on counts like a written one: small places grow off it, and further ones lie beyond it.
+
 The content of a game is the written content plus the places grown in it; `grown` builds it and keeps the last one per
 game until a place is added.
 """
 
+import math
 import re
 import sqlite3
 import unicodedata
 
-from valar.content import Content, LocationDef, Route
+from valar.content import MAP_LIMIT, Content, LocationDef, Route
+from valar.rules import TRAVEL_METERS_PER_HOUR
 from valar.setting import current_names
 
 GROWN_MINUTES = 2  # from the written place to a place off it
 MAX_PER_PLACE = 12  # places grown off one written place
 MAX_GROWN = 240  # per game
+MAX_FOUNDED = 600  # places of their own per game (361)
+WALK_LEAST, WALK_MOST = 5, 30 * 8 * 60  # minutes on foot from a known place to a founded one; at most thirty days' walk
+WINDING = 0.85  # how much of a way's length is distance as the crow flies
+MAX_STORIES = 300  # storylines per game
 MAX_LORE = 2000  # per game
 MAX_LORE_SHOWN = 5  # lines of lore about the place and the people here, in a prompt
 PREFIX = "grown-"
@@ -31,7 +41,7 @@ _bases: dict[int, tuple[Content, Content]] = {}  # id of a built content -> (it,
 
 def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Content:
     """`content` with the places grown in this game. Unchanged when none grew; built again when one is added."""
-    if any(location.grown for location in content.locations.values()):
+    if any(location.grown or location.founded for location in content.locations.values()):
         base = _bases.get(id(content))
         if base is None or base[0] is not content:
             return content  # grown elsewhere (a test): taken as it is
@@ -39,7 +49,8 @@ def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Conte
     try:
         signature = tuple(conn.execute(  # what the places are, not only how many: another save has other ones
             "SELECT count(*), group_concat(location_id || char(31) || parent_id || char(31) || name || char(31)"
-            " || description, char(30)) FROM grown_place WHERE campaign_id = ?", (campaign_id,)).fetchone())
+            " || description, char(30)), (SELECT count(*) FROM grown_way WHERE campaign_id = ?1)"
+            " FROM grown_place WHERE campaign_id = ?1", (campaign_id,)).fetchone())
     except sqlite3.OperationalError:  # a save from before decision 289 that is not migrated yet
         return content
     if not signature[0]:
@@ -50,20 +61,64 @@ def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Conte
         return kept[2]
     locations = dict(content.locations)
     routes = list(content.routes)
-    for row in conn.execute("SELECT location_id, parent_id, name, description FROM grown_place WHERE campaign_id = ?"
-                            " ORDER BY rowid", (campaign_id,)):
-        parent = content.locations.get(row[1])
+    for row in conn.execute("SELECT p.location_id, p.parent_id, p.name, p.description, s.x, s.y FROM grown_place p"
+                            " LEFT JOIN grown_spot s USING (campaign_id, location_id) WHERE p.campaign_id = ? ORDER BY p.rowid", (campaign_id,)):
+        parent = locations.get(row[1])
         if parent is None or row[0] in locations:  # the setting lost the place it hung off: it rests
+            continue
+        if row[4] is not None:  # decision 361
+            locations[row[0]] = LocationDef(location_id=row[0], name=row[2], description=row[3], x=row[4], y=row[5],
+                                            founded=True, like=parent.like if parent.founded else parent.location_id)
             continue
         locations[row[0]] = LocationDef(location_id=row[0], name=row[2], description=row[3], x=parent.x, y=parent.y,
                                         parent_id=parent.location_id, indoors=parent.indoors, grown=True)
         routes.append(Route(a=parent.location_id, b=row[0], kind="path", minutes=GROWN_MINUTES))
+    for a, b, minutes in conn.execute("SELECT a, b, minutes FROM grown_way WHERE campaign_id = ? ORDER BY rowid", (campaign_id,)):
+        if a in locations and b in locations:
+            routes.append(Route(a=a, b=b, kind="path", minutes=minutes))
     built = content.model_copy(update={"locations": locations, "routes": tuple(routes)})
     if kept is not None:
         _bases.pop(id(kept[2]), None)
     _cache[key] = (signature, content, built)
     _bases[id(built)] = (built, content)
     return built
+
+
+def trailhead(content: Content, location_id: str) -> str:
+    """The place outside from which a way into the world begins: the town for its inn; for the college, which no way
+    leaves but the ferry, the place across the water."""
+    top = content.top(location_id)
+    if content.away(top) or content.hearing is None:
+        return top
+    return content.hearing.outside
+
+
+COMPASS = {"north": (0, 1), "northeast": (1, 1), "east": (1, 0), "southeast": (1, -1), "south": (0, -1),
+           "southwest": (-1, -1), "west": (-1, 0), "northwest": (-1, 1)}
+
+
+def spot(content: Content, start: str, minutes: int, direction: str | None) -> tuple[int, int]:
+    """Where a founded place lies: so far off `start` in the direction said, or where the map is emptiest."""
+    far = minutes * TRAVEL_METERS_PER_HOUR["path"] / 60 * WINDING
+    at = content.locations[start]
+    taken = [(place.x, place.y) for place in content.locations.values() if not place.parent_id]
+
+    def point(way: tuple[int, int]) -> tuple[int, int]:
+        length = math.hypot(*way)
+        return tuple(max(-MAP_LIMIT, min(MAP_LIMIT, round(value + step / length * far)))
+                     for value, step in zip((at.x, at.y), way, strict=True))
+
+    said = re.sub(r"[^a-z]", "", (direction or "").casefold())
+    named = next((way for name, way in sorted(COMPASS.items(), key=lambda pair: -len(pair[0])) if name in said), None)
+    if named is not None:
+        return point(named)
+    return max((point(way) for way in COMPASS.values()), key=lambda p: min(math.dist(p, other) for other in taken))
+
+
+def least_minutes(content: Content, a: str, b: str) -> int:
+    """No way between two places is shorter than the straight road between them."""
+    one, other = content.locations[a], content.locations[b]
+    return max(WALK_LEAST, math.ceil(math.dist((one.x, one.y), (other.x, other.y)) * 60 / TRAVEL_METERS_PER_HOUR["road"]))
 
 
 def new_id(name: str, taken) -> str:

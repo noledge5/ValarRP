@@ -23,6 +23,9 @@ from valar.models import (
     AddCondition,
     AddDeed,
     AddLore,
+    AddWay,
+    KeepStory,
+    SetStory,
     SetNpcState,
     AddPlace,
     KeepLore,
@@ -647,6 +650,8 @@ def _resolve(
             return _resolve_open_place(conn, campaign_id, player_id, action, content)
         case KeepLore():  # decision 289
             return _resolve_keep_lore(conn, campaign_id, player_id, action)
+        case KeepStory():  # decision 361
+            return _resolve_keep_story(conn, campaign_id, player_id, action, content)
         case NoteCondition():  # decision 294
             return _resolve_note_condition(conn, campaign_id, player_id, action)
         case NoteState():
@@ -722,6 +727,9 @@ def _game_minutes(conn: sqlite3.Connection, campaign_id: str) -> int:
     ).fetchone()["game_minutes"]
 
 
+MARCH, CAMP = 10 * 60, 14 * 60  # minutes: a day on the road, and the evening and night after it (361)
+
+
 def _resolve_move(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Move, content: Content, *, unseen: bool = False
 ) -> Resolution:
@@ -742,6 +750,8 @@ def _resolve_move(
         return Rejected("not_connected", "No way leads straight there from here.")
     # The weather of the day of departure lengthens the journey (decision 101).
     minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content))
+    camps, last_leg = divmod(minutes - 1, MARCH)  # decision 361: a long way has nights in it
+    minutes += camps * CAMP
 
     # Arriving begins a new scene (decision 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
@@ -765,6 +775,7 @@ def _resolve_move(
         [
             *([PayMoney(pennies=fare)] if fare else []),
             AdvanceTime(minutes=minutes),
+            *([Rest(debt=0, awake_since=arrived_at - last_leg - 1)] if camps else []),
             EnterLocation(location_id=action.destination_id, arrived_at=arrived_at),
             *(MoveNpc(npc_id=row["npc_id"], location_id=action.destination_id) for row in companions),
         ]
@@ -1945,6 +1956,8 @@ def _resolve_open_place(conn: sqlite3.Connection, campaign_id: str, player_id: s
     if parent not in content.locations:
         return Rejected("unknown_location", "There is no such place.")
     name = " ".join(action.name.split())
+    if action.minutes is not None:
+        return _found_place(name, action, places.trailhead(content, parent), content)
     if any(slug(location.name) == slug(name) for location in content.locations.values()):
         return Rejected("place_known", "That place is there already.")
     lock = content.locations[parent].lock
@@ -1956,6 +1969,46 @@ def _resolve_open_place(conn: sqlite3.Connection, campaign_id: str, player_id: s
         return Rejected("no_room", "There is no room for another place there.")
     return Accepted([AddPlace(location_id=places.new_id(name, content.locations), parent_id=parent, name=name,
                               description=" ".join(action.description.split()))])
+
+
+def _found_place(name: str, action: OpenPlace, start: str, content: Content) -> Resolution:
+    """A place of its own out in the world (decision 361), so far on foot off `start`. Told of again from elsewhere, a
+    founded place gets a second way; how the written places connect stays as written."""
+    minutes = max(places.WALK_LEAST, min(places.WALK_MOST, action.minutes))
+    known = next((key for key, location in content.locations.items() if slug(location.name) == slug(name)), None)
+    if known is not None:
+        other = content.top(known)
+        if other == start or content.route_between(other, start) is not None or not (
+                content.locations[other].founded or content.locations[start].founded):
+            return Rejected("place_known", "That place is there already.")
+        return Accepted([AddWay(a=start, b=other, minutes=max(minutes, places.least_minutes(content, start, other)))])
+    if sum(1 for location in content.locations.values() if location.founded) >= places.MAX_FOUNDED:
+        return Rejected("no_room", "There is no room for another place there.")
+    x, y = places.spot(content, start, minutes, action.direction)
+    key = places.new_id(name, content.locations)
+    return Accepted([AddPlace(location_id=key, parent_id=start, name=name, description=" ".join(action.description.split()),
+                              x=x, y=y), AddWay(a=start, b=key, minutes=minutes)])
+
+
+def _resolve_keep_story(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: KeepStory,
+                        content: Content) -> Resolution:
+    """A storyline as it stands now (decision 361). It is the game master's to begin and to move; the written hidden
+    threads are not: they have their own steps."""
+    if _check_player(conn, campaign_id, player_id) is None:
+        return Rejected("unknown_player", "There is no such character.")
+    title = " ".join(action.title.split())
+    key = slug(title)
+    if not key:
+        return Rejected("no_title", "The story has no name.")
+    known = conn.execute("SELECT now, over FROM storyline WHERE campaign_id = ? AND story_id = ?", (campaign_id, key)).fetchone()
+    now = " ".join(action.now.split())
+    if known is None and conn.execute("SELECT count(*) FROM storyline WHERE campaign_id = ?",
+                                      (campaign_id,)).fetchone()[0] >= places.MAX_STORIES:
+        return Rejected("no_room", "Enough stories are under way.")
+    if known is not None and (known[0], bool(known[1])) == (now, action.over):
+        return Rejected("lore_known", "That is known already.")
+    return Accepted([SetStory(story_id=key, title=title, now=now, over=action.over,
+                              location_id=action.location_id if action.location_id in content.locations else None)])
 
 
 def _resolve_keep_lore(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: KeepLore) -> Resolution:

@@ -20,6 +20,7 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "bond": ("remember_npc", "keep_secret"), "note": ("record_fact",), "time": ("pass_time", "sleep"), "circle": ("join_circle",),
     "learn": ("learn_formula",), "points": ("give_points",), "appointment": ("appoint",), "thread": ("change_thread",),
     "gone": ("lose_npc",), "found": ("find_npc",), "duel": ("duel",), "place": ("note_place",), "lore": ("keep_lore",),
+    "new_place": ("open_place",), "story": ("keep_story",),
     "borrow": ("borrow_money",), "buy": ("buy_item",), "sentence": ("sentence",), "condition": ("note_condition",),
     "state": ("note_state",), "deed": ("note_deed",), "roll": ("attempt", "contest", "plead", "duel"),
 }
