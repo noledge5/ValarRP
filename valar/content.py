@@ -17,6 +17,7 @@ from valar.setting import SETTING
 
 # Coordinates in metres lie within this frame around the map's origin (decision 75).
 MAP_LIMIT = 1_000_000
+Season = Literal["autumn", "winter", "spring", "summer"]
 Coordinate = Annotated[int, Field(ge=-MAP_LIMIT, le=MAP_LIMIT)]
 
 CRYSTAL_SHARD = "crystal_shard"
@@ -376,6 +377,7 @@ class Content(BaseModel):
     wages: tuple[PriceDef, ...] = ()  # decision 360: what a day's work brings, as examples for the game master
     # decision 298: the written places that are the college; a night spent outside them is a night away
     grounds: tuple[str, ...] = ()
+    realm: dict[Season, Annotated[str, Field(max_length=300)]] = {}  # decision 364: what the powers do in each season
     maps: tuple[MapDef, ...] = ()  # decision 345: painted maps, smallest first
 
     def page_id(self, item_id: str) -> str:

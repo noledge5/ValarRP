@@ -1626,4 +1626,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - `static/welt/<page>.webp`: the seven landscapes, and two plants and three storm beasts. A place the game invented shows
        the photograph of its land until the author's ComfyUI has painted the place itself.
      - A plant or beast with a photograph is shown once under the turn whose story names it, one a turn.
-     - `docs/world-draft`: pictures of the six great places of the draft. They are not in the game before the draft is accepted.
+
+364. **The great places and powers of the realm** (the author accepted the draft as it stood). Extends 298, 361 and 362:
+     - Four regions beyond Rauhenau, each with a climate: the Thunder Mountains (north; Erststein, the church's holy city, and
+       Silberjoch of the free miners), the Salt Coast (west; Meerwacht, the League's port, and the island Grauwerder), the
+       Kornmark (east; Reichenfurt, city of the Diet), the Ash Heath (south; Altenglas, the glass city). Three to five days on
+       foot, by roads with nights on them. What lies beyond is open to play.
+     - Powers: the Diet with its empty chair and Princess Adela, the free miners, the heath clans. Who holds what and whose law
+       counts stands on one page, `the-realm`.
+     - `realm` in `content.yaml`: what the powers do of their own accord, one line for each season of the first year (corn
+       bought up, hunger, the Diet, open war). The storyteller reads the season's line as news from afar; what the character or a
+       storyline changed goes first. After the first year only what play made of it counts.
+     - The wide places have photographs, not yet a painted map. Off the painted maps the map page draws the region the
+       character is in, invented places included; before, it marked the nearest painted place as theirs, however far off.
+       Ways of more than two days are told in days.
+     - Not measured on a model (no test money left): whether the line of the realm pulls college scenes toward politics.

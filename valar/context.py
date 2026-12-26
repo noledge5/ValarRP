@@ -18,7 +18,7 @@ from valar import climate, places, queries, rules
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
-from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
+from valar.resolve import MARCH, THREAD_TRUTH_AFTER, campaign_wiki, threads_of
 from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # tokens for world knowledge per turn (decision 138, proposal)
@@ -281,6 +281,8 @@ def build_context(
     # decision 361: the game master's own storylines, those of this place and of the words first, then the latest
     stories = _stories(conn, campaign_id, {seen.location_id, content.anchor(seen.location_id), content.top(seen.location_id)},
                        said, status.clock.game_minutes)
+    if tidings := _realm(content, status.clock.day):
+        stories = [tidings, *stories]
     if stories:
         candidates.append(("geschichten", "stories", [("full", "\n".join(stories))]))
 
@@ -477,6 +479,16 @@ def _cast_note(member, content: Content, year: int = 1) -> str:
     return "; ".join(part for part in (member.pronouns, title, circle) if part)
 
 
+def _realm(content: Content, day: int) -> str:
+    """What the powers of the realm are doing of their own accord (decision 364): the first year's course, and after it
+    only what play made of it."""
+    now = climate.season(content, day)
+    if now not in content.realm or schedule.year_of(content, day)[0] > 1:
+        return ""
+    return (f"The realm this {now} (far from most scenes; people hear of it as news and rumour; what the character or a story"
+            f" here has changed goes first): {_sentence(content.realm[now])}")
+
+
 def _stories(conn: sqlite3.Connection, campaign_id: str, here: set[str], said: str, now: int) -> list[str]:
     rows = conn.execute("SELECT title, now, location_id, touched FROM storyline WHERE campaign_id = ? AND over = 0"
                         " ORDER BY touched DESC, rowid DESC", (campaign_id,)).fetchall()
@@ -552,13 +564,15 @@ def mentioned(world: Wiki, text: str) -> list[Page]:
 
 MAX_STORIES_SHOWN = 6  # storylines in the state (decision 361)
 MAX_FOUNDED_AFIELD = 8  # founded places among the far ones, the nearest first (361)
-MAX_AFIELD = 16  # decision 298: the far places named in the state (the whole written map, nearest first)
+MAX_AFIELD = 24  # decision 298: the far places named in the state (the whole written map, nearest first)
 
 
 def span(minutes: int) -> str:
     """A travel time as people say it: "25 min", "4 h 35 min"."""
     if minutes < 120:
         return f"{minutes} min"
+    if minutes > 2 * MARCH:  # decision 364: with the nights on the way
+        return f"{math.ceil(minutes / MARCH)} days"
     return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
 
 

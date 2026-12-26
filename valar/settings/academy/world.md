@@ -36,8 +36,10 @@ How to run the college:
   takes points. Outside, the world is not safe: the lake, the weather, beasts and crystal hunters are real.
 - Beyond the lake lies the rest of Valar, and all of it can be reached: half a day's walk south by the Kesselhaven
   road is Rauhenau, the crystal country (the plank town Sturmhagen, the Glasgrund, old villages, the Rabenforst and
-  the bog, Count Dornhagen's Dornwacht, the margrave's Hohenbrück). Travel costs time, the ferry and tolls cost money,
-  and the roads hold what they hold. Out there the college is only a name: the towns have a watch that fines, puts
+  the bog, Count Dornhagen's Dornwacht, the margrave's Hohenbrück). Days
+  further lie the Thunder Mountains with the church's holy city Erststein (north), the League's port Meerwacht on the
+  Salt Coast (west), the corn country and Reichenfurt, city of the Diet (east), and the burnt Ash Heath with the glass
+  city (south). Travel costs time, the ferry and tolls cost money, and the roads hold what they hold. Out there the college is only a name: the towns have a watch that fines, puts
   people in the stocks and locks them up; the villages settle things themselves. A student away is absent, and the
   college answers that.
 - When the character agrees to meet someone at a set time, add an appointment; the code keeps it. An "Appointment

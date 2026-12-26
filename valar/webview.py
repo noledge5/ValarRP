@@ -16,8 +16,9 @@ from pathlib import Path
 
 from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades
 from valar import speech as voices
-from valar.context import mentioned
+from valar.context import mentioned, span
 from valar.models import TurnResult
+from valar.resolve import MARCH
 from valar.setting import said_bare
 from valar.turns import stored_result
 from valar.ui import u
@@ -391,6 +392,9 @@ def place_film(location_id: str) -> Path | None:
     return film
 
 
+LAND_STANDS_IN = {"mountains": "high-moor"}  # a landscape without a photograph of its own
+
+
 def world_image(page_id: str, name: str, css: str) -> str:
     """The photograph of a landscape, a beast or a plant that ships with the game (decision 363), where there is one."""
     path = WORLD_DIR / f"{page_id}.webp"
@@ -418,7 +422,7 @@ def place_image(location_id: str, name: str, css: str, *, moving: bool = False, 
     path = place_picture(location_id)
     if path is None:
         best = [page_id for page_id in land if page_id != "farmland"] or land
-        return world_image(best[0], name, css) if best else ""
+        return world_image(LAND_STANDS_IN.get(best[0], best[0]), name, css) if best else ""
     src = picture_url(path, f"/bild/ort/{location_id}")
     film = place_film(location_id) if moving else None
     clip = f' data-film="{e(picture_url(film, f"/film/{location_id}.mp4"))}"' if film is not None else ""
@@ -884,7 +888,7 @@ def render_exits(seen: queries.LookResult, with_master: bool) -> str:
         prompt = go_prompt(exit_.name, with_master, exit_.location_id)
         exits.append(
             f"<li><span>{e(exit_.name)} <small>({e(direction)}{e(cli.format_distance(exit_.distance_m))},"
-            f" {u('{minutes} min', minutes=exit_.minutes)})</small></span>"
+            f" {span(exit_.minutes)})</small></span>"
             f'<button type="button" class="leise klein nur-js" data-eingabe="{e(prompt)}">{u("Go")}</button></li>'
         )
     return f'<ul class="liste">{"".join(exits) or "<li>" + u("none") + "</li>"}</ul>'
@@ -925,9 +929,12 @@ def places_seen(session: cli.Session) -> set[str]:
     return been | {end for route in session.content.routes if route.a in been or route.b in been for end in (route.a, route.b)}
 
 
+NEAR_SPOT_M = 3000  # metres: nearer than this, a place without a mark of its own counts to the nearest one
+
+
 def spot_of(content, drawn, location_id: str) -> str | None:
     """The place on a painted map a location belongs to: itself or the place it is in; on the open land else the
-    nearest one."""
+    nearest one, if it is close by (364)."""
     place: str | None = location_id
     while place is not None:
         if place in drawn.spots:
@@ -936,7 +943,8 @@ def spot_of(content, drawn, location_id: str) -> str | None:
     if drawn.inside:
         return None
     here = content.locations[location_id]
-    return min(drawn.spots, key=lambda key: math.hypot(content.locations[key].x - here.x, content.locations[key].y - here.y))
+    away, key = min((math.hypot(content.locations[key].x - here.x, content.locations[key].y - here.y), key) for key in drawn.spots)
+    return key if away <= NEAR_SPOT_M else None
 
 
 def is_on(content, drawn, location_id: str) -> bool:
@@ -949,6 +957,8 @@ def is_on(content, drawn, location_id: str) -> bool:
 
 
 def way_text(minutes: int) -> str:
+    if minutes > 2 * MARCH:
+        return span(minutes)
     return u("{minutes} min", minutes=minutes) if minutes < 90 else u("about {hours} h", hours=round(minutes / 60))
 
 
@@ -1004,13 +1014,18 @@ def render_painted_maps(session: cli.Session, with_master: bool) -> str:
              and (content_parent := session.content.locations[place].parent_id)}
     maps = session.content.maps
     current = next((n for n, drawn in enumerate(maps) if is_on(session.content, drawn, seen.location_id)), len(maps) - 1)
+    beyond = ""
+    if not any(spot_of(session.content, drawn, seen.location_id) for drawn in maps):  # decision 364: off the paintings
+        svg, roads = drawn_map(session, seen, with_master)
+        beyond, current = (f'<details class="karten-blatt" name="karte" open><summary>{u("Around {place}", place=e(seen.name))}</summary>'
+                           f'{svg}{roads}</details>'), None
     sheets = "".join(
         f'<details class="karten-blatt" name="karte"{" open" if n == current else ""}><summary>{e(drawn.title)}</summary>'
         f'{painted_map(session, drawn, seen, with_master, known, been)}'
         f'<button type="button" class="leise klein nur-js" data-karte-gross>{u("Show large")}</button></details>'
         for n, drawn in enumerate(maps))
     return (
-        f'<h2>{u("Map")}</h2>{sheets}<p class="klein">{u("Red: you. Red ring: one way from here. Dark ring: further off. Pale: not been there yet.")}'
+        f'<h2>{u("Map")}</h2>{beyond}{sheets}<p class="klein">{u("Red: you. Red ring: one way from here. Dark ring: further off. Pale: not been there yet.")}'
         f' {u("Tap a place to fill the input field.")}</p>'
         f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
     )
@@ -1024,6 +1039,17 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     if content.maps:  # decision 345; the drawn one below serves a setting without paintings
         return render_painted_maps(session, with_master)
     seen = session.look()
+    svg, roads = drawn_map(session, seen, with_master)
+    return (
+        f'<h2>{u("Map")}</h2>{svg}<p class="klein">{u("North is up. Red: you; ringed: reachable from here.")}'
+        f'{u(" Tap a place to fill the input field.") if " data-eingabe=" in svg else ""}</p>'
+        f'{roads}<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
+    )
+
+
+def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool) -> tuple[str, str]:
+    """The region the character is in, drawn from the points of its places, and the roads that lead out of it."""
+    content = session.content
     here = seen.location_id
     while content.locations[here].parent_id:
         here = content.locations[here].parent_id
@@ -1037,7 +1063,10 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     book = session.wiki or default_wiki()
 
     def region(location_id: str) -> str | None:
-        page = book.pages.get(content.locations[location_id].wiki or "")
+        place = content.locations[location_id]
+        if place.founded and place.like in content.locations:  # decision 364: it lies in the region of the place it came up from
+            place = content.locations[place.like]
+        page = book.pages.get(place.wiki or "")
         return page.game.region if page is not None else None
 
     mine = region(here)
@@ -1050,8 +1079,8 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     points = [(loc.x, loc.y) for loc in places] + [p for route in shown for p in content.route_points(route)]
     min_x, max_x = min(x for x, _ in points), max(x for x, _ in points)
     min_y, max_y = min(y for _, y in points), max(y for _, y in points)
-    span = max(max_x - min_x, max_y - min_y, 1000)
-    pad_x, pad_y = span // 5, span // 8  # room for names at the edge
+    extent = max(max_x - min_x, max_y - min_y, 1000)
+    pad_x, pad_y = extent // 5, extent // 8  # room for names at the edge
     width, height = max_x - min_x + 2 * pad_x, max_y - min_y + 2 * pad_y
     unit = max(width, height) / 100  # 1 unit = 1 % of the longer side
 
@@ -1083,14 +1112,11 @@ def render_map(session: cli.Session, with_master: bool) -> str:
         f'<svg class="karte" viewBox="0 0 {width} {height}" role="img" aria-label="{u("Map: you are at {place}", place=e(seen.name))}">'
         f'<g stroke-width="{unit * 0.7:.0f}">{"".join(lines)}</g>{"".join(marks)}</svg>'
     )
-    return (
-        f'<h2>{u("Map")}</h2>{svg}<p class="klein">{u("North is up. Red: you; ringed: reachable from here.")}'
-        f'{u(" Tap a place to fill the input field.") if reachable else ""}</p>'
-        + (f'<p class="klein">{u("Roads out:")} ' + ", ".join(
+    return svg, (
+        (f'<p class="klein">{u("Roads out:")} ' + ", ".join(
             u("from {start} to {end}", start=e(content.locations[a].name), end=e(content.locations[b].name))
             + (f" ({e(book.pages[region(b)].title)})" if region(b) in book.pages else "") for a, b in out) + "</p>"
            if out else "")
-        + f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
     )
 
 

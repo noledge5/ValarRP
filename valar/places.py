@@ -90,7 +90,10 @@ LAND_WORDS = {
     "bog": r"bogs?|marsh\w*|fens?|peat\w*|swamps?|mires?",
     "old-forest": r"forests?|woods?|woodland|birch\w*|oaks?|spruces?|pines?|firs?|charcoal|timber|logg\w+|clearing",
     "lake-and-shore": r"lakes?|lakeside|shores?|fisher\w*|fishing|jetty|boats?",
-    "high-moor": r"hills?|hilltop|moors?|pass|ridges?|heath\w*|shepherds?|crags?|mountains?|quarry|mines?|cliffs?",
+    "sea-coast": r"seas?|seaside|coast\w*|dunes?|dykes?|tides?|tidal|salt pans?|harbours?|port",
+    "mountains": r"mountains?|peaks?|glaciers?|gorges?|avalanches?|pass|mines?|miners?",
+    "glass-heath": r"dusty?|deserts?|sands?|ash|fused|glass\w*|wells of",
+    "high-moor": r"hills?|hilltop|moors?|ridges?|heath\w*|shepherds?|crags?|quarry|cliffs?",
     "storm-ground": r"crystals?|shards?|storm-torn|lightning",
     "settlement": r"villages?|towns?|hamlet|market|city|port|inn|streets?",
 }

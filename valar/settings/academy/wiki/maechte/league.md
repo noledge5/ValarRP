@@ -8,3 +8,7 @@ valar:
 ---
 Rich, proud, and always buying. The League places Emberhold graduates in its great houses and lends money to families
 who cannot pay the fees, at a price.
+
+Its first city is [Meerwacht](/orte/meerwacht.md) on the [Salt Coast](/regionen/salt-coast.md), where the council of the great
+houses sits. Its debtors build its ships on [Grauwerder](/orte/grauwerder.md). It has no land, no army and most of the realm's
+debts in its books.

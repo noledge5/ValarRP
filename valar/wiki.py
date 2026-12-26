@@ -28,7 +28,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from valar import rules
-from valar.content import Content
+from valar.content import Content, Season
 from valar.models import DifficultyId, Frequency
 from valar.setting import SETTING, WeatherDef
 
@@ -123,7 +123,6 @@ class NpcTemplate(BaseModel):
 
 
 SEASONS = ("autumn", "winter", "spring", "summer")
-Season = Literal["autumn", "winter", "spring", "summer"]
 
 
 class SeasonDef(BaseModel):

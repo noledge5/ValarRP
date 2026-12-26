@@ -574,7 +574,7 @@ class Session:
         self.say(u("Ways:"))
         for exit_ in seen.exits:
             direction = f"{exit_.direction}, " if exit_.direction else ""
-            self.say(f"  {exit_.name} ({direction}{format_distance(exit_.distance_m)}, {exit_.minutes} min)")
+            self.say(f"  {exit_.name} ({direction}{format_distance(exit_.distance_m)}, {context.span(exit_.minutes)})")
         if not seen.exits:
             self.say("  " + u("none"))
         if seen.regions:
