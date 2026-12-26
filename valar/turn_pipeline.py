@@ -393,7 +393,9 @@ _WAITS = r"\b(?:wait|stay|rest|linger|hide)\b[^.!?;]*?\b(?:until|till|for)\s+"
 WAIT_UNTIL = re.compile(_WAITS + r"(\d{1,2}|" + "|".join(said_in.HOURS) + r")(?::(\d\d))?\s*(?:o['’]clock|p\.?m\b|a\.?m\b|h\b|(?=[ .,;!?]|$))"
                         r"(?!\s*(?:minutes?|hours?|days?|weeks?|of|more|\w+\s+to|others?|students?|people))", re.IGNORECASE)
 MIDNIGHT = re.compile(_WAITS + r"midnight\b", re.IGNORECASE)
-WAGE_HOUR, WAGE_DAY = 2, 10  # Pfennig for an hour's and at most a day's work for someone without a name (355)
+# how long work takes by the time the turn passes; "until" a clock time or the next thing on the timetable is a day's
+# work, as the player's "until the evening" means it (355, 360)
+WORK_MINUTES = {"minutes": 15, "quarter_hour": 15, "hour": 60, "until_next": 480, "until": 480}
 NIGHT_AFTER = 60  # "at night": this long after the curfew began
 LAST_MINUTE = schedule.DAY_MINUTES - 1  # as far as waiting goes: the day after begins with sleep (254)
 NO_FARE = ("The way to {place} costs {fare} (ferry or toll) and the character has {money}: the code does not let them across, so"
@@ -435,7 +437,14 @@ ROOM = ("The player's words want to sleep here, and a bed for the night costs {p
         " changes hands and no night passes. If the money does not reach, they say what else there is: work, a corner, the door.")
 PAYS_NOW = re.compile(r"\byou\s+(?:\w+\s+){0,2}?(?:pay|hand|give|count|put|slide|toss)\b", re.IGNORECASE)
 OUTSIDE = re.compile(r"\b(?:outside|outdoors|under\s+the\s+(?:open\s+)?(?:sky|stars)|stables?|barn|hayloft|shore|beach)\b", re.IGNORECASE)
-PRICES = "What things usually cost here: {prices}. Sellers name about that, unless they have a reason of their own."
+PRICES = ("What things usually cost here, as examples: {prices}. Judge everything else in proportion to them, and by place,"
+          " season, need and who is asking. Sellers name about that, unless they have a reason of their own.")
+WAGES = ("What a day's work usually brings, as examples: {wages}. You judge what this work is worth: how long, how hard, how"
+         " dangerous, how skilled, and who pays; a master's hour or a great risk may be worth many days, a clumsy hand"
+         " less, and some pay in food, a bed or a promise. When it is done and paid, propose receive with money and the sum"
+         " you tell; the giver may be someone without a name (\"the foreman\"). Prices to compare: {prices}.")
+SALE = ("A sale is hand_over for the thing and receive for the money, both in this turn, when buyer and character agree on the"
+        " price. Traders buy below what they sell for; you judge what it is worth to this buyer.")  # decision 360
 # decision 343: the hearing before the Rector
 HEARING_OPENS = ("The hearing is on: {rector} sits at the high table and speaks as the Rector of an academy, stern and fair."
                  " Those who saw it are heard: {charge}. Tell the charge and what the witnesses say, true to what they saw and"
@@ -514,7 +523,8 @@ class Storyteller(GameMaster):
     """The game master with one call per turn. Same entry points as GameMaster: play, roll, opening."""
 
     _lacks = False  # the words give away or sell what is not in the pack (351, 353)
-    _worked = 0  # what the hours of work in this turn may earn at most (355)
+    _worked = 0  # the minutes of work in this turn that someone may pay for (355, 360)
+    _sold: tuple[str, int] | None = None  # the item sold in this turn and how many (360)
     _slept_first = False  # the night passed before the player's words were told (355)
     _fetch: tuple[str, str] | None = None  # who is asked along and where they are, when it is not here (355)
     _sits_through: ScheduleEntry | None = None  # the lesson to come that the words wait for the end of (354)
@@ -953,9 +963,9 @@ class Storyteller(GameMaster):
             changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange)) and not (
                 isinstance(c, HandOver) and not any(len(w) > 3 and w.casefold() in said.casefold() for w in c.item.split())))
         hours = next((c.passes for c in changes if isinstance(c, TimePasses)), "minutes")
-        self._worked = 0 if rolling or check is not None or not (
-            said_in.WORKS.search(SPEECH.sub(" ", said))) else {
-            "hour": WAGE_HOUR, "until": WAGE_DAY, "until_next": WAGE_DAY}.get(hours, 0)
+        plain = SPEECH.sub(" ", said)
+        self._worked = 0 if rolling or check is not None or not said_in.WORKS.search(plain) else WORK_MINUTES.get(hours, 0)
+        self._sold = None if rolling or failed or not said_in.SELLS.search(plain) else self._handed_over(changes)
         hard = []
         counted = company = 0
         learning = []
@@ -1061,7 +1071,7 @@ class Storyteller(GameMaster):
                 break
             if result.status == "rejected" and result.reject_code not in ("already_there", "already_agreed", "duel_on"):  # going where one is: no news
                 out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
-            elif isinstance(change, Receive) and isinstance(action, ReceiveGift):
+            elif isinstance(change, Receive) and isinstance(action, (ReceiveGift, EarnWage)) and action.npc_id is not None:
                 got = sum(e.pennies for e in result.effects if e.type == "take_from_npc")
                 if change.amount and got < change.amount:
                     out.corrections.append(t(
@@ -1336,6 +1346,18 @@ class Storyteller(GameMaster):
                 if failed:
                     return None, t("failed_gives", who=change.giver)
                 npc_id = match(change.giver, here)
+                if change.what == "money" and not after_roll and (self._worked or self._sold):
+                    known = {row[0]: row[1] for row in self.conn.execute(
+                        "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
+                    places = {key: location.name for key, location in self.content.locations.items()}
+                    if npc_id is None and match(change.giver, known) is not None:
+                        return None, t("not_here_gives", who=change.giver)
+                    if npc_id is not None or match(change.giver, places) is None:
+                        # a day's work for "the assayer", who has no name: told, and not a Pfennig came (measured, 355)
+                        (sold, count), minutes = self._sold or (None, 1), self._worked or 1
+                        self._worked, self._sold = 0, None  # paid once a turn
+                        return EarnWage(pennies=change.amount, minutes=minutes, npc_id=npc_id, sold=sold, quantity=count,
+                                        reason=_clean(change.reason)[:120]), ""
                 if npc_id is None and not after_roll and change.giver.strip().casefold() in FOUND_WORDS:
                     if getattr(self, "_trifle", False) and change.item:
                         self._trifle = False  # one a turn
@@ -1345,10 +1367,6 @@ class Storyteller(GameMaster):
                     places = {key: location.name for key, location in self.content.locations.items()}
                     if not after_roll and match(change.giver, places) is not None:  # found, not given (measured, 258)
                         return None, t("found_not_won", item=change.item or change.giver)
-                    if not after_roll and change.what == "money" and change.amount and self._worked:
-                        # a day's work for "the assayer", who has no name: told, and not a Pfennig came (measured, 355)
-                        earned, self._worked = min(change.amount, self._worked), 0
-                        return EarnWage(pennies=earned, reason=_clean(change.reason)[:120]), ""
                     return None, "" if after_roll else t("not_here_gives", who=change.giver)
                 item = _clean(change.item)[:60] if change.what == "item" and change.item and change.item.strip() else None
                 return ReceiveGift(npc_id=npc_id, kind="item" if item else "money", item=item, pennies=change.amount,
@@ -1981,8 +1999,12 @@ class Storyteller(GameMaster):
         is (measured: five Groschen from a boy with twenty Pfennig, decision 320)."""
         spends = _says(SPENDS, SPEECH.sub(" ", said)) or (  # "Ja, das nehme ich": the order was the turn before
             _says(AGREES, said) and _says(SPENDS, self._said_before()))
-        if not (spends or _says(MONEY_WORDS, said)):
+        plain = SPEECH.sub(" ", said)
+        works, sells = said_in.WORKS.search(plain) is not None, said_in.SELLS.search(plain) is not None
+        if not (spends or works or sells or _says(MONEY_WORDS, said)):
             return ""
+        prices, wages = (", ".join(f"{p.what} {rules.format_money(p.pennies)}" for p in listed)
+                         for listed in (self.content.prices, self.content.wages))
         here, _ = self._here()
         purses = [f"{here[row['npc_id']]} {rules.format_money(row['money_pennies'])}" for row in self.conn.execute(
             "SELECT npc_id, money_pennies FROM npc WHERE campaign_id = ?", (self.campaign_id,)) if row["npc_id"] in here]
@@ -1990,8 +2012,17 @@ class Storyteller(GameMaster):
                                                     (self.campaign_id, self.player_id)).fetchone()[0])
         return (f"Money: the character has {mine}" + (f"; people here have {', '.join(purses)}" if purses else "")
                 + ". Nobody pays, gives or lends more than they have; what others have the character does not know."
-                + (" " + PRICES.format(prices=", ".join(f"{p.what} {rules.format_money(p.pennies)}" for p in self.content.prices))
-                   if self.content.prices and spends else ""))
+                + (" " + WAGES.format(wages=wages, prices=prices) if works and wages else
+                   " " + PRICES.format(prices=prices) if prices and (spends or sells) else "")
+                + (" " + SALE if sells else ""))
+
+    def _handed_over(self, changes: tuple) -> tuple[str, int] | None:
+        """The thing out of the pack the turn hands over, and how many."""
+        pack = {item_id: title for item_id, (title, _) in self._pack().items()}
+        for change in changes:
+            if isinstance(change, HandOver) and (item_id := match(change.item, pack)) is not None:
+                return item_id, change.quantity
+        return None
 
     def _patrolled(self, goal: str) -> bool:
         """The way there is the patrol's: after curfew, inside the college, not to their own common room (decision 256)."""

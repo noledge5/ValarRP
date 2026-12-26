@@ -1572,3 +1572,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Comments, messages, the old game master's prompt, the stress test's scenes and the docs are English too. German stay
        the archive of Valar 1 (`docs/archive`), the transcripts of German runs (`docs/haertetest`), the old world `welt/`
        and the wiki's type names ("Ort", "Pflanze" ...), which the author's own notes use as keys.
+
+360. **The game master judges what work and things are worth** (decided by the author; replaces the fixed wages of 355):
+     - No fixed wage any more. The content has a list of example prices and of day's wages (`prices`, `wages` in
+       `content.yaml`, the author's to change in the engine room). When the player's words are about work, buying or
+       selling, the examples stand beside them, and the game master judges the case: skill, danger, time, season, who pays.
+     - The code checks that the money is there. Somebody with a name pays from their purse and never more; wages and sales
+       are no longer cut to the size of a gift. Someone without a name has no purse, so only gross nonsense is caught, by two
+       touchstones of the author marked `bound` in the price list: an hour's work never brings more than the newest flying
+       broom costs, a day's work buys at least a drink. For a thing sold to someone without a name: twice its known value.
+     - A sale is `hand_over` and `receive` in one turn. Before, a buyer without a name took the thing and paid nothing.
+     - The newest flying broom (90 Gulden) is in the list because the author named it as the touchstone.
+     - Not measured on a model: the budget for paid tests was spent. The new lines stand only in turns about work and money.

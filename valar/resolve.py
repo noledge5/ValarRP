@@ -632,8 +632,8 @@ def _resolve(
             return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
-        case EarnWage():  # decision 355
-            return Accepted([AddMoney(pennies=action.pennies)])
+        case EarnWage():  # decision 360
+            return _resolve_earn(conn, campaign_id, player_id, action, content, wiki)
         case PickUp():  # decision 348
             ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=1), 1, "picked up", wiki)
             return Accepted(list(ware[1])) if ware else Rejected("nothing_to_give", f"{action.item} is no trifle.")
@@ -1815,6 +1815,36 @@ def _resolve_receive_gift(
         return Rejected("nothing_to_give", f"{action.item} is worth more than {npc['name']} can give.")
     value, effects = ware
     return Accepted([*effects, TakeFromNpc(npc_id=action.npc_id, pennies=value)])
+
+
+FULL_DAY = 5 * 60  # minutes of work that count as a day's
+
+
+def _resolve_earn(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: EarnWage, content: Content,
+                  wiki: Wiki | None) -> Resolution:
+    """What work or a sale brings (decision 360): the game master's sum, kept to what the payer has. Someone without a
+    name has no purse in the game: there only gross nonsense is caught, by the two bounds of the price list, and for a
+    thing sold by twice its known value."""
+    pennies = action.pennies
+    if action.npc_id is not None:
+        npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+        if isinstance(npc, Rejected):
+            return npc
+        pennies = min(pennies, npc["money_pennies"])
+    elif action.sold is not None:
+        page = campaign_wiki(conn, campaign_id, wiki or default_wiki()).pages.get(action.sold)
+        value = page.game.item.value_pennies if page is not None and page.game.item is not None else None
+        pennies = min(pennies, 2 * value * action.quantity if value else rules.GIFT_CAP)
+    else:
+        bounds = {price.bound: price.pennies for price in content.prices if price.bound}
+        if "hour_most" in bounds:
+            pennies = min(pennies, max(1, bounds["hour_most"] * action.minutes // 60))
+        if action.minutes >= FULL_DAY:
+            pennies = max(pennies, bounds.get("day_least", 0))
+    if pennies <= 0:
+        return Rejected("nothing_to_give", "Nothing is paid.")
+    return Accepted([AddMoney(pennies=pennies), *(
+        [TakeFromNpc(npc_id=action.npc_id, pennies=pennies)] if action.npc_id is not None else [])])
 
 
 def _resolve_buy(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: BuyItem, wiki: Wiki | None) -> Resolution:

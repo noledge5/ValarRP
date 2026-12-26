@@ -571,9 +571,30 @@ hearing:
   gate: ferry_landing
 # decision 342: what everyday things cost at an inn or a stall, in Pfennig
 prices:
-- {what: a mug of beer, pennies: 3}
+# Examples the game master judges everything else by (decision 360), 100 Pfennig to the Gulden. `bound` marks the two
+# touchstones of the code: a day's work buys at least the one, an hour's work never brings more than the other.
+- {what: a mug of beer, pennies: 3, bound: day_least}
+- {what: a loaf of bread, pennies: 2}
 - {what: a plain meal, pennies: 6}
+- {what: straw in a common room for the night, pennies: 3}
 - {what: "a room for the night, breakfast included", pennies: 30, bed_at: [kesselhaven_inn]}
+- {what: a linen shirt, pennies: 25}
+- {what: a pair of leather boots, pennies: 40}
+- {what: a steel knife, pennies: 12}
+- {what: a healer's visit, pennies: 10}
+- {what: a crystal shard of guild purity, pennies: 20}
+- {what: a goat, pennies: 60}
+- {what: a long sword, pennies: 300}
+- {what: a riding horse, pennies: 1200}
+- {what: the newest flying broom, pennies: 9000, bound: hour_most}
+wages:  # Pfennig a day
+- {what: a hired hand in field or harbour, pennies: 10}
+- {what: "a barmaid, with board and bed", pennies: 5}
+- {what: a town watchman, pennies: 9}
+- {what: a pit hand at the Glasgrund, pennies: 14}
+- {what: a trained carpenter or smith, pennies: 17}
+- {what: a guide through storm country, pennies: 20}
+- {what: "a drawer of storm charge with a finished schooling, for a day's service", pennies: 100}
 start_player:
   player_id: test_student
   name: Test Student

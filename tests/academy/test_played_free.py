@@ -284,20 +284,6 @@ def test_the_night_comes_before_the_morning(conn):
     assert "The night has passed" in str(fake.requests[0]["body"]) and result.narration
 
 
-@pytest.mark.parametrize("words, passes, earned", [
-    ("I work for the assessor until the evening.", "until_next", 10), ("I work for him for an hour.", "hour", 2),
-    ("I talk with him.", "hour", 0),
-])
-def test_a_day_of_work_is_paid(conn, words, passes, earned):
-    put(conn, "kesselhaven")
-    conn.execute("UPDATE campaign SET game_minutes = ?", (15 * 60,))
-    before = conn.execute("SELECT money_pennies FROM player").fetchone()[0]
-    teller(conn, FakeTransport(story("In the end the assessor presses a few coins into your hand.", [
-        {"type": "receive", "giver": "the assessor", "what": "money", "item": None, "amount": "5 Groschen", "reason": "wages"},
-        {"type": "time", "passes": passes}]))).play("t1", words)
-    assert conn.execute("SELECT money_pennies FROM player").fetchone()[0] == before + earned
-
-
 @pytest.mark.parametrize("comes", [True, False])
 def test_who_sits_close_by_is_fetched_first(conn, comes):
     put(conn, "ferry_landing")

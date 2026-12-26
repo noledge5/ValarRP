@@ -242,6 +242,8 @@ class PriceDef(BaseModel):
     what: str = Field(min_length=1)
     pennies: int = Field(gt=0)
     bed_at: tuple[str, ...] = ()  # the places where this is a bed for the night (344)
+    # decision 360: what no pay may pass: a day's work buys at least this, an hour's work never earns more than that
+    bound: Literal["day_least", "hour_most"] | None = None
 
 
 class CastMember(BaseModel):
@@ -366,6 +368,7 @@ class Content(BaseModel):
     # decision 284: a person met in play becomes cast by their template: the timetable moves them like the written ones
     template_roles: dict[str, Literal["teacher", "student", "staff"]] = {}
     prices: tuple[PriceDef, ...] = ()  # decision 342: what everyday things cost
+    wages: tuple[PriceDef, ...] = ()  # decision 360: what a day's work brings, as examples for the game master
     # decision 298: the written places that are the college; a night spent outside them is a night away
     grounds: tuple[str, ...] = ()
     maps: tuple[MapDef, ...] = ()  # decision 345: painted maps, smallest first

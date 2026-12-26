@@ -411,12 +411,17 @@ class PickUp(BaseModel):
 
 
 class EarnWage(BaseModel):
-    """Pay for hours of work from someone without a name (decision 355): a day's work is a Groschen."""
+    """Pay for work, or for a thing sold (decision 360, replaces 355). The game master names the sum; the code keeps it to
+    the payer's purse, or for someone without a name to the two touchstones of the price list."""
 
     model_config = _STRICT
 
     type: Literal["earn_wage"] = "earn_wage"
-    pennies: int = Field(gt=0, le=10)
+    pennies: int = Field(ge=0, le=10_000_000)
+    minutes: int = Field(default=60, ge=1, le=1440)  # how long the work took
+    npc_id: str | None = None  # who pays, when the game knows them
+    sold: str | None = None  # the item this is the price of; null: work
+    quantity: int = Field(default=1, ge=1, le=100)
     reason: str = Field(default="", max_length=120)
 
 
