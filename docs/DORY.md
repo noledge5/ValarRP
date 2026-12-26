@@ -3,8 +3,11 @@
 NVIDIA-Nemotron-Labs-Dory2.0-4B in full weights (BF16, 8.2 GB) as a storyteller of ValarRP (decision 356). It runs on your
 own computer; the Synology only asks it over the home network.
 
-**State on 2026-12-26:** the page, the requests and the download with its checksum are tested. **The model itself has not
-told a turn yet**: neither the build nor the start of the server has been tried, nor its German, nor its speed.
+**State on 2026-12-26: not good enough to tell the game.** One full turn in each language, two loops, without long thinking, on
+a processor: both replies had the right form; the German was unintelligible, the English copied a description out of the prompt
+and missed the question. Four loops and long thinking were not tried. Tested: the download with its checksum, the branch
+built by hand on Linux without a graphics card, the start through the script, the chat page. Not tested: the script's own
+build, a graphics card and its speed, WSL2, a Mac, a second model.
 
 ## What it needs
 

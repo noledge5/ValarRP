@@ -1529,7 +1529,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        other GGUF file beside it.
      - What the player's words take in another house is won there: the walk comes first, then the die (completes 348).
      - Per provider also `top_p` and `thinking` (sent as `enable_thinking`).
-     - Not measured: the model has not told a turn yet. NVIDIA names English as its only language.
+     - Measured on one turn in each language (two loops, no long thinking): the form is right, the German unintelligible, the
+       English a copy of the prompt. It stays a choice, not a recommendation. NVIDIA names English as its only language.
 
 357. **NVIDIA's hosted models as a choice** (asked by the author): the settings offer the provider `nvidia`
      (integrate.api.nvidia.com, key `NVIDIA_API_KEY`) without a change to modelle.toml. Like the model at home it plays only
