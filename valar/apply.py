@@ -1,7 +1,7 @@
-"""Der einzige Code, der schreibt: Spielzustand und Spielzug-Protokoll.
+"""The only code that writes: game state and turn log.
 
-Die Funktionen laufen in einer Transaktion, die der Aufrufer geöffnet hat:
-`turns.submit_turn` für Spielzüge, beim Aufbau einer Kampagne der Aufrufer selbst.
+The functions run in a transaction the caller has opened:
+`turns.submit_turn` for turns, the caller itself when a campaign is set up.
 """
 
 import json
@@ -80,13 +80,13 @@ from valar.rules import MAX_ATTRIBUTE, MEALS_PROVIDED, RATION, SKILLS
 
 
 class ApplyError(RuntimeError):
-    """Ein Effekt passt nicht zum Zustand. Die Transaktion wird zurückgerollt."""
+    """An effect does not fit the state. The transaction is rolled back."""
 
 
 def create_campaign(
     conn: sqlite3.Connection, campaign_id: str, *, seed: int | None = None, content: Content = CONTENT
 ) -> None:
-    """Legt eine Kampagne an. Ohne `seed` wird er zufällig gezogen; Tests setzen ihn fest.
+    """Creates a campaign. Without `seed` one is drawn at random; tests set it.
 
     The written cast of the setting is created with it, each where the timetable puts them at the start (254)."""
     if seed is None:
@@ -133,9 +133,9 @@ def create_player(
     family: str = "",
     gender: str = "",
 ) -> None:
-    """Legt eine Spielfigur an. Nicht genannte Attribute stehen auf 10, nicht genannte Skills auf 0.
+    """Creates a player character. Attributes not named are 10, skills not named are 0.
 
-    Die Figur kommt zur aktuellen Spielzeit an ihrem Ort an und ist ausgeruht; damit beginnt ihre erste Szene.
+    The character arrives at their place at the current game time and is rested; their first scene begins then.
     """
     unknown = set(attributes or {}) - set(ATTRIBUTES)
     if unknown:
@@ -171,7 +171,7 @@ def create_player(
 def create_campaign_from_content(
     conn: sqlite3.Connection, campaign_id: str, content: Content, *, seed: int | None = None
 ) -> str:
-    """Neue Kampagne mit der Testfigur aus dem Inhalt, in einer Transaktion. Gibt die player_id zurück."""
+    """A new campaign with the test character from the content, in one transaction. Returns the player_id."""
     start = content.start_player
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -253,10 +253,10 @@ def edit_narration(conn: sqlite3.Connection, campaign_id: str, player_id: str, r
 def create_character(
     conn: sqlite3.Connection, campaign_id: str, sheet: character.CharacterSheet, content: Content
 ) -> str:
-    """Legt eine neu erschaffene Figur in einer Transaktion an (Schritt 1i). Gibt die player_id zurück.
+    """Creates a newly made character in one transaction (step 1i). Returns the player_id.
 
-    Erst wird der Bogen geprüft; jede Abweichung ist ein `CharacterError`, und es ändert sich nichts.
-    Kein Spielzug: Wie die Anlage einer Kampagne erhöht das weder Zeit noch Revision (Entscheidung 149).
+    The sheet is checked first; every deviation is a `CharacterError`, and nothing changes.
+    No turn: like setting up a campaign, this raises neither time nor revision (decision 149).
     """
     character.check_sheet(sheet, content)
     kit = content.start_kits[sheet.kit_id]
@@ -482,7 +482,7 @@ def apply_effects(
 
 
 def bump_revision(conn: sqlite3.Connection, campaign_id: str) -> int:
-    """Erhöht die Revision um 1 und gibt den neuen Wert zurück."""
+    """Raises the revision by 1 and returns the new value."""
     row = conn.execute(
         "UPDATE campaign SET revision = revision + 1 WHERE campaign_id = ? RETURNING revision",
         (campaign_id,),
@@ -523,7 +523,7 @@ def record_turn(
     )
 
 
-# --- einzelne Effekte; jeder prüft per Zeilenzahl, dass er wirklich getroffen hat ---
+# --- single effects; each checks by its row count that it really hit something ---
 
 
 def _remove_items(
@@ -652,7 +652,7 @@ def _enter_location(
 
 
 def _open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: OpenRoll) -> None:
-    # Ist schon eine Probe offen, verletzt das den Primärschlüssel: IntegrityError, Rollback.
+    # If a roll is open already, this violates the primary key: IntegrityError, rollback.
     conn.execute(
         "INSERT INTO open_roll (campaign_id, player_id, skill_id, difficulty, dc, bonus,"
         " ticks_on_success, reason, minutes, scene, on_success_json, npc_roll_json, cast_json)"
@@ -686,8 +686,8 @@ def _clear_open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str)
 def _adjust_skill(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: AdjustSkill
 ) -> None:
-    # Erst UPDATE, dann INSERT: Ein Upsert prüfte die CHECKs schon am neuen Wert allein,
-    # und die Tick-Änderung kann negativ sein.
+    # First UPDATE, then INSERT: an upsert would check the CHECKs on the new value alone,
+    # and the change in ticks can be negative.
     cursor = conn.execute(
         "UPDATE player_skill SET value = value + ?, ticks = ticks + ?, ups = ups + ?"
         " WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
@@ -726,7 +726,7 @@ def _grant_attribute_points(
 def _learn_knowledge(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: LearnKnowledge
 ) -> None:
-    # Schon Bekanntes bleibt bekannt; zweimal lernen ändert nichts.
+    # What is known stays known; learning twice changes nothing.
     conn.execute(
         "INSERT OR IGNORE INTO player_knowledge (campaign_id, player_id, page_id, skill_id, difficulty)"
         " VALUES (?, ?, ?, ?, ?)",
@@ -903,7 +903,7 @@ def record_model_call(
     cost_micro_eur: int,
     outcome: str,
 ) -> None:
-    """Protokolliert einen Aufruf des Modells mit seinen Kosten (Schritt 2a). Kein Spielzustand."""
+    """Logs a call to the model with its cost (step 2a). No game state."""
     conn.execute(
         "INSERT INTO model_call (month, provider, model, input_tokens, output_tokens, cost_micro_eur, outcome)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -923,7 +923,7 @@ def record_exchange(
     chronicle: str | None,
     corrections: tuple[str, ...] = (),
 ) -> None:
-    """Ein Wechsel mit dem Spielleiter (Schritt 2b): Gedächtnis des Modells, kein harter Zustand. `corrections`: what
+    """An exchange with the game master (step 2b): the model's memory, no hard state. `corrections`: what
     the code refused or trimmed from the model's proposals, one line each (decision 252)."""
     conn.execute(
         "INSERT INTO exchange (campaign_id, request_id, player_id, player_input, turn_request_id, narration, chronicle,"
@@ -984,7 +984,7 @@ def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: s
 
 
 def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, narration: str) -> None:
-    """Holt eine gescheiterte Erzählung nach. Eine vorhandene wird nie überschrieben."""
+    """Adds a narration that failed before. An existing one is never overwritten."""
     cursor = conn.execute(
         "UPDATE exchange SET narration = ? WHERE campaign_id = ? AND request_id = ? AND narration IS NULL",
         (narration, campaign_id, request_id),

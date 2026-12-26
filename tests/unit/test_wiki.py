@@ -62,7 +62,7 @@ def test_regions_must_not_form_a_circle(root):
 
 
 def test_wealth_and_rule_of_a_place_are_checked(root):
-    """Entscheidung 203: Wohlstand 1 bis 5, Herrschaft zeigt auf eine Macht."""
+    """Decision 203: wealth 1 to 5, rule points to a power."""
     write_wiki(root, {"orte/anderswo.md": page("Ort", "region: oberland\nwealth: 6\nruled_by: testmacht")})
     assert any("valar.wealth" in e for e in messages(wiki.scan(root).errors))
     write_wiki(root, {"orte/anderswo.md": page("Ort", "region: oberland\nwealth: 3\nruled_by: graf-test")})
@@ -206,7 +206,7 @@ def test_cli_check_index_and_import(root, tmp_path, capsys):
     assert wiki.main(["check", str(root)]) == 1
     assert "Fehler  tiere/kaputt.md: keine Felder" in capsys.readouterr().out
 
-    assert wiki.main(["index", str(root)]) == 1  # Index geschrieben, der Fehler bleibt
+    assert wiki.main(["index", str(root)]) == 1  # index written, the error stays
     assert wiki.main(["unsinn"]) == 2
 
 

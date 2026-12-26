@@ -1,6 +1,6 @@
-"""Schritt 2c: das Gerüst des Härtetests gegen eine Attrappe, ohne Netz.
+"""Step 2c: the stress test's frame against a fake, without the net.
 
-Geprüft wird nur das Werkzeug (Ablauf, Prüfungen, Zählung, Bericht), nicht ein Modell.
+Only the tool is checked (course, checks, counting, report), not a model.
 """
 
 import json
@@ -51,12 +51,12 @@ def test_scene_counts_actions_checks_and_cost(tmp_path):
     )
     assert [r.action for r in results] == ["narrate", "submit_quest_items", "narrate", "sleep"]
     assert [r.action_ok for r in results] == [True, True, True, False]
-    assert [r.check_ok for r in results] == [True, True, None, True]  # Schlafen ändert das Geld nicht
+    assert [r.check_ok for r in results] == [True, True, None, True]  # sleeping does not change the money
     assert results[1].code_result[-1].startswith("Took 10 min.")
     summary = stress.summarize("probe", results)
     assert (summary.steps, summary.calls, summary.action_ok, summary.check_ok) == (4, 6, 3, 3)
-    assert summary.cost_usd == 0.004  # nur Aufrufe, die Kosten melden
-    # OpenRouter muss ein Schema können und meldet die Kosten; der Schlüssel steht nur im Kopf.
+    assert summary.cost_usd == 0.004  # only calls that report their cost
+    # OpenRouter must be able to do a schema and reports the cost; the key stands only in the header.
     body = transport.requests[0]["body"]
     assert body["provider"] == {"require_parameters": True} and body["usage"] == {"include": True}
     assert transport.requests[0]["headers"]["Authorization"] == f"Bearer {KEY}"
@@ -66,7 +66,7 @@ def test_scene_counts_actions_checks_and_cost(tmp_path):
 def test_roll_step_is_skipped_without_open_roll(tmp_path):
     results, _ = play(
         tmp_path, "glasgrund",
-        narrate("Die Wachen sehen dich nicht einmal an."),  # keine Probe: der Wurf danach entfällt
+        narrate("Die Wachen sehen dich nicht einmal an."),  # no roll: the d20 after it is dropped
         narrate("Staub, sonst nichts."),
         narrate("Du findest keine Sturmkappe."),
     )

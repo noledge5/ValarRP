@@ -1,4 +1,4 @@
-"""Unit-Tests für valar.llm: Kostenrechnung und der echte HTTP-Weg gegen einen Server auf dem eigenen Rechner."""
+"""Unit tests for valar.llm: the sum of the cost and the real HTTP way against a server on this machine."""
 
 import threading
 import time
@@ -21,12 +21,12 @@ def test_cost_is_rounded_up_in_millionths_of_a_euro():
 
 
 class Handler(BaseHTTPRequestHandler):
-    def do_POST(self):  # Name aus http.server
+    def do_POST(self):  # name from http.server
         length = int(self.headers["Content-Length"])
         body = self.rfile.read(length)
         if self.path == "/langsam":
             threading.Event().wait(1)
-        if self.path == "/tropfen":  # wie OpenRouter beim Warten: Kopf sofort, dann Leerzeichen
+        if self.path == "/tropfen":  # like OpenRouter while waiting: header at once, then spaces
             self.send_response(200)
             self.end_headers()
             for _ in range(40):
@@ -76,7 +76,7 @@ def test_urllib_transport_timeout_and_no_server(server):
 
 
 def test_urllib_transport_timeout_covers_the_whole_call(server):
-    # Jedes Leerzeichen kommt schneller als die Zeitgrenze; ohne Gesamtzeit liefe der Aufruf die ganzen 2 Sekunden.
+    # Every space comes faster than the limit; without a limit on the whole time the call would run the full 2 seconds.
     start = time.monotonic()
     with pytest.raises(llm.TransportError, match="TimeoutError"):
         llm.UrllibTransport().post(f"{server}/tropfen", {"Authorization": "x"}, b"{}", 0.3)
@@ -85,7 +85,7 @@ def test_urllib_transport_timeout_covers_the_whole_call(server):
 
 
 def test_urllib_transport_never_follows_a_redirect(server):
-    # Bei einer Weiterleitung ginge der Schlüssel im Kopf an eine andere Adresse; der Client nimmt sie als Fehler.
+    # With a redirect the key in the header would go to another address; the client takes it as an error.
     response = llm.UrllibTransport().post(f"{server}/weiter", {"Authorization": "Bearer geheim"}, b"{}", 5)
     assert response.status == 302
 

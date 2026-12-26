@@ -1,13 +1,13 @@
-"""Protokoll und Melden (Entscheidungen 200, 204 und 205 bis 209).
+"""Log and reports (decisions 200, 204 and 205 to 209).
 
-Je Modellaufruf stehen Prompt, Antwort, Dauer und Fehler im Protokoll, nie ein Schlüssel. Dazu kommen Meldungen des
-Spielers zu einem Zug (Melde-Knopf) und Fehler, die die Seite selbst aus dem Browser meldet. Alles bleibt 30 Tage.
-Eine Sitzung ist Spiel zwischen Pausen über 30 Minuten. Der Export liefert alles seit dem letzten Export als Datei,
-gedacht für ein privates zweites Repo; nichts davon gehört ins öffentliche.
+For every model call prompt, answer, duration and errors stand in the log, never a key. To these come the player's
+reports on a turn (report button) and errors the page itself sends from the browser. Everything stays for 30 days.
+A session is play between breaks of more than 30 minutes. The export gives everything since the last one as a file,
+meant for a private second repo; nothing of it belongs in the public one.
 
-Das Protokoll ist kein Spielzustand: Es liegt in einer eigenen Datei (`protokoll.db`) neben dem Spielstand, mit
-eigener Schema-Version. Der Spielstand bleibt dabei unberührt (Entscheidung 205). Scheitert das Protokoll, läuft das
-Spiel weiter; ein Modellaufruf scheitert nie am Protokoll.
+The log is no game state: it lies in a file of its own (`protokoll.db`) beside the save, with a
+schema version of its own. The save stays untouched (decision 205). If the log fails, the game
+goes on; a model call never fails because of the log.
 """
 
 import json
@@ -31,13 +31,13 @@ SESSION_PAUSE = timedelta(minutes=30)
 # the labels stay English here: the page shows them through valar.ui.u
 REPORT_KINDS = {"fehler": "Error", "unlogisch": "Illogical", "zu_hart": "Too hard", "zu_leicht": "Too easy", "toll": "Great"}
 CLIENT_ERROR_KINDS = {"skript": "Skriptfehler", "verbindung": "Verbindung"}
-MAX_NOTE = 300  # ein Satz zur Meldung
+MAX_NOTE = 300  # one sentence on the report
 MAX_MESSAGE = 500
 MAX_SOURCE = 300
 MAX_STACK = 2000
 MAX_AGENT = 300
-MAX_ERROR_BODY = 500  # so viel einer Fehlerantwort des Anbieters bleibt stehen
-MAX_CLIENT_ERRORS_PER_HOUR = 100  # mehr nimmt der Server nicht an: Eine Schleife im Skript füllt nicht die Platte
+MAX_ERROR_BODY = 500  # this much of a provider's error answer is kept
+MAX_CLIENT_ERRORS_PER_HOUR = 100  # the server takes no more: a loop in the script does not fill the disk
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS session (
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS session (
     started_at  TEXT NOT NULL,
     last_at     TEXT NOT NULL
 ) STRICT;
--- Ein Aufruf beim Anbieter. `request_id` ist die des Formulars, also der Zug im Chat; `messages` als JSON.
+-- A call to the provider. `request_id` is the form's, so the turn in the chat; `messages` as JSON.
 CREATE TABLE IF NOT EXISTS model_call (
     call_id        INTEGER PRIMARY KEY AUTOINCREMENT,
     at             TEXT NOT NULL,
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS model_call (
     reply          TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS model_call_at ON model_call (at);
--- Meldung zu einem Zug; Eingabe und Erzählung stehen als Abschrift dabei, damit der Export für sich lesbar ist.
+-- A report on a turn; input and narration stand beside it as a copy, so that the export can be read alone.
 CREATE TABLE IF NOT EXISTS report (
     report_id     INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id    TEXT NOT NULL UNIQUE,
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS client_error (
     agent       TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS client_error_at ON client_error (at);
--- Je Export die Bereiche der Nummern; der nächste beginnt dahinter.
+-- Per export the ranges of numbers; the next one begins after them.
 CREATE TABLE IF NOT EXISTS export (
     export_no    INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id   TEXT NOT NULL UNIQUE,
@@ -111,16 +111,16 @@ CREATE TABLE IF NOT EXISTS export (
 
 
 class JournalError(RuntimeError):
-    """Das Protokoll ist nicht nutzbar (Datei kaputt, fremde Version, keine Rechte)."""
+    """The log cannot be used (file broken, foreign version, no rights)."""
 
 
 class DuplicateRequest(ValueError):
-    """Dieselbe request_id kam schon mit anderem Inhalt."""
+    """The same request_id came before with other content."""
 
 
 @dataclass(frozen=True)
 class Pending:
-    """Was seit dem letzten Export dazukam."""
+    """What was added since the last export."""
 
     calls: int
     reports: int
@@ -138,7 +138,7 @@ class ExportFile:
 
 
 class Journal:
-    """Das Protokoll in einer eigenen SQLite-Datei. Je Aufruf eine eigene Verbindung, wie im Webserver üblich."""
+    """The log in an SQLite file of its own. One connection per call, as usual in a web server."""
 
     def __init__(self, path: str | Path, *, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self.path = Path(path)
@@ -150,7 +150,7 @@ class Journal:
                 if version not in (0, SCHEMA_VERSION):
                     raise JournalError(f"Unbekannte Version {version} in {self.path.name}, erwartet {SCHEMA_VERSION}")
                 conn.executescript(f"BEGIN;{SCHEMA}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;")
-            os.chmod(self.path, 0o600)  # Prompts und Meldungen: nur für den Server lesbar, wie die Schlüsseldatei
+            os.chmod(self.path, 0o600)  # prompts and reports: readable only for the server, like the key file
             self.purge()
         except (sqlite3.Error, OSError, JournalError) as error:
             self.problem = u("{file} is not usable ({error}); playing without a log.", file=self.path.name,
@@ -179,10 +179,10 @@ class Journal:
     def _stamp(self) -> str:
         return stamp(self.now())
 
-    # --- Sitzungen und Aufbewahrung ---
+    # --- sessions and retention ---
 
     def touch(self) -> int | None:
-        """Gespielt wird jetzt: die laufende Sitzung, oder nach einer Pause über 30 Minuten eine neue."""
+        """Someone plays now: the current session, or a new one after a break of more than 30 minutes."""
         if not self.usable:
             return None
         try:
@@ -200,18 +200,18 @@ class Journal:
         return number
 
     def _session(self, conn: sqlite3.Connection) -> int:
-        """In einer offenen Transaktion: Nummer der Sitzung zu jetzt, neu nach einer langen Pause."""
+        """In an open transaction: the number of the session now, a new one after a long break."""
         now = self.now()
         row = conn.execute("SELECT session_no, last_at FROM session ORDER BY session_no DESC LIMIT 1").fetchone()
         if row is not None and now - parse(row["last_at"]) <= SESSION_PAUSE:
             conn.execute("UPDATE session SET last_at = MAX(last_at, ?) WHERE session_no = ?", (stamp(now), row["session_no"]))
             return row["session_no"]
-        self._purge(conn)  # mit jeder neuen Sitzung wird aufgeräumt, auch wenn der Server wochenlang läuft
+        self._purge(conn)  # every new session tidies up, even if the server runs for weeks
         cursor = conn.execute("INSERT INTO session (started_at, last_at) VALUES (?, ?)", (stamp(now), stamp(now)))
         return cursor.lastrowid
 
     def purge(self) -> None:
-        """Löscht, was älter als 30 Tage ist. Die Bereiche früherer Exporte bleiben, sie sind nur Zahlen."""
+        """Deletes what is older than 30 days. The ranges of earlier exports stay, they are only numbers."""
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
@@ -228,7 +228,7 @@ class Journal:
         conn.execute("DELETE FROM session WHERE last_at < ?", (cutoff,))
 
     def _insert(self, sql: str, values: tuple) -> bool:
-        """Ein Eintrag mit der Sitzung von jetzt; False, wenn es ihn unter dieser request_id schon gibt."""
+        """An entry with the session of now; False if there is one under this request_id already."""
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
@@ -243,11 +243,11 @@ class Journal:
     # --- Modellaufrufe ---
 
     def calls(self, *, player_id: str | None = None, request_id: str | None = None) -> "CallRecorder":
-        """Für den Modell-Client: schreibt jeden Aufruf mit Figur und Zug."""
+        """For the model client: writes every call with character and turn."""
         return CallRecorder(self, player_id, request_id)
 
     def record_call(self, *, player_id: str | None, request_id: str | None, **call) -> None:
-        """Ein Modellaufruf. Scheitert das Schreiben, steht es nur auf stderr; der Aufruf selbst gilt."""
+        """A model call. If writing fails, it stands only on stderr; the call itself counts."""
         if not self.usable:
             return
         try:
@@ -288,7 +288,7 @@ class Journal:
         player_input: str,
         narration: str | None,
     ) -> bool:
-        """Eine Meldung zu einem Zug. Dieselbe request_id zählt einmal; mit anderem Inhalt ist sie ein Konflikt."""
+        """A report on a turn. The same request_id counts once; with other content it is a conflict."""
         if kind not in REPORT_KINDS:
             raise ValueError(kind)
         if self._insert(
@@ -306,7 +306,7 @@ class Journal:
         return False
 
     def reports_for(self, player_id: str, turns: Iterable[str]) -> dict[str, str]:
-        """Je Zug die Art der letzten Meldung, für die Anzeige im Verlauf."""
+        """Per turn the kind of the last report, for the history."""
         turns = list(turns)
         if not self.usable or not turns:
             return {}
@@ -318,10 +318,10 @@ class Journal:
                     (player_id, *turns),
                 ).fetchall()
         except (sqlite3.Error, OSError):
-            return {}  # nur Anzeige: ohne Protokoll fehlt die Markierung, gespielt wird trotzdem
+            return {}  # only shown: without a log the mark is missing, the game goes on all the same
         return {row["turn"]: row["kind"] for row in rows}
 
-    # --- Fehler aus dem Browser ---
+    # --- errors from the browser ---
 
     def client_error(
         self,
@@ -336,7 +336,7 @@ class Journal:
         stack: str,
         agent: str,
     ) -> bool:
-        """Ein Fehler, den die Seite gemeldet hat. Über der Grenze je Stunde wird nichts mehr angenommen."""
+        """An error the page has sent. Above the limit per hour nothing more is taken."""
         if kind not in CLIENT_ERROR_KINDS:
             raise ValueError(kind)
         with closing(self._connect()) as conn:
@@ -371,7 +371,7 @@ class Journal:
         return Pending(*counts, sessions, last["export_no"] if last else None, last["at"] if last else None)
 
     def export(self, request_id: str) -> ExportFile:
-        """Alles seit dem letzten Export als neuer Export. Dieselbe request_id liefert denselben Export noch einmal."""
+        """Everything since the last export as a new export. The same request_id gives the same export again."""
         with closing(self._connect()) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
@@ -398,7 +398,7 @@ class Journal:
         return self.export_again(number)
 
     def export_again(self, export_no: int) -> ExportFile:
-        """Ein früherer Export noch einmal, so weit seine Einträge noch nicht nach 30 Tagen gelöscht sind."""
+        """An earlier export again, as far as its entries have not been deleted after 30 days."""
         with closing(self._connect()) as conn:
             mark = conn.execute("SELECT * FROM export WHERE export_no = ?", (export_no,)).fetchone()
             if mark is None:
@@ -453,7 +453,7 @@ class Journal:
 
 
 class CallRecorder:
-    """Ein Protokoll, an Figur und Zug gebunden; der Modell-Client kennt beides nicht."""
+    """A log bound to character and turn; the model client knows neither."""
 
     def __init__(self, journal: Journal, player_id: str | None, request_id: str | None) -> None:
         self.journal = journal
@@ -468,7 +468,7 @@ class CallRecorder:
 
 
 def stamp(moment: datetime) -> str:
-    """Zeit als Text in UTC, sekundengenau; so sortiert und vergleicht SQLite richtig."""
+    """Time as text in UTC, to the second; SQLite sorts and compares it rightly."""
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -477,13 +477,13 @@ def parse(text: str) -> datetime:
 
 
 def clean(text: str, limit: int) -> str:
-    """Text aus dem Browser: ohne Steuerzeichen (Zeilenumbrüche bleiben), gekürzt auf die Grenze."""
+    """Text from the browser: no control characters (line breaks stay), cut to the limit."""
     kept = "".join(c for c in text if c == "\n" or unicodedata.category(c) not in ("Cc", "Cf"))
     return kept.strip()[:limit]
 
 
 def _upper(last: sqlite3.Row | None) -> tuple[int, int, int]:
-    """Bis wohin der letzte Export reichte; ohne Export ab dem Anfang."""
+    """How far the last export reached; without one from the beginning."""
     if last is None:
         return 0, 0, 0
     return last["call_to"], last["report_to"], last["error_to"]

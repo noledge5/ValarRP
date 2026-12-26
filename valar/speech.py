@@ -1,7 +1,7 @@
 """The storyteller's marks for who speaks (decision 306), and what to do with one that went wrong (decision 312).
 
 `[[Name]]“…”` puts the right face beside the words. Measured in German play: models took the mark for a heading
-(`[[Ida Kessler]]Ein alter Katalog. Nichts für dich. Sie schließt das Buch`), left the quotation marks out, and then
+(`[[Ida Kessler]]An old catalogue. Nothing for you. She closes the book`), left the quotation marks out, and then
 copied that from the history into every later turn. The page showed "Ida KesslerEin alter Katalog"."""
 
 import re
@@ -12,7 +12,7 @@ MARK = re.compile(rf"\[\[([^\[\]\n]{{1,80}})\]\]\s*(?=[{QUOTE}])")  # [[Name]]�
 ANY_MARK = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
 _STRAY = re.compile(r"(\[\[[^\[\]\n]{1,80}\]\])|\[\[|\]\]")  # a whole mark stays, half a one goes (decision 329)
 _INSIDE = re.compile(rf"(?<=[\w,;–-] )\[\[([^\[\]\n]{{1,80}})\]\](?!\s*[{QUOTE}])")  # "Drinnen sitzt [[Ida Kessler]] am Tisch"
-# "„Frag beim Hufschmied.[[der Händler]]“": the mark stands behind the words (decision 335)
+# "“Ask the smith.[[the trader]]”": the mark stands behind the words (decision 335)
 _BEHIND = re.compile(r"[„“]([^„“”\[\]\n]+?)\s*(\[\[[^\[\]\n]{1,80}\]\])[“”](?!\w)")
 _HEADING = re.compile(rf"(?:(?<=\n)|(?<=[.!?…:”“\"»] )|^)\[\[([^\[\]\n]{{1,80}})\]\](?::\s*|\s*\n?)(?=[^\s{QUOTE}\[])", re.MULTILINE)
 _SENTENCE = re.compile(r"[^.!?…]+[.!?…]+[”“\"»]?\s*|[^.!?…]+$")
@@ -31,7 +31,7 @@ def tidy(text: str, opening: str = OPENING, closing: str = CLOSING) -> str:
     text = _STRAY.sub(lambda m: m.group(1) or "", text)
     text = _BEHIND.sub(rf"\2{opening}\1{closing}", text)
     text = _INSIDE.sub(r"\1", text)  # a name in the middle of a sentence is no speaker (decision 324)
-    text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w|\[\[|{opening})", " ", text)  # "dran?“Drinnen", "verflucht.“[[Fenna]]„Aber"
+    text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w|\[\[|{opening})", " ", text)  # "again?”Inside", "cursed.”[[Fenna]]“But"
     return "\n".join(_paragraph(line, opening, closing) for line in text.split("\n"))
 
 

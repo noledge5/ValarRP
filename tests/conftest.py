@@ -19,7 +19,7 @@ from valar.content import GUILD_HALL  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def no_resting_providers():
-    """Ruhende Anbieter gelten im ganzen Prozess (Entscheidung 223); jeder Test beginnt ohne."""
+    """Resting providers count in the whole process (decision 223); every test begins without any."""
     llm.RESTING.clear()
     llm.SCHEMA_FORM.clear()
     yield
@@ -42,7 +42,7 @@ def conn(db_path: Path):
 
 @pytest.fixture
 def make_scenario(conn: sqlite3.Connection):
-    """Legt einen Schürfer mit aktivem Auftrag der Zunft an. Abweichungen über Argumente."""
+    """Creates a digger with an active quest of the guild. Deviations through arguments."""
 
     def make(*, shards: int = 5, location_id: str = GUILD_HALL) -> None:
         add_campaign(conn, CAMPAIGN)
@@ -53,15 +53,15 @@ def make_scenario(conn: sqlite3.Connection):
 
 @pytest.fixture
 def scenario(make_scenario) -> None:
-    """Der Schürfer im Zunfthaus mit 5 Kristallsplittern und aktivem Auftrag der Zunft."""
+    """The digger in the guild hall with 5 crystal shards and an active quest of the guild."""
     make_scenario()
 
 
 @pytest.fixture
 def make_roll_scenario(conn: sqlite3.Connection):
-    """Eine Spielfigur für Proben. Standard: STR 14 (+2), GES 8 und Klingenwaffen 30 (+3), Bonus +5.
+    """A player character for rolls. Default: STR 14 (+2), DEX 8 and bladed weapons 30 (+3), bonus +5.
 
-    Gegen SG 12 (DIFF-03) reicht dann eine 7.
+    Against DC 12 (DIFF-03) a 7 is enough then.
     """
 
     def make(*, skills: dict[str, int] | None = None, attributes: dict[str, int] | None = None) -> None:

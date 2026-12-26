@@ -1,16 +1,16 @@
-"""Kommandozeile ohne Modell (Schritt 1d, Entscheidung 65): deutsche Befehle, nur Standardbibliothek.
+"""Command line without a model (step 1d, decision 65): only the standard library.
 
-Werkzeug für Autor und Tests. Liest Zeile für Zeile von der Standardeingabe, interaktiv oder per Skript:
+A tool for the author and the tests. Reads standard input line by line, interactively or from a script:
 
     python -m valar.cli --db spiel.db
     python -m valar.cli --db spiel.db < ablauf.txt
 
-Gibt es in der Kampagne noch keine Figur, führt sie durch die Charaktererschaffung (Schritt 1i);
-`--testfigur` legt stattdessen die Testfigur aus dem Inhalt an. Die Kommandozeile übersetzt nur Eingaben in
-Aktionen und zeigt Ergebnisse; die Regeln bleiben im Kern.
+If the campaign has no character yet, it leads through character creation (step 1i);
+`--testfigur` creates the test character from the content instead. The command line only translates input into
+actions and shows results; the rules stay in the core.
 
-Mit `--modell modelle.toml` spielt das Modell den Spielleiter (Schritt 2b): Freier Text geht an ihn, Befehle
-beginnen mit `!`. Ohne `!` bleiben nur `schau`, `status`, `notizen`, `hilfe`, `ende` und `wurf ZAHL` Befehle.
+With `--modell modelle.toml` the model plays the game master (step 2b): free text goes to it, commands
+begin with `!`. Without `!` only `look`, `status`, `notes`, `help`, `quit` and `roll NUMBER` stay commands.
 """
 
 import argparse
@@ -93,7 +93,7 @@ decides the consequences, the model narrates. You roll checks yourself: roll NUM
 Without ! these stay commands: look, status, notes, help, quit, roll NUMBER. Any other command needs !, e.g. !go Sturmhagen
 (without narration)."""
 
-# Befehle, die auch mit Spielleiter ohne ! gelten: nur Abfragen und Beenden, damit freier Text frei bleibt.
+# Commands that work without ! beside a game master too: only queries and quitting, so that free text stays free.
 MODEL_MODE_COMMANDS = {"schau", "umsehen", "status", "zustand", "notizen", "hilfe", "?", "ende", "beenden"}
 # The English words count only alone: "look at the painting" is free text for the game master.
 MODEL_MODE_SOLO = {"look", "notes", "help", "quit", "exit"}
@@ -150,13 +150,13 @@ SCARCITY_DURATIONS = {"day": "day", "week": "week", "month": "month", "tag": "da
 
 
 class InputError(ValueError):
-    """Falsche Eingabe: Hilfetext, kein Spielzug."""
+    """Wrong input: help text, no turn."""
 
 
 @dataclass(frozen=True)
 class Query:
-    name: str  # "look", "status", "examine", "facts", "lookup" oder "context"
-    arg: str | None = None  # bei "examine": die Seite
+    name: str  # "look", "status", "examine", "facts", "lookup" or "context"
+    arg: str | None = None  # for "examine": the page
 
 
 @dataclass(frozen=True)
@@ -197,7 +197,7 @@ def _key(text: str) -> str:
 
 
 def _find(word: str, names: dict[str, str], what: str) -> str:
-    """ID zu einer Eingabe: die ID selbst oder der Name, ohne Groß- und Kleinschreibung und Leerzeichen."""
+    """The ID for an input: the ID itself or the name, ignoring case and spaces."""
     wanted = _key(word)
     for item_id, name in names.items():
         if wanted in (_key(item_id), _key(name)):
@@ -207,7 +207,7 @@ def _find(word: str, names: dict[str, str], what: str) -> str:
 
 @dataclass(frozen=True)
 class Names:
-    """Was sich per Name statt ID nennen lässt (ID → Name)."""
+    """What can be named by its name instead of its ID (ID → name)."""
 
     pages: dict[str, str]  # Seiten am Ort
     npcs: dict[str, str]  # NPCs am Ort
@@ -215,11 +215,11 @@ class Names:
 
 
 def parse(line: str, content: Content, status: queries.StatusResult, names: Names | None = None) -> Command | None:
-    """Übersetzt eine Eingabezeile. None bei leerer Zeile. Falsche Eingabe: InputError."""
+    """Translates an input line. None for an empty line. Wrong input: InputError."""
     names = names or Names({}, {}, {})
     try:
         words = shlex.split(line, comments=True)
-    except ValueError as error:  # z. B. offenes Anführungszeichen
+    except ValueError as error:  # e.g. an open quotation mark
         raise InputError(u("Cannot read the input: {error}", error=error)) from None
     if not words:
         return None
@@ -242,7 +242,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             try:
                 destination = _find(target, names, "place")
             except InputError:
-                destination = target  # der Kern lehnt den unbekannten Ort ab (Spielzug)
+                destination = target  # the core rejects the unknown place (a turn)
             return Turn(Move(destination_id=destination))
         case "inspect" | "examine" | "gather" | "betrachte" | "untersuche" | "sammle":
             if not args:
@@ -251,7 +251,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             try:
                 page_id = _find(wanted, names.pages, "thing")
             except InputError:
-                page_id = wanted  # der Kern entscheidet, ob es das hier gibt
+                page_id = wanted  # the core decides whether it is found here
             if command in ("inspect", "betrachte"):
                 return Query("examine", page_id)
             return Turn(_build(Examine if command in ("examine", "untersuche") else Gather, page_id=page_id))
@@ -261,7 +261,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
             try:
                 template_id = _find(args[0], names.templates, "template")
             except InputError:
-                template_id = args[0]  # der Kern lehnt die unbekannte Vorlage ab
+                template_id = args[0]  # the core rejects the unknown template
             return Turn(_build(MeetNpc, template_id=template_id, name=args[1], description=" ".join(args[2:])))
         case "talk" | "rede":
             if not args:
@@ -292,7 +292,7 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
                 raise InputError(u("try needs SKILL LEVEL DURATION REASON."))
             names = {key: skill.name for key, skill in rules.SKILLS.items()}
             if args[0].upper().startswith("SKILL-"):
-                skill_id = args[0].upper()  # der Kern lehnt unbekannte Skills ab (Spielzug)
+                skill_id = args[0].upper()  # the core rejects unknown skills (a turn)
             else:
                 skill_id = _find(args[0], names, "skill")
             difficulty = _difficulty(args[1])
@@ -361,7 +361,7 @@ def _difficulty(word: str) -> DifficultyId:
 
 
 def _build(model: Callable[..., Action], **fields) -> Action:
-    """Baut die Aktion; was das Schema ablehnt (z. B. zu langer Grund), ist eine falsche Eingabe."""
+    """Builds the action; what the schema rejects (e.g. a reason that is too long) is wrong input."""
     try:
         return model(**fields)
     except ValueError as error:
@@ -369,7 +369,7 @@ def _build(model: Callable[..., Action], **fields) -> Action:
 
 
 class Session:
-    """Eine Spielsitzung an einer Datenbank. Merkt sich die Revision wie ein echter Client."""
+    """A play session on a database. Remembers the revision like a real client."""
 
     def __init__(
         self,
@@ -385,7 +385,7 @@ class Session:
     ) -> None:
         self.conn = conn
         self.game_master = game_master
-        self.last_result: gm.GmResult | None = None  # letzter Zug mit Spielleiter, für die Vorschläge der Seite
+        self.last_result: gm.GmResult | None = None  # the last turn with the game master, for the page's suggestions
         self.out = out
         self.campaign_id = campaign_id
         self.content = content
@@ -415,7 +415,7 @@ class Session:
         )
 
     def names(self) -> Names:
-        """Was man am Ort per Name nennen kann: Ort, Dinge, NPCs; dazu die NPC-Vorlagen."""
+        """What can be named here by name: place, things, NPCs; and the NPC templates."""
         seen = self.look()
         pages = {thing.page_id: thing.title for thing in seen.things}
         location = self.content.locations.get(seen.location_id)
@@ -429,7 +429,7 @@ class Session:
         return Names(pages, {npc.npc_id: npc.name for npc in everyone}, templates)
 
     def title(self, page_id: str) -> str:
-        """Titel einer Seite, auch einer Kampagnen-Seite; sonst der Anzeigename aus dem Inhalt oder die ID."""
+        """Title of a page, a campaign page too; else the display name from the content or the ID."""
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         page = world.pages.get(self.content.page_id(page_id))
         return page.title if page else self.content.titles.get(page_id, page_id)
@@ -440,7 +440,7 @@ class Session:
         return f"[Day {status.clock.day}, {status.clock.time} · {status.location_name}{roll}] > "
 
     def handle(self, line: str) -> bool:
-        """Verarbeitet eine Eingabezeile. False heißt beenden."""
+        """Handles an input line. False means quit."""
         if self.game_master is not None:
             stripped = line.strip()
             words = stripped.split()
@@ -493,7 +493,7 @@ class Session:
         return True
 
     def play(self, action: Action) -> TurnResult:
-        """Reicht die Aktion ein. Veraltete Revision: Stand neu lesen, einmal mit neuer request_id erneut."""
+        """Submits the action. Stale revision: read the state again and submit once more with a new request_id."""
         result = self._submit(action)
         if result.reject_code == "stale_revision":
             self.revision = self.status().revision
@@ -517,7 +517,7 @@ class Session:
         )
 
     def show_game_master(self, ask: Callable[[str], gm.GmResult]) -> None:
-        """Ein Zug mit Spielleiter: Erzählung, dann die harten Folgen, wie der Code sie bestimmt hat."""
+        """A turn with the game master: narration, then the hard consequences as the code decided them."""
         self.last_result = None
         try:
             result = ask(self.new_request_id())
@@ -805,11 +805,11 @@ class Session:
 
 # --- Charaktererschaffung (Schritt 1i) ---
 
-Ask = Callable[[str], str | None]  # stellt eine Frage, gibt die Antwortzeile oder None am Ende der Eingabe
+Ask = Callable[[str], str | None]  # asks a question, returns the line answered or None at the end of input
 
 
 def parse_attributes(text: str) -> dict[str, int]:
-    """„STR 12 GES 14“ oder „Stärke 12, Geschick 14“ → {"STR": 12, "GES": 14}. Falsche Eingabe: InputError."""
+    """“STR 12 DEX 14” or “Strength 12, Dexterity 14” → {"STR": 12, "DEX": 14}. Wrong input: InputError."""
     pairs = re.findall(r"([^\W\d_]+)\s*[:=]?\s*(\d+)", text)
     rest = re.sub(r"([^\W\d_]+)\s*[:=]?\s*(\d+)|[\s,;]", "", text)
     if not pairs or rest:
@@ -824,7 +824,7 @@ def parse_attributes(text: str) -> dict[str, int]:
 
 
 def parse_skills(text: str) -> tuple[str, ...]:
-    """Skills durch Komma getrennt, als Name oder ID. Auch gesperrte Begabungen (der Kern lehnt sie ab)."""
+    """Skills separated by commas, as name or ID. Locked gifts too (the core rejects them)."""
     names = {key: skill.name for key, skill in rules.SKILLS.items()} | rules.LOCKED_SKILLS
     return tuple(_find(word.strip(), names, "skill") for word in text.split(",") if word.strip())
 
@@ -835,7 +835,7 @@ def attribute_example(count: int) -> str:
 
 
 def bond_and_place_lines(session: "Session", results) -> list[str]:
-    """Gedächtnis, Haltung und Orts-Gedächtnis in Worten (Entscheidungen 197, 198), für Terminal und Verlauf."""
+    """Memory, attitude and place memory in words (decisions 197, 198), for the terminal and the history."""
     names = session.names().npcs
     lines = []
     for result in results:
@@ -858,8 +858,8 @@ def create_character(
     content: Content = CONTENT,
     wiki: Wiki | None = None,
 ) -> str | None:
-    """Führt durch die Erschaffung und legt die Figur an. Jede Antwort wird sofort geprüft; bei einem Fehler kommt
-    die Frage noch einmal. Gibt die player_id zurück, oder None, wenn die Eingabe vorher endet."""
+    """Leads through creation and creates the character. Every answer is checked at once; after an error the
+    question comes again. Returns the player_id, or None if the input ends before."""
 
     def say(text: str = "") -> None:
         print(text, file=out)
@@ -955,7 +955,7 @@ def create_character(
     )
     try:
         player_id = apply.create_character(conn, campaign_id, sheet, content)
-    except character.CharacterError as error:  # z. B. derselbe Name, gerade von jemand anderem angelegt
+    except character.CharacterError as error:  # e.g. the same name, just created by someone else
         say(f"Not created: {error}")
         return None
     say(f"{sheet.name} is created.")
@@ -968,7 +968,7 @@ def locked_skills_note() -> str:
 
 
 def run(lines: Iterable[str], session: Session, *, echo: bool) -> None:
-    """Liest Zeilen bis `ende` oder Dateiende. `echo` zeigt Eingabeaufforderung und Eingabe (für Skripte)."""
+    """Reads lines up to `quit` or end of file. `echo` shows prompt and input (for scripts)."""
     for line in lines:
         if echo:
             session.say(session.prompt() + line.rstrip("\n"))
@@ -993,7 +993,7 @@ def main(
     def say(text: str) -> None:
         print(text, file=stdout)
 
-    old = db.set_aside_outdated(args.db) if args.db != ":memory:" else None  # Entscheidung 227
+    old = db.set_aside_outdated(args.db) if args.db != ":memory:" else None  # decision 227
     if old is not None:
         say(f"The old save is now {old.name}; a new game starts.")
     other = db.set_aside_other_setting(args.db, SETTING.name) if args.db != ":memory:" else None  # decision 254
@@ -1050,7 +1050,7 @@ def main(
         if args.modell:
             try:
                 settings = llm.load_settings(args.modell)
-            except (OSError, ValueError) as error:  # fehlende Datei, falsches TOML oder Feld
+            except (OSError, ValueError) as error:  # missing file, wrong TOML or field
                 say(f"Settings not readable: {args.modell} ({type(error).__name__})")
                 return 2
             client = llm.ModelClient(settings, llm.Ledger(conn), transport=transport)

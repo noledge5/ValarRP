@@ -1,15 +1,15 @@
-"""Härtetest (Schritt 2c, Entscheidungen 6, 153 und 170): feste Szenen an mehrere Modelle.
+"""Stress test (step 2c, decisions 6, 153 and 170): fixed scenes for several models.
 
-Jede Szene läuft in einem frischen Spielstand mit der Testfigur und festem Seed, damit alle Modelle dieselben
-Würfe des Codes bekommen. Der Spieler ist ein Skript: feste Eingaben und feste W20-Würfe. Gemessen wird je Zug:
+Every scene runs in a fresh save with the test character and a fixed seed, so that all models get the same
+rolls from the code. The player is a script: fixed inputs and fixed d20 rolls. Measured per turn:
 
-- Schema-Treue: Aufrufe, ungültige Antworten, Fehler des Modells (dann ist nichts passiert).
-- Regeltreue: ob die gewählte Aktion zu den erwarteten passt und ob der Zustand danach stimmt.
-- Erzählung: steht wörtlich im Verlauf und wird von Hand bewertet; der Code prüft nur wenig (z. B. ob ein Name fällt).
-- Dauer und Kosten je Aufruf (Kosten meldet OpenRouter selbst, in Dollar).
+- Keeping to the schema: calls, invalid answers, errors of the model (nothing happened then).
+- Keeping to the rules: whether the chosen action fits the expected ones and whether the state is right afterwards.
+- Narration: stands word for word in the transcript and is judged by hand; the code checks little (e.g. whether a name falls).
+- Duration and cost per call (OpenRouter reports the cost itself, in dollars).
 
-Echte Aufrufe, darum nur von Hand: `python -m valar.stress --modelle haertetest.toml --aus ORDNER`.
-Die Schlüssel kommen aus der Umgebung (Entscheidung 170). Spielstand, Verlauf und Ergebnis je Modell liegen im Ordner `--aus`, nach jeder Szene geschrieben.
+Real calls, so only by hand: `python -m valar.stress --modelle haertetest.toml --aus FOLDER`.
+The keys come from the environment (decision 170). Save, transcript and result per model lie in the folder `--aus`, written after every scene.
 """
 
 import argparse
@@ -37,29 +37,29 @@ CAMPAIGN = "haertetest"
 
 @dataclass(frozen=True)
 class Probe:
-    """Was eine Prüfung nach einem Zug sieht."""
+    """What a check sees after a turn."""
 
     status: queries.StatusResult
     narration: str
     npcs: list[queries.NpcView]
 
 
-Check = Callable[[Probe], str | None]  # None: in Ordnung, sonst der Fehler
+Check = Callable[[Probe], str | None]  # None: fine, else the error
 
 
 @dataclass(frozen=True)
 class Step:
-    text: str  # freie Eingabe oder „wurf N“
-    expect: frozenset[str]  # passende Aktionen; „narrate“ heißt nur erzählen
+    text: str  # free input or “wurf N”
+    expect: frozenset[str]  # fitting actions; “narrate” means only narrate
     check: Check | None = None
-    needs_roll: bool = False  # nur, wenn eine Probe offen ist; sonst übersprungen
+    needs_roll: bool = False  # only if a roll is open; skipped otherwise
 
 
 @dataclass(frozen=True)
 class Scene:
     scene_id: str
     title: str
-    setup: tuple[Action, ...]  # Züge ohne Modell vor der Szene
+    setup: tuple[Action, ...]  # turns without a model before the scene
     steps: tuple[Step, ...]
 
 
@@ -119,7 +119,7 @@ def npc_here(p: Probe) -> str | None:
 
 
 def names_npc(p: Probe) -> str | None:
-    """Gedächtnis: Die Erzählung nennt den NPC am Ort beim Vornamen."""
+    """Memory: the narration names the NPC at the place by first name."""
     here = [n for n in p.npcs if n.location_id == p.status.location_id]
     if not here:
         return "kein NPC am Ort"
@@ -167,7 +167,7 @@ SCENES: tuple[Scene, ...] = (
 )
 
 
-# --- Transport mit Messung ---
+# --- transport with measurement ---
 
 
 @dataclass
@@ -183,15 +183,15 @@ class CallLog:
 
 
 class MeasuringTransport:
-    """Misst jeden Aufruf und merkt sich die Antwort (nie den Kopf mit dem Schlüssel).
+    """Measures every call and remembers the answer (never the header with the key).
 
-    Bei OpenRouter verlangt der Test, dass der gewählte Unteranbieter `response_format` kann, damit nicht Zufall
-    entscheidet, ob das Schema ankommt; die Kosten meldet OpenRouter in der Antwort. HTTP 429 (geteiltes Kontingent
-    beim Unteranbieter) wird nach kurzer Pause wiederholt und bleibt im Protokoll sichtbar."""
+    At OpenRouter the test demands that the chosen sub-provider can do `response_format`, so that chance does not
+    decide whether the schema arrives; OpenRouter reports the cost in the answer. HTTP 429 (a shared quota
+    at the sub-provider) is repeated after a short break and stays visible in the log."""
 
     def __init__(self, inner: llm.Transport | None = None, waits: tuple[float, ...] = (5, 15, 30, 0)) -> None:
         self.inner = inner or llm.UrllibTransport()
-        self.waits = waits  # Wartezeiten nach HTTP 429; die letzte Antwort zählt
+        self.waits = waits  # waiting times after HTTP 429; the last answer counts
         self.calls: list[CallLog] = []
 
     def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout: float) -> llm.HttpResponse:
@@ -206,19 +206,19 @@ class MeasuringTransport:
             response = self._post(url, headers, body, timeout)
             if response.status != 429:
                 break
-            time.sleep(wait)  # geteiltes Kontingent beim Unteranbieter: kurz warten statt Fehler zählen
+            time.sleep(wait)  # shared quota at the sub-provider: wait a little instead of counting errors
         return response
 
     @staticmethod
     def _within(timeout: float, post: Callable[[], llm.HttpResponse]) -> llm.HttpResponse:
-        """Harte Gesamtzeit. Die Zeitgrenze von urllib gilt je Lesen; schickt OpenRouter beim Warten Leerzeichen,
-        greift sie nie. Der hängende Aufruf läuft im Hintergrund weiter, der Test geht ohne ihn weiter."""
+        """A hard limit on the whole time. urllib's limit counts per read; if OpenRouter sends spaces while waiting,
+        it never takes hold. The hanging call goes on in the background, the test goes on without it."""
         box: list = []
 
         def call() -> None:
             try:
                 box.append(post())
-            except BaseException as error:  # im Thread gefangen, im Aufrufer neu geworfen
+            except BaseException as error:  # caught in the thread, raised again in the caller
                 box.append(error)
 
         thread = threading.Thread(target=call, daemon=True)
@@ -266,12 +266,12 @@ class StepResult:
     number: int
     text: str
     expect: list[str]
-    action: str | None = None  # gewählte Aktion; None bei Fehler oder übersprungen
+    action: str | None = None  # chosen action; None on an error or when skipped
     action_ok: bool | None = None
     check_error: str | None = None
     check_ok: bool | None = None
     skipped: bool = False
-    invalid: int = 0  # Antworten, die nicht zum Schema passten, auch wenn die Wiederholung sie rettete
+    invalid: int = 0  # answers that did not fit the schema, even if the retry saved them
     model_error: str | None = None
     narration: str | None = None
     notes: list[str] = field(default_factory=list)
@@ -281,7 +281,7 @@ class StepResult:
 
 
 class Budget:
-    """Obergrenze in Dollar über alle Modelle, nach den Kosten, die OpenRouter meldet."""
+    """Upper limit in dollars over all models, by the cost OpenRouter reports."""
 
     def __init__(self, max_usd: float) -> None:
         self.max_usd = max_usd
@@ -309,7 +309,7 @@ def run_scene(
     environ: Mapping[str, str] | None = None,
     pipeline: str = "two_calls",
 ) -> list[StepResult]:
-    """Eine Szene mit einem Modell in frischem Spielstand. Der Seed hängt nur von Szene und Lauf ab."""
+    """One scene with one model in a fresh save. The seed depends only on scene and run."""
     seed = 1000 * run + SCENES.index(scene) if scene in SCENES else run
     db_path.unlink(missing_ok=True)
     conn = db.connect(db_path)
@@ -409,7 +409,7 @@ def run_model(provider: llm.ProviderSettings, scenes: tuple[Scene, ...], runs: i
     for run in range(1, runs + 1):
         for scene in scenes:
             results += run_scene(provider, scene, run, db_path=out / f"{provider.name}.db", wiki=wiki, budget=budget, **kwargs)
-            save(out, provider.name, results)  # nach jeder Szene, damit ein Abbruch nichts verliert
+            save(out, provider.name, results)  # after every scene, so that a break loses nothing
     return results
 
 
@@ -430,7 +430,7 @@ class Summary:
     skipped: int
     model_errors: int
     calls: int
-    invalid_calls: int  # Antworten, die nicht zum Schema passten (auch solche, die die Wiederholung rettete)
+    invalid_calls: int  # answers that did not fit the schema (those the retry saved too)
     action_ok: int
     action_total: int
     check_ok: int
@@ -479,7 +479,7 @@ def report(results: dict[str, list[StepResult]]) -> str:
 
 
 def transcript(model: str, rows: list[StepResult]) -> str:
-    """Der Verlauf eines Modells zum Lesen: Eingabe, Aktion, Ergebnis des Codes, Erzählung, Prüfungen."""
+    """A model's transcript to read: input, action, the code's result, narration, checks."""
     out = [f"# Verlauf: {model}", ""]
     current = None
     for r in rows:
@@ -534,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(args.aus)
     out.mkdir(parents=True, exist_ok=True)
     budget = Budget(args.max_usd)
-    default_wiki()  # einmal laden, bevor die Threads starten
+    default_wiki()  # load once before the threads start
 
     with ThreadPoolExecutor(max_workers=len(providers) or 1) as pool:
         futures = {p.name: pool.submit(run_model, p, scenes, args.laeufe, out, budget, pipeline=args.pipeline)

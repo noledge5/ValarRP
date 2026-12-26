@@ -108,7 +108,7 @@ def test_never_writes(conn, scenario):
         ("quest_not_active", {}, {"quest": "completed", "shards": 5}),  # schon erledigt
         ("wrong_location", {}, {"quest": "active", "shards": 5, "location_id": "street"}),
         ("not_enough_items", {}, {"quest": "active", "shards": 4}),
-        ("not_enough_items", {}, {"quest": "active", "shards": 0}),  # gar keine Splitter
+        ("not_enough_items", {}, {"quest": "active", "shards": 0}),  # no shards at all
     ],
 )
 def test_rejections(conn, code, kwargs, player):
@@ -120,8 +120,8 @@ def test_rejections(conn, code, kwargs, player):
     assert result.message
 
 
-# Jeder fremde Datensatz hat genau einen Mangel. Der Standard-Spieler (campaign-1/player-1)
-# hat keinen und darf abgeben. Sähe ein Resolver fremde Zeilen, ginge ein Mangel durch.
+# Every foreign record has exactly one flaw. The default player (campaign-1/player-1)
+# has none and may hand in. If a resolver saw foreign rows, a flaw would come through.
 DEFECTS = {
     "quest_not_active": {"shards": 5, "quest": None},
     "not_enough_items": {"shards": 0, "quest": "active"},
@@ -157,7 +157,7 @@ def an_attempt(skill_id=SKILL, difficulty="DIFF-03") -> AttemptAction:
 
 
 def open_the_roll(conn, **kwargs):
-    """Eröffnet die Probe wirklich (über apply), damit der Resolver sie sieht."""
+    """Really opens the roll (through apply), so that the resolver sees it."""
     resolution = run_action(conn, an_attempt(**kwargs))
     assert isinstance(resolution, AwaitingRoll)
     apply.apply_effects(conn, CAMPAIGN, PLAYER, resolution.effects)
@@ -178,9 +178,9 @@ def test_attempt_awaits_a_roll_with_dc_bonus_and_ticks(conn, roll_scenario):
     "skills, attributes, difficulty, bonus, dc, ticks",
     [
         ({SKILL: 0}, {}, "DIFF-03", 0, 12, 2),  # alles Durchschnitt
-        ({}, {}, "DIFF-03", 0, 12, 2),  # Skill ohne Eintrag zählt 0
+        ({}, {}, "DIFF-03", 0, 12, 2),  # a skill without an entry counts 0
         ({SKILL: 18}, {"STR": 12}, "DIFF-04", 2, 14, 3),  # +1 (Skill) +1 (STR 12)
-        ({SKILL: 30}, {"STR": 8, "GES": 14}, "DIFF-06", 5, 20, 6),  # GES ist besser
+        ({SKILL: 30}, {"STR": 8, "GES": 14}, "DIFF-06", 5, 20, 6),  # DEX is better
         ({SKILL: 30}, {"STR": 8, "GES": 8}, "DIFF-07", 2, 24, 8),
     ],
 )
@@ -216,13 +216,13 @@ def test_attempt_and_roll_rejections(conn, roll_scenario, action, player_id, cod
 
 
 def test_while_a_roll_is_open_other_actions_are_rejected_but_the_roll_is_not(conn, scenario):
-    # `scenario` hat einen aktiven Auftrag; die Probe sperrt ihn trotzdem.
+    # `scenario` has an active quest; the roll blocks it all the same.
     add_player(conn, "player-2", skills={SKILL: 10})
     open_the_roll(conn)
     for action, player_id in [
         (an_attempt(), PLAYER),
         (SubmitQuestItems(quest_id=GUILD_SHARD_ORDER), PLAYER),
-        (SubmitQuestItems(quest_id="nope"), PLAYER),  # die Sperre kommt vor jeder Regelprüfung
+        (SubmitQuestItems(quest_id="nope"), PLAYER),  # the block comes before every check of the rules
     ]:
         assert run_action(conn, action, player_id=player_id).code == "roll_pending"
     # A roll blocks only its own character (decision 250).
@@ -249,16 +249,16 @@ def test_roll_resolves_with_the_values_stored_at_opening(conn, roll_scenario):
 def test_roll_without_success_only_closes_the_roll_and_takes_time(conn, roll_scenario, die):
     open_the_roll(conn)
     result = run_action(conn, SubmitRoll(value=die))
-    assert result.effects == [ClearOpenRoll(), AdvanceTime(minutes=5)]  # kein MarkSkillScene
+    assert result.effects == [ClearOpenRoll(), AdvanceTime(minutes=5)]  # no MarkSkillScene
     assert result.check.ticks == 0
 
 
 def test_roll_at_the_end_of_the_scale_changes_no_skill(conn, make_roll_scenario):
     make_roll_scenario(skills={SKILL: 100})
-    open_the_roll(conn, difficulty="DIFF-07")  # SG 24, Bonus +12: nur eine 12 nötig
+    open_the_roll(conn, difficulty="DIFF-07")  # DC 24, bonus +12: only a 12 is needed
     result = run_action(conn, SubmitRoll(value=15))
     assert result.check.outcome == "success"
-    # Ticks verfallen bei Skill 100, am Skillwert ändert sich nichts.
+    # Ticks are lost at skill 100, the skill value does not change.
     assert result.effects == [ClearOpenRoll(), MarkSkillScene(skill_id=SKILL, scene=0), AdvanceTime(minutes=5)]
 
 
@@ -270,7 +270,7 @@ def test_several_skill_ups_at_once_and_levels_are_counted_in_total(conn, make_ro
     assert result.check.skill_points == 2
     assert result.effects == [
         ClearOpenRoll(),
-        AdjustSkill(skill_id=SKILL, points=2, ticks=2),  # 8 Ticks: 6 für zwei Punkte, 2 bleiben
+        AdjustSkill(skill_id=SKILL, points=2, ticks=2),  # 8 ticks: 6 for two points, 2 are left
         GrantAttributePoints(points=1),  # 9 + 2 = 11 Aufstiege: Level 2
         MarkSkillScene(skill_id=SKILL, scene=0),
         AdvanceTime(minutes=5),
@@ -334,7 +334,7 @@ def test_move_is_blocked_by_an_open_roll_and_never_writes(conn, roll_scenario):
     assert run_action(conn, Move(destination_id=BOOMTOWN)).code == "roll_pending"
 
 
-# --- Szene und Dauer beim Versuch ---
+# --- scene and duration of an attempt ---
 
 
 @pytest.mark.parametrize("duration, minutes", [("moment", 5), ("hour", 60), ("half_day", 360)])
@@ -345,7 +345,7 @@ def test_attempt_stores_the_minutes_of_its_duration(conn, roll_scenario, duratio
 
 @pytest.mark.parametrize(
     "arrived_at, game_minutes, scene",
-    [(0, 0, 0), (50, 200, 50), (50, 1000, 960), (1200, 1300, 1200)],  # Spielbeginn 8:00, Mitternacht bei 960
+    [(0, 0, 0), (50, 200, 50), (50, 1000, 960), (1200, 1300, 1200)],  # the game begins at 8:00, midnight at 960
 )
 def test_attempt_stores_the_current_scene(conn, roll_scenario, arrived_at, game_minutes, scene):
     apply.apply_effects(conn, CAMPAIGN, PLAYER, [EnterLocation(location_id=GUILD_HALL, arrived_at=arrived_at)])
@@ -362,6 +362,6 @@ def test_attempt_shows_no_ticks_when_the_skill_ticked_in_this_scene(conn, roll_s
 
 def test_roll_marks_the_scene_from_the_opening_not_the_current_one(conn, roll_scenario):
     open_the_roll(conn)  # Szene 0
-    set_game_minutes(conn, 2000)  # inzwischen ein anderer Tag
+    set_game_minutes(conn, 2000)  # another day by now
     result = run_action(conn, SubmitRoll(value=7))
     assert MarkSkillScene(skill_id=SKILL, scene=0) in result.effects

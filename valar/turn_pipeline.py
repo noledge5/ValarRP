@@ -1698,7 +1698,7 @@ class Storyteller(GameMaster):
             return None
         clause = re.split(r"[.!?;]|\s(?:and|then)\s", plain[(late or found).start():])[0]
         place = self._place_said(clause)
-        if place not in (None, status.location_id):  # "Ich warte bis Mitternacht am Kiesufer": they go there first (341)
+        if place not in (None, status.location_id):  # "I wait until midnight at the Shingle Shore": they go there first (341)
             self._waits_at = place, f"{then // 60:02d}:{then % 60:02d}"
             return None
         action = PassTime(minutes=then - now)
@@ -2043,7 +2043,7 @@ class Storyteller(GameMaster):
         if found is not None or not common or placeholder(said):
             return found
         bare = re.sub(r"\s*\([^()]*\)", "", said).strip()
-        if bare and bare != said.strip():  # "Alter Flügel (zugemauert)" grew a second Old Wing without a lock (334)
+        if bare and bare != said.strip():  # "Old Wing (bricked up)" grew a second Old Wing without a lock (334)
             return self._place_named(bare, near)
         if (exact := next((key for key, name in places.items()
                                                       if PLACE_LEAD.sub("", name.casefold()) == plain), None)) is not None and (
@@ -2795,7 +2795,7 @@ def _coin_said(amount: int, said: str) -> int:
 
 
 def _story(text: str) -> str:
-    """The model's story, cleaned; in an English game German low quotes become English ones (measured: „For you,
+    """The model's story, cleaned; German low quotes become English ones (measured: “For you,
     first-year.“, decision 258)."""
     story = re.sub(r"^[\s{}\[\],:]*[{}\],:][\s{}\],:]*", "", _clean(text))  # left over from broken JSON (measured, 320)
     story = re.sub(r"\[\[([^\[\]]{1,60})\]\]['’]?s\b", r"\1's", story)  # "[[Ida Kessler]]s fingers": nobody speaks (323)

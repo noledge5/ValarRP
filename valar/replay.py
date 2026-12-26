@@ -1,19 +1,19 @@
-"""Protokollierte Modellaufrufe erneut schicken und auszählen (Entscheidung 224).
+"""Send logged model calls again and count (decision 224).
 
-Misst, ob eine Prompt-Änderung wirkt: dieselben Nachrichten wie im Spiel, mit dem Rahmen-Prompt aus einer Datei,
-mehrmals; gezählt wird, was zurückkommt (bei Aufruf A die gewählte Aktion). Ersetzt wird nur der Rahmen-Prompt;
-was der Code in die Nachricht schrieb (Kontext, Aufgaben, Aktionen), bleibt wie im Protokoll. Eine Änderung am Code
-der Nachricht zeigt sich also erst an Aufrufen, die danach protokolliert wurden. Das Schema des Zugs steht nicht im
-Protokoll, darum wird nur gültiges JSON verlangt. Jeder Aufruf kostet wie im Spiel und zählt ins Budget; ist der
-Stopp erreicht, geht nichts mehr hinaus. Schlüssel kommen wie im Spiel aus Umgebung oder Datenordner, nie in die
+Measures whether a prompt change works: the same messages as in play, with the frame prompt from a file,
+several times; what comes back is counted (in call A the action chosen). Only the frame prompt is replaced;
+what the code wrote into the message (context, tasks, actions) stays as in the log. A change to the message's
+code shows only in calls logged after it. The turn's schema does not stand in the
+log, so only valid JSON is asked for. Every call costs as in play and counts against the budget; once the
+stop is reached nothing goes out. Keys come as in play from environment or data folder, never into the
 Ausgabe.
 
 Aufruf:
     python -m valar.replay [--daten DATEN] [--aufruf ID ...] [--gemeldet] [--prompt DATEI ...] [--runden N]
                            [--anbieter NAME]
 
-Ohne --aufruf und --gemeldet: die letzten 5 Aufrufe A. Ohne --prompt: der Rahmen-Prompt aus valar/spielleiter.md.
-Mehrere --prompt vergleichen alt gegen neu, z. B. mit `git show HEAD~1:valar/spielleiter.md > alt.md`.
+Without --aufruf and --gemeldet: the last 5 calls A. Without --prompt: the frame prompt from valar/spielleiter.md.
+Several --prompt compare old against new, e.g. with `git show HEAD~1:valar/spielleiter.md > old.md`.
 """
 
 import argparse
@@ -39,11 +39,11 @@ class Replayed:
     call_id: int
     purpose: str
     player_input: str
-    counts: dict[str, Counter]  # je Prompt-Datei: was wie oft zurückkam
+    counts: dict[str, Counter]  # per prompt file: what came back how often
 
 
 def select_calls(conn: sqlite3.Connection, call_ids: Sequence[int], reported: bool) -> list[sqlite3.Row]:
-    """Die gewählten Aufrufe, älteste zuerst: nach ID, alle zu gemeldeten Zügen, sonst die letzten Aufrufe A."""
+    """The chosen calls, oldest first: by ID, all for reported turns, else the last calls A."""
     if call_ids:
         marks = ",".join("?" * len(call_ids))
         return conn.execute(f"SELECT * FROM model_call WHERE call_id IN ({marks}) ORDER BY call_id", list(call_ids)).fetchall()
@@ -59,16 +59,16 @@ def select_calls(conn: sqlite3.Connection, call_ids: Sequence[int], reported: bo
 
 
 def player_input(messages: list[dict]) -> str:
-    """Die Eingabe des Spielers aus der Nachricht, wie der Spielleiter sie gebaut hat."""
+    """The player's input from the message, as the game master built it."""
     text = messages[-1].get("content", "") if messages else ""
     _, _, rest = text.partition("# Eingabe des Spielers\n")
     return rest.split("\n\n", 1)[0].strip() or "?"
 
 
 def summarize(text: str | None) -> str:
-    """Was zurückkam, kurz: die Aktion (mit Ziel), oder bei einer Erzählung, wie viele Notizen und Personen."""
+    """What came back, in short: the action (with target), or for a narration how many notes and people."""
     try:
-        data = json.loads(llm._strip_fences(text or ""))  # wie im Client: ein Codeblock ums JSON wird toleriert
+        data = json.loads(llm._strip_fences(text or ""))  # as in the client: a code block around the JSON is tolerated
     except ValueError:
         return "kein JSON"
     if not isinstance(data, dict):
@@ -124,7 +124,7 @@ def replay_calls(
 def _ask(provider: llm.ProviderSettings, key: str, transport: llm.Transport, ledger: llm.Ledger, month: str, messages: list[dict]) -> str:
     body: dict = {"model": provider.model, "messages": messages, "response_format": {"type": "json_object"}}
     if "openrouter.ai" in provider.base_url:
-        body["provider"] = {"require_parameters": True}  # wie im Spiel (Entscheidung 214)
+        body["provider"] = {"require_parameters": True}  # as in play (decision 214)
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     try:
         answer = transport.post(f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), REPLAY_TIMEOUT_S)

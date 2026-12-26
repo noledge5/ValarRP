@@ -1,4 +1,4 @@
-"""Protokollierte Aufrufe nachspielen und auszählen (Entscheidung 224). Testdaten, kein Netz."""
+"""Replaying logged calls and counting (decision 224). Test data, no net."""
 
 import json
 from pathlib import Path
@@ -29,7 +29,7 @@ def setup(data_dir: Path) -> None:
     call = {"provider": "frei", "model": "m", "attempt": 1, "duration_ms": 5, "outcome": "ok", "input_tokens": 1,
             "output_tokens": 1, "messages": json.dumps(MESSAGES, ensure_ascii=False)}
     log.record_call(player_id="figur", request_id="zug-1", purpose="aktion", **call)
-    log.record_call(player_id="figur", request_id="zug-2", purpose="aktion", **call)  # nicht gemeldet
+    log.record_call(player_id="figur", request_id="zug-2", purpose="aktion", **call)  # not reported
     log.report(request_id="meldung-1", player_id="figur", turn="zug-1", kind="unlogisch", note="nur erzählt",
                player_input="Ich gehe hinaus.", narration="…")
 
@@ -53,7 +53,7 @@ def test_reported_calls_are_replayed_per_prompt_and_counted(tmp_path, capsys):
     assert counts == {"alt.md": {"narrate": 2}, "neu.md": {"move boomtown": 2}}
     systems = [r["body"]["messages"][0]["content"] for r in transport.requests]
     assert systems == ["ALT", "ALT", "NEU", "NEU"] and transport.requests[0]["body"]["messages"][1] == MESSAGES[1]
-    assert transport.requests[0]["body"]["provider"] == {"require_parameters": True}  # wie im Spiel
+    assert transport.requests[0]["body"]["provider"] == {"require_parameters": True}  # as in play
     with db.connect(data_dir / "spiel.db") as conn:
-        assert conn.execute("SELECT count(*) FROM model_call").fetchone()[0] == 4  # zählt ins Budget
+        assert conn.execute("SELECT count(*) FROM model_call").fetchone()[0] == 4  # counts against the budget
     assert KEY not in capsys.readouterr().out

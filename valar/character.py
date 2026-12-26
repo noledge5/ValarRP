@@ -1,7 +1,7 @@
-"""Charaktererschaffung (Schritt 1i, CHAR aus RULES.md, Entscheidungen 30, 31, 33 und 148 bis 152).
+"""Character creation (step 1i, CHAR in RULES.md, decisions 30, 31, 33 and 148 to 152).
 
-Prüft einen Charakterbogen gegen die Regeln. Liest keine Datenbank und schreibt nichts; angelegt wird die Figur
-in `apply.create_character`. Jede Abweichung ist ein `CharacterError` mit Code und deutscher Meldung.
+Checks a character sheet against the rules. Reads no database and writes nothing; the character is created
+in `apply.create_character`. Every deviation is a `CharacterError` with a code and a message.
 """
 
 import random
@@ -22,7 +22,7 @@ MAX_GENDER = 30
 
 
 def _printable(text: str) -> str:
-    """Keine Steuerzeichen: Der Text landet später im Terminal und im Kontext des Modells."""
+    """No control characters: the text ends up in the terminal and in the model's context."""
     if any(unicodedata.category(char) == "Cc" for char in text):
         raise ValueError("Control characters are not allowed")
     return text
@@ -37,7 +37,7 @@ def _text(min_length: int, max_length: int):
 
 
 class CharacterSheet(BaseModel):
-    """Was der Spieler bei der Erschaffung wählt. Nicht genannte Attribute stehen auf dem Startwert 8."""
+    """What the player chooses at creation. Attributes not named keep the starting value 8."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -46,8 +46,8 @@ class CharacterSheet(BaseModel):
     main_skills: tuple[str, ...]
     side_skills: tuple[str, ...]
     kit_id: str
-    keepsake: _text(1, MAX_KEEPSAKE)  # persönlicher Gegenstand ohne großen Wert, weicher Zustand
-    background: _text(0, MAX_BACKGROUND) = ""  # frei erzählt, weicher Zustand
+    keepsake: _text(1, MAX_KEEPSAKE)  # a personal thing of little worth, soft state
+    background: _text(0, MAX_BACKGROUND) = ""  # told freely, soft state
     formula_id: str | None = None  # decision 277: one first-year formula the student already knows from home
     family_id: str | None = None  # decision 280: where the student comes from
     gender: _text(0, MAX_GENDER) = ""  # decision 293: set by the player, kept as a fact
@@ -77,7 +77,7 @@ CharacterCode = Literal[
 
 
 class CharacterError(ValueError):
-    """Der Bogen weicht von den Regeln ab. Es wird nichts angelegt."""
+    """The sheet deviates from the rules. Nothing is created."""
 
     def __init__(self, code: CharacterCode, message: str) -> None:
         super().__init__(message)
@@ -85,7 +85,7 @@ class CharacterError(ValueError):
 
 
 def check_text(text: str, max_length: int, *, required: bool = True) -> str:
-    """Name, Gegenstand oder Hintergrund wie im Bogen: getrimmt, Länge, keine Steuerzeichen."""
+    """Name, thing or background as on the sheet: trimmed, length, no control characters."""
     text = text.strip()
     if (required and not text) or len(text) > max_length:
         limit = f"1 to {max_length}" if required else f"at most {max_length}"
@@ -97,7 +97,7 @@ def check_text(text: str, max_length: int, *, required: bool = True) -> str:
 
 
 def check_name(name: str) -> str:
-    """Gibt die player_id zurück, die aus dem Namen entsteht."""
+    """Returns the player_id that comes from the name."""
     player_id = slug(name)
     if not player_id:
         raise CharacterError("invalid_name", "The name needs at least one letter or digit.")
@@ -105,7 +105,7 @@ def check_name(name: str) -> str:
 
 
 def check_attributes(attributes: Mapping[str, int]) -> dict[str, int]:
-    """Punktekauf: alle starten bei 8, genau 18 Punkte dazu, keines über 15. Gibt alle sechs Werte zurück."""
+    """Point buy: all start at 8, exactly 18 points on top, none above 15. Returns all six values."""
     unknown = sorted(set(attributes) - set(rules.ATTRIBUTES))
     if unknown:
         raise CharacterError("unknown_attribute", f"Unknown attributes: {', '.join(unknown)}.")
@@ -126,7 +126,7 @@ def check_attributes(attributes: Mapping[str, int]) -> dict[str, int]:
 
 
 def check_skill_choice(chosen: Sequence[str], count: int, what: str) -> None:
-    """Eine Auswahl (Haupt- oder Nebenskills): bekannte, nicht gesperrte Skills, genau `count`, keiner doppelt."""
+    """A choice (main or side skills): known skills that are not locked, exactly `count`, none twice."""
     for skill_id in chosen:
         if skill_id in rules.LOCKED_SKILLS:
             raise CharacterError(
@@ -141,7 +141,7 @@ def check_skill_choice(chosen: Sequence[str], count: int, what: str) -> None:
 
 
 def check_skills(main: Sequence[str], side: Sequence[str]) -> dict[str, int]:
-    """2 Hauptskills auf 30, 4 Nebenskills auf 15, jeder nur einmal. Gibt die Startwerte zurück."""
+    """2 main skills at 30, 4 side skills at 15, each only once. Returns the starting values."""
     check_skill_choice(main, rules.MAIN_SKILLS, "main skills")
     check_skill_choice(side, rules.SIDE_SKILLS, "side skills")
     if set(main) & set(side):
@@ -172,8 +172,8 @@ KEEPSAKES = (
 
 
 def random_sheet(content: Content, rng: random.Random) -> CharacterSheet:
-    """Eine zufällige, regelgerechte Figur als Vorschlag für den Bogen. Die Punkte gehen bevorzugt auf die
-    Leit-Attribute der Hauptskills, damit die Figur zusammenpasst; der Hintergrund bleibt dem Spieler."""
+    """A random character within the rules as a proposal for the sheet. The points go by preference to the
+    leading attributes of the main skills, so that the character fits together; the background is left to the player."""
     skills = [s for s in rules.SKILLS if s not in rules.LOCKED_SKILLS]
     main = rng.sample(skills, rules.MAIN_SKILLS)
     side = rng.sample([s for s in skills if s not in main], rules.SIDE_SKILLS)
@@ -215,7 +215,7 @@ def check_family(family_id: str | None, content: Content) -> None:
 
 
 def check_sheet(sheet: CharacterSheet, content: Content) -> None:
-    """Prüft den ganzen Bogen gegen Regeln und Inhalt."""
+    """Checks the whole sheet against rules and content."""
     if content.start_location_id is None:
         raise CharacterError("no_start_location", "The content names no start location for new characters.")
     check_name(sheet.name)

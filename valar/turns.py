@@ -1,4 +1,4 @@
-"""submit_turn(): Idempotenz, Revisionsprüfung und eine Transaktion pro Spielzug."""
+"""submit_turn(): idempotence, check of the revision and one transaction per turn."""
 
 import json
 import sqlite3
@@ -16,7 +16,7 @@ class UnknownCampaign(LookupError):
 
 
 class RequestIdConflict(Exception):
-    """Dieselbe request_id kam mit anderer Aktion oder anderem Spieler wieder."""
+    """The same request_id came again with another action or another player."""
 
 
 class _StoredTurn(NamedTuple):
@@ -37,23 +37,23 @@ def submit_turn(
     wiki: Wiki | None = None,
     context: dict | None = None,
 ) -> TurnResult:
-    """Nimmt einen Spielzug entgegen: alles oder nichts.
+    """Takes a turn: all or nothing.
 
-    `context` ist das Manifest des Kontextbauers (welche Seiten ins Modell gingen); es wird mitgespeichert.
+    `context` is the context builder's manifest (which pages went into the model); it is stored with it.
 
-    - Bekannte request_id: gespeichertes Ergebnis, keine erneute Wirkung.
-    - Veraltete Revision oder verletzte Regel: Ablehnung wird gespeichert, Zustand,
-      Zeit und Revision bleiben unverändert.
-    - Angenommen: Effekte, Revision und Protokoll in einer Transaktion.
-    - Fehler beim Anwenden: Rollback, nichts gespeichert, Fehler geht nach oben.
-      Die request_id bleibt damit frei für einen neuen Versuch.
+    - Known request_id: the stored result, no new effect.
+    - Stale revision or broken rule: the rejection is stored, state,
+      time and revision stay unchanged.
+    - Accepted: effects, revision and log in one transaction.
+    - Error while applying: rollback, nothing stored, the error goes up.
+      The request_id stays free for a new attempt.
     """
     if not request_id:
         raise ValueError("request_id darf nicht leer sein")
     action_json = action.model_dump_json()
 
     conn.execute("BEGIN IMMEDIATE")
-    content = places.grown(conn, campaign_id, content)  # decision 289: the places grown in this game, read in the lock  # Schreibsperre gleich zu Beginn: Prüfen und Anwenden sind unteilbar
+    content = places.grown(conn, campaign_id, content)  # decision 289: the places grown in this game, read in the lock  # write lock right at the start: checking and applying are one
     try:
         result = _submit(
             conn,
@@ -156,7 +156,7 @@ def _submit(
 
 
 def stored_action(conn: sqlite3.Connection, campaign_id: str, request_id: str) -> Action | None:
-    """Die Aktion eines schon gespeicherten Spielzugs, oder None. Liest nur."""
+    """The action of a turn stored already, or None. Only reads."""
     row = conn.execute(
         "SELECT action_json FROM turn WHERE campaign_id = ? AND request_id = ?", (campaign_id, request_id)
     ).fetchone()
@@ -164,7 +164,7 @@ def stored_action(conn: sqlite3.Connection, campaign_id: str, request_id: str) -
 
 
 def stored_result(conn: sqlite3.Connection, campaign_id: str, request_id: str) -> TurnResult | None:
-    """Das gespeicherte Ergebnis eines Spielzugs, nur gelesen; für die Anzeige früherer Züge."""
+    """The stored result of a turn, only read; to show earlier turns."""
     stored = _load_turn(conn, campaign_id, request_id)
     return stored.result if stored else None
 

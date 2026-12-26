@@ -63,9 +63,9 @@ def test_remove_items_can_take_everything(conn, scenario):
 @pytest.mark.parametrize(
     "effect, player_id",
     [
-        (RemoveItems(item_id=CRYSTAL_SHARD, quantity=6), PLAYER),  # mehr als vorhanden
+        (RemoveItems(item_id=CRYSTAL_SHARD, quantity=6), PLAYER),  # more than there are
         (RemoveItems(item_id="unobtainium", quantity=1), PLAYER),  # nie besessen
-        (RemoveItems(item_id=CRYSTAL_SHARD, quantity=1), "ghost"),  # Spieler gibt es nicht
+        (RemoveItems(item_id=CRYSTAL_SHARD, quantity=1), "ghost"),  # there is no such player
     ],
 )
 def test_remove_items_that_are_not_there_is_an_error_and_changes_nothing(conn, scenario, effect, player_id):
@@ -134,11 +134,11 @@ def test_advance_time_for_an_unknown_campaign_is_an_error(conn, scenario):
         do(conn, AdvanceTime(minutes=1), campaign_id="ghost")
 
 
-# --- apply_effects im Ganzen ---
+# --- apply_effects as a whole ---
 
 
 def test_effects_are_applied_in_the_given_order(conn, scenario):
-    add_player(conn, "player-2")  # besitzt keine Splitter
+    add_player(conn, "player-2")  # owns no shards
     do(
         conn,
         AddItems(item_id=CRYSTAL_SHARD, quantity=5),
@@ -150,7 +150,7 @@ def test_effects_are_applied_in_the_given_order(conn, scenario):
     with pytest.raises(apply.ApplyError):
         do(
             conn,
-            RemoveItems(item_id=CRYSTAL_SHARD, quantity=5),  # noch nichts da
+            RemoveItems(item_id=CRYSTAL_SHARD, quantity=5),  # nothing there yet
             AddItems(item_id=CRYSTAL_SHARD, quantity=5),
             player_id="player-2",
         )
@@ -235,7 +235,7 @@ def test_record_turn_stores_an_accepted_result(conn, scenario):
     assert (row["status"], row["reject_code"], row["message"]) == ("accepted", None, None)
     assert (row["revision_before"], row["revision_after"]) == (0, 1)
     assert EFFECTS.validate_json(row["effects_json"]) == effects
-    assert row["created_at"]  # setzt die Datenbank
+    assert row["created_at"]  # sets the database
     assert_only_log_changed(before, dump_state(conn))
 
 
@@ -267,8 +267,8 @@ def test_create_player_stores_attributes_and_skills(conn):
     add_campaign(conn, CAMPAIGN)
     add_player(conn, PLAYER, attributes={"STR": 14, "CHA": 7}, skills={SKILL: 30, "SKILL-401": 15})
     attributes = db.player_attributes(conn, CAMPAIGN, PLAYER)
-    assert (attributes["STR"], attributes["GES"], attributes["CHA"]) == (14, 10, 7)  # nicht genannt: 10
-    assert skill_row(conn) == (30, 0, 0)  # gesetzte Startwerte zählen nicht als Aufstieg
+    assert (attributes["STR"], attributes["GES"], attributes["CHA"]) == (14, 10, 7)  # not named: 10
+    assert skill_row(conn) == (30, 0, 0)  # starting values that are set do not count as a raise
     assert skill_row(conn, "SKILL-401") == (15, 0, 0)
     assert skill_row(conn, "SKILL-201") is None
 
@@ -277,7 +277,7 @@ def test_create_player_stores_attributes_and_skills(conn):
     "kwargs",
     [
         {"attributes": {"XXX": 10}},
-        {"attributes": {"str": 10}},  # Schreibweise zählt
+        {"attributes": {"str": 10}},  # spelling counts
         {"attributes": {"STR); DROP TABLE player; --": 10}},
         {"skills": {"SKILL-999": 10}},
         {"skills": {"SKILL-501": 10}},
@@ -288,7 +288,7 @@ def test_create_player_refuses_unknown_names_before_touching_the_database(conn, 
     before = dump_state(conn)
     with pytest.raises(ValueError):
         apply.create_player(conn, CAMPAIGN, PLAYER, name="x", location_id="y", **kwargs)
-    assert dump_state(conn) == before  # auch die Tabelle `player` ist unversehrt
+    assert dump_state(conn) == before  # the table `player` is intact too
 
 
 # --- Probe: OpenRoll, ClearOpenRoll ---
@@ -319,7 +319,7 @@ def test_clear_open_roll_removes_it_and_needs_one(conn, roll_scenario):
 
     do(conn, an_open_roll())
     with pytest.raises(apply.ApplyError):
-        do(conn, ClearOpenRoll(), player_id="player-2")  # die Probe gehört dem anderen
+        do(conn, ClearOpenRoll(), player_id="player-2")  # the roll belongs to the other one
     assert open_roll_row(conn) is not None
 
     do(conn, ClearOpenRoll())
@@ -340,8 +340,8 @@ def test_adjust_skill_creates_the_row_and_accumulates(conn, roll_scenario):
 @pytest.mark.parametrize(
     "effect",
     [
-        AdjustSkill(skill_id="SKILL-201", points=0, ticks=-1),  # neue Zeile mit negativen Ticks
-        AdjustSkill(skill_id=SKILL, points=71, ticks=0),  # über 100
+        AdjustSkill(skill_id="SKILL-201", points=0, ticks=-1),  # a new row with negative ticks
+        AdjustSkill(skill_id=SKILL, points=71, ticks=0),  # above 100
         AdjustSkill(skill_id=SKILL, points=0, ticks=-1),  # unter 0 Ticks
     ],
 )
@@ -384,7 +384,7 @@ def test_record_turn_stores_a_check_and_the_awaiting_status(conn, roll_scenario)
     assert (row["status"], row["check_json"]) == ("awaiting_roll", None)
 
 
-# --- Ort und Szene: EnterLocation, MarkSkillScene ---
+# --- place and scene: EnterLocation, MarkSkillScene ---
 
 
 def arrived_at(conn, player_id=PLAYER) -> int:
@@ -405,7 +405,7 @@ def test_enter_location_sets_place_and_arrival(conn, roll_scenario):
     add_player(conn, "player-2")
     do(conn, EnterLocation(location_id="tavern", arrived_at=95))
     assert (location(conn), arrived_at(conn)) == ("tavern", 95)
-    assert (location(conn, "player-2"), arrived_at(conn, "player-2")) == (GUILD_HALL, 0)  # unberührt
+    assert (location(conn, "player-2"), arrived_at(conn, "player-2")) == (GUILD_HALL, 0)  # untouched
     with pytest.raises(apply.ApplyError):
         do(conn, EnterLocation(location_id="tavern", arrived_at=1), player_id="ghost")
 
@@ -418,10 +418,10 @@ def test_new_players_arrive_at_the_current_game_time(conn):
 
 
 def test_mark_skill_scene_updates_or_creates_the_row(conn, roll_scenario):
-    assert ticked_scene(conn) is None  # Startwert ohne Szene
+    assert ticked_scene(conn) is None  # starting value without a scene
     do(conn, MarkSkillScene(skill_id=SKILL, scene=480))
     assert ticked_scene(conn) == 480
-    assert skill_row(conn) == (30, 0, 0)  # Wert, Ticks und Aufstiege unberührt
+    assert skill_row(conn) == (30, 0, 0)  # value, ticks and raises untouched
     do(conn, MarkSkillScene(skill_id="SKILL-201", scene=5))
     assert (ticked_scene(conn, "SKILL-201"), skill_row(conn, "SKILL-201")) == (5, (0, 0, 0))
 
@@ -431,7 +431,7 @@ def test_mark_skill_scene_for_an_unknown_player_fails(conn, roll_scenario):
         do(conn, MarkSkillScene(skill_id=SKILL, scene=0), player_id="ghost")
 
 
-# --- Kampagne aus dem Inhalt ---
+# --- campaign from the content ---
 
 
 def test_create_campaign_from_content_sets_up_the_test_figure(conn):
@@ -454,7 +454,7 @@ def test_create_campaign_from_content_is_all_or_nothing(conn):
     apply.create_campaign_from_content(conn, "neu", CONTENT)
     before = dump_state(conn)
     with pytest.raises(sqlite3.IntegrityError):
-        apply.create_campaign_from_content(conn, "neu", CONTENT)  # gibt es schon
+        apply.create_campaign_from_content(conn, "neu", CONTENT)  # exists already
     assert dump_state(conn) == before
     assert not conn.in_transaction
 

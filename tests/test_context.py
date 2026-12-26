@@ -1,7 +1,7 @@
-"""Schritt 1j: Kontextbauer und Nachschlagen (Entscheidungen 137 bis 144). Die Nummern folgen dem README.
+"""Step 1j: context builder and looking things up (decisions 137 to 144). The numbers follow the README.
 
-Testdaten: Sturmhagen zeigt auf das Testdorf des Test-Wikis (Region Testland, Landschaft Moor). Dort kommen
-Sumpfkraut, Wolf und Dorfkatze vor; Sumpfkraut hat Wissensstufen, das Testdorf eine versteckte (Wahrnehmung).
+Test data: Sturmhagen points to the test village of the test wiki (region Testland, landscape moor). There
+bogweed, wolf and village cat occur; bogweed has levels of knowledge, the test village a hidden one (perception).
 """
 
 import json
@@ -93,7 +93,7 @@ def test_1_same_state_same_context_in_fixed_order(conn, scene, test_wiki):
 
 
 def test_1_wealth_and_rule_of_the_place_are_in_the_state(conn, scene, tmp_path):
-    """Entscheidung 203: Wohlstand und Herrschaft aus der Seite des Orts; das Zunfthaus nimmt die von Sturmhagen."""
+    """Decision 203: wealth and rule from the place's page; the guild hall takes Sturmhagen's."""
     write_wiki(tmp_path / "w", TEST_WIKI)
     rendered = build(conn, wiki.load(tmp_path / "w")).render()
     assert rendered.startswith("# State\nPlace: Zunfthaus · Wealth: arm · Ruled by: Testmacht · Day 1, 08:00")
@@ -123,7 +123,7 @@ def test_2_a_page_that_does_not_fit_whole_comes_as_one_sentence(conn, scene, tes
     chronicle = next(item for item in roomy.items if item.key == "lange-chronik")
     assert chronicle.level == "full"
 
-    tight = build(conn, test_wiki, player_input="Erzähl die Lange Chronik.")  # über 2000 Tokens lang
+    tight = build(conn, test_wiki, player_input="Erzähl die Lange Chronik.")  # more than 2000 tokens long
     chronicle = next(item for item in tight.items if item.key == "lange-chronik")
     assert (chronicle.level, chronicle.text) == (
         "summary", "Lange Chronik: Die Geschichte des Testlands in vielen Kapiteln."
@@ -141,7 +141,7 @@ def test_2_the_manifest_is_stored_with_the_turn(conn, scene, test_wiki):
     assert stored["dropped"] and stored["tokens"] <= 30
 
 
-# --- 3: Zustand, NPCs, Gepäck und Genanntes lösen aus ---
+# --- 3: state, NPCs, pack and what is named bring pages in ---
 
 
 def test_3_npcs_facts_and_items_come_in(conn, scene, test_wiki):
@@ -159,7 +159,7 @@ def test_3_npcs_facts_and_items_come_in(conn, scene, test_wiki):
 
 def test_3_an_alias_in_the_input_counts_like_the_title(conn, scene, test_wiki):
     built = build(conn, test_wiki, player_input="Was ist im Schlammnest los?")
-    assert ("ort", "testdorf", "full") in keys(built)  # schon Ort; nicht doppelt
+    assert ("ort", "testdorf", "full") in keys(built)  # is the place already; not twice
     assert [item.key for item in built.items].count("testdorf") == 1
 
     elsewhere = build(conn, test_wiki, player_input="Erzähl vom Graf Kuno von Testhausen")
@@ -167,7 +167,7 @@ def test_3_an_alias_in_the_input_counts_like_the_title(conn, scene, test_wiki):
 
 
 def test_3_words_only_count_whole(conn, scene, test_wiki):
-    built = build(conn, test_wiki, player_input="Die Wolfsmilch blüht.")  # „Wolf“ nur als Wortteil
+    built = build(conn, test_wiki, player_input="Die Wolfsmilch blüht.")  # “Wolf” only as a part of a word
     assert ("genannt", "wolf", "full") not in keys(built)
 
 
@@ -201,10 +201,10 @@ def test_5_a_long_page_never_comes_whole(test_wiki):
 
 @pytest.mark.parametrize("query", ['" OR 1', "NEAR(a b)", "title:x", "*", '"""', "AND OR NOT"])
 def test_5_search_syntax_in_the_input_is_never_a_command(test_wiki, query):
-    search.FullTextRetriever(test_wiki).search(query)  # kein Fehler, kein Befehl
+    search.FullTextRetriever(test_wiki).search(query)  # no error, no command
 
 
-# --- 6: Was die Figur nicht weiß, steht nie im Kontext ---
+# --- 6: what the character does not know never stands in the context ---
 
 
 def test_6_unknown_stages_are_never_in_context_or_search(conn, scene, test_wiki):
@@ -214,7 +214,7 @@ def test_6_unknown_stages_are_never_in_context_or_search(conn, scene, test_wiki)
     assert SECRET not in rendered
     assert "Naturkunde extrem." not in rendered
     assert all(SECRET not in hit.text for hit in hits)
-    assert "Naturkunde leicht." in rendered  # ohne Wurf sichtbar (10 + Bonus 0)
+    assert "Naturkunde leicht." in rendered  # visible without a roll (10 + bonus 0)
 
 
 def test_6_learned_stages_come_in(conn, scene, test_wiki):
@@ -235,10 +235,10 @@ def test_7_only_allowed_actions_are_offered(conn, scene, test_wiki):
     assert {"talk", "contest"} <= set(build(conn, test_wiki).actions)
 
     play(conn, test_wiki, "e1", 1, Examine(page_id="testdorf"))
-    assert build(conn, test_wiki).actions == ("narrate",)  # Probe offen: der Spieler würfelt
+    assert build(conn, test_wiki).actions == ("narrate",)  # roll open: the player rolls
 
 
-# --- Suchqualität im echten Welt-Wiki (Maßstab für eine spätere Vektorsuche, Entscheidung 144) ---
+# --- quality of the search in the real world wiki (a measure for a later vector search, decision 144) ---
 
 QUESTIONS = json.loads((Path(__file__).parent / "data" / "suchfragen.json").read_text(encoding="utf-8"))
 

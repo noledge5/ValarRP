@@ -1,8 +1,8 @@
-"""Kontextbauer (Schritt 1j, Entscheidungen 137 bis 144): was das Modell in einem Zug über die Welt bekommt.
+"""Context builder (step 1j, decisions 137 to 144): what the model gets to know of the world in a turn.
 
-Klein genug für kleine Modelle: ein fester Zustandsblock, dazu Weltwissen in fester Rangfolge bis zu einem
-Budget. Gleicher Spielstand und gleiche Eingabe ergeben denselben Kontext. Wissensstufen, die die Figur nicht
-kennt, stehen nie darin. Der Kontextbauer liest nur.
+Small enough for small models: a fixed block of state, and world knowledge in a fixed order of rank up to a
+budget. The same save and the same input give the same context. Levels of knowledge the character does not
+have never stand in it. The context builder only reads.
 """
 
 import json
@@ -21,10 +21,10 @@ from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
 from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
 
-WORLD_BUDGET = 2000  # Tokens für Weltwissen je Zug (Entscheidung 138, Vorschlag)
-MAX_OCCURRING = 6  # Dinge am Ort, häufige zuerst
-MAX_FACTS = 8  # Notizen sind das Gedächtnis der Geschichte (Entscheidung 158)
-SUMMARY_CHARS = 240  # Ersatz, wenn eine Seite keine `description` hat
+WORLD_BUDGET = 2000  # tokens for world knowledge per turn (decision 138, proposal)
+MAX_OCCURRING = 6  # things at the place, common ones first
+MAX_FACTS = 8  # notes are the memory of the story (decision 158)
+SUMMARY_CHARS = 240  # stands in when a page has no `description`
 # Hidden threads (decision 262): one scene in HINT_EVERY may show a trace unasked; the truth after TRUTH_AFTER traces;
 # public events are talked about for RECENT_DAYS days.
 HINT_EVERY = 5
@@ -37,7 +37,7 @@ CROWD = 5  # more people here than this: a thread's person counts only when name
 
 Level = Literal["full", "summary"]
 
-# Die Reihenfolge, in der Aktionen angeboten werden (Entscheidung 142).
+# The order in which actions are offered (decision 142).
 ACTION_ORDER = (
     "narrate",
     "move",
@@ -58,16 +58,16 @@ ACTION_ORDER = (
 
 
 def estimate_tokens(text: str) -> int:
-    """Grobe Schätzung ohne Tokenizer: vier Zeichen je Token, aufgerundet. Genügt für das Budget."""
+    """A rough estimate without a tokenizer: four characters per token, rounded up. Good enough for the budget."""
     return math.ceil(len(text) / 4)
 
 
 @dataclass(frozen=True)
 class Item:
-    """Ein Eintrag Weltwissen im Kontext."""
+    """An entry of world knowledge in the context."""
 
     section: str  # ort, figur, leute, notizen, genannt, gepaeck, vorkommen, verweis
-    key: str  # Seiten-ID, oder figur, npc:ID bzw. fakt:N
+    key: str  # page ID, or figur, npc:ID or fakt:N
     level: Level
     text: str
 
@@ -78,9 +78,9 @@ class Item:
 
 @dataclass(frozen=True)
 class TurnContext:
-    state: str  # Zustand der Figur, immer dabei, zählt nicht zum Budget
+    state: str  # the character's state, always there, does not count against the budget
     items: tuple[Item, ...]
-    dropped: tuple[tuple[str, str], ...]  # (Schlüssel, Grund)
+    dropped: tuple[tuple[str, str], ...]  # (key, reason)
     actions: tuple[str, ...]
     budget: int
 
@@ -89,7 +89,7 @@ class TurnContext:
         return sum(item.tokens for item in self.items)
 
     def manifest(self) -> dict:
-        """Was ins Modell ging, für den Spielzug (Entscheidung 143)."""
+        """What went into the model, for the turn (decision 143)."""
         return {
             "pages": [[item.key, item.level] for item in self.items],
             "dropped": [list(entry) for entry in self.dropped],
@@ -135,7 +135,7 @@ def build_context(
     narration: str = "",
     budget: int = WORLD_BUDGET,
 ) -> TurnContext:
-    """Baut den Kontext eines Zugs. `player_input` und `narration` (die letzte Erzählung) lösen genannte Seiten aus."""
+    """Builds the context of a turn. `player_input` and `narration` (the last one) bring in the pages they name."""
     content = places.grown(conn, campaign_id, content)  # decision 289
     world = campaign_wiki(conn, campaign_id, wiki or default_wiki())
     status = queries.status(conn, campaign_id=campaign_id, player_id=player_id, content=content)
@@ -146,7 +146,7 @@ def build_context(
     ).fetchone()
 
     def known(page: Page) -> list[str]:
-        return queries.known_texts(conn, campaign_id, player, page)  # nur gelernte oder ohne Wurf sichtbare Stufen
+        return queries.known_texts(conn, campaign_id, player, page)  # only levels that are learned or visible without a roll
 
     candidates: list[tuple[str, str, list[tuple[Level, str]]]] = []
 
@@ -159,12 +159,12 @@ def build_context(
                                                                               f" {location.description}")]))
     elif location is not None:
         candidates.append(("ort", f"place:{location.location_id}", [("full", f"{location.name}: {location.description}")]))
-    # 1. Ort: die Seite des Orts ganz, mit dem, was die Figur über ihn weiß.
+    # 1. Place: its whole page, with what the character knows about it.
     place = _place_page(world, content, seen.location_id)
     if place is not None:
         candidates.append(("ort", place.page_id, _levels(place, known(place), full=True)))
 
-    # Hintergrund und persönlicher Gegenstand der Figur (weicher Zustand aus der Erschaffung, Entscheidung 151).
+    # The character's background and personal thing (soft state from creation, decision 151).
     family = content.families.get(status.family)  # decision 280
     if status.background or status.keepsake or family or status.gender:
         parts = [f"The character is a {status.gender}."] if status.gender else []  # decision 293
@@ -173,7 +173,7 @@ def build_context(
         parts += [f"Keepsake: {status.keepsake}"] if status.keepsake else []
         candidates.append(("figur", "figur", [("full", " ".join(parts))]))
 
-    # Orts-Gedächtnis: was Ergebnisse hier verändert haben, als Wahrheit (Entscheidung 198).
+    # Place memory: what outcomes changed here, as truth (decision 198).
     if seen.place_memory:
         candidates.append(("geschehen", "ort-gedaechtnis", [("full", " ".join(seen.place_memory))]))
     # decision 289: lore the story set down about this place, the written place it is off, or the people here
@@ -211,7 +211,7 @@ def build_context(
     circles = {row[0]: row[1] for row in conn.execute("SELECT npc_id, circle FROM npc WHERE campaign_id = ?",
                                                       (campaign_id,))}
 
-    # 2. Anwesende NPCs, mit dem Satz ihrer Vorlage, was sie wollen und fürchten, Haltung und Gedächtnis (197).
+    # 2. NPCs present, with their template's sentence, what they want and fear, attitude and memory (197).
     present = {npc.npc_id: npc for npc in seen.npcs}
     cast = {member.npc_id: member for member in content.cast}
     # In a crowd (a meal, a lesson) only those the player or the last narration names bring their thread (262).
@@ -227,7 +227,7 @@ def build_context(
         soul = "".join(f" {label}: {text}" for label, text in (("Wants", npc.wants), ("Fears", npc.fears)) if text)
         bond = f" Attitude toward the character: {rules.ATTITUDE_NAMES[npc.attitude]}."
         past = f" So far between them: {' '.join(npc.memories)}" if npc.memories else ""
-        # Gemessen: Stand der Inhalt hier, gestand der NPC schon auf bloßes Drängen (Entscheidung 239).
+        # Measured: with the content here, the NPC confessed to mere urging (decision 239).
         if any(note.text == npc.secret for note in notes):
             secret = f" Secret the character knows: {npc.secret}"
         elif npc.secret:
@@ -300,7 +300,7 @@ def build_context(
     if parts:
         candidates.append(("schule", "schule", [("full", "; ".join(parts))]))
 
-    # 3. Notizen: zuerst die zum Ort, zu anwesenden NPCs und zu Genanntem, dann die neuesten.
+    # 3. Notes: first those on the place, on NPCs present and on what is named, then the newest.
     mentioned = _mentioned(world, f"{player_input}\n{narration}")
     relevant_keys = {place.page_id if place else None, *present, *(p.page_id for p in mentioned)}
     ordered = sorted(
@@ -312,21 +312,21 @@ def build_context(
         source = f" (from {present[note.source_npc_id].name})" if note.source_npc_id in present else ""
         candidates.append(("notizen", f"fakt:{index + 1}", [("summary", f"{kind}: {note.text}{source}")]))
 
-    # 4. Genannte Seiten: ganz, wenn Platz ist.
+    # 4. Pages named: whole, if there is room.
     for page in mentioned:
         candidates.append(("genannt", page.page_id, _levels(page, known(page), full=True)))
 
-    # 5. Gepäck mit eigener Seite.
+    # 5. Things in the pack with a page of their own.
     for item_id in status.inventory:
         if (item_page := world.pages.get(content.page_id(item_id))) is not None:
             candidates.append(("gepaeck", item_page.page_id, _levels(item_page, known(item_page))))
 
-    # 6. Was am Ort vorkommt: häufige zuerst, höchstens einige.
+    # 6. What occurs at the place: common ones first, a few at most.
     for thing in seen.things[:MAX_OCCURRING]:
         page = world.pages[thing.page_id]
         candidates.append(("vorkommen", page.page_id, _levels(page, thing.known)))
 
-    # 7. Verweise eine Stufe weit, vom Ort und von genannten Seiten.
+    # 7. Links one step far, from the place and from pages named.
     for source in ([place] if place else []) + mentioned:
         for page_id in linked_pages(source, world):
             candidates.append(("verweis", page_id, _levels(world.pages[page_id], known(world.pages[page_id]))))
@@ -494,7 +494,7 @@ def deeds_seen(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> di
 
 
 def _levels(page: Page, known: list[str], *, full: bool = False) -> list[tuple[Level, str]]:
-    """Die möglichen Stufen eines Eintrags, die ausführlichste zuerst. Gewusstes hängt immer an."""
+    """The possible levels of an entry, the most detailed first. What is known always comes along."""
     knowledge = "".join(f" The character knows: {text}" for text in known)
     levels: list[tuple[Level, str]] = []
     if full:
@@ -504,7 +504,7 @@ def _levels(page: Page, known: list[str], *, full: bool = False) -> list[tuple[L
 
 
 def _mentioned(world: Wiki, text: str) -> list[Page]:
-    """Seiten, deren Titel, ID oder Alias als ganzes Wort im Text steht, in der Reihenfolge ihres Vorkommens."""
+    """Pages whose title, ID or alias stands in the text as a whole word, in the order they appear."""
     if not text.strip():
         return []
     lowered = text.casefold()
@@ -562,7 +562,7 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
 
 
 def _state(status: queries.StatusResult, seen: queries.LookResult, content: Content = CONTENT) -> str:
-    """Der Zustand der Figur als kurzer, fester Block (Entscheidung 141)."""
+    """The character's state as a short, fixed block (decision 141)."""
     c = status.condition
     hunger = "" if rules.MEALS_PROVIDED else f" · Hunger: {c.hunger_name}"
     lines = [
@@ -614,7 +614,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
 
 
 def _actions(status: queries.StatusResult, seen: queries.LookResult) -> tuple[str, ...]:
-    """Nur was gerade erlaubt ist (Entscheidung 142). Bei offener Probe würfelt der Spieler; das Modell erzählt."""
+    """Only what is allowed now (decision 142). While a roll is open the player rolls; the model narrates."""
     if status.open_roll:
         return ("narrate",)
     allowed = {"narrate", "attempt", "record_fact", "sleep", "meet_npc", "create_page"}

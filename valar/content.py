@@ -15,7 +15,7 @@ from valar.models import RouteKind
 from valar.rules import MINUTES_PER_DAY, Point
 from valar.setting import SETTING
 
-# Koordinaten in Metern liegen in diesem Rahmen um den Nullpunkt der Karte (Entscheidung 75).
+# Coordinates in metres lie within this frame around the map's origin (decision 75).
 MAP_LIMIT = 1_000_000
 Coordinate = Annotated[int, Field(ge=-MAP_LIMIT, le=MAP_LIMIT)]
 
@@ -31,7 +31,7 @@ VILLAGE = "village"
 
 
 class QuestDef(BaseModel):
-    """Auftrag zum Abgeben von Gegenständen. Die Belohnung kommt von hier, nie aus der Aktion."""
+    """A quest to hand in items. The reward comes from here, never from the action."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -128,11 +128,11 @@ class PatrolDef(BaseModel):
 
 
 class LocationDef(BaseModel):
-    """Ein Ort mit seinem Punkt auf der Karte (x nach Osten, y nach Norden, in Metern).
+    """A place with its point on the map (x to the east, y to the north, in metres).
 
-    Ein Unterort nennt seinen Ort als `parent_id` (Entscheidung 11) und hat einen eigenen Punkt.
-    `wiki` nennt die Seite im Welt-Wiki, aus der Region und Landschaft kommen (Entscheidung 93);
-    ohne sie gilt die Seite des Oberorts.
+    A place within another names it as `parent_id` (decision 11) and has a point of its own.
+    `wiki` names the page in the world wiki that region and landscape come from (decision 93);
+    without it the parent's page counts.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -143,7 +143,7 @@ class LocationDef(BaseModel):
     x: Coordinate
     y: Coordinate
     parent_id: str | None = None
-    indoors: bool = False  # drinnen wächst und lebt nichts zum Sammeln (Entscheidung 216)
+    indoors: bool = False  # indoors nothing grows or lives that could be gathered (decision 216)
     wiki: str | None = None
     lock: LockDef | None = None  # decision 256
     grown: bool = False  # imagined in play, off its written place `parent_id` (decision 289, places.py)
@@ -172,10 +172,10 @@ class MapDef(BaseModel):
 
 
 class Route(BaseModel):
-    """Verbindung zwischen zwei Orten, in beide Richtungen gleich lang (Entscheidungen 55 und 76).
+    """A connection between two places, equally long both ways (decisions 55 and 76).
 
-    Der Weg führt von `a` über die Zwischenpunkte nach `b`. Die Reisezeit rechnet der Code aus
-    Länge und Wegart; `minutes` setzt sie fest, wo die Rechnung nicht passt (Fähre, Pass).
+    The way leads from `a` over the points between to `b`. The code works out the travel time from
+    length and kind of way; `minutes` sets it where the sum does not fit (ferry, pass).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -191,7 +191,7 @@ class Route(BaseModel):
 
 
 class PlayerTemplate(BaseModel):
-    """Feste Testfigur für eine neue Kampagne (Schritt 1d), bis es die Charaktererschaffung gibt (1i)."""
+    """A fixed test character for a new campaign (step 1d), beside character creation (1i)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -206,8 +206,8 @@ class PlayerTemplate(BaseModel):
 
 
 class StartKit(BaseModel):
-    """Startausrüstung zur Wahl bei der Charaktererschaffung (Entscheidung 33): Geld und Gegenstände.
-    Bis es eine Preisliste gibt, ist das eine Testliste im Inhalt."""
+    """Starting kit to choose at character creation (decision 33): money and items.
+    Until there is a price list, this is a test list in the content."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -215,7 +215,7 @@ class StartKit(BaseModel):
     name: str = Field(min_length=1)
     money_pennies: int = Field(ge=0)
     items: dict[str, Annotated[int, Field(gt=0)]] = {}
-    description: str = ""  # ein Satz für die Auswahl bei der Erschaffung
+    description: str = ""  # one sentence for the choice at creation
 
 
 ClockTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
@@ -336,19 +336,19 @@ class Content(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     quests: dict[str, QuestDef]
-    # Dauer jeder Aktion in Spielminuten; der Code legt sie fest, nicht das Modell.
+    # Duration of every action in game minutes; the code sets it, not the model.
     action_minutes: dict[str, int]
     locations: dict[str, LocationDef]
     routes: tuple[Route, ...]
-    # Uhrzeit bei Spielminute 0, in Minuten nach Mitternacht (Entscheidung 57).
+    # Time of day at game minute 0, in minutes after midnight (decision 57).
     start_minute_of_day: int = Field(ge=0, lt=MINUTES_PER_DAY)
     start_player: PlayerTemplate
-    # Charaktererschaffung (1i): Startort neuer Figuren und die Ausrüstung zur Wahl.
+    # Character creation (1i): where new characters start and the kits to choose from.
     start_location_id: str | None = None
     start_kits: dict[str, StartKit] = {}
-    # Anzeigenamen für IDs ohne Wiki-Seite (Testgegenstände, Aufträge); die IDs bleiben für alte Spielstände.
+    # Display names for IDs without a wiki page (test items, quests); the IDs stay for old saves.
     titles: dict[str, str] = {}
-    # Wiki-Seite zu einer ID, die keine gültige Seiten-ID ist (Entscheidung 95), z. B. wegen Unterstrich.
+    # Wiki page for an ID that is no valid page ID (decision 95), e.g. because of an underscore.
     pages: dict[str, str] = {}
     # The academy (decision 254): Circles, the written cast, the calendar. Empty in settings without a school.
     circles: dict[str, CircleDef] = {}
@@ -371,7 +371,7 @@ class Content(BaseModel):
     maps: tuple[MapDef, ...] = ()  # decision 345: painted maps, smallest first
 
     def page_id(self, item_id: str) -> str:
-        """Seiten-ID, unter der das Wiki eine ID des Inhalts beschreibt."""
+        """The page ID under which the wiki describes an ID of the content."""
         return self.pages.get(item_id, item_id)
 
     @model_validator(mode="after")
@@ -499,26 +499,26 @@ class Content(BaseModel):
             raise ValueError("weekdays: seven names or none")
 
     def route_points(self, route: Route) -> list[Point]:
-        """Der Weg als Linienzug: Punkt von `a`, Zwischenpunkte, Punkt von `b`."""
+        """The way as a line: point of `a`, points between, point of `b`."""
         return [self.locations[route.a].point, *route.waypoints, self.locations[route.b].point]
 
     def route_length(self, route: Route) -> int:
-        """Weglänge in Metern."""
+        """Length of the way in metres."""
         return rules.path_length(self.route_points(route))
 
     def route_time(self, route: Route) -> int:
-        """Reisezeit in Spielminuten: fest gesetzt oder aus Länge und Wegart gerechnet."""
+        """Travel time in game minutes: set, or worked out from length and kind of way."""
         if route.minutes is not None:
             return route.minutes
         return rules.travel_minutes(self.route_length(route), route.kind)
 
     def route_between(self, origin: str, destination: str) -> Route | None:
-        """Die direkte Verbindung zweier Orte, oder None."""
+        """The direct connection of two places, or None."""
         pair = frozenset((origin, destination))
         return next((r for r in self.routes if frozenset((r.a, r.b)) == pair), None)
 
     def route_minutes(self, origin: str, destination: str) -> int | None:
-        """Reisezeit zwischen zwei Orten, oder None, wenn sie nicht verbunden sind."""
+        """Travel time between two places, or None if they are not connected."""
         route = self.route_between(origin, destination)
         return None if route is None else self.route_time(route)
 
@@ -597,7 +597,7 @@ class Content(BaseModel):
         return location_id
 
     def exits(self, origin: str) -> list[tuple[str, int]]:
-        """Alle von `origin` aus erreichbaren Orte mit Reisezeit, in der Reihenfolge des Inhalts."""
+        """All places that can be reached from `origin`, with travel time, in the order of the content."""
         result = []
         for route in self.routes:
             if origin == route.a:

@@ -1,6 +1,6 @@
-"""Schritt 1c2: ein Koordinatensystem für alles, Reisezeit aus der Karte, Karte als GeoJSON.
+"""Step 1c2: one system of coordinates for everything, travel time from the map, the map as GeoJSON.
 
-Ausgangslage wie in 1c: die Figur im Zunfthaus, Testgebiet nach Entscheidung 74 mit Punkten in Metern.
+Starting position as in 1c: the character in the guild hall, test area by decision 74 with points in metres.
 """
 
 import json
@@ -21,17 +21,17 @@ def content_with_routes(*routes: Route) -> Content:
     return Content(**(dict(CONTENT) | {"routes": (*keep, *routes)}))
 
 
-# --- 1: Jeder Ort hat einen Punkt ---
+# --- 1: every place has a point ---
 
 
 def test_1_every_location_has_its_own_point():
     points = {location_id: location.point for location_id, location in CONTENT.locations.items()}
     assert points[BOOMTOWN] == (20_000, 20_000)
-    assert points[GUILD_HALL] != points[BOOMTOWN]  # auch ein Unterort hat einen eigenen Punkt
+    assert points[GUILD_HALL] != points[BOOMTOWN]  # a place within another has a point of its own too
     assert len(set(points.values())) == len(points)
 
 
-# --- 2: Reisezeit aus Weglänge und Wegart ---
+# --- 2: travel time from length and kind of way ---
 
 
 def test_2_travel_time_comes_from_length_and_kind(conn, roll_scenario):
@@ -55,7 +55,7 @@ def test_2b_the_kind_of_way_sets_the_pace(conn, roll_scenario, kind, minutes):
     assert result.effects[0] == AdvanceTime(minutes=minutes)
 
 
-# --- 3: Feste Reisezeit überschreibt die Rechnung ---
+# --- 3: a set travel time overrides the sum ---
 
 
 def test_3_fixed_minutes_override_the_calculation(conn, roll_scenario):
@@ -71,7 +71,7 @@ def test_3_fixed_minutes_override_the_calculation(conn, roll_scenario):
 
 
 def test_4_waypoints_make_the_way_longer(conn, roll_scenario):
-    # Umweg über (20 000, 26 000): 6 000 m nach Norden, dann 4 500 m nach Osten.
+    # A detour over (20,000, 26,000): 6,000 m to the north, then 4,500 m to the east.
     content = content_with_routes(Route(a=BOOMTOWN, b=CRYSTAL_FIELD, waypoints=((20_000, 26_000),)))
     route = content.route_between(BOOMTOWN, CRYSTAL_FIELD)
     assert content.route_length(route) == 10_500
@@ -79,10 +79,10 @@ def test_4_waypoints_make_the_way_longer(conn, roll_scenario):
 
     result = move(conn, "req-b", 1, destination_id=CRYSTAL_FIELD, content=content)
 
-    assert result.effects[0] == AdvanceTime(minutes=126)  # 10,5 km bei 5 km/h
+    assert result.effects[0] == AdvanceTime(minutes=126)  # 10.5 km at 5 km/h
 
 
-# --- 5: Umsehen zeigt Richtung und Entfernung ---
+# --- 5: looking around shows direction and distance ---
 
 
 def test_5_look_shows_direction_and_distance_without_a_turn(conn, roll_scenario):
@@ -101,11 +101,11 @@ def test_5_look_shows_direction_and_distance_without_a_turn(conn, roll_scenario)
     ]
 
 
-# --- 6: Karte als GeoJSON, hin und zurück ---
+# --- 6: the map as GeoJSON, there and back ---
 
 
 def test_6_geojson_round_trip_keeps_the_content():
-    data = json.loads(json.dumps(geo.to_geojson()))  # wie aus einer Datei
+    data = json.loads(json.dumps(geo.to_geojson()))  # as from a file
     assert geo.from_geojson(data) == CONTENT
     kinds = [f["geometry"]["type"] for f in data["features"]]
     assert kinds.count("Point") == len(CONTENT.locations)
@@ -116,7 +116,7 @@ def test_6b_a_moved_location_changes_the_travel_time():
     data = geo.to_geojson()
     for feature in data["features"]:
         if feature["properties"].get("location_id") == CRYSTAL_FIELD:
-            feature["geometry"]["coordinates"] = geo.to_lonlat(20_000, 30_000)  # 10 km nördlich
+            feature["geometry"]["coordinates"] = geo.to_lonlat(20_000, 30_000)  # 10 km to the north
 
     updated = geo.from_geojson(data)
 
@@ -142,7 +142,7 @@ def test_6c_invalid_map_data_is_refused(change):
         geo.from_geojson(data)
 
 
-# --- 7: Die Karte im Repo ist aktuell ---
+# --- 7: the map in the repo is current ---
 
 
 def test_7_docs_map_matches_the_content():

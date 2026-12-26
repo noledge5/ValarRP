@@ -33,8 +33,8 @@ def test_action_accepts_only_the_quest_id():
 @pytest.mark.parametrize(
     "data",
     [
-        {"quest_id": "q1", "reward_pennies": 1000},  # Belohnungen kommen nie aus der Aktion
-        {"quest_id": "q1", "quantity": 1},  # Mengen auch nicht
+        {"quest_id": "q1", "reward_pennies": 1000},  # rewards never come from the action
+        {"quest_id": "q1", "quantity": 1},  # quantities neither
         {"quest_id": "q1", "type": "add_money"},
         {"quest_id": ""},
         {"quest_id": 5},
@@ -110,7 +110,7 @@ def test_effects_survive_a_json_round_trip():
             minutes=60, scene=0,
         ),
         ClearOpenRoll(),
-        AdjustSkill(skill_id="SKILL-101", points=1, ticks=-2),  # Ticks dürfen negativ sein
+        AdjustSkill(skill_id="SKILL-101", points=1, ticks=-2),  # ticks may be negative
         MarkSkillScene(skill_id="SKILL-101", scene=480),
         GrantAttributePoints(points=1),
         EnterLocation(location_id="x", arrived_at=90),
@@ -145,11 +145,11 @@ def test_attempt_carries_only_skill_difficulty_duration_and_reason():
 @pytest.mark.parametrize(
     "extra",
     [
-        {"dc": 5},  # den SG legt der Code fest, nie das Modell (Entscheidung 10)
+        {"dc": 5},  # the code sets the DC, never the model (decision 10)
         {"bonus": 20},
         {"ticks": 8},
-        {"minutes": 1},  # die Minuten legt der Code fest (Entscheidung 59)
-        {"scene": 0},  # die Szene bestimmt der Code (Entscheidung 53)
+        {"minutes": 1},  # the code sets the minutes (decision 59)
+        {"scene": 0},  # the code decides the scene (decision 53)
         {"new_scene": True},
     ],
 )
@@ -223,8 +223,8 @@ def test_move_carries_only_the_destination():
     [
         {"destination_id": ""},
         {},
-        {"destination_id": "tavern", "minutes": 1},  # die Reisezeit steht im Inhalt
-        {"destination_id": "tavern", "new_scene": False},  # die Szene bestimmt der Code
+        {"destination_id": "tavern", "minutes": 1},  # the travel time stands in the content
+        {"destination_id": "tavern", "new_scene": False},  # the code decides the scene
         {"destination_id": "tavern", "player_id": "other"},
     ],
 )

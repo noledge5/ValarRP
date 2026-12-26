@@ -8,7 +8,7 @@ from valar.turns import submit_turn
 
 CAMPAIGN = "campaign-1"
 PLAYER = "player-1"
-START_MONEY = 30  # Pfennig, bewusst nicht 0: die Belohnung wird addiert, nicht gesetzt
+START_MONEY = 30  # Pfennig, not 0 on purpose: the reward is added, not set
 SKILL = "SKILL-101"  # Klingenwaffen, Leit-Attribute STR / GES
 REASON = "Der Schürfer schlägt sich zum Ausgang durch"
 
@@ -45,7 +45,7 @@ def location(conn: sqlite3.Connection, player_id: str = PLAYER) -> str:
 
 
 def set_game_minutes(conn: sqlite3.Connection, minutes: int, campaign_id: str = CAMPAIGN) -> None:
-    """Stellt die Uhr von außen (Testaufbau), ohne Spielzug."""
+    """Sets the clock from outside (test set-up), without a turn."""
     conn.execute("UPDATE campaign SET game_minutes = ? WHERE campaign_id = ?", (minutes, campaign_id))
 
 
@@ -64,7 +64,7 @@ def last_turn(conn: sqlite3.Connection) -> sqlite3.Row:
 
 
 def submit(conn: sqlite3.Connection, request_id: str, expected_revision: int, **overrides):
-    """Reicht die Abgabe des Standard-Spielers ein; `overrides` ersetzen einzelne Argumente."""
+    """Submits the default player's hand-in; `overrides` replace single arguments."""
     request = {
         "campaign_id": CAMPAIGN,
         "player_id": PLAYER,
@@ -108,7 +108,7 @@ def roll(conn: sqlite3.Connection, request_id: str, expected_revision: int, valu
 def skill_row(
     conn: sqlite3.Connection, skill_id: str = SKILL, campaign_id: str = CAMPAIGN, player_id: str = PLAYER
 ) -> tuple[int, int, int] | None:
-    """(Wert, Ticks, Aufstiege) oder None, wenn es keine Zeile gibt (Skillwert 0)."""
+    """(value, ticks, raises) or None if there is no row (skill value 0)."""
     row = conn.execute(
         "SELECT value, ticks, ups FROM player_skill"
         " WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
@@ -136,7 +136,7 @@ def open_roll_row(conn: sqlite3.Connection, campaign_id: str = CAMPAIGN) -> sqli
 
 
 def add_campaign(conn: sqlite3.Connection, campaign_id: str, *, seed: int = 0) -> None:
-    """Kampagne mit festem Seed, damit Wetter und Würfe des Codes in Tests gleich bleiben."""
+    """A campaign with a fixed seed, so that weather and the code's rolls stay the same in tests."""
     apply.create_campaign(conn, campaign_id, seed=seed)
 
 
@@ -152,7 +152,7 @@ def add_player(
     attributes: dict[str, int] | None = None,
     skills: dict[str, int] | None = None,
 ) -> None:
-    """Legt einen Spieler an, `quest` ist None (nie angenommen), "active" oder "completed"."""
+    """Creates a player; `quest` is None (never accepted), "active" or "completed"."""
     effects = []
     if shards:
         effects.append(AddItems(item_id=CRYSTAL_SHARD, quantity=shards))
@@ -181,20 +181,20 @@ def custom_content(*, location=GUILD_HALL, quantity=5, reward=100, minutes=10) -
         quantity=quantity,
         reward_pennies=reward,
     )
-    # Über den Konstruktor, damit der Inhalt geprüft wird.
+    # Through the constructor, so that the content is checked.
     return Content(**(dict(CONTENT) | {"quests": {GUILD_SHARD_ORDER: quest}, "action_minutes": {"submit_quest_items": minutes}}))
 
 
 def assert_only_log_changed(before: dict[str, list[tuple]], after: dict[str, list[tuple]]) -> None:
-    """Abgelehnt heißt: Zustand, Zeit und Revision unverändert, nur ein Protokolleintrag mehr."""
+    """Rejected means: state, time and revision unchanged, only one more entry in the log."""
     state_tables = set(before) - {"turn", "sqlite_sequence"}
     assert {t: after[t] for t in state_tables} == {t: before[t] for t in state_tables}
     assert len(after["turn"]) == len(before["turn"]) + 1
-    assert after["turn"][:-1] == before["turn"]  # bisherige Einträge unberührt
+    assert after["turn"][:-1] == before["turn"]  # earlier entries untouched
 
 
 def dump_state(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
-    """Kompletter Inhalt aller Tabellen, zum Vergleichen vorher/nachher."""
+    """The whole content of all tables, to compare before and after."""
     tables = [
         row["name"]
         for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -206,16 +206,16 @@ def dump_state(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
     }
 
 
-# --- Test-Wiki (Schritt 1d2): Testdaten, kein Weltinhalt ---
+# --- test wiki (step 1d2): test data, no world content ---
 
 
 def page(type_: str, valar: str = "", *, extra: str = "", body: str = "Text.") -> str:
-    """Eine Wiki-Seite mit Typ, optionalem Block `valar` (als YAML-Zeilen) und Text."""
+    """A wiki page with a type, an optional block `valar` (as YAML lines) and text."""
     block = "valar:\n" + "".join(f"  {line}\n" for line in valar.strip().splitlines()) if valar else ""
     return f"---\ntype: {type_}\n{extra}{block}---\n{body}\n"
 
 
-# Feste Überschriften für Orte und NPC-Typen (Entscheidung 203)
+# fixed headings for places and NPC types (decision 203)
 PLACE_BODY = "Text.\n\n## Stimmung\nRuhig.\n\n## Leute\nBauern.\n\n## Konflikte\nKeine."
 NPC_BODY = "Text.\n\n## Stimme\nRau.\n\n## Will\nRuhe.\n\n## Fürchtet\nFeuer."
 
@@ -264,8 +264,8 @@ def write_wiki(root, pages: dict[str, str]) -> None:
 
 
 def content_pointing_to(*, indoors: tuple[str, ...] = (), **pages: str | None) -> Content:
-    """Testinhalt, dessen Orte auf Seiten des Test-Wikis zeigen (z. B. boomtown="testdorf").
-    Alle Orte liegen draußen, außer den in `indoors` genannten."""
+    """Test content whose places point to pages of the test wiki (e.g. boomtown="testdorf").
+    All places lie outdoors except those named in `indoors`."""
     locations = {
         key: location.model_copy(update={"wiki": pages.get(key), "indoors": key in indoors})
         for key, location in CONTENT.locations.items()
@@ -273,7 +273,7 @@ def content_pointing_to(*, indoors: tuple[str, ...] = (), **pages: str | None) -
     return Content(**(dict(CONTENT) | {"locations": locations}))
 
 
-# --- Attrappe für den Modell-Client (Schritte 2a und 2b), ohne Netz ---
+# --- a fake for the model client (steps 2a and 2b), without the net ---
 
 
 def chat(content: str, prompt_tokens: int | None = 100, completion_tokens: int | None = 10) -> llm.HttpResponse:
@@ -304,8 +304,8 @@ def fake_embedding(text: str, synonyms: dict[str, str] | None = None, dims: int 
 
 
 class FakeTransport:
-    """Spielt vorbereitete Antworten ab und merkt sich jede Anfrage. Eine Antwort kann auch eine Funktion sein,
-    die beim Aufruf etwas tut (z. B. einen fremden Spielzug) und dann die Antwort liefert."""
+    """Plays prepared answers and remembers every request. An answer can also be a function
+    that does something when called (e.g. a foreign turn) and then gives the answer."""
 
     def __init__(self, *replies) -> None:
         self.replies = list(replies)
@@ -355,5 +355,5 @@ class FakeTransport:
         return reply
 
     def prompts(self) -> list[str]:
-        """Alles, was ans Modell ging, je Aufruf als ein Text."""
+        """Everything that went to the model, one text per call."""
         return ["\n".join(m["content"] for m in r["body"]["messages"]) for r in self.requests]

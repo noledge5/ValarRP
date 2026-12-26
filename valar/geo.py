@@ -1,12 +1,12 @@
-"""Karte als GeoJSON (Entscheidung 77): Export für Kartenwerkzeuge und Rückübernahme bearbeiteter Lagen.
+"""The map as GeoJSON (decision 77): export for map tools, and taking edited positions back.
 
-Die Karte ist eben (x nach Osten, y nach Norden, Meter). Für GeoJSON legt der Export sie an den Nullpunkt
-der Erde: 1 Grad entspricht 111 319,49 Metern. Nahe dem Äquator ist die Verzerrung vernachlässigbar, und
-GitHub, geojson.io, QGIS oder uMap zeigen die Datei ohne Einrichtung.
+The map is flat (x to the east, y to the north, metres). For GeoJSON the export puts it at the earth's
+origin: 1 degree is 111,319.49 metres. Near the equator the distortion is negligible, and
+GitHub, geojson.io, QGIS or uMap show the file without any set-up.
 
 Aufruf:
-    python -m valar.geo export            # GeoJSON des Testinhalts auf die Standardausgabe
-    python -m valar.geo check DATEI       # bearbeitete Datei prüfen und Änderungen auflisten
+    python -m valar.geo export            # GeoJSON of the test content to standard output
+    python -m valar.geo check FILE        # check an edited file and list the changes
 """
 
 import json
@@ -16,7 +16,7 @@ from typing import Any
 from valar.content import CONTENT, Content, LocationDef, Route
 
 METERS_PER_DEGREE = 111_319.49  # Äquatorumfang / 360
-DECIMALS = 7  # etwa 1 cm; die Meter überstehen den Weg hin und zurück
+DECIMALS = 7  # about 1 cm; the metres survive the way there and back
 
 
 def to_lonlat(x: int, y: int) -> list[float]:
@@ -29,7 +29,7 @@ def to_xy(position: list[float]) -> tuple[int, int]:
 
 
 def to_geojson(content: Content = CONTENT) -> dict[str, Any]:
-    """Orte als Punkte, Verbindungen als Linien. Die Eigenschaften nennen IDs, Wegart und Reisezeit."""
+    """Places as points, connections as lines. The properties name IDs, kind of way and travel time."""
     features: list[dict[str, Any]] = []
     for location in content.locations.values():
         features.append(
@@ -71,10 +71,10 @@ def to_geojson(content: Content = CONTENT) -> dict[str, Any]:
 
 
 def from_geojson(data: dict[str, Any], content: Content = CONTENT) -> Content:
-    """Übernimmt aus einer bearbeiteten Datei Lage der Orte, Zwischenpunkte, Wegart und feste Reisezeiten.
+    """Takes the places' positions, points between, kinds of way and set travel times from an edited file.
 
-    Orte und Verbindungen müssen schon im Inhalt stehen; Namen und Beschreibungen bleiben unberührt.
-    Das Ergebnis wird wie jeder Inhalt geprüft. Fehler: ValueError.
+    Places and connections must stand in the content already; names and descriptions stay untouched.
+    The result is checked like any content. Errors: ValueError.
     """
     if data.get("type") != "FeatureCollection":
         raise ValueError("Erwartet eine FeatureCollection")
@@ -89,7 +89,7 @@ def from_geojson(data: dict[str, Any], content: Content = CONTENT) -> Content:
                 if location_id not in locations:
                     raise ValueError(f"Unbekannter Ort {location_id!r}")
                 x, y = to_xy(geometry["coordinates"])
-                # model_validate statt model_copy: Auch der neue Punkt wird geprüft.
+                # model_validate instead of model_copy: the new point is checked too.
                 locations[location_id] = LocationDef.model_validate(
                     locations[location_id].model_dump() | {"x": x, "y": y}
                 )
@@ -112,13 +112,13 @@ def from_geojson(data: dict[str, Any], content: Content = CONTENT) -> Content:
                 )
             case _:
                 raise ValueError(f"Unbekanntes Element: {properties.get('feature')!r} als {geometry.get('type')!r}")
-    # Über den Konstruktor, damit der Inhalt geprüft wird.
+    # Through the constructor, so that the content is checked.
     updated = dict(content) | {"locations": locations, "routes": tuple(routes[frozenset((r.a, r.b))] for r in content.routes)}
     return Content(**updated)
 
 
 def changes(old: Content, new: Content) -> list[str]:
-    """Lesbare Liste der Unterschiede bei Lage und Reisezeit."""
+    """A readable list of the differences in position and travel time."""
     lines = []
     for location_id, location in new.locations.items():
         before = old.locations[location_id]

@@ -1,8 +1,8 @@
-"""Schritt 2b: Spielleiter-Schleife gegen eine Attrappe, ohne Netz (Entscheidungen 158 bis 166).
+"""Step 2b: game master loop against a fake, without the net (decisions 158 to 166).
 
-Die Nummern folgen dem README. Testdaten: Sturmhagen zeigt auf das Testdorf des Test-Wikis; das Testdorf hat eine
-versteckte Wissensstufe (Wahrnehmung, SG 12), die die Figur ohne Wurf nicht sieht. Aufruf A wählt die Aktion,
-Aufruf B erzählt das Ergebnis.
+The numbers follow the README. Test data: Sturmhagen points to the test village of the test wiki; the village has a
+hidden level of knowledge (perception, DC 12) the character does not see without a roll. Call A chooses the action,
+call B tells the result.
 """
 
 import io
@@ -88,7 +88,7 @@ def action_schema(transport: FakeTransport, call: int) -> dict:
     return transport.requests[call]["body"]["response_format"]["json_schema"]["schema"]
 
 
-# --- 1: Ein Zug mit der Attrappe: Aktion, Auflösung, Erzählung ---
+# --- 1: one turn with the fake: action, resolution, narration ---
 
 
 def test_1_one_turn_action_resolution_narration(conn, scene, test_wiki):
@@ -101,7 +101,7 @@ def test_1_one_turn_action_resolution_narration(conn, scene, test_wiki):
     assert location(conn) == BOOMTOWN
     assert len(transport.requests) == 2
     assert "# Aufgabe A" in user_message(transport, 0) and "# Aufgabe B" in user_message(transport, 1)
-    assert "Die Figur ist laut Code jetzt hier: Zunfthaus." in user_message(transport, 0)  # Entscheidung 222
+    assert "Die Figur ist laut Code jetzt hier: Zunfthaus." in user_message(transport, 0)  # decision 222
     assert "Chosen action: go to Sturmhagen\nArrived: Sturmhagen\nTook 5 min." in user_message(transport, 1)
     row = exchange(conn, "r1")
     assert (row["player_input"], row["turn_request_id"], row["narration"], row["chronicle"]) == (
@@ -144,20 +144,20 @@ def test_1_a_check_is_announced_and_the_player_rolls(conn, scene, test_wiki):
 
     opened = game_master.play("r1", "Ich breche die Tür auf.")
     assert opened.turn.status == "awaiting_roll" and opened.notes == ()
-    # Vor dem Wurf erzählt der Code (Entscheidung 233): kein Aufruf B, nichts über den Ausgang
+    # Before the roll the code narrates (decision 233): no call B, nothing about the outcome
     assert len(transport.requests) == 1 and opened.narration == "You set out to: Tür aufbrechen. Now the die decides."
 
-    game_master.play("r2", "Ich warte noch.")  # bei offener Probe kann das Modell nur erzählen
+    game_master.play("r2", "Ich warte noch.")  # while a roll is open the model can only narrate
     assert action_schema(transport, 1)["properties"]["action"]["properties"]["type"]["enum"] == ["narrate"]
 
     rolled = game_master.roll("r3", 15)
-    assert len(transport.requests) == 3  # der Wurf braucht nur Aufruf B
+    assert len(transport.requests) == 3  # the roll needs call B alone
     assert rolled.turn.check.outcome == "success"
     told = user_message(transport, 2)
     assert "Roll for: Tür aufbrechen. Tell the run-up and the outcome together." in told
     assert "Roll: d20 15 +0 = 15 against DC 12: success" in told
     assert exchange(conn, "r3")["chronicle"] == "Day 1, 09:00: roll entered: 15 → success"
-    assert conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 1  # die Notiz kommt nach dem Wurf
+    assert conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 1  # the note comes after the roll
 
 
 def test_1_a_roll_without_open_check_is_rejected_without_narration(conn, scene, test_wiki):
@@ -197,17 +197,17 @@ def test_1_stale_revision_is_resubmitted_once_without_the_model(conn, scene, tes
     assert len(transport.requests) == 2 and location(conn) == BOOMTOWN
 
 
-# --- 2: Das Modell setzt keine harten Werte ---
+# --- 2: the model sets no hard values ---
 
 
 @pytest.mark.parametrize(
     "bad",
     [
         {"type": "gather", "page_id": "sumpfkraut", "quantity": 99},  # Zusatzfeld
-        {"type": "move", "destination_id": "crystal_field"},  # kein Weg dorthin: nicht in der Liste
-        {"type": "record_fact", "text": "x"},  # Notizen nur mit der Erzählung
-        {"type": "submit_roll", "value": 20},  # würfeln tut der Spieler
-        {"type": "meet_npc", "template_id": "graf-test", "name": "X", "description": "Y"},  # keine NPC-Vorlage
+        {"type": "move", "destination_id": "crystal_field"},  # no way there: not in the list
+        {"type": "record_fact", "text": "x"},  # notes only with the narration
+        {"type": "submit_roll", "value": 20},  # the player does the rolling
+        {"type": "meet_npc", "template_id": "graf-test", "name": "X", "description": "Y"},  # no NPC template
     ],
 )
 def test_2_an_action_outside_the_offer_is_an_invalid_answer(conn, scene, test_wiki, bad):
@@ -223,8 +223,8 @@ def test_2_the_narration_cannot_carry_hard_values(conn, scene, test_wiki):
 
     result = master(conn, test_wiki, transport).play("r1", "Ich suche Gold.")
 
-    assert len(transport.requests) == 3  # Zusatzfeld: ein Wiederholungsversuch
-    assert result.narration == "Du findest 100 Gulden." and money(conn) == 30  # nur erzählt, nichts gebucht
+    assert len(transport.requests) == 3  # extra field: one retry
+    assert result.narration == "Du findest 100 Gulden." and money(conn) == 30  # only told, nothing booked
     assert "money_pennies" not in gm.NARRATION.json_schema()["properties"]
 
 
@@ -259,7 +259,7 @@ def test_2_targets_are_fixed_lists_from_the_state(conn, scene, test_wiki):
 
     game_master.play("r2", "Ich rede weiter mit Hanne.")
 
-    # Das Schema geht abgeflacht hinaus (llm.provider_schema): je Aktion ein Zweig in anyOf, Ziele als enum.
+    # The schema goes out flattened (llm.provider_schema): one branch in anyOf per action, targets as enum.
     variants = {v["properties"]["type"]["enum"][0]: v for v in action_schema(transport, 2)["properties"]["action"]["anyOf"]}
 
     def allowed(action: str, field: str) -> list[str]:
@@ -280,7 +280,7 @@ def test_2_control_characters_from_the_model_are_removed(conn, scene, test_wiki)
     assert [tuple(r) for r in conn.execute("SELECT text FROM fact")] == [("AB",)]
 
 
-# --- 3: Das Modell bekommt nur Wissen, das die Figur hat ---
+# --- 3: the model gets only knowledge the character has ---
 
 
 def test_3_a_hidden_stage_reaches_the_model_only_once_learned(conn, scene, test_wiki):
@@ -312,7 +312,7 @@ def test_3_npc_values_stay_hidden(conn, scene, test_wiki):
     ]
 
 
-# --- 4: Eine wiederholte request_id ruft das Modell nicht noch einmal auf ---
+# --- 4: a repeated request_id does not call the model again ---
 
 
 def test_4_a_repeated_request_id_replays_without_the_model(conn, scene, test_wiki):
@@ -364,11 +364,11 @@ def test_4_a_repeated_roll_replays(conn, scene, test_wiki):
     assert again.replayed and again.narration == "Geschafft." and dump_state(conn) == before
 
 
-# --- Gedächtnis (Entscheidungen 158 und 161) ---
+# --- memory (decisions 158 and 161) ---
 
 
 def walk(conn, test_wiki, count: int, narration: str = "Unterwegs.") -> FakeTransport:
-    """`count` Züge hin und her zwischen Zunfthaus und Sturmhagen."""
+    """`count` turns to and fro between guild hall and Sturmhagen."""
     for n in range(count):
         transport = FakeTransport(decide(TO_TOWN if n % 2 == 0 else TO_HALL), tell(narration))
         master(conn, test_wiki, transport).play(f"w{n}", f"Gang {n}")
@@ -390,7 +390,7 @@ def test_memory_last_six_exchanges_verbatim_older_ones_as_chronicle(conn, scene,
 
 
 def test_memory_long_narrations_respect_the_history_budget(conn, scene, test_wiki):
-    walk(conn, test_wiki, 4, narration="x" * gm.NARRATION_CHARS)  # je etwa 500 Tokens
+    walk(conn, test_wiki, 4, narration="x" * gm.NARRATION_CHARS)  # about 500 tokens each
     transport = FakeTransport(decide({"type": "sleep"}), tell())
 
     master(conn, test_wiki, transport).play("r9", "Ich schlafe.")
@@ -408,10 +408,10 @@ def test_memory_the_chronicle_has_a_budget_newest_kept(conn, scene, test_wiki):
     master(conn, test_wiki, transport).play("r", "Ich schlafe.")
 
     chronicle = user_message(transport, 0).split("# Chronicle\n")[1].split("\n\n")[0]
-    assert context.estimate_tokens(chronicle) <= gm.CHRONICLE_BUDGET + 30  # Zeilen ohne „- “ gezählt
+    assert context.estimate_tokens(chronicle) <= gm.CHRONICLE_BUDGET + 30  # lines counted without “- ”
     lines = chronicle.splitlines()
-    assert lines[-1] == "- Day 1, 11:40: go to Zunfthaus"  # Gang 43, der neueste vor den sechs wörtlichen
-    assert "- Day 1, 08:05: go to Sturmhagen" not in lines  # die ältesten fallen weg
+    assert lines[-1] == "- Day 1, 11:40: go to Zunfthaus"  # walk 43, the newest before the six word for word
+    assert "- Day 1, 08:05: go to Sturmhagen" not in lines  # the oldest are dropped
     assert "Player: Gang 44" in user_message(transport, 0) and "Player: Gang 43" not in user_message(transport, 0)
 
 
@@ -423,14 +423,14 @@ def test_memory_long_or_empty_input_is_refused_without_a_call(conn, scene, test_
     assert transport.requests == [] and exchange(conn, "r1") is None
 
 
-# --- Kommandozeile mit Spielleiter ---
+# --- command line with a game master ---
 
 
-# --- Spieltest 26.10.2026: neue Personen, Notizen nach Fehlschlag, Einstieg (Entscheidungen 217 bis 219) ---
+# --- playtest 26.10.2026: new people, notes after a failure, opening (decisions 217 to 219) ---
 
 KOEHLER = {
     "template_id": "koehler", "name": "Hanne Ruß", "description": "Rußgeschwärzt und misstrauisch.",
-    "wants": "Ihre Kohle teuer verkaufen.", "fears": "Den nächsten Waldbrand.",  # Entscheidung 197
+    "wants": "Ihre Kohle teuer verkaufen.", "fears": "Den nächsten Waldbrand.",  # decision 197
 }
 
 
@@ -483,7 +483,7 @@ def test_no_notes_after_a_failed_check(conn, scene, test_wiki):
 
 def test_the_opening_tells_a_scene_from_what_occurs_here(conn, test_wiki):
     add_campaign(conn, CAMPAIGN)
-    add_player(conn, PLAYER, location_id="crystal_field")  # Anderswo liegt im Wald: dort kommt der Köhler vor
+    add_player(conn, PLAYER, location_id="crystal_field")  # elsewhere lies in the forest: the charcoal burner occurs there
     transport = FakeTransport(tell_with("Eine Köhlerin packt dich am Ärmel: „Hilf mir!“", npcs=[KOEHLER]))
     before = game_state(conn)
 
@@ -499,7 +499,7 @@ def test_the_opening_tells_a_scene_from_what_occurs_here(conn, test_wiki):
 
 
 def test_a_payment_is_a_turn_and_the_narration_hears_the_amount(conn, scene, test_wiki):
-    """Spieltest: „Der Wirt nimmt den Groschen“, das Geld blieb gleich (Entscheidung 220)."""
+    """Playtest: “the landlord takes the Groschen”, and the money stayed the same (decision 220)."""
     pay = {"type": "give_money", "pennies": 10, "npc_id": None, "reason": "ein Bett"}
     transport = FakeTransport(decide(pay), tell("Der Wirt nimmt den Groschen."))
     before = money(conn)
@@ -511,7 +511,7 @@ def test_a_payment_is_a_turn_and_the_narration_hears_the_amount(conn, scene, tes
     assert "- give_money: Geld geben oder bezahlen" in user_message(transport, 0)
 
 
-# --- Mehrere Schritte je Zug (Entscheidung 225) ---
+# --- several steps per turn (decision 225) ---
 
 TO_FIELD = {"type": "move", "destination_id": "crystal_field"}
 
@@ -521,7 +521,7 @@ def decide_steps(action: dict, *then: dict):
 
 
 def test_several_steps_run_in_order_and_are_narrated_together(conn, scene, test_wiki):
-    """Spieltest: „aus der Schenke zum Glasgrund“ führte nur einen Ort weit; jetzt geht es über Sturmhagen weiter."""
+    """Playtest: “from the tavern to the Glasgrund” led only one place far; now it goes on through Sturmhagen."""
     transport = FakeTransport(decide_steps(TO_TOWN, TO_FIELD), tell("Du stapfst hinaus und weiter zum Feld."))
 
     result = master(conn, test_wiki, transport).play("r1", "Ich gehe über Sturmhagen zum Glasgrund.")
@@ -546,7 +546,7 @@ def test_an_open_check_ends_the_steps(conn, scene, test_wiki):
 
 
 def test_a_rejected_step_ends_the_steps_without_a_clock_line(conn, scene, test_wiki):
-    to_tavern = {"type": "move", "destination_id": "tavern"}  # vom Glasgrund aus nicht verbunden
+    to_tavern = {"type": "move", "destination_id": "tavern"}  # not connected from the Glasgrund
     transport = FakeTransport(decide_steps(TO_TOWN, TO_FIELD, to_tavern), tell("Der Weg zur Schenke führt nicht von hier."))
 
     result = master(conn, test_wiki, transport).play("r1", "Ich gehe zum Glasgrund und dann in die Schenke.")
@@ -578,7 +578,7 @@ def test_steps_are_offered_with_every_place_but_not_while_a_check_is_open(conn, 
     assert "then" not in json.dumps(action_schema(transport, 4)) and '"then"' not in user_message(transport, 4)
 
 
-# --- NPCs mit Seele und Orts-Gedächtnis (Entscheidungen 197, 198) ---
+# --- NPCs with a soul and place memory (decisions 197, 198) ---
 
 
 def meet_hanne(conn, test_wiki):
@@ -593,7 +593,7 @@ def bond_row(conn):
 
 
 def test_naming_a_new_person_without_her_is_corrected_once(conn, scene, test_wiki):
-    """Entscheidung 240: „neu“ ohne Person in npcs passt nicht zum Schema; die Wiederholung legt sie an."""
+    """Decision 240: “new” without a person in npcs does not fit the schema; the retry makes them."""
     lonely = {"type": "narrate", "speaks_with": "neu", "text": "Eine Köhlerin nickt.", "npcs": []}
     named = {"type": "narrate", "speaks_with": "neu", "text": "Eine Köhlerin nickt.", "npcs": [KOEHLER]}
     transport = FakeTransport(decide(lonely), decide(named))
@@ -617,12 +617,12 @@ def test_better_needs_a_success_or_a_gift_worse_always_works(conn, scene, test_w
     friendly = {"npc_id": "Hanne Ruß", "memory": "Die Figur war freundlich.", "attitude": "besser"}
     narrate = {"type": "narrate", "text": "Hanne lächelt.", "notes": [], "npcs": [], "bonds": [friendly]}
     master(conn, test_wiki, FakeTransport(decide(narrate))).play("r1", "Ich lobe ihre Kohle.")
-    assert bond_row(conn) == (0, ["Die Figur war freundlich."])  # nur Worte: gemerkt, Haltung bleibt
+    assert bond_row(conn) == (0, ["Die Figur war freundlich."])  # only words: remembered, the attitude stays
 
     gift = {"type": "give_money", "pennies": 10, "npc_id": "hanne-russ", "reason": "für ihre Mühe"}
     transport = FakeTransport(decide(gift), chat(json.dumps({"text": "Sie nimmt den Groschen.", "bonds": [friendly]})))
     master(conn, test_wiki, transport).play("r2", "Ich gebe ihr einen Groschen.")
-    assert bond_row(conn)[0] == 1  # Geschenk an genau sie: gewogen
+    assert bond_row(conn)[0] == 1  # a gift to this very person: well disposed
 
     rude = {"npc_id": "hanne-russ", "memory": "Die Figur hat sie beleidigt.", "attitude": "schlechter"}
     narrate = {"type": "narrate", "text": "Hanne schnaubt.", "notes": [], "npcs": [], "bonds": [rude]}
@@ -632,8 +632,8 @@ def test_better_needs_a_success_or_a_gift_worse_always_works(conn, scene, test_w
 
 
 def test_from_the_second_encounter_a_npc_gets_one_secret_only_the_master_sees(conn, scene, test_wiki):
-    """Entscheidung 239: ab dem zweiten Zug mit der Figur ein eigener kleiner Aufruf, danach fest."""
-    meet_hanne(conn, test_wiki)  # erste Begegnung: noch kein Geheimnis
+    """Decision 239: from the second turn with the character a small call of its own, fixed afterwards."""
+    meet_hanne(conn, test_wiki)  # first meeting: no secret yet
     assert conn.execute("SELECT secret FROM npc").fetchone()[0] == ""
 
     talk = {"type": "talk", "npc_id": "hanne-russ"}
@@ -645,16 +645,16 @@ def test_from_the_second_encounter_a_npc_gets_one_secret_only_the_master_sees(co
     assert "Wants: " in user_message(transport, 2) and "Invent their secret" in user_message(transport, 2)
     assert conn.execute("SELECT secret FROM npc").fetchone()[0] == "Sie hat ihren Mann im Meiler verbrannt."
     told = master(conn, test_wiki, FakeTransport())._context("", "").render()
-    assert "Keeps a secret; you do not know what it is." in told and "Meiler" not in told  # sonst gestand er
+    assert "Keeps a secret; you do not know what it is." in told and "Meiler" not in told  # else they confessed
 
-    again = FakeTransport(decide(talk), tell("Hanne schweigt."))  # nur zwei Antworten: kein neuer Aufruf
+    again = FakeTransport(decide(talk), tell("Hanne schweigt."))  # only two answers: no new call
     master(conn, test_wiki, again).play("r2", "Ich frage weiter.")
     assert len(again.requests) == 2
 
 
 def test_a_won_contest_makes_the_npc_confess_his_secret(conn, scene, test_wiki):
     meet_hanne(conn, test_wiki)
-    conn.execute("UPDATE npc SET secret = 'Sie hat ihren Mann im Meiler verbrannt.'")  # Testaufbau ohne Spielzug
+    conn.execute("UPDATE npc SET secret = 'Sie hat ihren Mann im Meiler verbrannt.'")  # test set-up without a turn
     press = {"type": "contest", "skill_id": "SKILL-301", "npc_id": "hanne-russ", "duration": "moment", "reason": "zum Reden bringen"}
     transport = FakeTransport(decide(press), tell("Hanne bricht ein."))
     game_master = master(conn, test_wiki, transport)
@@ -697,14 +697,14 @@ def test_a_place_only_remembers_what_a_result_changed(conn, scene, test_wiki):
     master(conn, test_wiki, transport).play("r1", "Ich gehe hinaus.")
     attempt = {"type": "attempt", "skill_id": "SKILL-403", "difficulty": "DIFF-03", "duration": "moment", "reason": "Karren heben"}
     announced = FakeTransport(decide(attempt), chat(json.dumps({"text": "Du packst an.", "place": "Der Karren steht wieder."})))
-    master(conn, test_wiki, announced).play("r2", "Ich stelle den Karren auf.")  # Probe offen: noch kein Ergebnis
+    master(conn, test_wiki, announced).play("r2", "Ich stelle den Karren auf.")  # roll open: no result yet
 
     assert [r[0] for r in conn.execute("SELECT text FROM place_memory WHERE location_id = ?", (BOOMTOWN,))] == [place]
     assert "# What happened here (true)" in master(conn, test_wiki, FakeTransport())._context("", "").render()
 
 
 def test_a_narrated_change_without_a_roll_is_remembered_too(conn, scene, test_wiki):
-    """Spieltest: ein umgetretener Tisch braucht keinen Wurf, verändert den Ort aber sichtbar."""
+    """Playtest: a table kicked over needs no roll but visibly changes the place."""
     narrate = {"type": "narrate", "text": "Der Tisch kippt.", "notes": [], "npcs": [], "bonds": [],
                "place": "Im Zunfthaus liegen zerbrochene Waagen am Boden."}
     master(conn, test_wiki, FakeTransport(decide(narrate))).play("r1", "Ich trete den Tisch um.")
@@ -712,13 +712,13 @@ def test_a_narrated_change_without_a_roll_is_remembered_too(conn, scene, test_wi
 
 
 def test_a_stake_is_offered_cut_by_the_code_and_announced_to_the_narration(conn, scene, test_wiki):
-    """Entscheidung 231: Aufruf A schlägt den Einsatz frei vor; der Code kürzt ihn, Aufruf B hört nach dem Wurf, was floss."""
+    """Decision 231: call A proposes the stake freely; the code trims it, call B hears after the roll what was paid."""
     attempt = {"type": "attempt", "skill_id": "SKILL-403", "difficulty": "DIFF-01", "duration": "moment",
                "reason": "unter dem Tisch suchen", "gain": {"kind": "geld", "source": "fund", "item": None, "pennies": 999}, "loss": False}
     transport = FakeTransport(decide(attempt), chat(json.dumps({"text": "Münzen!"})))
     master(conn, test_wiki, transport).play("r1", "Ich suche unter dem Tisch nach Münzen.")
 
-    assert '"fund"' in json.dumps(action_schema(transport, 0))  # Quelle nur ein NPC hier oder ein Fund
+    assert '"fund"' in json.dumps(action_schema(transport, 0))  # the source is only an NPC here or a find
     assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.stakes[0] == "On success: 5 Pfennig as a find"
     master(conn, test_wiki, transport).roll("r2", 15)
     assert "Received: 5 Pfennig" in user_message(transport, 1)
@@ -733,12 +733,12 @@ def test_a_critical_find_is_narrated_as_one_sum(conn, scene, test_wiki):
     master(conn, test_wiki, transport).roll("r2", 20)
 
     told = user_message(transport, 1)
-    assert "Received: 1 Groschen" in told and told.count("Received:") == 1  # 5 und noch einmal 5 Pfennig
+    assert "Received: 1 Groschen" in told and told.count("Received:") == 1  # 5 and another 5 Pfennig
 
 
 
 def test_money_paid_in_a_narration_is_taken(conn, scene, test_wiki):
-    """Spieltest: „Ich bestelle ein Bier“ wurde nur erzählt, das Geld blieb (Entscheidung 234)."""
+    """Playtest: “I order a beer” was only told, the money stayed (decision 234)."""
     beer = {"type": "narrate", "text": "Der Wirt stellt dir einen Krug hin; du legst zwei Pfennig auf den Tisch.", "paid": 2,
             "notes": [], "npcs": [], "bonds": [], "place": None, "ideas": []}
     before = money(conn)
@@ -773,7 +773,7 @@ def test_ideas_come_cleaned_with_the_narration_and_are_not_stored(conn, scene, t
     narrate = {"type": "narrate", "text": "Der Wind pfeift.", "notes": [], "npcs": [], "bonds": [], "place": None, "ideas": ideas}
     result = master(conn, test_wiki, FakeTransport(decide(narrate))).play("r1", "Ich warte.")
     assert [(i.kind, i.text) for i in result.ideas] == [("handlung", "Ich frage nach Arbeit."), ("rede", "Wer hat hier das Sagen?")]
-    assert master(conn, test_wiki, FakeTransport()).play("r1", "Ich warte.").ideas == ()  # Wiederholung: nicht gespeichert
+    assert master(conn, test_wiki, FakeTransport()).play("r1", "Ich warte.").ideas == ()  # a repeat: not stored
 
 
 
@@ -790,7 +790,7 @@ def test_cli_free_text_goes_to_the_game_master_commands_need_a_bang(tmp_path, mo
     text = out.getvalue()
     assert code == 0 and len(transport.requests) == 2
     assert "Du stapfst durch den Schlamm nach Sturmhagen.\n\nArrived: Sturmhagen. New scene." in text
-    assert "Arrived: Zunfthaus. New scene." in text  # mit ! ohne Modell
+    assert "Arrived: Zunfthaus. New scene." in text  # with ! without a model
 
 
 def test_cli_a_model_error_is_reported_and_nothing_happens(tmp_path, monkeypatch):

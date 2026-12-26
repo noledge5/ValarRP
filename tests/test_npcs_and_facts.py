@@ -1,7 +1,7 @@
-"""Schritt 1f: NPCs, Reden, weicher Zustand, Kampagnen-Seiten (Entscheidungen 8, 11, 91, 107, 108, 115 bis 120).
+"""Step 1f: NPCs, talking, soft state, campaign pages (decisions 8, 11, 91, 107, 108, 115 to 120).
 
-Die Nummern folgen dem README. Testdaten: Sturmhagen zeigt auf das Testdorf des Test-Wikis, der Glasgrund auf
-„anderswo“ (Wald). NPC-Vorlage ist der Köhler; „Graf Kuno von Testhausen“ ist eine wichtige Figur (Person).
+The numbers follow the README. Test data: Sturmhagen points to the test village of the test wiki, the Glasgrund to
+“anderswo” (forest). The NPC template is the charcoal burner; “Graf Kuno von Testhausen” is an important person (Person).
 """
 
 from pathlib import Path
@@ -51,7 +51,7 @@ def make_player(conn):
 
 @pytest.fixture
 def play(conn, test_wiki):
-    """Ein Spielzug mit Testinhalt und Test-Wiki: play("r1", 0, Talk(npc_id="x"))."""
+    """A turn with test content and test wiki: play("r1", 0, Talk(npc_id="x"))."""
 
     def run(request_id: str, revision: int, action, **overrides):
         request = {"action": action, "content": CONTENT, "wiki": test_wiki} | overrides
@@ -85,11 +85,11 @@ def test_1_meeting_a_new_npc_creates_it_here_with_values_from_template_and_chanc
     row = npc_row(conn, "hanne-russ")
     assert (row["name"], row["template_id"], row["location_id"]) == ("Hanne Ruß", "koehler", GUILD_HALL)
     attributes = db.npc_attributes(conn, CAMPAIGN, "hanne-russ")
-    assert 9 <= attributes["STR"] <= 13 and attributes["WEI"] == 12 and attributes["CHA"] == 10  # nicht genannt: 10
+    assert 9 <= attributes["STR"] <= 13 and attributes["WEI"] == 12 and attributes["CHA"] == 10  # not named: 10
     assert 10 <= npc_skills(conn, "hanne-russ")["SKILL-402"] <= 30
     assert 0 <= row["money_pennies"] <= 40
     assert campaign_row(conn)["game_minutes"] == TALK_MINUTES
-    # Was der Code würfelt, steht im Spielzug (Entscheidung 62).
+    # What the code rolls stands in the turn (decision 62).
     created = result.effects[0]
     assert (created.attributes["STR"], created.money_pennies) == (attributes["STR"], row["money_pennies"])
 
@@ -100,7 +100,7 @@ def test_1_same_seed_same_npc(conn, make_player, play):
     conn.execute("DELETE FROM npc_skill")
     conn.execute("DELETE FROM npc_attribute")
     conn.execute("DELETE FROM npc")
-    second = play("n2", 1, meet()).effects[0]  # andere Revision: anders gewürfelt, aber nachvollziehbar
+    second = play("n2", 1, meet()).effects[0]  # another revision: rolled differently, but it can be followed
     assert first.npc_id == second.npc_id == "hanne-russ"
     again = play("n1", 0, meet())
     assert again.replayed and again.effects[0] == first
@@ -202,7 +202,7 @@ def test_4_important_figures_cannot_be_created(conn, make_player, play, name):
 
 
 def test_4_no_action_can_change_npc_values():
-    # Die Aktionen nennen NPCs nur per ID; keine hat Felder für Werte, Ort oder Geld eines NPCs.
+    # The actions name NPCs only by ID; none has fields for an NPC's values, place or money.
     for model in (MeetNpc, Talk, RecordFact, CreatePage):
         assert not {"attributes", "skills", "money_pennies", "location_id"} & set(model.model_fields)
 
@@ -221,7 +221,7 @@ def test_5_record_fact_writes_only_soft_state(conn, make_player, play):
     after = dump_state(conn)
     hard = set(before) - {"fact", "turn", "sqlite_sequence", "campaign"}
     assert {t: after[t] for t in hard} == {t: before[t] for t in hard}
-    assert campaign_row(conn)["game_minutes"] == TALK_MINUTES  # Notieren kostet keine Zeit
+    assert campaign_row(conn)["game_minutes"] == TALK_MINUTES  # noting costs no time
     notes = queries.facts(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
     assert [(n.kind, n.text, n.subject, n.source_npc_id) for n in notes] == [
         ("rumor", "Im Moor spukt es.", "schwarzbruch", "hanne-russ")
@@ -346,7 +346,7 @@ def test_6_a_page_text_cannot_smuggle_in_another_file(conn, make_player, play, d
     assert not (root / "regionen" / "boese.md").exists()
 
 
-# --- Geld geben (Spieltest 26.10.2026, Entscheidung 220) ---
+# --- giving money (playtest 26.10.2026, decision 220) ---
 
 
 def test_giving_money_moves_it_from_the_figure_to_the_npc(conn, make_player, play):
@@ -356,7 +356,7 @@ def test_giving_money_moves_it_from_the_figure_to_the_npc(conn, make_player, pla
 
     result = play("g1", 1, GiveMoney(pennies=10, npc_id="hanne-russ", reason="für ein Bett"))
 
-    assert result.status == "accepted" and campaign_row(conn)["game_minutes"] == TALK_MINUTES  # keine eigene Zeit
+    assert result.status == "accepted" and campaign_row(conn)["game_minutes"] == TALK_MINUTES  # no time of its own
     assert (money(conn), npc_row(conn, "hanne-russ")["money_pennies"]) == (before - 10, npc_before + 10)
 
 
@@ -384,7 +384,7 @@ def test_giving_money_is_checked_and_changes_nothing_when_refused(conn, make_pla
     assert_only_log_changed(before, dump_state(conn))
 
 
-# --- NPCs mit Seele und Orts-Gedächtnis (Entscheidungen 197, 198) ---
+# --- NPCs with a soul and place memory (decisions 197, 198) ---
 
 
 def test_will_and_fear_are_set_at_the_first_meeting(conn, make_player, play, test_wiki):
@@ -399,13 +399,13 @@ def test_will_and_fear_are_set_at_the_first_meeting(conn, make_player, play, tes
 def test_remembering_moves_the_attitude_one_step_within_its_bounds(conn, make_player, play, test_wiki):
     make_player()
     play("n1", 0, meet())
-    for number, step in enumerate([1, 1, 1], start=1):  # dreimal besser: gewogen, verbündet, bleibt verbündet
+    for number, step in enumerate([1, 1, 1], start=1):  # better three times: well disposed, allied, stays allied
         play(f"h{number}", number, RememberNpc(npc_id="hanne-russ", text=f"Gespräch {number}.", step=step))
 
     seen = queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER, content=CONTENT, wiki=test_wiki)
 
     assert seen.npcs[0].attitude == 2 and seen.npcs[0].memories == ["Gespräch 1.", "Gespräch 2.", "Gespräch 3."]
-    assert campaign_row(conn)["game_minutes"] == TALK_MINUTES  # Merken kostet keine Zeit
+    assert campaign_row(conn)["game_minutes"] == TALK_MINUTES  # remembering costs no time
 
 
 @pytest.mark.parametrize("action, code", [

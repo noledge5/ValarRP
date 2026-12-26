@@ -29,7 +29,7 @@ def test_init_schema_creates_all_tables_and_sets_version(conn):
 
 
 def test_an_outdated_game_is_set_aside_not_deleted(tmp_path):
-    """Entscheidung 227: Paket 3 ohne Migration; der alte Spielstand bleibt als Datei liegen."""
+    """Decision 227: package 3 without a migration; the old save stays as a file."""
     path = tmp_path / "spiel.db"
     with closing(sqlite3.connect(path)) as old:
         old.execute("CREATE TABLE altes (x)")
@@ -57,7 +57,7 @@ def test_init_schema_is_idempotent_and_keeps_data(conn, scenario):
     assert dump_state(conn) == before
 
 
-@pytest.mark.parametrize("version", [99, 1, 2, 3, 4, 5, 6, 7])  # 1 bis 7: ältere Schritte, ohne Migration
+@pytest.mark.parametrize("version", [99, 1, 2, 3, 4, 5, 6, 7])  # 1 to 7: older steps, without a migration
 def test_init_schema_refuses_an_unknown_version_and_creates_nothing(db_path, version):
     connection = db.connect(db_path)
     try:
@@ -71,7 +71,7 @@ def test_init_schema_refuses_an_unknown_version_and_creates_nothing(db_path, ver
 
 def test_connect_settings(conn):
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
-    assert conn.isolation_level is None  # Transaktionen steuert der Code selbst
+    assert conn.isolation_level is None  # the code controls transactions itself
     assert isinstance(conn.execute("SELECT 1 AS one").fetchone(), sqlite3.Row)
 
 
@@ -79,7 +79,7 @@ def test_connect_settings(conn):
     "sql",
     [
         "UPDATE player SET money_pennies = -1",
-        "UPDATE player SET money_pennies = 'viel'",  # STRICT: kein Text in Zahlenspalte
+        "UPDATE player SET money_pennies = 'viel'",  # STRICT: no text in a number column
         "UPDATE inventory SET quantity = -1",
         "UPDATE quest_state SET status = 'done'",
         "UPDATE campaign SET revision = -1",
@@ -89,8 +89,8 @@ def test_connect_settings(conn):
         "INSERT INTO player (campaign_id, player_id, name, location_id) VALUES ('nope', 'p', 'n', 'x')",
         f"INSERT INTO inventory VALUES ('{CAMPAIGN}', 'nobody', 'x', 1)",
         f"INSERT INTO quest_state VALUES ('{CAMPAIGN}', 'nobody', 'q', 'active')",
-        f"DELETE FROM campaign WHERE campaign_id = '{CAMPAIGN}'",  # Spieler hängen daran
-        "UPDATE player_attribute SET value = 0 WHERE attribute_id = 'STR'",  # Attribute: 1 bis 20
+        f"DELETE FROM campaign WHERE campaign_id = '{CAMPAIGN}'",  # players hang on it
+        "UPDATE player_attribute SET value = 0 WHERE attribute_id = 'STR'",  # attributes: 1 to 20
         "UPDATE player_attribute SET value = 21 WHERE attribute_id = 'CHA'",
         f"INSERT INTO player_attribute VALUES ('{CAMPAIGN}', 'nobody', 'STR', 10)",
         f"INSERT INTO player_attribute VALUES ('{CAMPAIGN}', '{PLAYER}', 'STR', 10)",  # doppelt
@@ -130,13 +130,13 @@ def test_turn_log_accepts_consistent_rows(conn, scenario, status, code, before, 
 @pytest.mark.parametrize(
     "status, code, before, after",
     [
-        ("accepted", None, 0, 0),  # angenommen, aber Revision nicht erhöht
-        ("accepted", None, 0, 2),  # Revision um mehr als 1 erhöht
-        ("awaiting_roll", None, 0, 0),  # Probe eröffnet, aber Revision nicht erhöht
+        ("accepted", None, 0, 0),  # accepted, but the revision not raised
+        ("accepted", None, 0, 2),  # revision raised by more than 1
+        ("awaiting_roll", None, 0, 0),  # roll opened, but the revision not raised
         ("awaiting_roll", "stale_revision", 0, 1),
-        ("accepted", "stale_revision", 0, 1),  # angenommen mit Ablehnungsgrund
-        ("rejected", "stale_revision", 0, 1),  # abgelehnt, aber Revision erhöht
-        ("rejected", None, 0, 0),  # abgelehnt ohne Grund
+        ("accepted", "stale_revision", 0, 1),  # accepted with a reason for rejection
+        ("rejected", "stale_revision", 0, 1),  # rejected, but the revision raised
+        ("rejected", None, 0, 0),  # rejected without a reason
         ("maybe", None, 0, 0),
     ],
 )
@@ -190,7 +190,7 @@ def test_only_one_roll_can_be_open_per_character(conn, roll_scenario):
 @pytest.mark.parametrize(
     "player_id, difficulty, dc, ticks",
     [
-        ("nobody", "DIFF-03", 12, 2),  # Spielfigur gibt es nicht
+        ("nobody", "DIFF-03", 12, 2),  # the player character does not exist
         (PLAYER, "DIFF-08", 12, 2),
         (PLAYER, "DIFF-03", 0, 2),
         (PLAYER, "DIFF-03", 12, -1),

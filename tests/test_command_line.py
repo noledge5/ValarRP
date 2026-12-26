@@ -1,7 +1,7 @@
-"""Schritt 1d: Kommandozeile ohne Modell.
+"""Step 1d: command line without a model.
 
-Ausgangslage: neue Kampagne aus dem Testinhalt mit der festen Testfigur im Zunfthaus, Tag 1, 08:00
-(`--testfigur`; die Erschaffung prüft test_character_creation.py).
+Starting position: a new campaign from the test content with the fixed test character in the guild hall, day 1, 08:00
+(`--testfigur`; test_character_creation.py checks creation).
 """
 
 import io
@@ -20,7 +20,7 @@ ROOT = Path(__file__).parents[1]
 
 
 class Counter:
-    """Vorhersagbare request_ids für Tests."""
+    """Predictable request_ids for tests."""
 
     def __init__(self, prefix: str = "t") -> None:
         self.prefix, self.n = prefix, 0
@@ -51,14 +51,14 @@ def session(db_path):
 
 
 def play(session: cli.Session, *lines: str) -> str:
-    """Spielt Zeilen und gibt nur die neue Ausgabe zurück."""
+    """Plays lines and returns only the new output."""
     start = len(session.out.getvalue())
     for line in lines:
         session.handle(line)
     return session.out.getvalue()[start:]
 
 
-# --- 1: Jeder Befehl wird zur richtigen Aktion ---
+# --- 1: every command becomes the right action ---
 
 
 @pytest.mark.parametrize(
@@ -67,7 +67,7 @@ def play(session: cli.Session, *lines: str) -> str:
         ("gehe Sturmhagen", Move(destination_id=BOOMTOWN)),
         ("gehe boomtown", Move(destination_id=BOOMTOWN)),
         ("geh STURMHAGEN", Move(destination_id=BOOMTOWN)),
-        ("gehe Atlantis", Move(destination_id="Atlantis")),  # der Kern lehnt ab, als Spielzug
+        ("gehe Atlantis", Move(destination_id="Atlantis")),  # the core rejects it, as a turn
         ("wurf 14", SubmitRoll(value=14)),
         ("abgeben", SubmitQuestItems(quest_id=GUILD_SHARD_ORDER)),
         ("abgeben guild_shard_order", SubmitQuestItems(quest_id=GUILD_SHARD_ORDER)),
@@ -135,7 +135,7 @@ def test_1c_a_command_is_played_as_a_turn(session):
         "versuche Klingenwaffen 3 woche x",
         "versuche SKILL-1 3 stunde x",
         "versuche Klingenwaffen 3 stunde " + "x" * 201,
-        'gehe "Sturmhagen',  # offenes Anführungszeichen
+        'gehe "Sturmhagen',  # open quotation mark
     ],
 )
 def test_2_wrong_input_shows_help_and_is_no_turn(session, line):
@@ -154,7 +154,7 @@ def test_2b_rejected_actions_are_turns_not_input_errors(session):
     assert [code for _, _, code in turns(session.conn)] == ["unknown_location", "unknown_skill", "no_open_roll"]
 
 
-# --- 3: request_id und veraltete Revision ---
+# --- 3: request_id and stale revision ---
 
 
 def test_3_every_input_gets_a_new_request_id(session):
@@ -167,7 +167,7 @@ def test_3b_stale_revision_reads_again_and_retries_with_a_new_request_id(db_path
     first, _ = open_session(db_path, "a")
     second, out = open_session(db_path, "b")
     try:
-        play(first, "gehe Sturmhagen")  # der zweite Client kennt Revision 1 nicht
+        play(first, "gehe Sturmhagen")  # the second client does not know revision 1
 
         output = play(second, "schau", "gehe Zunfthaus")
 
@@ -183,7 +183,7 @@ def test_3b_stale_revision_reads_again_and_retries_with_a_new_request_id(db_path
         second.conn.close()
 
 
-# --- 4: Ein ganzer Ablauf per Skript über die Standardeingabe ---
+# --- 4: a whole course from a script over standard input ---
 
 SCRIPT = """\
 schau
@@ -215,12 +215,12 @@ def test_4_a_whole_run_from_standard_input(tmp_path):
     output = run_cli(tmp_path / "spiel.db", SCRIPT)
 
     assert output.startswith("New campaign with the test character created.")
-    assert "[Day 1, 08:00 · Zunfthaus] > schau" in output  # Eingaben stehen im Protokoll
+    assert "[Day 1, 08:00 · Zunfthaus] > schau" in output  # inputs stand in the log
     assert "Open check: Klingenwaffen, DC 12 (average), bonus +5" in output
     assert "Rejected: A check is open. Roll first. (roll_pending)" in output
     assert "d20 7 +5 = 12 against DC 12: success, 2 ticks" in output
     assert "Money: 3 Groschen" in output
-    assert "> gehe Zunfthaus" not in output  # nach `ende` wird nichts mehr gelesen
+    assert "> gehe Zunfthaus" not in output  # after `ende` nothing more is read
 
 
 def test_4b_end_of_input_ends_the_run(tmp_path):
@@ -228,7 +228,7 @@ def test_4b_end_of_input_ends_the_run(tmp_path):
     assert "Arrived: Sturmhagen" in output
 
 
-# --- 5: Beenden und neu starten ---
+# --- 5: quit and start again ---
 
 
 def test_5_state_and_open_roll_survive_a_restart(tmp_path):
@@ -237,7 +237,7 @@ def test_5_state_and_open_roll_survive_a_restart(tmp_path):
 
     output = run_cli(db_file, "status\nwurf 7\n")
 
-    assert "New campaign" not in output  # keine zweite Kampagne
+    assert "New campaign" not in output  # no second campaign
     assert "[Day 1, 08:05 · Sturmhagen · check open] > status" in output
     assert "Open check: Klingenwaffen" in output
     assert "d20 7 +5 = 12 against DC 12: success" in output
@@ -326,7 +326,7 @@ def test_1e_look_lists_what_occurs_here(wiki_session):
 def test_1e_examine_and_gather_by_name(wiki_session):
     out = play(wiki_session, "betrachte Sumpfkraut")
     assert "Sumpfkraut (Pflanze)" in out and "You know: Naturkunde leicht." in out
-    assert turns(wiki_session.conn) == []  # Betrachten ist kein Spielzug
+    assert turns(wiki_session.conn) == []  # examining is no turn
 
     out = play(wiki_session, "untersuche sumpfkraut", "wurf 20")
     assert "Reason: examine Sumpfkraut" in out
@@ -388,10 +388,10 @@ def test_1g_contest_shows_the_npc_roll_before_the_players_roll(wiki_session):
 def test_1h_sleep_status_and_scarcity(wiki_session):
     out = play(wiki_session, "status")
     assert "Hunger: Satt · Exhaustion: Ausgeruht (0 h awake) · Weather: Kühler Altweibersommer" in out
-    assert "3 ration" in out  # im Test-Wiki ohne eigene Seite: die ID
+    assert "3 ration" in out  # in the test wiki without a page of its own: the ID
 
     out = play(wiki_session, "schlafe")
-    assert "Slept. Rested." in out and "Now: Day 1, 20:00" in out  # 8 Uhr: höchstens 12 Stunden
+    assert "Slept. Rested." in out and "Now: Day 1, 20:00" in out  # 8 o'clock: 12 hours at most
     out = play(wiki_session, "schlafe")
     assert "Midnight: Day 2, weather: " in out and "Ate a ration." in out
 
@@ -401,7 +401,7 @@ def test_1h_sleep_status_and_scarcity(wiki_session):
     assert "LEVEL: scarce or gone" in play(wiki_session, "knapp Sumpfkraut viel tag x")
 
 
-# --- Schritt 1j: Nachschlagen und Kontext ---
+# --- step 1j: looking things up and context ---
 
 
 def test_1j_lookup_and_context_are_queries(wiki_session):

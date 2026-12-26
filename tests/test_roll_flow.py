@@ -1,6 +1,6 @@
 """Schritt 1b: Probenablauf (offene Probe, analoger Wurf, Ticks, Skill-Aufstieg).
 
-Ausgangslage (roll_scenario): Bonus +5, also reicht gegen SG 12 (DIFF-03) eine 7.
+Starting position (roll_scenario): bonus +5, so a 7 is enough against DC 12 (DIFF-03).
 """
 
 import pytest
@@ -35,7 +35,7 @@ from valar.models import (
     OpenRoll,
 )
 
-MOMENT = AdvanceTime(minutes=5)  # Standarddauer der Versuche in den Hilfen: Augenblick
+MOMENT = AdvanceTime(minutes=5)  # default duration of attempts in the helpers: a moment
 
 
 def opened_roll() -> OpenRoll:
@@ -51,10 +51,10 @@ def test_1_attempt_opens_a_roll_and_shows_skill_dc_and_reason(conn, roll_scenari
     assert result.status == "awaiting_roll"
     assert result.check is None
     assert result.revision == 1
-    assert result.effects == [opened_roll()]  # Skill, SG, Bonus, mögliche Ticks und Grund
+    assert result.effects == [opened_roll()]  # skill, DC, bonus, possible ticks and reason
     row = open_roll_row(conn)
     assert (row["player_id"], row["skill_id"], row["dc"], row["bonus"]) == (PLAYER, SKILL, 12, 5)
-    assert skill_row(conn) == (30, 0, 0)  # noch keine Wirkung auf den Skill
+    assert skill_row(conn) == (30, 0, 0)  # no effect on the skill yet
     assert tuple(campaign_row(conn)) == (1, 0)
     turn = last_turn(conn)
     assert (turn["status"], turn["revision_before"], turn["revision_after"]) == ("awaiting_roll", 0, 1)
@@ -87,13 +87,13 @@ def test_2_roll_resolves_the_check_and_stores_it_with_the_turn(conn, roll_scenar
 @pytest.mark.parametrize(
     "die, outcome, ticks",
     [
-        (20, "critical_success", 2),  # natürliche 20: auch ohne Summe ein Erfolg
+        (20, "critical_success", 2),  # natural 20: a success without the sum too
         (7, "success", 2),  # 7 + 5 = 12 = SG
         (6, "near_miss", 0),  # SG - 1
         (5, "near_miss", 0),  # SG - 2
         (4, "failure", 0),  # SG - 3
         (2, "failure", 0),
-        (1, "fumble", 0),  # natürliche 1
+        (1, "fumble", 0),  # natural 1
     ],
 )
 def test_3_outcomes_and_ticks_only_on_success(conn, roll_scenario, die, outcome, ticks):
@@ -104,7 +104,7 @@ def test_3_outcomes_and_ticks_only_on_success(conn, roll_scenario, die, outcome,
     assert result.check.outcome == outcome
     assert result.check.ticks == ticks
     assert skill_row(conn) == (30, ticks, 0)
-    assert open_roll_row(conn) is None  # auch ein Fehlschlag schließt die Probe
+    assert open_roll_row(conn) is None  # a failure closes the roll too
 
 
 def test_4_while_a_roll_is_open_every_other_action_is_rejected(conn, roll_scenario):
@@ -116,7 +116,7 @@ def test_4_while_a_roll_is_open_every_other_action_is_rejected(conn, roll_scenar
     assert (second_attempt.status, second_attempt.reject_code) == ("rejected", "roll_pending")
     assert_only_log_changed(before, dump_state(conn))
 
-    quest = submit(conn, "req-4c", expected_revision=1)  # eine ganz andere Aktion
+    quest = submit(conn, "req-4c", expected_revision=1)  # a wholly different action
     assert (quest.status, quest.reject_code) == ("rejected", "roll_pending")
 
     assert open_roll_row(conn)["player_id"] == PLAYER
@@ -150,9 +150,9 @@ def test_5b_roll_of_another_player_is_rejected(conn, roll_scenario):
 
 def test_6_dc_and_bonus_stay_as_shown_to_the_player(conn, roll_scenario):
     attempt(conn, "req-6a", expected_revision=0)
-    # Zwischen Öffnen und Wurf ändert sich der Skill (hier von außen, z. B. durch einen Admin-Eingriff).
+    # Between opening and rolling the skill changes (here from outside, e.g. by an admin).
     apply.apply_effects(conn, CAMPAIGN, PLAYER, [AdjustSkill(skill_id=SKILL, points=20, ticks=0)])
-    assert skill_row(conn)[0] == 50  # Bonus wäre jetzt +7
+    assert skill_row(conn)[0] == 50  # the bonus would be +7 now
 
     result = roll(conn, "req-6b", expected_revision=1, value=7)
 
@@ -168,7 +168,7 @@ def test_7_ticks_become_a_skill_up_with_carry_over(conn, make_roll_scenario):
 
     assert result.check.outcome == "success"
     assert (result.check.ticks, result.check.skill_points) == (4, 1)
-    # Skill 20 kostet 3 Ticks; 1 Tick bleibt übrig.
+    # Skill 20 costs 3 ticks; 1 tick is left over.
     assert result.effects[:2] == [ClearOpenRoll(), AdjustSkill(skill_id=SKILL, points=1, ticks=1)]
     assert skill_row(conn) == (20, 1, 1)
     assert attribute_points(conn) == 0
@@ -179,7 +179,7 @@ def test_7b_tenth_skill_up_gives_a_level_and_an_attribute_point(
     conn, make_roll_scenario, ups_before, level_up
 ):
     make_roll_scenario(skills={SKILL: 19})
-    # Frühere Aufstiege in einem anderen Skill.
+    # Earlier raises in another skill.
     apply.apply_effects(
         conn, CAMPAIGN, PLAYER, [AdjustSkill(skill_id="SKILL-102", points=ups_before, ticks=0)]
     )
@@ -195,12 +195,12 @@ def test_7b_tenth_skill_up_gives_a_level_and_an_attribute_point(
 
 
 def test_8_routine_gives_no_ticks(conn, roll_scenario):
-    # DIFF-01 hat SG 8; mit Bonus +5 reicht eine 3. Das ist Routine: no roll at all (decision 252).
+    # DIFF-01 has DC 8; with bonus +5 a 3 is enough. That is routine: no roll at all (decision 252).
     result = attempt(conn, "req-8a", expected_revision=0, difficulty="DIFF-01")
 
     assert result.status == "accepted" and open_roll_row(conn) is None
     assert result.check == CheckResult(die=None, bonus=5, total=None, dc=8, outcome="success", ticks=0, skill_points=0)
-    assert result.effects == [MOMENT]  # Routine verbraucht die Szene nicht
+    assert result.effects == [MOMENT]  # routine does not use the scene up
     assert skill_row(conn) == (30, 0, 0)
 
 
@@ -213,9 +213,9 @@ def test_9_duplicate_roll_replays_the_result_without_effect(conn, roll_scenario)
 
     assert again.replayed
     assert again.model_copy(update={"replayed": False}) == first
-    assert again.check == first.check  # der gespeicherte Wurf kommt zurück
+    assert again.check == first.check  # the stored roll comes back
     assert dump_state(conn) == after_first
-    assert skill_row(conn) == (30, 2, 0)  # Ticks nur einmal
+    assert skill_row(conn) == (30, 2, 0)  # ticks only once
 
 
 def test_9b_error_while_applying_a_roll_rolls_everything_back(conn, roll_scenario, monkeypatch):
@@ -224,7 +224,7 @@ def test_9b_error_while_applying_a_roll_rolls_everything_back(conn, roll_scenari
     inside: dict[str, bool] = {}
 
     def failing_adjust_skill(c, *args, **kwargs):
-        # Die Probe ist in dieser Transaktion schon geschlossen, erst jetzt fällt der Fehler.
+        # The roll is closed already in this transaction, only now the error falls.
         inside["roll_closed"] = open_roll_row(c) is None
         raise RuntimeError("Fehler beim Skill")
 
@@ -235,11 +235,11 @@ def test_9b_error_while_applying_a_roll_rolls_everything_back(conn, roll_scenari
 
     assert inside["roll_closed"]
     assert not conn.in_transaction
-    assert dump_state(conn) == before  # Probe wieder offen, kein Tick, kein Protokolleintrag
+    assert dump_state(conn) == before  # roll open again, no tick, no entry in the log
     assert open_roll_row(conn) is not None
 
     monkeypatch.undo()
-    retry = roll(conn, "req-9b", expected_revision=1, value=7)  # request_id ist noch frei
+    retry = roll(conn, "req-9b", expected_revision=1, value=7)  # the request_id is still free
     assert retry.status == "accepted"
     assert skill_row(conn) == (30, 2, 0)
 
@@ -248,7 +248,7 @@ def test_10_roll_with_a_stale_revision_is_rejected_and_the_roll_stays_open(conn,
     attempt(conn, "req-10a", expected_revision=0)
     before = dump_state(conn)
 
-    stale = roll(conn, "req-10b", expected_revision=0, value=7)  # der Client kennt Revision 1 nicht
+    stale = roll(conn, "req-10b", expected_revision=0, value=7)  # the client does not know revision 1
 
     assert (stale.status, stale.reject_code) == ("rejected", "stale_revision")
     assert_only_log_changed(before, dump_state(conn))
@@ -280,7 +280,7 @@ def test_11_open_roll_survives_closing_and_reopening_the_database(conn, roll_sce
         reopened.close()
 
 
-@pytest.mark.parametrize("skill_id", ["SKILL-999", "SKILL-501"])  # 501 (Ziehen) folgt mit der Begabung
+@pytest.mark.parametrize("skill_id", ["SKILL-999", "SKILL-501"])  # 501 (drawing) follows with the gift
 def test_12_unknown_skill_is_rejected_without_opening_a_roll(conn, roll_scenario, skill_id):
     before = dump_state(conn)
 

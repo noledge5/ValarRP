@@ -1,4 +1,4 @@
-"""Schritt 1: Abgabe-Quest. Nummerierung wie im README (Tests 1 bis 8)."""
+"""Step 1: hand-in quest. Numbered as in the README (tests 1 to 8)."""
 
 import sqlite3
 
@@ -40,7 +40,7 @@ def test_1_submit_completes_quest_exactly_once(conn, scenario):
     assert result.reject_code is None
     assert not result.replayed
     assert result.revision == 1
-    # Die Belohnung stammt aus dem Inhalt: 100 Pfennig = 1 Gulden.
+    # The reward comes from the content: 100 Pfennig = 1 Gulden.
     assert result.effects == [
         RemoveItems(item_id=CRYSTAL_SHARD, quantity=5),
         AddMoney(pennies=100),
@@ -68,7 +68,7 @@ def test_2_second_submit_is_rejected_without_double_reward(conn, scenario):
     assert second.reject_code == "quest_not_active"
     assert not second.replayed
     assert second.effects == []
-    assert second.revision == 1  # unverändert
+    assert second.revision == 1  # unchanged
     assert (shards(conn), money(conn), quest_status(conn)) == (0, START_MONEY + 100, "completed")
     assert tuple(campaign_row(conn)) == (1, 10)
     assert_only_log_changed(after_first, dump_state(conn))
@@ -82,13 +82,13 @@ def test_3_duplicate_request_id_replays_result_without_effect(conn, scenario):
     assert first.status == "accepted"
     after_first = dump_state(conn)
 
-    # Der Client hat die Antwort nicht erhalten und sendet dieselbe Anfrage noch einmal.
-    # Die Revision ist inzwischen weitergezählt; trotzdem kommt das gespeicherte Ergebnis.
+    # The client did not receive the answer and sends the same request again.
+    # The revision has moved on meanwhile; the stored result comes all the same.
     again = submit(conn, "req-3", expected_revision=0)
 
     assert again.replayed
     assert again.model_copy(update={"replayed": False}) == first
-    assert dump_state(conn) == after_first  # nichts geschrieben, auch kein zweiter Protokolleintrag
+    assert dump_state(conn) == after_first  # nothing written, no second entry in the log either
     assert (shards(conn), money(conn), quest_status(conn)) == (0, START_MONEY + 100, "completed")
     assert tuple(campaign_row(conn)) == (1, 10)
     assert turn_count(conn) == 1
@@ -111,7 +111,7 @@ def test_4_too_few_items_is_rejected_and_changes_nothing(conn, make_scenario):
 
 
 def test_5_wrong_location_is_rejected(conn, make_scenario):
-    make_scenario(location_id="street")  # Testdaten: irgendein Ort außer dem Zunfthaus
+    make_scenario(location_id="street")  # test data: any place except the guild hall
     before = dump_state(conn)
 
     result = submit(conn, "req-5", expected_revision=0)
@@ -125,18 +125,18 @@ def test_5_wrong_location_is_rejected(conn, make_scenario):
 
 
 def test_6_stale_revision_is_rejected_and_needs_new_request_id(conn, scenario):
-    # Ein anderer Client hat inzwischen einen Zug angenommen: die Revision steht auf 1.
+    # Another client had a turn accepted meanwhile: the revision is 1.
     conn.execute("BEGIN")
     apply.bump_revision(conn, CAMPAIGN)
     conn.execute("COMMIT")
     before = dump_state(conn)
 
-    # Der Zug wäre sonst gültig (Ort, Splitter und Auftrag passen), nur die Revision ist veraltet.
+    # The turn would be valid otherwise (place, shards and quest fit), only the revision is stale.
     stale = submit(conn, "req-6a", expected_revision=0)
 
     assert stale.status == "rejected"
     assert stale.reject_code == "stale_revision"
-    assert stale.revision == 1  # der aktuelle Stand, den der Client neu lesen soll
+    assert stale.revision == 1  # the current state the client should read again
     assert (shards(conn), money(conn), quest_status(conn)) == (5, START_MONEY, "active")
     assert tuple(campaign_row(conn)) == (1, 0)
     assert_only_log_changed(before, dump_state(conn))
@@ -144,8 +144,8 @@ def test_6_stale_revision_is_rejected_and_needs_new_request_id(conn, scenario):
     assert (turn["status"], turn["reject_code"]) == ("rejected", "stale_revision")
     assert (turn["revision_before"], turn["revision_after"]) == (1, 1)
 
-    # Dieselbe request_id liefert die gespeicherte Ablehnung, auch mit neuer Revision.
-    # Der Client braucht für den neuen Versuch also eine neue request_id.
+    # The same request_id gives the stored rejection, with a new revision too.
+    # So the client needs a new request_id for the new attempt.
     same_id = submit(conn, "req-6a", expected_revision=1)
     assert same_id.replayed
     assert same_id.reject_code == "stale_revision"
@@ -161,8 +161,8 @@ def test_7_error_while_applying_rolls_everything_back(conn, scenario, monkeypatc
     inside: dict[str, int] = {}
 
     def failing_add_money(c: sqlite3.Connection, *args, **kwargs) -> None:
-        # Beweis, dass der Test nicht ins Leere läuft: Die Splitter sind in dieser
-        # Transaktion schon abgezogen, erst jetzt fällt der Fehler.
+        # Proof that the test does not run into nothing: the shards are taken off already in this
+        # transaction, only now the error falls.
         inside["shards"] = shards(c)
         raise RuntimeError("Fehler beim Geld")
 
@@ -173,11 +173,11 @@ def test_7_error_while_applying_rolls_everything_back(conn, scenario, monkeypatc
 
     assert inside["shards"] == 0
     assert not conn.in_transaction
-    assert dump_state(conn) == before  # Zustand, Revision, Zeit und Protokoll: alles wie vorher
+    assert dump_state(conn) == before  # state, revision, time and log: everything as before
     assert (shards(conn), money(conn), quest_status(conn)) == (5, START_MONEY, "active")
     assert turn_count(conn) == 0
 
-    # Es wurde nichts gespeichert, also ist die request_id noch frei.
+    # Nothing was stored, so the request_id is still free.
     monkeypatch.undo()
     retry = submit(conn, "req-7", expected_revision=0)
     assert retry.status == "accepted"
@@ -193,7 +193,7 @@ def test_8_state_and_duplicate_protection_survive_reopening(conn, scenario, db_p
 
     reopened = db.connect(db_path)
     try:
-        db.init_schema(reopened)  # so startet die Anwendung; bestehende Daten bleiben unberührt
+        db.init_schema(reopened)  # the application starts like this; existing data stay untouched
         assert dump_state(reopened) == saved
         assert (shards(reopened), money(reopened), quest_status(reopened)) == (
             0,
@@ -202,13 +202,13 @@ def test_8_state_and_duplicate_protection_survive_reopening(conn, scenario, db_p
         )
         assert tuple(campaign_row(reopened)) == (1, 10)
 
-        # Duplikat-Schutz: dieselbe request_id liefert das gespeicherte Ergebnis ohne Wirkung.
+        # Protection against duplicates: the same request_id gives the stored result without effect.
         again = submit(reopened, "req-8", expected_revision=0)
         assert again.replayed
         assert again.model_copy(update={"replayed": False}) == first
         assert dump_state(reopened) == saved
 
-        # Auch eine neue Abgabe bringt keine zweite Belohnung.
+        # A new hand-in brings no second reward either.
         second = submit(reopened, "req-8b", expected_revision=1)
         assert second.reject_code == "quest_not_active"
         assert money(reopened) == START_MONEY + 100
@@ -216,14 +216,14 @@ def test_8_state_and_duplicate_protection_survive_reopening(conn, scenario, db_p
         reopened.close()
 
 
-# --- Zusätzlich zu den acht Tests aus dem README: Entscheidungen 37 und 39 ---
+# --- beside the eight tests from the README: decisions 37 and 39 ---
 
 
 def test_37_resolver_cannot_write(conn, scenario, monkeypatch):
     original = resolve._resolve_submit_quest_items
 
     def writing_resolver(c: sqlite3.Connection, *args, **kwargs):
-        c.execute("UPDATE player SET money_pennies = 999999")  # ein Resolver darf das nie
+        c.execute("UPDATE player SET money_pennies = 999999")  # a resolver must never do this
         return original(c, *args, **kwargs)
 
     monkeypatch.setattr(resolve, "_resolve_submit_quest_items", writing_resolver)
@@ -236,7 +236,7 @@ def test_37_resolver_cannot_write(conn, scenario, monkeypatch):
     assert dump_state(conn) == before
     assert money(conn) == START_MONEY
 
-    # Der Nur-Lese-Modus ist wieder aus: Mit einem ordentlichen Resolver wird normal geschrieben.
+    # The read-only mode is off again: with a proper resolver writing goes on as usual.
     monkeypatch.undo()
     retry = submit(conn, "req-37", expected_revision=0)
     assert retry.status == "accepted"
@@ -268,4 +268,4 @@ def test_39_same_request_id_with_different_content_is_a_conflict(conn, scenario,
         submit_turn(conn, **request)
 
     assert not conn.in_transaction
-    assert dump_state(conn) == after_first  # das gespeicherte Ergebnis wurde nicht fremd abgespielt
+    assert dump_state(conn) == after_first  # the stored result was not played for someone else

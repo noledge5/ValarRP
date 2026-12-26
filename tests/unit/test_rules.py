@@ -19,11 +19,11 @@ def test_skill_bonus_rounds_down(value, bonus):  # MECH-02
 
 
 def test_check_bonus_uses_the_better_lead_attribute():  # MECH-09
-    # Klingenwaffen: STR / GES. Beispiel aus RULES.md: Skill 30 (+3) und Attribut 14 (+2) = +5.
+    # Bladed weapons: STR / DEX. Example from RULES.md: skill 30 (+3) and attribute 14 (+2) = +5.
     assert rules.check_bonus("SKILL-101", 30, {"STR": 14, "GES": 8}) == 5
     assert rules.check_bonus("SKILL-101", 30, {"STR": 8, "GES": 14}) == 5
-    assert rules.check_bonus("SKILL-101", 30, {"STR": 8, "GES": 8}) == 2  # beide -1, der höhere zählt
-    assert rules.check_bonus("SKILL-102", 0, {"STR": 8, "GES": 18}) == -1  # Wuchtwaffen: nur STR
+    assert rules.check_bonus("SKILL-101", 30, {"STR": 8, "GES": 8}) == 2  # both -1, the higher counts
+    assert rules.check_bonus("SKILL-102", 0, {"STR": 8, "GES": 18}) == -1  # heavy weapons: STR only
 
 
 def test_skills_use_known_attributes_and_skip_the_gift_skill():
@@ -55,15 +55,15 @@ def test_difficulty_table_covers_exactly_the_model_literal():
 
 @pytest.mark.parametrize("bonus, ticks", [(0, 2), (6, 2), (7, 0), (8, 0)])
 def test_no_ticks_when_at_most_a_5_was_needed(bonus, ticks):
-    # DIFF-03 hat SG 12: bei Bonus 7 reicht eine 5 (Routine), bei Bonus 6 braucht es eine 6.
+    # DIFF-03 has DC 12: with bonus 7 a 5 is enough (routine), with bonus 6 it takes a 6.
     assert rules.ticks_on_success("DIFF-03", bonus) == ticks
 
 
 @pytest.mark.parametrize(
     "die, total, dc, expected",
     [
-        (20, 5, 12, "critical_success"),  # natürliche 20 geht vor, auch bei kleiner Summe
-        (1, 30, 12, "fumble"),  # natürliche 1 geht vor, auch bei großer Summe
+        (20, 5, 12, "critical_success"),  # a natural 20 comes first, with a small sum too
+        (1, 30, 12, "fumble"),  # a natural 1 comes first, with a large sum too
         (7, 12, 12, "success"),
         (15, 25, 12, "success"),
         (6, 11, 12, "near_miss"),
@@ -97,13 +97,13 @@ def test_from_0_to_100_takes_960_ticks():  # RULES.md: "rund 960 Ticks"
 @pytest.mark.parametrize(
     "start, gained, expected",
     [
-        ((0, 0), 2, (0, 2, 0)),  # noch kein Punkt
+        ((0, 0), 2, (0, 2, 0)),  # no point yet
         ((0, 2), 1, (1, 0, 1)),  # genau 3 Ticks
         ((19, 0), 4, (20, 1, 1)),  # Rest bleibt
-        ((0, 0), 8, (2, 2, 2)),  # zwei Aufstiege auf einmal
+        ((0, 0), 8, (2, 2, 2)),  # two raises at once
         ((20, 0), 8, (21, 3, 1)),  # Skill 21 kostet 5 Ticks (Band 21-40)
         ((99, 15), 8, (100, 0, 1)),  # Skill 100 erreicht, Ticks verfallen
-        ((100, 0), 8, (100, 0, 0)),  # am Ende der Skala
+        ((100, 0), 8, (100, 0, 0)),  # at the end of the scale
         ((10, 1), 0, (10, 1, 0)),
     ],
 )
@@ -116,10 +116,10 @@ def test_level_from_skill_ups(ups, level):
     assert rules.level(ups) == level
 
 
-# --- Zeit und Szene ---
+# --- time and scene ---
 
 
-def test_attempt_durations_are_fixed_by_the_code():  # Entscheidung 59
+def test_attempt_durations_are_fixed_by_the_code():  # decision 59
     assert rules.ATTEMPT_MINUTES == {"moment": 5, "hour": 60, "half_day": 360}
     assert set(rules.ATTEMPT_MINUTES) == set(get_args(AttemptDuration))
 
@@ -142,9 +142,9 @@ def test_clock_derives_day_and_time_from_game_minutes(game_minutes, start, day, 
 @pytest.mark.parametrize(
     "game_minutes, start, midnight",
     [
-        (0, 480, -480),  # vor der ersten Mitternacht: die vor Spielbeginn
+        (0, 480, -480),  # before the first midnight: the one before the game began
         (959, 480, -480),
-        (960, 480, 960),  # genau Mitternacht zählt schon
+        (960, 480, 960),  # exactly midnight counts already
         (2000, 480, 960),
         (2400, 480, 2400),
         (0, 0, 0),
@@ -158,19 +158,19 @@ def test_last_midnight(game_minutes, start, midnight):
     "arrived_at, game_minutes, scene",
     [
         (0, 0, 0),
-        (0, 959, 0),  # dieselbe Szene bis kurz vor Mitternacht
-        (0, 960, 960),  # Mitternacht beginnt eine neue
-        (100, 500, 100),  # Ankunft beginnt eine neue
-        (1000, 1100, 1000),  # Ankunft nach Mitternacht: die Ankunft gilt
-        (900, 1100, 960),  # Ankunft vor Mitternacht: die Mitternacht gilt
-        (960, 960, 960),  # beides zugleich: eine Szene
+        (0, 959, 0),  # the same scene until just before midnight
+        (0, 960, 960),  # midnight begins a new one
+        (100, 500, 100),  # arriving begins a new one
+        (1000, 1100, 1000),  # arrival after midnight: the arrival counts
+        (900, 1100, 960),  # arrival before midnight: the midnight counts
+        (960, 960, 960),  # both at once: one scene
     ],
 )
 def test_scene_starts_at_the_later_of_arrival_and_midnight(arrived_at, game_minutes, scene):
     assert rules.scene_start(arrived_at, game_minutes, 480) == scene
 
 
-def test_no_ticks_when_the_skill_already_ticked_in_this_scene():  # Entscheidung 58
+def test_no_ticks_when_the_skill_already_ticked_in_this_scene():  # decision 58
     assert rules.ticks_on_success("DIFF-04", 0) == 3
     assert rules.ticks_on_success("DIFF-04", 0, ticked_this_scene=True) == 0
     assert rules.ticks_on_success("DIFF-01", 5, ticked_this_scene=False) == 0  # Routine bleibt Routine
@@ -191,10 +191,10 @@ def test_path_length_rounds_the_sum_to_meters(points, length):
     "length, kind, minutes",
     [
         (5000, "road", 60),
-        (5001, "road", 61),  # angefangene Minute zählt
+        (5001, "road", 61),  # a minute begun counts
         (4000, "path", 60),
         (2500, "rough", 60),
-        (0, "road", 1),  # mindestens eine Minute
+        (0, "road", 1),  # one minute at least
         (10, "rough", 1),
     ],
 )
@@ -211,7 +211,7 @@ def test_every_route_kind_has_a_pace():
     [
         ((0, 10), "N"), ((10, 10), "NE"), ((10, 0), "E"), ((10, -10), "SE"),
         ((0, -10), "S"), ((-10, -10), "SW"), ((-10, 0), "W"), ((-10, 10), "NW"),
-        ((3, 10), "N"), ((5, 10), "NE"),  # 16,7° und 26,6°: Grenze bei 22,5°
+        ((3, 10), "N"), ((5, 10), "NE"),  # 16.7° and 26.6°: the border is at 22.5°
         ((0, 0), None),
     ],
 )

@@ -1,13 +1,13 @@
-"""Spielleiter-Schleife (Schritt 2b, Entscheidungen 34, 35, 141, 142 und 158 bis 166).
+"""Game master loop (step 2b, decisions 34, 35, 141, 142 and 158 to 166).
 
-Der Spieler schreibt frei. Aufruf A: Das Modell wählt eine Aktion aus den erlaubten, mit festen Zielen. Der Code
-löst sie über `submit_turn` auf. Aufruf B: Das Modell erzählt das Ergebnis des Codes und darf bis zu zwei neue
-Personen und zwei Notizen mitgeben, die als eigene Spielzüge `introduce_npc` und `record_fact` eingereicht werden.
-„Nur erzählen“ braucht nur Aufruf A. Eine neue Figur bekommt einen Einstieg (Entscheidung 218).
+The player writes freely. Call A: the model chooses one of the allowed actions, with fixed targets. The code
+resolves it through `submit_turn`. Call B: the model tells the code's result and may bring up to two new
+people and two notes, which are submitted as turns of their own, `introduce_npc` and `record_fact`.
+“Only narrate” needs call A alone. A new character gets an opening (decision 218).
 
-Gedächtnis: der Kontextbauer (Zustand und Weltwissen), die letzten Wechsel wörtlich, ältere als Chronik, deren
-Zeilen der Code aus dem Spielzug schreibt. Jeder Wechsel steht in `exchange`. Dieselbe request_id ruft das
-Modell nicht noch einmal auf; fehlt nur die Erzählung, holt sie Aufruf B nach. Das Modell setzt nie harte Werte.
+Memory: the context builder (state and world knowledge), the last exchanges word for word, older ones as a chronicle
+whose lines the code writes from the turn. Every exchange stands in `exchange`. The same request_id does not call the
+model again; if only the narration is missing, call B adds it. The model never sets hard values.
 """
 
 import random
@@ -72,18 +72,18 @@ from valar.texts import t
 from valar.turns import RequestIdConflict, stored_action, submit_turn
 from valar.wiki import Wiki, default_wiki, slug
 
-# Zahlen fürs Gedächtnis (Entscheidung 158).
+# Numbers for the memory (decision 158).
 PROMPT_PATH = Path(__file__).with_name("spielleiter.md")
-PROMPT_BUDGET = 800  # Tokens für den Rahmen-Prompt
+PROMPT_BUDGET = 800  # tokens for the frame prompt
 MAX_INPUT_CHARS = 500
 NARRATION_CHARS = 2000
 MAX_NOTES = 2
-MAX_NPCS = 2  # neue Personen je Erzählung (Entscheidung 217)
-FOLLOW_UPS = ("b", "c")  # weitere Schritte eines Zugs nach `/a` (Entscheidung 225)
-MAX_BONDS = 2  # Gedächtnis und Haltung je Erzählung (Entscheidung 197)
-MAX_IDEAS = 3  # Vorschläge als Knöpfe je Erzählung (Entscheidung 201)
+MAX_NPCS = 2  # new people per narration (decision 217)
+FOLLOW_UPS = ("b", "c")  # further steps of a turn after `/a` (decision 225)
+MAX_BONDS = 2  # memory and attitude per narration (decision 197)
+MAX_IDEAS = 3  # suggestions as buttons per narration (decision 201)
 SUCCESS = {"success", "critical_success"}
-HISTORY_EXCHANGES = 6  # letzte Wechsel wörtlich
+HISTORY_EXCHANGES = 6  # last exchanges word for word
 HISTORY_BUDGET = 1500
 CHRONICLE_BUDGET = 300
 
@@ -98,11 +98,11 @@ class RollFirst(InputTooLong):
     """A roll is open: the player rolls before writing on (decision 254)."""
 
 
-# --- Was das Modell zurückgibt ---
+# --- What the model returns ---
 
 
 class Note(BaseModel):
-    """Eine Notiz der Erzählung; wird zum Spielzug `record_fact` (Entscheidung 160)."""
+    """A note of the narration; becomes the turn `record_fact` (decision 160)."""
 
     model_config = _STRICT
 
@@ -113,20 +113,20 @@ class Note(BaseModel):
 
 
 class NewNpc(BaseModel):
-    """Eine Person, die in der Erzählung neu auftritt; wird zum Spielzug `introduce_npc` (Entscheidung 217)."""
+    """A person who appears for the first time in the narration; becomes the turn `introduce_npc` (decision 217)."""
 
     model_config = _STRICT
 
     template_id: str = Field(min_length=1)
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(min_length=1, max_length=300)
-    wants: str = Field(min_length=1, max_length=200)  # Entscheidung 197: beim ersten Treffen, danach fest
+    wants: str = Field(min_length=1, max_length=200)  # decision 197: at the first meeting, fixed afterwards
     fears: str = Field(min_length=1, max_length=200)
 
 
 class Bond(BaseModel):
-    """Was zwischen der Figur und einem NPC hier geschah, und wohin sich seine Haltung bewegt (Entscheidung 197).
-    Ob „besser“ zählt, entscheidet der Code: nur nach einem Erfolg oder einem Geschenk an ihn."""
+    """What happened between the character and an NPC here, and where their attitude moves (decision 197).
+    Whether “better” counts is the code's decision: only after a success or a gift to them."""
 
     model_config = _STRICT
 
@@ -136,7 +136,7 @@ class Bond(BaseModel):
 
 
 class Idea(BaseModel):
-    """Ein Vorschlag für den nächsten Zug, nur als Knopf über dem Eingabefeld (Entscheidung 201)."""
+    """A suggestion for the next turn, only a button above the input field (decision 201)."""
 
     model_config = _STRICT
 
@@ -145,7 +145,7 @@ class Idea(BaseModel):
 
 
 class Narration(BaseModel):
-    """Antwort auf Aufruf B: nur Text, Notizen und neue Personen, keine harten Werte."""
+    """Answer to call B: only text, notes and new people, no hard values."""
 
     model_config = _STRICT
 
@@ -153,21 +153,21 @@ class Narration(BaseModel):
     notes: tuple[Note, ...] = Field(default=(), max_length=MAX_NOTES)
     npcs: tuple[NewNpc, ...] = Field(default=(), max_length=MAX_NPCS)
     bonds: tuple[Bond, ...] = Field(default=(), max_length=MAX_BONDS)
-    place: str | None = Field(default=None, max_length=200)  # Orts-Gedächtnis (Entscheidung 198)
+    place: str | None = Field(default=None, max_length=200)  # place memory (decision 198)
     ideas: tuple[Idea, ...] = Field(default=(), max_length=MAX_IDEAS)
 
 
 class Narrate(BaseModel):
-    """„Nur erzählen“ in Aufruf A: ohne Regelwirkung, darum gleich mit Text (Entscheidung 159)."""
+    """“Only narrate” in call A: no effect on the rules, so the text comes with it (decision 159)."""
 
     model_config = _STRICT
 
     type: Literal["narrate"] = "narrate"
-    # mit wem die Figur spricht oder handelt, vor dem Text: Ohne die Wahl legte das Modell in einem leeren Raum fast nie
-    # eine neue Person an (Entscheidung 240); „neu“ verlangt eine Person in npcs
+    # whom the character speaks to or deals with, before the text: without the choice the model almost never made
+    # a new person in an empty room (decision 240); “new” demands a person in npcs
     speaks_with: str = Field(default="niemand", min_length=1)
     text: str = Field(min_length=1, max_length=NARRATION_CHARS)
-    # zahlt die Figur in diesem Text, zieht der Code den Betrag ab (Entscheidung 234: sonst blieb das Geld, wo es war)
+    # if the character pays in this text, the code takes the amount off (decision 234: else the money stayed where it was)
     paid: int = Field(default=0, ge=0, le=1_000_000)
     notes: tuple[Note, ...] = Field(default=(), max_length=MAX_NOTES)
     npcs: tuple[NewNpc, ...] = Field(default=(), max_length=MAX_NPCS)
@@ -186,7 +186,7 @@ NARRATION = TypeAdapter(Narration)
 
 
 class Secret(BaseModel):
-    """Antwort auf den Aufruf fürs Geheimnis (Entscheidung 239)."""
+    """Answer to the call for the secret (decision 239)."""
 
     model_config = _STRICT
 
@@ -196,9 +196,9 @@ class Secret(BaseModel):
 
 
 SECRET = TypeAdapter(Secret)
-SECRET_FROM = 2  # ab so vielen Zügen mit der Figur bekommt ein NPC sein Geheimnis
+SECRET_FROM = 2  # after this many turns with the character an NPC gets their secret
 
-# Aufruf A: Beschreibung und Form je Aktion. `record_fact` fehlt, Notizen kommen mit der Erzählung.
+# Call A: description and form of each action. `record_fact` is missing, notes come with the narration.
 ACTION_HELP: dict[str, tuple[str, str]] = {
     "narrate": (
         "nur erzählen, ohne Regelwirkung (Gespräch, Umsehen, Stimmung); speaks_with: mit wem die Figur spricht oder"
@@ -250,8 +250,8 @@ VERDICTS = {  # decision 343: what the Rector decided, for the story
                 " looks away and who does not, the last ferry, and end where they step ashore outside. Their life goes on there.",
 }
 FAILED = {"near_miss", "failure", "fumble"}
-OPENING_INPUT = "(Einstieg)"  # steht als Eingabe im Wechsel; die Seite zeigt ihn nicht als Spielerzeile
-OPENING_SEEDS = ("Ereignis", "NPC-Typ", "Brauch")  # woraus ein Einstieg entsteht (Entscheidung 218)
+OPENING_INPUT = "(Einstieg)"  # stands in the exchange as input; the page does not show it as a player's line
+OPENING_SEEDS = ("Ereignis", "NPC-Typ", "Brauch")  # what an opening is made of (decision 218)
 DIFFICULTY_WORDS = ("sehr leicht", "leicht", "durchschnitt", "schwer", "sehr schwer", "extrem", "legendär")
 OUTCOME_TEXT = {
     "critical_success": "critical success",
@@ -265,15 +265,15 @@ OUTCOME_TEXT = {
 @dataclass(frozen=True)
 class GmResult:
     request_id: str
-    narration: str | None  # None: Erzählung gescheitert, `error` sagt warum; dieselbe request_id holt sie nach
-    turn: TurnResult | None  # der Spielzug der Aktion; None bei „nur erzählen“
+    narration: str | None  # None: the narration failed, `error` says why; the same request_id adds it
+    turn: TurnResult | None  # the turn of the action; None for “only narrate”
     notes: tuple[TurnResult, ...] = ()
     error: ModelError | None = None
     npcs: tuple[TurnResult, ...] = ()
     more: tuple[TurnResult, ...] = ()  # weitere Schritte desselben Zugs, in ihrer Reihenfolge
-    bonds: tuple[TurnResult, ...] = ()  # Gedächtnis und Haltung der NPCs (Entscheidung 197)
-    place: tuple[TurnResult, ...] = ()  # Orts-Gedächtnis (Entscheidung 198)
-    ideas: tuple[Idea, ...] = ()  # nur Anzeige, nicht gespeichert (Entscheidung 201)
+    bonds: tuple[TurnResult, ...] = ()  # memory and attitude of the NPCs (decision 197)
+    place: tuple[TurnResult, ...] = ()  # place memory (decision 198)
+    ideas: tuple[Idea, ...] = ()  # only shown, not stored (decision 201)
     corrections: tuple[str, ...] = ()  # what the code refused or trimmed (decision 252), shown in small print
     replayed: bool = False
     budget_warning: bool = False
@@ -281,11 +281,11 @@ class GmResult:
 
 @dataclass(frozen=True)
 class _Choices:
-    """Was Aufruf A wählen darf: Modelle mit festen Zielen und die Zeilen, die sie erklären."""
+    """What call A may choose: models with fixed targets and the lines that explain them."""
 
     adapter: TypeAdapter
     lines: tuple[str, ...]
-    follow_ups: bool = False  # ob weitere Schritte in `then` möglich sind
+    follow_ups: bool = False  # whether further steps are possible in `then`
 
 
 @dataclass(frozen=True)
@@ -299,7 +299,7 @@ class _Exchange:
 
 @dataclass
 class _Memory:
-    history: list[str] = field(default_factory=list)  # Wechsel wörtlich, älteste zuerst
+    history: list[str] = field(default_factory=list)  # exchanges word for word, oldest first
     chronicle: list[str] = field(default_factory=list)
     days: list[str] = field(default_factory=list)  # summaries of earlier days (decision 264)
     lasting: list[str] = field(default_factory=list)
@@ -373,7 +373,7 @@ class GameMaster:
             pass
 
     def play(self, request_id: str, player_input: str) -> GmResult:
-        """Ein freier Zug. Fehler in Aufruf A (ModelError) ändern nichts; scheitert B, steht die Aktion."""
+        """A free turn. Errors in call A (ModelError) change nothing; if B fails, the action stands."""
         self._aside("_own_story")
         day = self._status().clock.day
         result = self._play(request_id, player_input)
@@ -445,15 +445,15 @@ class GameMaster:
         own_story.ensure(self.conn, self.client, self.campaign_id, self.player_id, self.content, year)
 
     def roll(self, request_id: str, value: int) -> GmResult:
-        """Der Spieler trägt seinen W20 ein; ohne Aufruf A. Ein abgelehnter Wurf wird nicht erzählt."""
+        """The player enters their d20; without call A. A rejected roll is not narrated."""
         day = self._status().clock.day
         result = self._roll(request_id, value)
         self._after_turn(request_id, day, result)
         return result
 
     def _give_secret(self, request_id: str) -> None:
-        """Ab der zweiten Begegnung bekommt ein NPC hier einmal sein Geheimnis, in einem kleinen eigenen Aufruf, als
-        Spielzug `<id>/g1` (Entscheidung 239). Höchstens einer je Zug; scheitert der Aufruf, versucht es der nächste."""
+        """From the second meeting on an NPC here gets their secret once, in a small call of its own, as the
+        turn `<id>/g1` (decision 239). At most one per turn; if the call fails, the next one tries."""
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         npc = next((n for n in seen.npcs if not n.secret and encounters(self.conn, self.campaign_id, n.npc_id) >= SECRET_FROM), None)
         if npc is None:
@@ -465,14 +465,14 @@ class GameMaster:
             f" Fears: {npc.fears}{past}\nInvent their secret: one sentence, in English, that they tell nobody, fitting"
             " what they want and fear and the world; no new places. Answer with {\"secret\": \"one sentence\"}"
         )
-        try:  # der Zug steht schon; ein Fehler hier darf ihn nie kaputt machen
+        try:  # the turn stands already; an error here must never break it
             reply = self.client.request([{"role": "system", "content": self.prompt}, {"role": "user", "content": task}],
                                         SECRET, schema_name="geheimnis")
             self._submit(f"{request_id}/g1", KeepSecret(npc_id=npc.npc_id, text=_clean(reply.value.secret)[:200]),
                          self._status().revision, None)
         except ModelError:
             return
-        except Exception:  # ponytail: nur in die Ausgabe des Servers; ein eigener Eintrag im Protokoll, falls es häufiger wird
+        except Exception:  # ponytail: only to the server's output; an entry in the log of its own, should it happen more often
             traceback.print_exc()
 
     def _play(self, request_id: str, player_input: str) -> GmResult:
@@ -493,12 +493,12 @@ class GameMaster:
             reply = self.client.request(self._messages_a(built, memory, choices, text), choices.adapter, schema_name="aktion")
             choice, then = reply.value.action, list(getattr(reply.value, "then", ()))
             if isinstance(choice, Narrate) and then:
-                choice, then = then[0], then[1:]  # erzählt wird ohnehin in Aufruf B, die Schritte zählen
+                choice, then = then[0], then[1:]  # call B narrates anyway, the steps count
             if isinstance(choice, Narrate):
                 narration = _clean(choice.text)
                 self._record(request_id, text, None, narration, None)
                 paid = ()
-                if choice.paid:  # als weiterer Schritt `/b`, damit Wiederholung und Verlauf ihn kennen
+                if choice.paid:  # as a further step `/b`, so that a repeat and the history know it
                     payment = GiveMoney(pennies=choice.paid, reason="laut Erzählung")
                     paid = (self._submit_step(request_id, FOLLOW_UPS[0], payment, self._status().revision, None),)
                     if paid[0].status == "rejected":  # decision 251: the story must not claim a payment that failed
@@ -517,7 +517,7 @@ class GameMaster:
             turn = self._submit_step(request_id, "a", action, revision, manifest)
             more, skipped = self._submit_more(request_id, turn, [ACTIONS.validate_python(t.model_dump()) for t in then])
         else:
-            # Wiederholung nach Absturz: der erste Schritt steht; weitere, die schon standen, gelten, der Rest entfällt
+            # repeat after a crash: the first step stands; further ones that stood count, the rest is dropped
             turn = self._submit_step(request_id, "a", action, self._status().revision, None)
             more = self._follow_ups(request_id)
         return self._narrate(request_id, text, turn, recorded=False, action=action, more=more, skipped=skipped)
@@ -540,8 +540,8 @@ class GameMaster:
         return self._narrate(request_id, text, turn, recorded=False, action=action, probe=probe, confession=confession)
 
     def _confess(self, request_id: str, npc_id: str | None) -> str | None:
-        """Nach einem gewonnenen Vergleich gegen einen NPC mit Geheimnis gesteht er es (Entscheidung 239): Der Code trägt
-        es als Fakt der Figur ein (`<id>/s1`) und gibt es Aufruf B. Kennt die Figur es schon, nichts."""
+        """After a contest won against an NPC with a secret they confess it (decision 239): the code records
+        it as a fact of the character (`<id>/s1`) and hands it to call B. If the character knows it already, nothing."""
         row = self.conn.execute(
             "SELECT name, secret FROM npc WHERE campaign_id = ? AND npc_id = ?", (self.campaign_id, npc_id or "")
         ).fetchone()
@@ -578,7 +578,7 @@ class GameMaster:
         later = tuple(result for _, result in more)
         opened = next((e for e in steps[-1][1].effects if e.type == "open_roll"), None)
         if steps[-1][1].status == "awaiting_roll" and opened is not None:
-            # Vor dem Wurf erzählt der Code, nicht das Modell: Es verriet trotz Regel 8 den Ausgang (Entscheidung 233).
+            # Before the roll the code narrates, not the model: it gave the outcome away in spite of rule 8 (decision 233).
             narration = f"{t('announce')} {opened.reason}. {t('announce_end')}"
             self._write(lambda: apply.set_narration(
                 self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration
@@ -600,7 +600,7 @@ class GameMaster:
             self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration
         ))
         npcs, names = self._submit_npcs(request_id, reply.value.npcs)
-        # Nach einem Fehlschlag erfährt die Figur nichts dazu (Regel 9, Entscheidung 219): keine Notizen.
+        # After a failure the character learns nothing about it (rule 9, decision 219): no notes.
         failed = any(result.check is not None and result.check.outcome in FAILED for _, result in steps)
         notes = () if failed else self._submit_notes(request_id, reply.value.notes, names)
         bonds = self._submit_bonds(request_id, reply.value.bonds, steps, names)
@@ -613,8 +613,8 @@ class GameMaster:
     # --- Einstieg ---
 
     def opening(self, request_id: str, rng: random.Random | None = None) -> GmResult:
-        """Einstieg für eine neue Figur (Entscheidung 218): eine Szene aus dem, was hier vorkommt, die gleich eine
-        Entscheidung verlangt. Nur Erzählung, Notizen und neue Personen; keine Aktion, keine Zeit."""
+        """Opening for a new character (decision 218): a scene from what occurs here that demands a
+        decision at once. Only narration, notes and new people; no action, no time."""
         stored = self._stored(request_id, OPENING_INPUT)
         if stored is not None and stored.narration is not None:
             return self._replay(request_id, stored)
@@ -642,10 +642,10 @@ class GameMaster:
             request_id, narration, None, notes, budget_warning=reply.budget_warning, npcs=npcs, ideas=_ideas(reply.value.ideas)
         )
 
-    # --- Spielzüge ---
+    # --- turns ---
 
     def _submit_step(self, request_id: str, letter: str, action: Action, revision: int, manifest: dict | None) -> TurnResult:
-        """Ein Schritt als Spielzug `<id>/a` (`/b`, `/c`). Veraltete Revision: einmal neu als `<id>/a2`, ohne Modell."""
+        """One step as the turn `<id>/a` (`/b`, `/c`). Stale revision: once more as `<id>/a2`, without the model."""
         result = self._submit(f"{request_id}/{letter}", action, revision, manifest)
         if result.reject_code == "stale_revision":
             result = self._submit(f"{request_id}/{letter}2", action, self._status().revision, manifest)
@@ -654,8 +654,8 @@ class GameMaster:
     def _submit_more(
         self, request_id: str, previous: TurnResult, actions: list[Action]
     ) -> tuple[list[tuple[Action, TurnResult]], list[Action]]:
-        """Weitere Schritte nacheinander (Entscheidung 225). Nach einer Ablehnung oder offenen Probe entfällt der Rest;
-        gibt die ausgeführten Schritte und die entfallenen Aktionen zurück."""
+        """Further steps one after the other (decision 225). After a rejection or an open roll the rest is dropped;
+        returns the steps carried out and the actions dropped."""
         steps = []
         for letter, action in zip(FOLLOW_UPS, actions):
             if previous.status != "accepted":
@@ -665,7 +665,7 @@ class GameMaster:
         return steps, actions[len(steps):]
 
     def _follow_ups(self, request_id: str) -> list[tuple[Action, TurnResult]]:
-        """Die weiteren Schritte, die zu diesem Zug schon gespeichert sind, als Wiederholung ohne neue Wirkung."""
+        """The further steps stored for this turn already, as a repeat without new effect."""
         steps = []
         for turn_id in follow_up_ids(self.conn, self.campaign_id, request_id):
             action = stored_action(self.conn, self.campaign_id, turn_id)
@@ -673,8 +673,8 @@ class GameMaster:
         return steps
 
     def _submit_npcs(self, request_id: str, npcs: tuple[NewNpc, ...]) -> tuple[tuple[TurnResult, ...], dict[str, str]]:
-        """Je neue Person ein Spielzug `introduce_npc` vor den Notizen; eine abgelehnte fällt allein weg.
-        Gibt auch zurück, welcher Name zu welcher NPC-ID wurde, damit Notizen sie als Quelle nennen können."""
+        """One turn `introduce_npc` per new person, before the notes; a rejected one is dropped alone.
+        Also returns which name became which NPC ID, so that notes can name them as a source."""
         results, names = [], {}
         for number, npc in enumerate(npcs, start=1):
             action = IntroduceNpc(
@@ -684,7 +684,7 @@ class GameMaster:
             try:
                 result = self._submit(f"{request_id}/p{number}", action, self._status().revision, None)
             except RequestIdConflict:
-                continue  # nach einem Absturz kam eine andere Person unter dieser ID; die gespeicherte gilt
+                continue  # after a crash another person came under this ID; the stored one counts
             if result.status == "rejected":
                 continue
             results.append(result)
@@ -696,8 +696,8 @@ class GameMaster:
     def _submit_bonds(
         self, request_id: str, bonds: tuple[Bond, ...], steps: list[tuple[Action, TurnResult]], names: dict[str, str]
     ) -> tuple[TurnResult, ...]:
-        """Gedächtnis und Haltung je NPC als Spielzug `<id>/h1` (Entscheidung 197). Besser nur nach einem gelungenen
-        Wurf in diesem Zug oder einem Geschenk an genau diesen NPC; schlechter geht immer; höchstens eine Stufe."""
+        """Memory and attitude per NPC as the turn `<id>/h1` (decision 197). Better only after a roll won
+        in this turn or a gift to this very NPC; worse always works; one step at most."""
         accepted = [result for _, result in steps if result.status == "accepted"]
         succeeded = any(result.check is not None and result.check.outcome in SUCCESS for result in accepted)
         results = []
@@ -715,8 +715,8 @@ class GameMaster:
         return tuple(results)
 
     def _submit_place(self, request_id: str, text: str | None) -> tuple[TurnResult, ...]:
-        """Ein Satz ins Orts-Gedächtnis als `<id>/o1` (Entscheidung 198). Auch nach „nur erzählen“: ein umgetretener
-        Tisch braucht keinen Wurf. Bei offener Probe lehnt der Code ab, das Ergebnis steht noch aus."""
+        """A sentence into the place memory as `<id>/o1` (decision 198). After “only narrate” too: a table
+        kicked over needs no roll. While a roll is open the code rejects it, the outcome is still to come."""
         if not text or not text.strip():
             return ()
         try:
@@ -728,18 +728,18 @@ class GameMaster:
     def _submit_notes(
         self, request_id: str, notes: tuple[Note, ...], names: dict[str, str] | None = None
     ) -> tuple[TurnResult, ...]:
-        """Je Notiz ein eigener Spielzug nach dem Hauptzug; eine abgelehnte fällt allein weg."""
+        """One turn per note after the main turn; a rejected one is dropped alone."""
         results = []
         for number, note in enumerate(notes, start=1):
             if self._status().open_roll:
-                break  # bei offener Probe würfelt der Spieler, Notizen warten nicht
+                break  # while a roll is open the player rolls, notes do not wait
             subject = _clean(note.subject) if note.subject else None
             source = self._npc_id(note.source_npc_id, names or {}) if note.source_npc_id else None
             action = RecordFact(kind=note.kind, text=_clean(note.text), subject=subject or None, source_npc_id=source)
             try:
                 results.append(self._submit(f"{request_id}/n{number}", action, self._status().revision, None))
             except RequestIdConflict:
-                continue  # nach einem Absturz kam eine andere Notiz unter dieser ID; die gespeicherte gilt
+                continue  # after a crash another note came under this ID; the stored one counts
         return tuple(r for r in results if r.status != "rejected")
 
     def _submit(self, request_id: str, action: Action, revision: int, manifest: dict | None) -> TurnResult:
@@ -756,7 +756,7 @@ class GameMaster:
         )
 
     def _earlier_action(self, request_id: str) -> Action | None:
-        """Steht der Spielzug zu dieser request_id schon (Absturz vor dem Wechsel), gilt seine Aktion, ohne Modell."""
+        """If the turn for this request_id stands already (a crash before the exchange), its action counts, without the model."""
         for suffix in ("/a2", "/a"):
             action = stored_action(self.conn, self.campaign_id, request_id + suffix)
             if action is not None:
@@ -794,7 +794,7 @@ class GameMaster:
             extra[field_name] = tuple(r for r in found if r.status != "rejected")
         return GmResult(request_id, stored.narration, turn, accepted, replayed=True, npcs=known, more=later, **extra)
 
-    # --- Gedächtnis ---
+    # --- memory ---
 
     def _stored(self, request_id: str, text: str) -> _Exchange | None:
         row = self.conn.execute(
@@ -839,7 +839,7 @@ class GameMaster:
             raise
 
     def _memory(self, exclude: str | None = None) -> _Memory:
-        """Die letzten Wechsel wörtlich (höchstens HISTORY_EXCHANGES und HISTORY_BUDGET), davor die Chronik."""
+        """The last exchanges word for word (at most HISTORY_EXCHANGES and HISTORY_BUDGET), before them the chronicle."""
         summed = days.recall(self.conn, self.campaign_id, self.player_id)
         rows = self.conn.execute(
             "SELECT exchange_id, request_id, player_input, narration, chronicle, corrections FROM exchange"
@@ -881,7 +881,7 @@ class GameMaster:
             remaining -= context.estimate_tokens(line)
         return memory
 
-    # --- Kontext und Nachrichten ---
+    # --- context and messages ---
 
     def _status(self) -> queries.StatusResult:
         return queries.status(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content)
@@ -898,7 +898,7 @@ class GameMaster:
         )
 
     def _messages_a(self, built: context.TurnContext, memory: _Memory, choices: _Choices, text: str) -> list[dict[str, str]]:
-        # Spieltest: Erzählte der Verlauf die Figur schon draußen, wurde „gehen“ nur erzählt (Entscheidung 222).
+        # Playtest: if the history told the character outside already, “go” was only narrated (decision 222).
         here = self._status().location_name
         task = [
             "# Aufgabe A",
@@ -922,7 +922,7 @@ class GameMaster:
         return self._messages(built, memory, text, ["# Ergebnis des Codes", *result, "", *task])
 
     def _npc_lines(self, built: context.TurnContext) -> list[str]:
-        """Bekannte NPCs hier und die Vorlagen für neue Personen (Entscheidung 217)."""
+        """NPCs known here and the templates for new people (decision 217)."""
         npcs = [item.key.removeprefix("npc:") for item in built.items if item.section == "leute"]
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = [
@@ -955,7 +955,7 @@ class GameMaster:
         return [{"role": "system", "content": self.prompt}, {"role": "user", "content": "\n".join(parts)}]
 
     def _choices(self, built: context.TurnContext) -> _Choices:
-        """Die erlaubten Aktionen mit festen Zielen (Entscheidung 142): ein falsches Ziel ist eine ungültige Antwort."""
+        """The allowed actions with fixed targets (decision 142): a wrong target is an invalid answer."""
         status = self._status()
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
@@ -985,15 +985,15 @@ class GameMaster:
         models, lines = [], []
         for name in built.actions:
             if name not in plans:
-                continue  # record_fact kommt mit der Erzählung; Seiten und Knappheit wählte das Modell nie (237)
+                continue  # record_fact comes with the narration; the model never chose pages and scarcity (237)
             model, targets = plans[name]
             if any(not values for values in targets.values()):
                 continue
-            if name == "give_money":  # der NPC ist freiwillig: nur einer von hier oder keiner
+            if name == "give_money":  # the NPC is optional: only one from here or none
                 model = create_model(model.__name__, __base__=model, npc_id=(Literal[tuple(npcs)] | None if npcs else None, None))
-            if name in ("attempt", "contest"):  # Einsatz (Entscheidung 231): Quelle nur ein NPC hier oder ein Fund
+            if name in ("attempt", "contest"):  # stake (decision 231): the source is only an NPC here or a find
                 gain = create_model("Gain", __base__=Gain, source=(Literal[(*npcs, FUND)], ...))
-                # im Schema Pflicht und ohne null: mit null wählte das Modell nie einen Gewinn (gemessen, Entscheidung 231)
+                # required in the schema and without null: with null the model never chose a win (measured, decision 231)
                 model = create_model(model.__name__, __base__=model, gain=(gain, None))
             models.append(_narrow(model, {key: tuple(values) for key, values in targets.items()}))
             text, form = ACTION_HELP[name]
@@ -1015,8 +1015,8 @@ class GameMaster:
                 f"{key} {word} (SG {d.dc})" for (key, d), word in zip(rules.DIFFICULTIES.items(), DIFFICULTY_WORDS)
             ))
         union = models[0] if len(models) == 1 else Annotated[Union[tuple(models)], Field(discriminator="type")]
-        # Weitere Schritte (Entscheidung 225): dieselben Aktionen ohne narrate; gehen darf jeden Ort des Inhalts nennen,
-        # ob er dann verbunden ist, prüft der Code. ponytail: alle Orte im Schema, bei vielen Orten nur die bekannten.
+        # Further steps (decision 225): the same actions without narrate; going may name any place of the content,
+        # the code checks whether it is connected then. ponytail: all places in the schema; with many places only the known ones.
         places = {key: location.name for key, location in self.content.locations.items()}
         later = [
             _narrow(Move, {"destination_id": tuple(places)}) if m.model_fields["type"].default == "move" else m
@@ -1041,8 +1041,8 @@ class GameMaster:
         more: list[tuple[Action, TurnResult]] = (),
         skipped: list[Action] = (),
     ) -> list[str]:
-        """Das Ergebnis des Codes für Aufruf B, Schritt für Schritt. Nur, was die Figur sieht: keine Werte von NPCs,
-        keine Wissensstufen, die sie nicht gelernt hat."""
+        """The code's result for call B, step by step. Only what the character sees: no values of NPCs,
+        no levels of knowledge they have not learned."""
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
 
         def title(page_id: str) -> str:
@@ -1061,13 +1061,13 @@ class GameMaster:
             minutes += sum(e.minutes for e in step.effects if e.type == "advance_time")
         lines += [f"Not carried out: {self._action_text(a, title)}" for a in skipped]
         if any(result.status == "rejected" for result in [turn, *(r for _, r in more)]):
-            return lines  # wie bisher: nach einer Ablehnung keine Zeitzeile
+            return lines  # as before: no time line after a rejection
         clock = self._status().clock
         lines.append((f"Took {minutes} min. " if minutes else "") + f"Now: Day {clock.day}, {clock.time}")
         return lines
 
     def _effect_lines(self, turn: TurnResult, title: Callable[[str], str], world: Wiki) -> list[str]:
-        """Wurf und Folgen eines angenommenen Spielzugs in Worten."""
+        """Roll and consequences of an accepted turn in words."""
         lines: list[str] = []
         if turn.check:
             c = turn.check
@@ -1093,7 +1093,7 @@ class GameMaster:
                 case "set_circle":  # decision 254
                     lines.append(f"Circle: {self.content.circles[effect.circle_id].name}")
                 case "add_money" if not any(line.startswith("Received: ") for line in lines):
-                    # ein kritischer Erfolg bringt Geld in zwei Teilen; erzählt wird die Summe (Entscheidung 231)
+                    # a critical success brings money in two parts; the sum is narrated (decision 231)
                     total = sum(e.pennies for e in turn.effects if e.type == "add_money")
                     lines.append(f"Received: {rules.format_money(total)}")
                 case "pay_money":
@@ -1160,7 +1160,7 @@ class GameMaster:
         return lines
 
     def _npc_id(self, given: str, names: dict[str, str]) -> str:
-        """Eine NPC-ID aus dem, was das Modell nennt: die ID selbst oder der Name einer neuen oder bekannten Person."""
+        """An NPC ID from what the model names: the ID itself or the name of a new or known person."""
         known = {key: npc_id for npc_id, name in self._npc_names().items() for key in (name, slug(name))}
         return (known | names).get(given, given)
 
@@ -1242,8 +1242,8 @@ class GameMaster:
                 return action.type
 
     def _chronicle_line(self, steps: list[tuple[Action | None, TurnResult]]) -> str | None:
-        """Eine Zeile je Zug, vom Code geschrieben (Entscheidung 161), mit allen Schritten. Abgelehntes kommt nicht
-        in die Chronik."""
+        """One line per turn, written by the code (decision 161), with all steps. What was rejected does not go
+        into the chronicle."""
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         texts = []
         for action, turn in steps:
@@ -1267,7 +1267,7 @@ class GameMaster:
 
 
 def follow_up_ids(conn: sqlite3.Connection, campaign_id: str, request_id: str) -> list[str]:
-    """Die Spielzüge der weiteren Schritte eines Zugs (`/b`, `/c`; nach veralteter Revision `/b2`, `/c2`)."""
+    """The turns of a turn's further steps (`/b`, `/c`; after a stale revision `/b2`, `/c2`)."""
     ids = []
     for letter in FOLLOW_UPS:
         found = next((f"{request_id}/{letter}{suffix}" for suffix in ("2", "")
@@ -1290,7 +1290,7 @@ def _check_input(text: str) -> str:
 
 
 def _ideas(ideas: tuple[Idea, ...]) -> tuple[Idea, ...]:
-    """Vorschläge ohne leere und doppelte; Anführungszeichen um Rede setzt erst die Seite."""
+    """Suggestions without empty and double ones; only the page puts quotation marks around speech."""
     seen, result = set(), []
     for idea in ideas:
         text = " ".join(_clean(idea.text).split()).strip("„“”\"' –")
@@ -1301,17 +1301,17 @@ def _ideas(ideas: tuple[Idea, ...]) -> tuple[Idea, ...]:
 
 
 def _clean(text: str) -> str:
-    """Steuerzeichen aus Text des Modells entfernen (außer Zeilenumbrüchen), bevor er gespeichert oder gezeigt wird:
-    Sonst könnte eine Antwort z. B. das Terminal umstellen. Bleibt nichts übrig, steht dort ein Strich."""
+    """Removes control characters from the model's text (except line breaks) before it is stored or shown:
+    an answer could change the terminal, for one. If nothing is left, a dash stands there."""
     kept = "".join(c for c in text if c == "\n" or unicodedata.category(c) not in ("Cc", "Cf"))
     return kept.strip() or "–"
 
 
 def _narrow(model: type[BaseModel], targets: dict[str, tuple[str, ...]]) -> type[BaseModel]:
-    """Dieselbe Aktion, aber Ziele nur aus der Liste (Enum im JSON-Schema)."""
+    """The same action, but targets only from the list (an enum in the JSON schema)."""
     if not targets:
         return model
-    # ein Feld mit Standardwert behält ihn beim Prüfen; im Schema an den Anbieter ist jedes Feld Pflicht
+    # a field with a default keeps it when checked; in the schema sent to the provider every field is required
     fields = {
         key: (Literal[values], ... if model.model_fields[key].is_required() else model.model_fields[key].default)
         for key, values in targets.items()

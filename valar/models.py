@@ -1,4 +1,4 @@
-"""Aktionen (vom Modell angefordert), Effekte (vom Code bestimmt) und Spielzug-Ergebnis."""
+"""Actions (asked for by the model), effects (decided by the code) and the result of a turn."""
 
 from typing import Annotated, Literal
 
@@ -11,24 +11,24 @@ _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 DifficultyId = Literal["DIFF-01", "DIFF-02", "DIFF-03", "DIFF-04", "DIFF-05", "DIFF-06", "DIFF-07"]
 Outcome = Literal["critical_success", "success", "near_miss", "failure", "fumble"]
-# Dauer eines freien Versuchs (Entscheidung 59); die Minuten legt der Code fest.
+# Duration of a free attempt (decision 59); the code sets the minutes.
 AttemptDuration = Literal["moment", "hour", "half_day"]
-# Wegart einer Verbindung; bestimmt das Reisetempo (Entscheidung 76).
+# Kind of way of a connection; it decides the travel speed (decision 76).
 RouteKind = Literal["road", "path", "rough"]
-# Wie oft etwas vorkommt (Entscheidung 88), von häufig bis sehr selten. Die Zahlen kommen mit 1e.
+# How often something occurs (decision 88), from common to very rare. The numbers come with 1e.
 Frequency = Literal["common", "uncommon", "rare", "very_rare"]
-# Die Attribute des Settings (Valar 1: ATTR-01 bis ATTR-06), wie rules.ATTRIBUTES (Entscheidung 249).
+# The setting's attributes (Valar 1: ATTR-01 to ATTR-06), like rules.ATTRIBUTES (decision 249).
 AttributeId = Literal[tuple(a.id for a in SETTING.rules.attributes)]  # type: ignore[valid-type]
 
 
-# --- Aktionen: das Modell fordert sie an, der Code bestimmt die Folgen ---
+# --- Actions: the model asks for them, the code decides the consequences ---
 
 
 class SubmitQuestItems(BaseModel):
-    """Gegenstände für einen Auftrag abgeben.
+    """Hand in items for a quest.
 
-    Nennt nur den Auftrag. Gegenstand, Menge, Ort und Belohnung stehen im Inhalt,
-    nie in der Aktion.
+    Names only the quest. Item, quantity, place and reward stand in the content,
+    never in the action.
     """
 
     model_config = _STRICT
@@ -38,24 +38,24 @@ class SubmitQuestItems(BaseModel):
 
 
 class Gain(BaseModel):
-    """Was bei Erfolg auf dem Spiel steht: nichts, Geld oder eine Ware, von einem NPC hier oder herrenlos (`fund`).
-    Den Betrag bestimmt der Code nach Stufe und Quelle; eine Zahl des Modells ist nur eine Obergrenze
-    (Entscheidungen 196 und 231: gemessen, das Modell nennt sonst nie einen Betrag)."""
+    """What is at stake on success: nothing, money or a ware, from an NPC here or ownerless (`fund`).
+    The code sets the amount by tier and source; a number from the model is only an upper limit
+    (decisions 196 and 231: measured, the model never names an amount otherwise)."""
 
     model_config = _STRICT
 
     kind: Literal["nichts", "geld", "ware"] = "geld"
     source: str = Field(min_length=1)
-    item: str | None = Field(default=None, min_length=1, max_length=60)  # die Ware
-    pennies: int = Field(default=0, ge=0, le=1_000_000)  # 0: so viel, wie Stufe und Quelle hergeben
+    item: str | None = Field(default=None, min_length=1, max_length=60)  # the ware
+    pennies: int = Field(default=0, ge=0, le=1_000_000)  # 0: as much as tier and source yield
 
 
-FUND = "fund"  # Quelle eines herrenlosen Funds
+FUND = "fund"  # the source of an ownerless find
 
 
 class AttemptAction(BaseModel):
-    """Versuch mit Probe. Das Modell schlägt nur Skill, Stufe, Dauer und Grund vor (Entscheidungen 10
-    und 59); SG, Bonus, mögliche Ticks und Minuten rechnet der Code. Eröffnet eine offene Probe."""
+    """Attempt with a roll. The model proposes only skill, tier, duration and reason (decisions 10
+    and 59); the code works out DC, bonus, possible ticks and minutes. Opens an open roll."""
 
     model_config = _STRICT
 
@@ -64,13 +64,13 @@ class AttemptAction(BaseModel):
     difficulty: DifficultyId
     duration: AttemptDuration
     reason: str = Field(min_length=1, max_length=200)
-    gain: Gain | None = None  # Einsatz (Entscheidung 231)
-    loss: bool = False  # ein Fehlschlag kostet Geld; wie viel, bestimmt der Code
+    gain: Gain | None = None  # stake (decision 231)
+    loss: bool = False  # a failure costs money; the code decides how much
     formula_id: str | None = None  # a formula cast with an effect skill (decision 255)
 
 
 class Move(BaseModel):
-    """Zu einem verbundenen Ort gehen. Nennt nur das Ziel; die Dauer steht im Inhalt (Entscheidung 55)."""
+    """Go to a connected place. Names only the target; the duration stands in the content (decision 55)."""
 
     model_config = _STRICT
 
@@ -91,8 +91,8 @@ class SneakMove(BaseModel):
 
 
 class Examine(BaseModel):
-    """Eine Wiki-Seite am Ort genauer untersuchen (Entscheidungen 64 und 92). Nennt nur die Seite;
-    Skill und Stufe kommen aus der nächsten unbekannten Wissensstufe."""
+    """Examine a wiki page at the place more closely (decisions 64 and 92). Names only the page;
+    skill and tier come from the next unknown level of knowledge."""
 
     model_config = _STRICT
 
@@ -101,8 +101,8 @@ class Examine(BaseModel):
 
 
 class Gather(BaseModel):
-    """Etwas sammeln, das laut Wiki am Ort vorkommt (Entscheidung 92). Nennt nur die Seite;
-    Skill, Stufe und Menge bestimmt der Code."""
+    """Gather something that occurs here according to the wiki (decision 92). Names only the page;
+    the code decides skill, tier and quantity."""
 
     model_config = _STRICT
 
@@ -111,8 +111,8 @@ class Gather(BaseModel):
 
 
 class MeetNpc(BaseModel):
-    """Einen neuen NPC ansprechen (Entscheidung 11). Das Modell wählt die Vorlage (eine NPC-Typ-Seite im Wiki)
-    und nennt Name und Beschreibung; Werte würfelt der Code. Der NPC steht am Ort der Spielfigur."""
+    """Speak to a new NPC (decision 11). The model chooses the template (an NPC type page in the wiki)
+    and gives name and description; the code rolls the values. The NPC stands at the character's place."""
 
     model_config = _STRICT
 
@@ -120,7 +120,7 @@ class MeetNpc(BaseModel):
     template_id: str = Field(min_length=1)
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(min_length=1, max_length=300)
-    wants: str = Field(default="", max_length=200)  # was er will, je ein Satz (Entscheidung 197)
+    wants: str = Field(default="", max_length=200)  # what they want, one sentence each (decision 197)
     fears: str = Field(default="", max_length=200)
     circle: str | None = None  # a student's Circle, when the story names it (decision 284)
     # decision 293: nobody is born nice by default; a person grown in play has edges like the written ones
@@ -131,15 +131,15 @@ class MeetNpc(BaseModel):
 
 
 class IntroduceNpc(MeetNpc):
-    """Eine Person, die in der Erzählung neu auftritt (Entscheidung 217): wie `meet_npc`, aber ohne eigene Zeit;
-    kommt mit der Erzählung, nicht als gewählte Aktion."""
+    """A person who appears for the first time in the narration (decision 217): like `meet_npc`, but without time of its own;
+    comes with the narration, not as a chosen action."""
 
     type: Literal["introduce_npc"] = "introduce_npc"
 
 
 class RememberNpc(BaseModel):
-    """Was zwischen der Figur und einem NPC hier geschah, und ob sich seine Haltung um eine Stufe ändert
-    (Entscheidung 197). Kommt mit der Erzählung; die erlaubte Richtung bestimmt der Spielleiter-Code vorher."""
+    """What happened between the character and an NPC here, and whether their attitude changes by one step
+    (decision 197). Comes with the narration; the game master's code decides the allowed direction before."""
 
     model_config = _STRICT
 
@@ -151,8 +151,8 @@ class RememberNpc(BaseModel):
 
 
 class KeepSecret(BaseModel):
-    """Ein NPC bekommt sein Geheimnis, einmal und danach fest (Entscheidung 239). Kommt vom Spielleiter-Code ab der
-    zweiten Begegnung, nicht als gewählte Aktion."""
+    """An NPC gets their secret, once and fixed afterwards (decision 239). Comes from the game master's code from the
+    second meeting on, not as a chosen action."""
 
     model_config = _STRICT
 
@@ -162,7 +162,7 @@ class KeepSecret(BaseModel):
 
 
 class NotePlace(BaseModel):
-    """Ein Ergebnis hat den Ort sichtbar verändert: ein Satz ins Orts-Gedächtnis (Entscheidung 198)."""
+    """An outcome visibly changed the place: a sentence into the place memory (decision 198)."""
 
     model_config = _STRICT
 
@@ -309,7 +309,7 @@ class KeepLore(BaseModel):
 
 
 class Talk(BaseModel):
-    """Mit einem bekannten NPC am selben Ort reden. Was gesagt wird, erzählt das Modell."""
+    """Talk to a known NPC at the same place. The model narrates what is said."""
 
     model_config = _STRICT
 
@@ -318,8 +318,8 @@ class Talk(BaseModel):
 
 
 class RecordFact(BaseModel):
-    """Weicher Fakt der Kampagne (Entscheidungen 8 und 107): was die Spielfigur erfahren hat.
-    Ein Gerücht (`rumor`) ist nicht wahr, nur weil es jemand sagt. Harter Zustand bleibt unberührt."""
+    """A soft fact of the campaign (decisions 8 and 107): what the character has learned.
+    A rumour (`rumor`) is not true just because someone says it. Hard state stays untouched."""
 
     model_config = _STRICT
 
@@ -331,8 +331,8 @@ class RecordFact(BaseModel):
 
 
 class CreatePage(BaseModel):
-    """Neue Kampagnen-Seite im Wiki (Entscheidungen 91 und 108). Das Modell wählt eine Seitenvorlage und
-    schreibt Titel und Text; harte Felder (Vorkommen, Wert) setzt der Code aus der Vorlage."""
+    """A new campaign page in the wiki (decisions 91 and 108). The model chooses a page template and
+    writes title and text; the code sets hard fields (occurrence, value) from the template."""
 
     model_config = _STRICT
 
@@ -343,8 +343,8 @@ class CreatePage(BaseModel):
 
 
 class Contest(BaseModel):
-    """Vergleichsprobe gegen einen NPC am Ort (MECH-05, Entscheidung 63). Das Modell nennt Skill, NPC, Dauer
-    und Grund; den Gegen-Skill nimmt der Code aus der Paar-Tabelle, und der NPC würfelt beim Öffnen."""
+    """Contest against an NPC at the place (MECH-05, decision 63). The model names skill, NPC, duration
+    and reason; the code takes the opposing skill from the table of pairs, and the NPC rolls when it opens."""
 
     model_config = _STRICT
 
@@ -353,12 +353,12 @@ class Contest(BaseModel):
     npc_id: str = Field(min_length=1)
     duration: AttemptDuration
     reason: str = Field(min_length=1, max_length=200)
-    gain: Gain | None = None  # Einsatz (Entscheidung 231)
+    gain: Gain | None = None  # stake (decision 231)
     loss: bool = False
 
 
 class Sleep(BaseModel):
-    """Schlafen bis zum Morgen; die Dauer bestimmt der Code (Entscheidung 12)."""
+    """Sleep until the morning; the code decides the duration (decision 12)."""
 
     model_config = _STRICT
 
@@ -366,7 +366,7 @@ class Sleep(BaseModel):
 
 
 class RaiseAttribute(BaseModel):
-    """Attributspunkte aus dem Vorrat verteilen (Entscheidung 49). Kein Wurf, keine Zeit."""
+    """Spend attribute points from the pool (decision 49). No roll, no time."""
 
     model_config = _STRICT
 
@@ -376,8 +376,8 @@ class RaiseAttribute(BaseModel):
 
 
 class GiveMoney(BaseModel):
-    """Geld geben oder bezahlen (Entscheidung 220): Trinkgeld, Bestechung, ein Bett. Den Betrag nennt der Spieler,
-    der Code zieht ihn ab und gibt ihn dem NPC, falls einer hier genannt ist. Kein Wurf, keine Zeit."""
+    """Give money or pay (decision 220): a tip, a bribe, a bed. The player names the amount,
+    the code takes it off and gives it to the NPC, if one here is named. No roll, no time."""
 
     model_config = _STRICT
 
@@ -421,8 +421,8 @@ class EarnWage(BaseModel):
 
 
 class MarkScarcity(BaseModel):
-    """Erzählte Knappheit (Entscheidung 123): Etwas, das hier vorkommt, ist knapp oder ganz weg, für eine Zeit.
-    Das Modell kann damit nur erschweren, nie erleichtern."""
+    """Told scarcity (decision 123): something that occurs here is scarce or wholly gone, for a time.
+    The model can only make things harder with it, never easier."""
 
     model_config = _STRICT
 
@@ -571,7 +571,7 @@ class GiveItem(BaseModel):
 
 
 class SubmitRoll(BaseModel):
-    """Der Spieler tippt das Ergebnis seines analogen W20 ein."""
+    """The player types in the result of their real d20."""
 
     model_config = _STRICT
 
@@ -631,7 +631,7 @@ Action = Annotated[
 ACTIONS = TypeAdapter(Action)
 
 
-# --- Effekte: kleinste Änderungen am harten Zustand, nur apply.py wendet sie an ---
+# --- Effects: the smallest changes to hard state, only apply.py applies them ---
 
 
 class RemoveItems(BaseModel):
@@ -658,7 +658,7 @@ class AddMoney(BaseModel):
 
 
 class PayMoney(BaseModel):
-    """Geld geht von der Spielfigur weg, an einen NPC oder an niemanden Bekanntes."""
+    """Money leaves the character, to an NPC or to nobody known."""
 
     model_config = _STRICT
 
@@ -668,7 +668,7 @@ class PayMoney(BaseModel):
 
 
 class TakeFromNpc(BaseModel):
-    """Der Beutel eines NPCs wird um diesen Wert leichter: Geld oder eine Ware, die er hergibt (Gesetz Quelle)."""
+    """An NPC's purse gets lighter by this value: money or a ware they give away (law of source)."""
 
     model_config = _STRICT
 
@@ -693,7 +693,7 @@ class AdvanceTime(BaseModel):
 
 
 class EnterLocation(BaseModel):
-    """Die Spielfigur kommt an einem Ort an. `arrived_at` (Spielminute der Ankunft) beginnt eine neue Szene."""
+    """The character arrives at a place. `arrived_at` (game minute of arrival) begins a new scene."""
 
     model_config = _STRICT
 
@@ -703,8 +703,8 @@ class EnterLocation(BaseModel):
 
 
 class LearnKnowledge(BaseModel):
-    """Die Spielfigur kennt jetzt diese Wissensstufe der Seite, dauerhaft (Entscheidung 64).
-    `dc`: Als Folge einer Probe gilt die Stufe nur, wenn das Gesamt sie erreicht."""
+    """The character knows this level of the page now, for good (decision 64).
+    `dc`: as the consequence of a roll the level counts only if the total reaches it."""
 
     model_config = _STRICT
 
@@ -716,7 +716,7 @@ class LearnKnowledge(BaseModel):
 
 
 class CreateNpc(BaseModel):
-    """Ein NPC entsteht, mit den Werten, die der Code aus der Vorlage gewürfelt hat."""
+    """An NPC comes to be, with the values the code rolled from the template."""
 
     model_config = _STRICT
 
@@ -738,7 +738,7 @@ class CreateNpc(BaseModel):
 
 
 class SetBond(BaseModel):
-    """Haltung des NPCs zur handelnden Figur (absolut, -2 bis 2) und, falls nicht leer, eine Zeile Gedächtnis."""
+    """The NPC's attitude to the acting character (absolute, -2 to 2) and, if not empty, a line of memory."""
 
     model_config = _STRICT
 
@@ -871,7 +871,7 @@ class AddLore(BaseModel):
 
 
 class AddFact(BaseModel):
-    """Ein weicher Fakt, den die Spielfigur kennt."""
+    """A soft fact the character knows."""
 
     model_config = _STRICT
 
@@ -883,7 +883,7 @@ class AddFact(BaseModel):
 
 
 class CreateCampaignPage(BaseModel):
-    """Eine Kampagnen-Seite mit den Feldern, die der Code aus der Seitenvorlage gesetzt hat."""
+    """A campaign page with the fields the code set from the page template."""
 
     model_config = _STRICT
 
@@ -893,14 +893,14 @@ class CreateCampaignPage(BaseModel):
     page_type: str = Field(min_length=1)
     title: str = Field(min_length=1)
     text: str = Field(min_length=1)
-    where: str | None = None  # Seite des Orts, an dem sie vorkommt
+    where: str | None = None  # page of the place where it occurs
     frequency: Frequency | None = None
     value_pennies: int | None = Field(default=None, ge=0)
     gather_skill: str | None = None
 
 
 class PlayerDay(BaseModel):
-    """Was der Tageswechsel für eine Spielfigur bringt: Ration gegessen oder nicht, Hunger danach."""
+    """What the change of day brings a character: ration eaten or not, hunger afterwards."""
 
     model_config = _STRICT
 
@@ -911,7 +911,7 @@ class PlayerDay(BaseModel):
 
 
 class DayChange(BaseModel):
-    """Mitternacht (Entscheidungen 57 und 101): neuer Tag, sein Wetter, Ration oder Hunger für jede Figur."""
+    """Midnight (decisions 57 and 101): a new day, its weather, ration or hunger for every character."""
 
     model_config = _STRICT
 
@@ -927,7 +927,7 @@ class DayChange(BaseModel):
 
 
 class Rest(BaseModel):
-    """Nach dem Schlaf: verbleibende Erschöpfungsstufen und Zeitpunkt des Aufwachens."""
+    """After sleep: levels of exhaustion left and the time of waking."""
 
     model_config = _STRICT
 
@@ -943,7 +943,7 @@ class AddScarcity(BaseModel):
     location_page: str = Field(min_length=1)
     page_id: str = Field(min_length=1)
     level: Literal["scarce", "gone"]
-    until: int = Field(ge=0)  # Spielminute, ab der sie nicht mehr gilt
+    until: int = Field(ge=0)  # game minute from which it no longer counts
     reason: str = Field(min_length=1)
 
 
@@ -1110,8 +1110,8 @@ class Unlock(BaseModel):
 
 
 class Stake(BaseModel):
-    """Ein Teil des Einsatzes (Entscheidung 231): gilt nur bei diesen Ausgängen. `label` sieht der Spieler vor dem
-    Wurf; die Werte sind beim Öffnen schon gekürzt."""
+    """A part of the stake (decision 231): counts only for these outcomes. The player sees `label` before the
+    roll; the values are trimmed when it opens."""
 
     model_config = _STRICT
 
@@ -1129,13 +1129,13 @@ class Stake(BaseModel):
         return f"On success: {self.label}"
 
 
-# Was ein Ausgang bewirkt; beim Öffnen festgehalten, beim Wurf angewandt (Entscheidung 61). Ohne `Stake` nur Erfolg.
+# What an outcome does; fixed when opened, applied at the roll (decision 61). Without `Stake` only on success.
 RollConsequence = Annotated[AddItems | LearnKnowledge | Stake, Field(discriminator="type")]
 CONSEQUENCES = TypeAdapter(tuple[RollConsequence, ...])
 
 
 class NpcRoll(BaseModel):
-    """Der Wurf des NPCs bei einer Vergleichsprobe. Sein Gesamt ist der SG (Entscheidung 63)."""
+    """The NPC's roll in a contest. Its total is the DC (decision 63)."""
 
     model_config = _STRICT
 
@@ -1158,10 +1158,10 @@ class Cast(BaseModel):
 
 
 class OpenRoll(BaseModel):
-    """Eröffnet die offene Probe. Die Werte gelten für den Wurf, genau wie dem Spieler gezeigt.
+    """Opens the open roll. The values count for the roll exactly as shown to the player.
 
-    `minutes` werden beim Wurf gutgeschrieben, `scene` ist die Szene beim Öffnen (Entscheidungen 58, 59).
-    `on_success` sind die Folgen eines Erfolgs, mit allem, was der Code dafür gewürfelt hat (Entscheidung 61).
+    `minutes` are credited at the roll, `scene` is the scene when it opened (decisions 58, 59).
+    `on_success` are the consequences of a success, with everything the code rolled for them (decision 61).
     """
 
     model_config = _STRICT
@@ -1176,7 +1176,7 @@ class OpenRoll(BaseModel):
     minutes: int = Field(gt=0)
     scene: int = Field(ge=0)
     on_success: tuple[RollConsequence, ...] = ()
-    npc_roll: NpcRoll | None = None  # nur bei der Vergleichsprobe
+    npc_roll: NpcRoll | None = None  # only in a contest
     cast: Cast | None = None  # magic: charge and storm-burn are settled at the roll (decision 255)
 
 
@@ -1187,8 +1187,8 @@ class ClearOpenRoll(BaseModel):
 
 
 class AdjustSkill(BaseModel):
-    """Änderung an einem Skill: `points` Skillpunkte dazu (zählen als Aufstiege),
-    `ticks` zu den Ticks addiert (kann negativ sein: beim Aufstieg werden Ticks verbraucht)."""
+    """A change to a skill: `points` skill points more (they count as raises),
+    `ticks` added to the ticks (can be negative: a raise uses ticks up)."""
 
     model_config = _STRICT
 
@@ -1199,7 +1199,7 @@ class AdjustSkill(BaseModel):
 
 
 class MarkSkillScene(BaseModel):
-    """Der Skill hat in der Szene `scene` Ticks gebracht; dort gibt es keine weiteren (Entscheidung 53)."""
+    """The skill brought ticks in the scene `scene`; there are no more there (decision 53)."""
 
     model_config = _STRICT
 
@@ -1296,7 +1296,7 @@ class AdjustFormula(BaseModel):
 
 
 class AdjustAttribute(BaseModel):
-    """Hebt ein Attribut um `points` und nimmt ebenso viele Punkte aus dem Vorrat."""
+    """Raises an attribute by `points` and takes as many points from the pool."""
 
     model_config = _STRICT
 
@@ -1364,7 +1364,7 @@ Effect = Annotated[
 EFFECTS = TypeAdapter(list[Effect])
 
 
-# --- Ergebnis eines Spielzugs ---
+# --- result of a turn ---
 
 RejectCode = Literal[
     "stale_revision",
@@ -1419,7 +1419,7 @@ RejectCode = Literal[
 
 
 class CheckResult(BaseModel):
-    """Der gewürfelte Wurf einer Probe samt Ausgang. Wird mit dem Spielzug gespeichert."""
+    """The rolled roll with its outcome. Stored with the turn."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -1428,7 +1428,7 @@ class CheckResult(BaseModel):
     total: int | None
     dc: int
     outcome: Outcome
-    ticks: int  # Ticks, die diese Probe eingebracht hat
+    ticks: int  # ticks this roll brought
     skill_points: int  # daraus entstandene Skill-Aufstiege
     skill_id: str | None = None  # the skill rolled (decision 256)
 
@@ -1442,7 +1442,7 @@ class TurnResult(BaseModel):
     message: str | None = None
     effects: list[Effect] = Field(default_factory=list)
     check: CheckResult | None = None
-    # Revision der Kampagne nach diesem Spielzug (bei Ablehnung unverändert).
+    # The campaign's revision after this turn (unchanged on a rejection).
     revision: int
-    # True, wenn das gespeicherte Ergebnis zu einer wiederholten request_id erneut ausgegeben wird.
+    # True if the stored result is given out again for a repeated request_id.
     replayed: bool = False

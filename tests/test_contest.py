@@ -1,7 +1,7 @@
-"""Schritt 1g: Vergleichsprobe mit NPC (MECH-05, Entscheidungen 63 und 100). Die Nummern folgen dem README.
+"""Step 1g: contest with an NPC (MECH-05, decisions 63 and 100). The numbers follow the README.
 
-Testdaten: Die Spielfigur steht im Zunfthaus, GES 14 (+2) und Schleichen 30 (+3): Bonus +5.
-Die Wache Ulf steht daneben, WEI 12 (+1) und Wahrnehmung 20 (+2): Bonus +3 auf Wahrnehmung.
+Test data: the player character stands in the guild hall, DEX 14 (+2) and stealth 30 (+3): bonus +5.
+The guard Ulf stands beside them, WIS 12 (+1) and perception 20 (+2): bonus +3 on perception.
 """
 
 import pytest
@@ -34,7 +34,7 @@ def scene(conn):
 
 
 def put_npc(conn, npc_id: str, location_id: str, *, wei: int = 12, perception: int = 20) -> None:
-    """Testaufbau ohne Spielzug: ein NPC mit festen Werten."""
+    """Test set-up without a turn: an NPC with fixed values."""
     conn.execute("BEGIN")
     apply.apply_effects(
         conn,
@@ -62,11 +62,11 @@ def contest(conn, request_id: str, revision: int, *, skill_id: str = SNEAK, npc_
 
 
 def npc_die(revision: int) -> int:
-    """Der Wurf, den der Code dem NPC bei dieser Revision gibt."""
+    """The roll the code gives the NPC at this revision."""
     return rules.turn_rng(SEED, revision).randint(1, 20)
 
 
-# --- 1: Der NPC würfelt beim Öffnen, sein Gesamt ist der SG ---
+# --- 1: the NPC rolls when it opens, their total is the DC ---
 
 
 def test_1_the_npc_rolls_on_opening_and_its_total_is_the_dc(conn, scene):
@@ -78,7 +78,7 @@ def test_1_the_npc_rolls_on_opening_and_its_total_is_the_dc(conn, scene):
     assert npc.total == npc.die + 3
     row = open_roll_row(conn)
     assert (row["skill_id"], row["dc"], row["bonus"]) == (SNEAK, npc.total, 5)
-    # Vor dem Wurf sichtbar: Zustand zeigt SG und NPC-Wurf.
+    # visible before the roll: the state shows DC and the NPC's roll
     shown = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll
     assert (shown.dc, shown.npc_roll) == (npc.total, npc)
 
@@ -94,7 +94,7 @@ def test_2_a_skill_without_pair_is_rejected(conn, scene, skill_id, code):
 
 
 def test_2_the_counter_skill_comes_from_the_pair_table(conn, scene):
-    result = contest(conn, "c1", 0, skill_id="SKILL-302")  # Täuschen gegen Menschenkenntnis
+    result = contest(conn, "c1", 0, skill_id="SKILL-302")  # deception against insight
     assert result.effects[0].npc_roll.skill_id == "SKILL-305"
     assert result.effects[0].npc_roll.bonus == 1  # Menschenkenntnis 0, WEI 12: +1
 
@@ -110,7 +110,7 @@ def test_2_the_npc_must_be_here(conn, scene):
     assert {t: v for t, v in after.items() if t not in log} == {t: v for t, v in before.items() if t not in log}
 
 
-# --- 3: Gleichstand gewinnt der Spieler ---
+# --- 3: the player wins a tie ---
 
 
 def test_3_a_tie_goes_to_the_player(conn, scene):
@@ -123,7 +123,7 @@ def test_3_a_tie_goes_to_the_player(conn, scene):
     assert (result.check.total, result.check.dc, result.check.outcome) == (dc, dc, "success")
 
 
-# --- 4: Ticks nach der Stufe des NPC-Gesamts ---
+# --- 4: ticks by the tier of the NPC's total ---
 
 
 @pytest.mark.parametrize(
@@ -141,7 +141,7 @@ def test_4_ticks_on_opening_follow_the_npc_total(conn, scene):
 
 
 def test_4_the_scene_rule_applies(conn, scene):
-    # Schleichen hat in dieser Szene schon Ticks gebracht: keine weiteren (Entscheidung 58).
+    # Stealth has brought ticks in this scene already: no more (decision 58).
     shown = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
     conn.execute("UPDATE player_skill SET ticked_scene = ? WHERE skill_id = ?", (shown.scene_start, SNEAK))
 
@@ -187,7 +187,7 @@ def test_the_model_cannot_set_dc_or_npc_roll():
             ACTIONS.validate_python(base | extra)
 
 
-# --- Haltung des NPCs zählt als Bonus (Entscheidung 197) ---
+# --- the NPC's attitude counts as a bonus (decision 197) ---
 
 
 @pytest.mark.parametrize("attitude, bonus", [(-2, 3), (0, 5), (2, 7)])

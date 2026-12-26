@@ -1,6 +1,6 @@
-"""Schritt 4b: Überlastung, Ping und Version (Entscheidungen 210 bis 213), ohne Netz.
+"""Step 4b: overload, ping and version (decisions 210 to 213), without the net.
 
-Die Nummern folgen dem README. Das Netz ist eine Attrappe; Testdaten wie in den Tests der Weboberfläche.
+The numbers follow the README. The net is a fake; test data as in the web page's tests.
 """
 
 import json
@@ -65,7 +65,7 @@ class Log:
         self.calls.append(call)
 
 
-# --- 1: Überlastung führt zum nächsten Anbieter ---
+# --- 1: overload leads to the next provider ---
 
 
 def two_providers(transport: FakeTransport, log: Log | None = None) -> llm.ModelClient:
@@ -85,7 +85,7 @@ def test_1_an_overloaded_provider_hands_over_to_the_next():
 
     assert (reply.provider, reply.value) == ("reserve", {"ok": True})
     assert [(c["provider"], c["outcome"], c["http_status"]) for c in log.calls] == [("frei", "error", 503), ("reserve", "ok", 200)]
-    assert "UNAVAILABLE" in log.calls[0]["error"]  # im Protokoll steht, warum übersprungen wurde
+    assert "UNAVAILABLE" in log.calls[0]["error"]  # the log says why it was skipped
 
 
 def test_1_no_credit_hands_over_to_the_next():
@@ -108,7 +108,7 @@ def test_1_all_overloaded_is_an_error():
 
 @pytest.mark.parametrize("reply", [llm.TransportError("TimeoutError"), llm.HttpResponse(502, b"{}"), llm.HttpResponse(504, b"{}")])
 def test_1_no_answer_or_a_gateway_error_hands_over_and_rests(reply):
-    """Entscheidung 223 (ändert 193 und 210): wer gerade nicht kann, ruht; der nächste ist sofort dran."""
+    """Decision 223 (changes 193 and 210): who cannot now rests; the next one takes over at once."""
     transport = FakeTransport(reply, chat('{"ok": true}'))
 
     result = two_providers(transport).request([{"role": "user", "content": "Hallo"}], llm.TypeAdapter(dict))
@@ -143,7 +143,7 @@ def test_1_when_everyone_fails_the_first_real_error_is_raised():
     assert error.value.code == "provider_error" and "frei" in str(error.value)
 
 
-# --- 2: Ping: Modellliste, dann ein Mini-Aufruf ---
+# --- 2: ping: list of models, then a tiny call ---
 
 OK_CALL = chat("OK", prompt_tokens=7, completion_tokens=1)
 
@@ -152,7 +152,7 @@ OK_CALL = chat("OK", prompt_tokens=7, completion_tokens=1)
     ("replies", "ok", "text"),
     [
         ((models("m", "anderes"), OK_CALL), True, "reachable, key valid, model m answers"),
-        ((models("models/m"), OK_CALL), True, "model m answers"),  # Gemini nennt Modelle mit Vorsatz
+        ((models("models/m"), OK_CALL), True, "model m answers"),  # Gemini names models with a prefix
         ((llm.HttpResponse(200, b"kein JSON"), OK_CALL), True, "model m answers"),
         ((models("m"), llm.HttpResponse(402, b'{"error": "billing"}')), False, "no credit (error 402)"),
         ((models("m"), llm.HttpResponse(429, b"{}")), False, "quota is used up right now (error 429)"),
@@ -222,7 +222,7 @@ def test_2_the_tiny_call_counts_into_the_budget():
     llm.ping(paid, {"FREI_KEY": KEY}, transport=FakeTransport(models("m"), OK_CALL), ledger=llm.Ledger(conn),
              budget=llm.BudgetSettings(), now=lambda: NOW)
 
-    assert llm.Ledger(conn).spent_micro_eur("2026-10") == 8_000_000  # 7 + 1 Tokens zu je 1 €
+    assert llm.Ledger(conn).spent_micro_eur("2026-10") == 8_000_000  # 7 + 1 tokens at 1 € each
 
 
 def test_2_at_the_budget_stop_there_is_no_tiny_call():
@@ -238,7 +238,7 @@ def test_2_at_the_budget_stop_there_is_no_tiny_call():
     assert not result.ok and "the monthly budget is reached" in result.text and len(transport.requests) == 1
 
 
-# --- 3: Ping in den Einstellungen ---
+# --- 3: ping in the settings ---
 
 
 def test_3_saving_a_key_pings_the_provider(game_db, data_dir, test_wiki):
@@ -251,7 +251,7 @@ def test_3_saving_a_key_pings_the_provider(game_db, data_dir, test_wiki):
     shown = browser.get("/einstellungen", "ok=schluessel")
     assert '<p class="pruefung gut" role="status">Checked 00:00 UTC: reachable, key valid, model m answers' in shown.text
     assert [c["purpose"] for c in calls(data_dir)] == ["ping", "ping-aufruf"]
-    assert game_db.execute("SELECT COUNT(*) FROM model_call").fetchone()[0] == 1  # der Probeaufruf zählt ins Budget
+    assert game_db.execute("SELECT COUNT(*) FROM model_call").fetchone()[0] == 1  # the trial call counts against the budget
 
 
 def test_3_no_credit_shows_up_on_the_page(game_db, data_dir, test_wiki):
@@ -275,7 +275,7 @@ def test_3_a_bad_key_is_saved_and_the_page_says_why_it_fails(game_db, data_dir, 
 
 def test_3_the_check_button_pings_again(game_db, data_dir, test_wiki):
     transport = FakeTransport(models("m"), llm.HttpResponse(503, b"{}"), models("m"), OK_CALL)
-    browser = Browser(make_app(data_dir, test_wiki, transport))  # Schlüssel aus der Umgebung
+    browser = Browser(make_app(data_dir, test_wiki, transport))  # key from the environment
     assert 'action="/einstellungen/pruefen"' in browser.get("/einstellungen").text
 
     first = browser.post("/einstellungen/pruefen", {"key_env": "FREI_KEY"})
@@ -307,7 +307,7 @@ def test_3_a_wrong_check_is_refused_and_nothing_goes_out(game_db, data_dir, test
 
 
 def test_3_a_broken_check_does_not_lose_the_key(game_db, data_dir, test_wiki):
-    browser = Browser(make_app(data_dir, test_wiki, FakeTransport(), environ={}))  # keine Antwort vorbereitet
+    browser = Browser(make_app(data_dir, test_wiki, FakeTransport(), environ={}))  # no answer prepared
 
     page = browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": KEY})
 
@@ -323,7 +323,7 @@ def test_3_playing_still_works_after_a_check(game_db, data_dir, test_wiki):
     assert "Du gehst." in browser.say("Ich gehe.").text
 
 
-# --- 4: Version in den Einstellungen ---
+# --- 4: version in the settings ---
 
 
 def test_4_the_settings_show_the_build(game_db, data_dir, test_wiki):
@@ -369,7 +369,7 @@ def test_the_model_list_keeps_chat_models_with_json_and_their_prices():
     options = llm.list_models(provider(), {"FREI_KEY": KEY}, FakeTransport(listing))
 
     assert options == [llm.ModelOption("gemini-x")]
-    assert llm.list_models(provider(), {}, FakeTransport()) == []  # ohne Schlüssel geht nichts hinaus
+    assert llm.list_models(provider(), {}, FakeTransport()) == []  # nothing goes out without a key
 
 
 def test_chosen_slots_come_first_and_the_file_stays_the_fallback():

@@ -1,17 +1,17 @@
-"""Welt-Wiki im OKF-Format (Entscheidungen 87 bis 93).
+"""World wiki in OKF format (decisions 87 to 93).
 
-Ein Ordner mit Markdown-Seiten (Open Knowledge Format): oben YAML-Felder, darunter freier Text für das Modell.
-Die OKF-Felder (`type`, `title`, `description`, `tags`, `status`, `generated`, `verified` …) sind offen.
-Was der Code braucht, steht im Block `valar` und wird streng geprüft. Fehler verhindern das Laden, Hinweise
-nicht: OKF verlangt Nachsicht bei unbekannten Feldern, unbekannten Typen und Links ins Leere.
+A folder of Markdown pages (Open Knowledge Format): YAML fields on top, below them free text for the model.
+The OKF fields (`type`, `title`, `description`, `tags`, `status`, `generated`, `verified` …) are open.
+What the code needs stands in the block `valar` and is checked strictly. Errors prevent loading, hints do
+not: OKF asks for leniency with unknown fields, unknown types and links into nothing.
 
 Aufruf:
-    python -m valar.wiki check [ORDNER]          # prüfen, Fehler und Hinweise auflisten
-    python -m valar.wiki index [ORDNER]          # index.md je Ordner neu schreiben
-    python -m valar.wiki import DATEI [ORDNER]   # Seiten aus einer Übergabe anlegen (=== pfad.md === je Seite)
-    python -m valar.wiki export DB [KAMPAGNE]    # Kampagnen-Seiten als Übergabe ausgeben (für den Kanon per PR)
+    python -m valar.wiki check [FOLDER]          # check, list errors and hints
+    python -m valar.wiki index [FOLDER]          # write index.md of every folder anew
+    python -m valar.wiki import FILE [FOLDER]    # create pages from a handover (=== path.md === per page)
+    python -m valar.wiki export DB [CAMPAIGN]    # give campaign pages out as a handover (for the canon by PR)
 
-ORDNER ist das Welt-Wiki `welt/` im Repo, wenn nichts angegeben ist.
+FOLDER is the world wiki `welt/` in the repo if nothing is given.
 """
 
 import os
@@ -33,16 +33,16 @@ from valar.models import DifficultyId, Frequency
 from valar.setting import SETTING
 
 OKF_VERSION = "0.2"
-# Das Welt-Wiki neben dem Paket `valar`, unabhängig vom Arbeitsverzeichnis.
+# The world wiki beside the package `valar`, whatever the working directory.
 DEFAULT_ROOT = SETTING.wiki_dir or Path(__file__).resolve().parents[1] / "welt"  # decision 254
 RESERVED = ("index.md", "log.md")
 MAX_PAGE_BYTES = 100_000
-# Dateiname ohne .md ist die Seiten-ID: Kleinbuchstaben, Ziffern, Bindestriche; Umlaute als ae, oe, ue, ss.
+# The file name without .md is the page ID: lower case, digits, hyphens; umlauts as ae, oe, ue, ss.
 PAGE_ID = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 PageId = Annotated[str, Field(pattern=PAGE_ID)]
 SkillId = Annotated[str, Field(pattern=r"^SKILL-\d{3}$")]
 
-# Typen, die der Code kennt, und welche Felder im Block `valar` sie haben dürfen. `knowledge` dürfen alle.
+# Types the code knows, and which fields they may have in the block `valar`. All may have `knowledge`.
 TYPES: dict[str, frozenset[str]] = {
     "Region": frozenset({"parent"}),
     "Ort": frozenset({"region", "landscapes", "wealth", "ruled_by"}),
@@ -69,7 +69,7 @@ _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 
 class Occurrence(BaseModel):
-    """Kommt in einer Region, einer Landschaft oder an einem Ort vor, so häufig."""
+    """Occurs in a region, a landscape or at a place, this often."""
 
     model_config = _STRICT
 
@@ -78,7 +78,7 @@ class Occurrence(BaseModel):
 
 
 class ItemDef(BaseModel):
-    """Macht die Seite zum Gegenstand, der ins Gepäck kann (Entscheidung 90)."""
+    """Makes the page an item that can go into the pack (decision 90)."""
 
     model_config = _STRICT
 
@@ -87,7 +87,7 @@ class ItemDef(BaseModel):
 
 
 class KnowledgeStage(BaseModel):
-    """Wissensstufe nach Entscheidung 64: Text, den nur kennt, wer die Probe schafft."""
+    """Level of knowledge by decision 64: text known only to who makes the roll."""
 
     model_config = _STRICT
 
@@ -96,11 +96,11 @@ class KnowledgeStage(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
 
 
-Span = tuple[int, int]  # [von, bis], beide eingeschlossen
+Span = tuple[int, int]  # [from, to], both included
 
 
 class NpcTemplate(BaseModel):
-    """Werte einer NPC-Vorlage (Entscheidungen 11, 102 und 115). Der Code würfelt in den Spannen."""
+    """Values of an NPC template (decisions 11, 102 and 115). The code rolls within the ranges."""
 
     model_config = _STRICT
 
@@ -123,34 +123,34 @@ class NpcTemplate(BaseModel):
 
 
 class GameFields(BaseModel):
-    """Der Block `valar` einer Seite: alles, worauf der Code sich verlässt."""
+    """The block `valar` of a page: everything the code relies on."""
 
     model_config = _STRICT
 
     parent: PageId | None = None
     region: PageId | None = None
     landscapes: tuple[PageId, ...] = ()
-    wealth: int | None = Field(default=None, ge=1, le=5)  # Wohlstand eines Orts (Entscheidung 203)
-    ruled_by: PageId | None = None  # Herrschaft: die Macht, die hier das Sagen hat
+    wealth: int | None = Field(default=None, ge=1, le=5)  # wealth of a place (decision 203)
+    ruled_by: PageId | None = None  # rule: the power that has the say here
     occurs: tuple[Occurrence, ...] = ()
     item: ItemDef | None = None
     knowledge: tuple[KnowledgeStage, ...] = ()
     template: NpcTemplate | None = None
-    # Andere Namen, unter denen die Seite im Text auftaucht (Entscheidung 137), z. B. „Guldenbretter“.
+    # Other names under which the page turns up in text (decision 137), e.g. “Guldenbretter”.
     aliases: tuple[Annotated[str, Field(min_length=2, max_length=60)], ...] = ()
 
 
 @dataclass(frozen=True)
 class Page:
     page_id: str
-    path: str  # relativ zum Wiki, mit /
+    path: str  # relative to the wiki, with /
     type: str
     title: str
     description: str | None
     status: str
     game: GameFields
     body: str
-    meta: Mapping[str, Any] = field(default_factory=dict)  # alle Felder, auch die unbekannten
+    meta: Mapping[str, Any] = field(default_factory=dict)  # all fields, the unknown ones too
 
 
 class Problem(NamedTuple):
@@ -176,7 +176,7 @@ class WikiError(ValueError):
 
 @dataclass(frozen=True)
 class Surroundings:
-    """Was zu einem Ort gehört: seine Seite, Regionen (nächste zuerst), Landschaften, was dort vorkommt."""
+    """What belongs to a place: its page, regions (nearest first), landscapes, what occurs there."""
 
     location: Page | None
     regions: tuple[Page, ...]
@@ -189,7 +189,7 @@ class Wiki:
     pages: Mapping[str, Page]
 
     def region_chain(self, region_id: str | None) -> list[Page]:
-        """Die Region und alle Regionen darüber. Kreise schließt das Laden aus."""
+        """The region and all regions above it. Loading rules out circles."""
         chain = []
         while region_id is not None:
             page = self.pages[region_id]
@@ -198,7 +198,7 @@ class Wiki:
         return chain
 
     def check_content(self, content: Content) -> list[Problem]:
-        """Verweise des Inhalts auf das Wiki: Orte auf eine Seite vom Typ Ort, `pages` auf eine vorhandene Seite."""
+        """The content's references to the wiki: places to a page of type Ort, `pages` to an existing page."""
         problems = [
             Problem(f"Inhalt, Seite für {item_id}", f"Wiki-Seite {page_id!r} fehlt")
             for item_id, page_id in content.pages.items()
@@ -216,9 +216,9 @@ class Wiki:
         return problems
 
     def surroundings(self, content: Content, location_id: str) -> Surroundings:
-        """Seiten zu einem Ort des Inhalts. Ein Unterort ohne eigene Seite nimmt die seines Oberorts.
+        """Pages for a place of the content. A place within another without a page of its own takes its parent's.
 
-        Passen mehrere Vorkommen einer Seite, zählt das genaueste: Ort, dann Landschaft, dann die nächste Region.
+        If several occurrences of a page fit, the most exact counts: place, then landscape, then the nearest region.
         """
         page = None
         current: str | None = location_id
@@ -247,18 +247,18 @@ class Wiki:
 
 
 def plain_text(text: str) -> str:
-    """Markdown-Links als bloßer Text: [Glasgrund](/orte/glasgrund.md) → Glasgrund."""
+    """Markdown links as plain text: [Glasgrund](/orte/glasgrund.md) → Glasgrund."""
     return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
 
 
 def flat_text(text: str) -> str:
-    """Fließtext für das Modell: ohne Links, Zeilen eines Absatzes zusammengezogen, Absätze bleiben."""
+    """Running text for the model: no links, the lines of a paragraph joined, paragraphs stay."""
     paragraphs = re.split(r"\n\s*\n", plain_text(text).strip())
     return "\n".join(" ".join(p.split()) for p in paragraphs if p.strip())
 
 
 def linked_pages(page: Page, wiki: Wiki) -> list[str]:
-    """Seiten, auf die eine Seite verlinkt, in der Reihenfolge des Textes; nur vorhandene, ohne sich selbst."""
+    """Pages a page links to, in the order of the text; only existing ones, without itself."""
     found = []
     for target in _LINK.findall(page.body):
         page_id = PurePosixPath(target.split("#", 1)[0]).stem
@@ -268,7 +268,7 @@ def linked_pages(page: Page, wiki: Wiki) -> list[str]:
 
 
 def slug(text: str) -> str:
-    """Seiten- oder NPC-ID aus einem Namen: „Grete Müller“ → grete-mueller (Entscheidung 95)."""
+    """Page or NPC ID from a name: “Grete Müller” → grete-mueller (decision 95)."""
     text = text.casefold()
     for umlaut, plain in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
         text = text.replace(umlaut, plain)
@@ -276,15 +276,15 @@ def slug(text: str) -> str:
 
 
 def with_pages(base: Wiki, pages: list[Page]) -> Wiki:
-    """Das Wiki samt weiterer Seiten, z. B. der Kampagnen-Seiten; vorhandene IDs bleiben unberührt."""
+    """The wiki with further pages, e.g. the campaign pages; existing IDs stay untouched."""
     return Wiki({**{p.page_id: p for p in pages if p.page_id not in base.pages}, **base.pages})
 
 
-# --- Lesen und prüfen ---
+# --- reading and checking ---
 
 
 def split_frontmatter(text: str) -> tuple[str, str] | None:
-    """Teilt in YAML und Text. None, wenn die Seite nicht mit einem Block zwischen `---` beginnt."""
+    """Splits into YAML and text. None if the page does not begin with a block between `---`."""
     text = text.lstrip("﻿").replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return None
@@ -415,8 +415,8 @@ _WIKILINK = re.compile(r"\[\[([^\]]+)\]\]")
 
 
 def _check_sections(report: Report) -> None:
-    """Orte und NPC-Typen: feste Überschriften, Orte dazu Wohlstand und Herrschaft (Entscheidung 203). Nur Hinweise,
-    damit ältere Seiten und Übergaben weiter laden."""
+    """Places and NPC types: fixed headings, for places wealth and rule too (decision 203). Only hints,
+    so that older pages and handovers still load."""
     for page in report.pages.values():
         found = set(re.findall(r"^##\s+(.+?)\s*$", page.body, flags=re.MULTILINE))
         missing = [h for h in HEADINGS.get(page.type, ()) if h not in found]
@@ -432,10 +432,10 @@ def _check_sections(report: Report) -> None:
 
 
 def _check_links(root: Path, report: Report) -> None:
-    """Links ins Leere sind nach OKF erlaubt (noch ungeschriebenes Wissen); sie werden nur gemeldet.
+    """Links into nothing are allowed by OKF (knowledge not yet written); they are only reported.
 
-    Ein Link wie `orte/sturmhagen.md` (ohne / und ./) gilt erst vom Ordner der Seite aus, dann vom
-    Wiki-Anfang aus; so schreibt Obsidian Links mit „absolutem Pfad im Tresor“ (Entscheidung 105).
+    A link like `orte/sturmhagen.md` (without / and ./) counts first from the page's folder, then from the
+    start of the wiki; Obsidian writes links like that with “absolute path in vault” (decision 105).
     """
     base = root.resolve()
     for page in report.pages.values():
@@ -460,7 +460,7 @@ def _check_links(root: Path, report: Report) -> None:
 
 
 def _walk(root: Path, report: Report) -> tuple[list[tuple[Path, str]], dict[str, list[str]]]:
-    """Alle Markdown-Dateien ohne Verknüpfungen und versteckte Ordner; dazu Unterordner je Ordner."""
+    """All Markdown files without links and hidden folders; and the subfolders of every folder."""
     files = []
     subdirs: dict[str, list[str]] = {}
     for current, dirnames, filenames in os.walk(root, followlinks=False):
@@ -480,7 +480,7 @@ def _walk(root: Path, report: Report) -> tuple[list[tuple[Path, str]], dict[str,
 
 
 def scan(root: Path) -> Report:
-    """Liest und prüft das ganze Wiki. Liefert Seiten, Fehler und Hinweise."""
+    """Reads and checks the whole wiki. Gives pages, errors and hints."""
     report = Report()
     if not root.is_dir():
         report.errors.append(Problem(str(root), "Ordner fehlt"))
@@ -518,7 +518,7 @@ def _check_log(path: Path, rel: str, report: Report) -> None:
 
 
 def load(root: Path = DEFAULT_ROOT) -> Wiki:
-    """Lädt das Wiki. Fehler lösen `WikiError` aus; Hinweise stören nicht."""
+    """Loads the wiki. Errors raise `WikiError`; hints do not matter."""
     report = scan(root)
     if report.errors:
         raise WikiError(report.errors)
@@ -527,7 +527,7 @@ def load(root: Path = DEFAULT_ROOT) -> Wiki:
 
 @cache
 def default_wiki() -> Wiki:
-    """Das Welt-Wiki, einmal je Prozess geladen."""
+    """The world wiki, loaded once per process."""
     return load(DEFAULT_ROOT)
 
 
@@ -535,7 +535,7 @@ def default_wiki() -> Wiki:
 
 
 def index_texts(root: Path, report: Report) -> dict[str, str]:
-    """Erwarteter Inhalt jeder index.md, je Ordner mit Seiten oder Unterordnern mit Seiten (OKF §8)."""
+    """Expected content of every index.md, per folder with pages or subfolders with pages (OKF §8)."""
     by_dir: dict[str, list[Page]] = {}
     for page in report.pages.values():
         by_dir.setdefault(PurePosixPath(page.path).parent.as_posix(), []).append(page)
@@ -565,7 +565,7 @@ def index_texts(root: Path, report: Report) -> dict[str, str]:
 
 
 def write_indexes(root: Path) -> list[str]:
-    """Schreibt jede index.md neu, die fehlt oder veraltet ist. Gibt die geänderten Pfade zurück."""
+    """Writes every index.md anew that is missing or stale. Returns the changed paths."""
     report = scan(root)
     changed = []
     for rel_dir, text in index_texts(root, report).items():
@@ -583,10 +583,10 @@ _FENCE = re.compile(r"^\s*```[a-zA-Z]*\s*$")
 
 
 def split_handoff(text: str, root: Path) -> dict[Path, str]:
-    """Zerlegt eine Übergabe in Dateien: `=== pfad.md ===` vor jeder Seite. Prüft jeden Pfad streng.
+    """Takes a handover apart into files: `=== path.md ===` before every page. Checks every path strictly.
 
-    Ein Pfad darf mit `welt/` beginnen. Erlaubt sind nur Ordner und Dateinamen aus a-z, 0-9 und
-    Bindestrichen, die Endung .md und keine reservierten Namen; alles bleibt im Wiki-Ordner.
+    A path may begin with `welt/`. Allowed are only folders and file names of a-z, 0-9 and
+    hyphens, the ending .md and no reserved names; everything stays in the wiki folder.
     """
     text = text.replace("\r\n", "\n")
     marks = list(_MARKER.finditer(text))
@@ -617,7 +617,7 @@ def split_handoff(text: str, root: Path) -> dict[Path, str]:
 
 
 def import_handoff(text: str, root: Path) -> list[str]:
-    """Legt die Seiten einer Übergabe an. Vorhandene Dateien bleiben unberührt: dann wird nichts geschrieben."""
+    """Creates a handover's pages. Existing files stay untouched: nothing is written then."""
     files = split_handoff(text, root)
     existing = [p for p in files if p.exists()]
     if existing:
@@ -630,7 +630,7 @@ def import_handoff(text: str, root: Path) -> list[str]:
 
 
 def page_text(page: Page) -> str:
-    """Eine Seite als OKF-Datei: Felder als YAML, darunter der Text."""
+    """A page as an OKF file: fields as YAML, the text below."""
     meta = {key: value for key, value in page.meta.items() if key != "valar"}
     game = page.game.model_dump(mode="json", exclude_defaults=True)
     if game:
@@ -640,9 +640,9 @@ def page_text(page: Page) -> str:
 
 
 def handoff_text(pages: list[Page], folder: str) -> str:
-    """Seiten als Übergabe (Entscheidung 98), z. B. Kampagnen-Seiten für den Kanon (Entscheidung 108).
-    Eine Zeile im Text, die wie ein Seitenanfang aussieht, wird entschärft, damit sie beim Einlesen
-    keine eigene Datei wird."""
+    """Pages as a handover (decision 98), e.g. campaign pages for the canon (decision 108).
+    A line in the text that looks like the start of a page is defused, so that it does not become
+    a file of its own when read."""
     def safe(text: str) -> str:
         return _MARKER.sub(lambda m: m.group(0).replace("===", "= = ="), text)
 
@@ -650,8 +650,8 @@ def handoff_text(pages: list[Page], folder: str) -> str:
 
 
 def export_campaign(db_path: Path, campaign_id: str) -> str:
-    """Die Kampagnen-Seiten einer Spieldatenbank als Übergabe; die Datenbank wird nur gelesen."""
-    from valar import db, resolve  # erst hier: beide hängen selbst vom Wiki ab
+    """The campaign pages of a game database as a handover; the database is only read."""
+    from valar import db, resolve  # only here: both depend on the wiki themselves
 
     conn = db.connect(db_path)
     try:

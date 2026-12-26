@@ -1,4 +1,4 @@
-"""Schritt 1d2: Welt-Wiki im OKF-Format (Entscheidungen 87 bis 93). Die Nummern folgen dem README."""
+"""Step 1d2: world wiki in OKF format (decisions 87 to 93). The numbers follow the README."""
 
 from pathlib import Path
 
@@ -26,7 +26,7 @@ def warnings(root: Path) -> list[str]:
     return [str(p) for p in wiki.scan(root).warnings]
 
 
-# --- 1: Felder und Text; Fehler nennen Datei und Grund ---
+# --- 1: fields and text; errors name file and reason ---
 
 
 def test_1_the_test_wiki_loads_without_problems(root):
@@ -107,7 +107,7 @@ def test_1_an_unknown_type_is_a_general_page_but_takes_no_valar_block(root):
     assert any("Block valar nicht erlaubt" in e for e in errors(root))
 
 
-# --- 2: Links und index.md ---
+# --- 2: links and index.md ---
 
 
 def test_2_a_link_to_a_missing_page_is_reported_not_fatal(root):
@@ -140,14 +140,14 @@ def test_2_index_files_list_the_pages_and_are_kept_current(root):
     )
 
 
-# --- 3: Orte im Inhalt zeigen auf Wiki-Seiten ---
+# --- 3: places in the content point to wiki pages ---
 
 
 def test_3_content_locations_point_to_location_pages(root):
     loaded = wiki.load(root)
 
     assert loaded.check_content(content_pointing_to(boomtown="testdorf").model_copy(update={"pages": {}})) == []
-    # Der Testinhalt zeigt crystal_shard auf die Seite kristallsplitter, die das Test-Wiki nicht hat.
+    # The test content points crystal_shard to the page kristallsplitter, which the test wiki does not have.
     assert [str(p) for p in loaded.check_content(content_pointing_to(boomtown="nirgendwo", village="wolf"))] == [
         "Inhalt, Seite für crystal_shard: Wiki-Seite 'kristallsplitter' fehlt",
         "Inhalt, Ort boomtown: Wiki-Seite 'nirgendwo' fehlt",
@@ -155,7 +155,7 @@ def test_3_content_locations_point_to_location_pages(root):
     ]
 
 
-# --- 4: Welche Seiten gehören zu einem Ort ---
+# --- 4: which pages belong to a place ---
 
 
 def test_4_surroundings_name_place_regions_landscapes_and_what_occurs(root):
@@ -165,9 +165,9 @@ def test_4_surroundings_name_place_regions_landscapes_and_what_occurs(root):
     here = loaded.surroundings(content, BOOMTOWN)
 
     assert here.location.page_id == "testdorf"
-    assert [p.page_id for p in here.regions] == ["testland", "oberland"]  # nächste zuerst
+    assert [p.page_id for p in here.regions] == ["testland", "oberland"]  # nearest first
     assert [p.page_id for p in here.landscapes] == ["moor"]
-    # Das genaueste Vorkommen zählt: Ort vor Landschaft vor Region. Veraltete Seiten fehlen.
+    # The most exact occurrence counts: place before landscape before region. Stale pages are missing.
     assert [(p.page_id, f) for p, f in here.occurring] == [
         ("sumpfkraut", "common"),
         ("wolf", "uncommon"),
@@ -221,7 +221,7 @@ def test_5_the_first_canon_pages_exist():
 
 
 def test_2_obsidian_links_from_the_wiki_root_are_found(root):
-    # Obsidian schreibt Links mit „absolutem Pfad im Tresor“ ohne führenden Schrägstrich (Entscheidung 105).
+    # Obsidian writes links with “absolute path in vault” without a leading slash (decision 105).
     body = "[Wolf](tiere/wolf.md), [Dorf](orte/testdorf.md#lage), [Nachbar](dorfkatze.md), [Fehlt](tiere/baer.md)"
     write_wiki(root, {"tiere/fuchs.md": page("Tier", body=body)})
     wiki.write_indexes(root)
