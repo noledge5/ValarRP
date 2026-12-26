@@ -67,3 +67,7 @@ def test_nvidia_is_offered_and_plays_only_in_a_slot(game_db, data_dir, test_wiki
     asked = transport.requests[0]
     assert asked["url"] == "https://integrate.api.nvidia.com/v1/chat/completions"
     assert asked["body"]["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+
+def test_nemotron_does_not_think_while_the_player_waits():
+    assert llm.thinking("nvidia/nemotron-3.5-super-vl:free", "zug") == {"enabled": False}

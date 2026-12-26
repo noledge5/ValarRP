@@ -593,6 +593,7 @@ class ModelClient:
 # (measured: left alone, it took up to 47 s). Measured on one turn of 7,800 tokens:
 # DeepSeek 0.7 to 1.9 s to the first word instead of 5 to 30 s, GLM about 1 s instead of up to 12.6 s.
 TURN_THINKING: dict[str, dict] = {
+    "nvidia/nemotron": {"enabled": False},  # thought 1,000 to 5,000 tokens a turn: 19 to 101 s (357)
     "deepseek/": {"enabled": False},
     **{prefix: {"effort": "low"} for prefix in
        ("x-ai/", "z-ai/", "google/gemini-", "qwen/", "moonshotai/", "minimax/", "openai/gpt-5")},

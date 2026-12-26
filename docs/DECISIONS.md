@@ -1534,4 +1534,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
 357. **NVIDIA's hosted models as a choice** (asked by the author): the settings offer the provider `nvidia`
      (integrate.api.nvidia.com, key `NVIDIA_API_KEY`) without a change to modelle.toml. Like the model at home it plays only
      where a slot names it; at its limit (reported as 40 requests a minute, a turn needs one to three) the next slot takes over.
-     "Load models" fetches its list; the built-in model is Nemotron 3.5 Super. Dory 2.0 is not in it (2026-12-26). Not tested with a real key: there was none.
+     "Load models" fetches its list; the built-in model is Nemotron 3.5 Super. Dory 2.0 is not in it (2026-12-26).
+     Not tested with
+     a real key: there was none. Over OpenRouter's free offer Nemotron 3.5 Super thought 1,000 to 5,000 tokens a turn; asked not
+     to, its turns took 2 to 17 s instead of 19 to 101 s (one of twelve took 26 s), in English and in German.
