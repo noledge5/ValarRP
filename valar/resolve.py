@@ -5,7 +5,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import hearing, places, rules, schedule
+from valar import climate, hearing, places, rules, schedule
 from valar.content import CastMember, Content, ThreadDef, edges_text
 
 def own_key(player_id: str) -> str:
@@ -749,7 +749,8 @@ def _resolve_move(
     if minutes is None:
         return Rejected("not_connected", "No way leads straight there from here.")
     # The weather of the day of departure lengthens the journey (decision 101).
-    minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content))
+    if content.away(action.destination_id) or content.away(player["location_id"]) or not content.grounds:  # not from hall to hall
+        minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content, player["location_id"]))
     camps, last_leg = divmod(minutes - 1, MARCH)  # decision 361: a long way has nights in it
     minutes += camps * CAMP
 
@@ -1138,7 +1139,7 @@ def _open_roll(
     now = _game_minutes(conn, campaign_id)
     # Hunger, exhaustion and weather are in the bonus when it opens (decision 101).
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
-    malus = rules.check_malus(skill_id, player["hunger"], stage, _weather_today(conn, campaign_id, content))
+    malus = rules.check_malus(skill_id, player["hunger"], stage, _weather_today(conn, campaign_id, content, player["location_id"]))
     malus -= player["burn"]  # storm-burn weighs on every check until the next sleep (decision 255)
     malus -= rules.body_malus(body_conditions(conn, campaign_id, player["player_id"], now))  # decision 294
     bonus = player_bonus(conn, campaign_id, player, skill_id) + malus + extra_bonus
@@ -1472,10 +1473,10 @@ def _resolve_contest(
 # --- Tageswechsel, Schlaf, Knappheit (Schritt 1h) ---
 
 
-def _weather_today(conn: sqlite3.Connection, campaign_id: str, content: Content) -> rules.Weather:
+def _weather_today(conn: sqlite3.Connection, campaign_id: str, content: Content, location_id: str) -> rules.Weather:
     row = conn.execute("SELECT seed, game_minutes FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()
     day, _ = rules.clock(row["game_minutes"], content.start_minute_of_day)
-    return rules.weather_of_day(row["seed"], day)
+    return climate.weather(content, default_wiki(), location_id, row["seed"], day)  # decision 362
 
 
 def _day_changes(
@@ -1494,6 +1495,8 @@ def _day_changes(
     last, _ = rules.clock(campaign["game_minutes"] + minutes, content.start_minute_of_day)
     if last == first:
         return []
+    where = next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), None) or conn.execute(
+        "SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()[0]
 
     rows = conn.execute(
         "SELECT p.player_id, p.hunger, p.family, COALESCE(i.quantity, 0) AS rations FROM player p"
@@ -1525,6 +1528,7 @@ def _day_changes(
         purses = {m.npc_id: m.money_pennies for m in content.cast if m.money_pennies} \
             if content.weekdays and schedule.weekday(content, day) == 1 else {}
         roll = rules.weather_roll(campaign["seed"], day)
+        weather = climate.weather(content, default_wiki(), where, campaign["seed"], day)  # decision 362
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
         points = {key: drift.randint(0, 12) for key in content.circles}
@@ -1537,7 +1541,7 @@ def _day_changes(
             cup_year = year - 1
             cup_winner = next((key for key, c in content.circles.items() if c.name == standings[0][0]), None) \
                 if standings and standings[0][1] > 0 else None
-        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players), purses=purses,
+        days.append(DayChange(day=day, weather_roll=roll, weather=weather.name, players=tuple(players), purses=purses,
                               points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner))
     return days
 

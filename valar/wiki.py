@@ -21,7 +21,7 @@ from collections.abc import Mapping
 from functools import cache
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 from urllib.parse import unquote
 
 import yaml
@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from valar import rules
 from valar.content import Content
 from valar.models import DifficultyId, Frequency
-from valar.setting import SETTING
+from valar.setting import SETTING, WeatherDef
 
 OKF_VERSION = "0.2"
 # The world wiki beside the package `valar`, whatever the working directory.
@@ -44,11 +44,11 @@ SkillId = Annotated[str, Field(pattern=r"^SKILL-\d{3}$")]
 
 # Types the code knows, and which fields they may have in the block `valar`. All may have `knowledge`.
 TYPES: dict[str, frozenset[str]] = {
-    "Region": frozenset({"parent"}),
+    "Region": frozenset({"parent", "climate"}),
     "Ort": frozenset({"region", "landscapes", "wealth", "ruled_by"}),
     "Landschaft": frozenset(),
-    "Pflanze": frozenset({"occurs", "item"}),
-    "Tier": frozenset({"occurs", "item"}),
+    "Pflanze": frozenset({"occurs", "item", "seasons"}),
+    "Tier": frozenset({"occurs", "item", "seasons"}),
     "Rohstoff": frozenset({"occurs", "item"}),
     "Gegenstand": frozenset({"item"}),
     "NPC-Typ": frozenset({"occurs", "template"}),
@@ -122,6 +122,26 @@ class NpcTemplate(BaseModel):
         return self
 
 
+SEASONS = ("autumn", "winter", "spring", "summer")
+Season = Literal["autumn", "winter", "spring", "summer"]
+
+
+class SeasonDef(BaseModel):
+    """A season in a region (decision 362): what the land is like, and its weather table by the day's d20."""
+
+    model_config = _STRICT
+
+    about: str = Field(min_length=1, max_length=300)
+    weather: tuple[WeatherDef, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_table(self) -> "SeasonDef":
+        limits = [w.up_to for w in self.weather]
+        if limits and (limits != sorted(set(limits)) or limits[-1] != 20):
+            raise ValueError("weather: up_to rising, the last one 20")
+        return self
+
+
 class GameFields(BaseModel):
     """The block `valar` of a page: everything the code relies on."""
 
@@ -133,6 +153,8 @@ class GameFields(BaseModel):
     wealth: int | None = Field(default=None, ge=1, le=5)  # wealth of a place (decision 203)
     ruled_by: PageId | None = None  # rule: the power that has the say here
     occurs: tuple[Occurrence, ...] = ()
+    seasons: tuple[Season, ...] = ()  # a plant or an animal found only then; empty: all year (362)
+    climate: dict[Season, SeasonDef] = {}  # of a region (362)
     item: ItemDef | None = None
     knowledge: tuple[KnowledgeStage, ...] = ()
     template: NpcTemplate | None = None

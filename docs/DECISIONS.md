@@ -1604,3 +1604,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The prompt: rule 10 and the notes on the college say what is fixed and that everything between and beyond is the game
        master's to fill. The ban on hooks of its own holds at the college only. Not measured on a model (no budget left).
      - The painted maps do not show founded places; the ways named below the map do.
+
+362. **Regions have a climate, and a compendium says what grows and lives where** (decided by the author: a wiki of the known
+     world with climate and weather by region, flora and fauna, as a frame the game master fills in detail):
+     - A region page may have a `climate`: for each season a line of what the land is like, and a weather table for the day's
+       d20 (`valar/climate.py`). The roll is as before (109); what it means depends on region and season. Without a climate the
+       region above it counts, at last the table of `rules.yaml`. The school year has four seasons from autumn on.
+     - Weather slows a journey, not the way from hall to hall inside the college.
+     - The state names the season and its line; away from the college also the whole page of the region and its landscapes.
+     - Landscapes, plants, animals and storm beasts are wiki pages (`landschaften`, `pflanzen`, `tiere`): where they are found,
+       how often, in which seasons, and what plants are worth. Up to six of what is found here stand in the state, another choice
+       every day; whatever the words name brings its page. Rooms inside another place have none. The material came from the
+       first Valar's `welt/`, translated, thinned and widened.
+     - A founded place (361) has climate, plants and animals of its land.
+     - The wiki is the same for every game. What a game invents belongs to that game alone.

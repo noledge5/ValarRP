@@ -8,6 +8,7 @@ valar:
   wealth: 4
   ruled_by: fuersten
   aliases: [Hohenbrueck, the margrave's town]
+  landscapes: [settlement, farmland]
 ---
 A walled town on a river, the seat of Margrave Konrad von Hohenbrück: a stone bridge with a toll house, a market square
 with a pillory, a council house with a gaol under it, and the margrave's colours on every tower.

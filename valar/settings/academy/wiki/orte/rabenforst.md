@@ -8,6 +8,7 @@ valar:
   wealth: 1
   ruled_by: fuersten
   aliases: [the Raven Forest]
+  landscapes: [old-forest]
 ---
 The Rabenforst stretches over the hills between Blackpine Wood and Wolfsrode, a sea of gnarled oaks and dark spruce.
 Sunlight barely gets through; in the undergrowth it is dim even at noon.

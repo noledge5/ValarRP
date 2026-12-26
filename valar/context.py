@@ -14,12 +14,12 @@ from typing import Literal
 
 import zlib
 
-from valar import places, queries, rules
+from valar import climate, places, queries, rules
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki, threads_of
-from valar.wiki import Page, Wiki, default_wiki, flat_text, linked_pages
+from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # tokens for world knowledge per turn (decision 138, proposal)
 MAX_OCCURRING = 6  # things at the place, common ones first
@@ -165,6 +165,16 @@ def build_context(
     place = _place_page(world, content, seen.location_id)
     if place is not None:
         candidates.append(("ort", place.page_id, _levels(place, known(place), full=True)))
+
+    # decision 362: the region round about: whole for whoever travels there, and the lie of the land; the college needs neither
+    around = world.surroundings(content, seen.location_id) if location is not None else None
+    if around is not None and content.away(seen.location_id):
+        candidates += [("ort", page.page_id, _levels(page, known(page), full=True)) for page in around.regions[:1]]
+        candidates += [("ort", page.page_id, _levels(page, known(page))) for page in around.landscapes]
+    now_here = climate.here(content, world, seen.location_id, status.clock.day)
+    if now_here is not None:
+        candidates.append(("ort", "season", [("full", f"Season: {climate.season_name(content, status.clock.day)}."
+                                                      f" {_sentence(now_here.about)}")]))
 
     # The character's background and personal thing (soft state from creation, decision 151).
     family = content.families.get(status.family)  # decision 280
@@ -330,7 +340,10 @@ def build_context(
             candidates.append(("gepaeck", item_page.page_id, _levels(item_page, known(item_page))))
 
     # 6. What occurs at the place: common ones first, a few at most.
-    for thing in seen.things[:MAX_OCCURRING]:
+    # decision 362: with more than there is room for, another choice every day, the common ones likelier
+    things = seen.things if len(seen.things) <= MAX_OCCURRING else sorted(seen.things, key=lambda thing: zlib.crc32(
+        f"{status.clock.day}:{seen.location_id}:{thing.page_id}".encode()) * (1 + FREQUENCIES.index(thing.frequency)))
+    for thing in things[:MAX_OCCURRING]:
         page = world.pages[thing.page_id]
         candidates.append(("vorkommen", page.page_id, _levels(page, thing.known)))
 

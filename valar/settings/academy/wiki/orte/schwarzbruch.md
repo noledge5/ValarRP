@@ -8,6 +8,7 @@ valar:
   wealth: 1
   ruled_by: fuersten
   aliases: [the bog]
+  landscapes: [bog]
 ---
 The Schwarzbruch is a gloomy maze of mouldering water holes, sucking mud and creeping fog. A smell of dead wood and
 rotten eggs hangs heavy in the wet air.

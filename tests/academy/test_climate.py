@@ -1,0 +1,84 @@
+"""Season, climate and weather by region, and what grows and lives there (decision 362)."""
+
+import pytest
+
+from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, turn  # noqa: F401 (fixture)
+from tests.academy.test_taking import put
+from tests.academy.test_threads import seen
+from valar import climate, queries, rules
+from valar.content import CONTENT
+from valar.models import OpenPlace
+from valar.wiki import SEASONS, default_wiki
+
+WIKI = default_wiki()
+REGIONS = [page for page in WIKI.pages.values() if page.type == "Region"]
+
+
+def day(conn, number):
+    conn.execute("UPDATE campaign SET game_minutes = ?", ((number - 1) * rules.MINUTES_PER_DAY + 6 * 60,))
+
+
+def things(conn):
+    return {t.title for t in queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER).things}
+
+
+@pytest.mark.parametrize("number, name", [
+    (1, "early autumn"), (42, "autumn"), (84, "late autumn"), (85, "early winter"), (210, "spring"), (336, "late summer"),
+    (337, "early autumn"),
+])
+def test_the_year_has_four_seasons(number, name):
+    assert climate.season_name(CONTENT, number) == name
+
+
+@pytest.mark.parametrize("region", REGIONS, ids=lambda page: page.page_id)
+def test_every_region_has_a_climate_for_every_season(region):
+    assert set(region.game.climate) == set(SEASONS)
+    assert all(season.weather for season in region.game.climate.values())
+
+
+def test_the_weather_is_that_of_the_region_and_the_season():
+    at = lambda place, number: climate.weather(CONTENT, WIKI, place, 7, number).name  # noqa: E731
+    winter = {row.name for row in WIKI.pages["rauhenau"].game.climate["winter"].weather}
+    assert {at("sturmhagen", n) for n in range(90, 160)} <= winter
+    assert not winter & {at("library", n) for n in range(90, 160)}
+    assert at("sturmhagen", 100) == at("sturmhagen", 100)
+    assert at("sturmfels", 1) == "Clear, cold autumn sky"  # the first day is calm
+
+
+def test_the_state_names_season_and_land(conn):
+    put(conn, "sturmhagen")
+    day(conn, 120)
+    text = seen(conn)
+    assert "Season: winter. Hard frost and thin stores" in text and "Rauhenau: " in text
+    assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).condition.weather in {
+        row.name for row in WIKI.pages["rauhenau"].game.climate["winter"].weather}
+
+
+def test_what_grows_and_lives_here_goes_by_land_and_season(conn):
+    put(conn, "schwarzbruch")
+    day(conn, 260)  # summer
+    assert {"Bogberry", "Bog adder", "Mist light"} <= things(conn) and "Lake pike" not in things(conn)
+    day(conn, 120)  # winter
+    assert "Bog adder" not in things(conn) and "Mist light" in things(conn)
+
+
+def test_no_pike_in_the_library(conn):
+    put(conn, "library")
+    assert not things(conn)
+    put(conn, "lake_shore")
+    assert "Lake pike" in things(conn)
+
+
+def test_a_founded_place_has_climate_and_beasts_of_its_land(conn):
+    put(conn, "rabenforst")
+    assert turn(conn, "g1", OpenPlace(name="Eibenau", description="A hamlet.", minutes=120)).status == "accepted"
+    conn.execute("UPDATE player SET location_id = (SELECT location_id FROM grown_place)")
+    assert "Red deer" in things(conn) and "Season: " in seen(conn)
+
+
+def test_an_animal_named_brings_its_page(conn):
+    from tests.academy.test_academy import turn  # noqa: F401
+    from valar.context import build_context
+    put(conn, "library")
+    text = build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="I read about the glass boar.").render()
+    assert "shards grown into its hide" in text or "Larger than a pony" in text

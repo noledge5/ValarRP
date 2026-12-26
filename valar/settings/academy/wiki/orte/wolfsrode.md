@@ -7,6 +7,7 @@ valar:
   region: rauhenau
   wealth: 2
   ruled_by: fuersten
+  landscapes: [old-forest, farmland]
 ---
 Wolfsrode presses against the [Rabenforst](/orte/rabenforst.md) and always smells of wet wood and smouldering peat. Its
 low farmhouses are painted with dark runes against the storms.

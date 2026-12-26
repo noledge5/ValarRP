@@ -5,7 +5,7 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import db, hearing, places, rules, schedule, search
+from valar import climate, db, hearing, places, rules, schedule, search
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
@@ -430,6 +430,7 @@ def look(
         ).fetchall()
         around = wiki.surroundings(content, location_id) if location_id in content.locations else None
         indoors = location_id in content.locations and content.locations[location_id].indoors
+        season = climate.season(content, rules.clock(game_minutes, content.start_minute_of_day)[0])  # decision 362
         known_here = known_texts(conn, campaign_id, player, around.location) if around and around.location else []
         things = [
             Thing(
@@ -440,7 +441,8 @@ def look(
                 gatherable=not indoors and page.game.item is not None and page.game.item.gather_skill is not None,
                 known=known_texts(conn, campaign_id, player, page),
             )
-            for page, frequency in (around.occurring if around else ())
+            for page, frequency in (around.occurring if around and _open_land(content, location_id) else ())
+            if not page.game.seasons or season in page.game.seasons
         ]
         npcs = conn.execute(
             "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, edges, state, state_at,"
@@ -775,9 +777,16 @@ def agenda_lines(content: Content, game_minutes: int) -> list[str]:
     return lines
 
 
+def _open_land(content: Content, location_id: str) -> bool:
+    """Where plants and animals of the land are found (decision 362): with grounds of a college, not in the rooms and
+    houses inside another place."""
+    return not content.grounds or location_id not in content.locations or \
+        content.locations[content.anchor(location_id)].parent_id is None
+
+
 def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Content) -> ConditionView:
     day, _ = rules.clock(game_minutes, content.start_minute_of_day)
-    today = rules.weather_of_day(seed, day)
+    today = climate.weather(content, default_wiki(), player["location_id"], seed, day)  # decision 362
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], game_minutes)
     return ConditionView(
         hunger=player["hunger"],
