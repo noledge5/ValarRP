@@ -10,6 +10,7 @@ import pytest
 from tests.helpers import FakeTransport
 from tests.test_web import TO_TOWN, Browser, data_dir, decide, game_db, make_app, tell, test_wiki  # noqa: F401 (fixtures)
 from valar import keys, llm
+from valar.changes import StoryReply
 
 ADDRESS = "http://192.168.1.20:8080/v1"
 MODELS = llm.HttpResponse(200, json.dumps({"data": [{"id": "dory"}]}).encode())
@@ -73,3 +74,37 @@ def test_nemotron_does_not_think_while_the_player_waits():
     assert llm.thinking("nvidia/nemotron-3.5-super-vl:free", "zug") == {"enabled": False}
     assert llm.thinking("nvidia/nemotron-3.5-super-vl:free", "eigene") == {"enabled": False}
     assert llm.thinking("deepseek/deepseek-v4-flash", "eigene") == {"effort": "low"}
+
+
+UNCENSORED_KEYS = {"FREI_KEY": "k-12345678", "OPENUNCENSORED_API_KEY": "ou-12345678"}
+
+
+def test_openuncensored_is_offered_with_the_models_tried(game_db, data_dir, test_wiki):
+    transport = FakeTransport(decide(TO_TOWN), tell())
+    browser = Browser(make_app(data_dir, test_wiki, transport, environ=UNCENSORED_KEYS))
+    page = browser.get("/einstellungen").text
+    for model in ("deepseek-v4.1-flash-1214-uncensored", "qwen3.8-27b-uncensored", "glm-5.3-uncensored", "muse-glimmer-1.5-30b-uncensored"):
+        assert f'<option value="openuncensored|{model}">' in page
+    assert "<li>openuncensored" not in page and "ou-1234" not in page
+    browser.post("/einstellungen/kette", {"platz1": "openuncensored|glm-5.3-uncensored"})
+    browser.say("Los.")
+    asked = transport.requests[0]
+    assert asked["url"] == "https://api.openuncensored.com/v1/chat/completions"
+    assert asked["body"]["model"] == "glm-5.3-uncensored" and asked["body"]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert keys.load_chain(data_dir)[0].output_eur_per_million == 1.281  # the budget counts it
+
+
+def test_openuncensored_in_the_file_stands_under_any_name(tmp_path):
+    mine = llm.ProviderSettings(name="mine", base_url="https://api.openuncensored.com/v1", model="a-thinking", key_env="MY_KEY")
+    names = [p.name for p in keys.with_offered(llm.ModelSettings(provider=(mine,)), tmp_path).provider]
+    assert names == ["mine", "nvidia"] and "glm-5.3-uncensored" in {o.model for o in keys.tried_models(mine)}
+    assert llm.template_thinking(mine) is None
+    assert llm.template_thinking(mine.model_copy(update={"model": "a"})) is False
+    assert llm.template_thinking(mine.model_copy(update={"model": "a", "thinking": True})) is True
+
+
+@pytest.mark.parametrize("text", ["x — placeholder — will replace", "placeholder will be replaced"])
+def test_a_placeholder_is_no_story(text):
+    with pytest.raises(ValueError, match="placeholder"):
+        StoryReply(text=text)
+    assert StoryReply(text="The placeholder stone in the wall comes loose. Behind it lies a letter.")

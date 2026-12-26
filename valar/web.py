@@ -1171,7 +1171,8 @@ class App:
     def model_options(self, provider: llm.ProviderSettings) -> list[llm.ModelOption]:
         """Das Modell aus der Datei und die geladene Liste des Anbieters. Die Seite selbst geht nie aufs Netz."""
         own = llm.ModelOption(provider.model, provider.input_eur_per_million, provider.output_eur_per_million)
-        return [own, *(o for o in self.model_lists.get(provider.name, ()) if o.model != provider.model)]
+        found = {o.model: o for o in (*keys.tried_models(provider), *self.model_lists.get(provider.name, ()))}  # the loaded price counts
+        return [own, *(o for o in found.values() if o.model != provider.model)]
 
     def load_model_lists(self) -> Response:
         """Die Modelllisten aller Anbieter mit Schlüssel holen (kostenlos, je bis 10 s), ohne Sperre: sie wartet aufs Netz."""
