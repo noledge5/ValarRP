@@ -71,3 +71,5 @@ def test_nvidia_is_offered_and_plays_only_in_a_slot(game_db, data_dir, test_wiki
 
 def test_nemotron_does_not_think_while_the_player_waits():
     assert llm.thinking("nvidia/nemotron-3.5-super-vl:free", "zug") == {"enabled": False}
+    assert llm.thinking("nvidia/nemotron-3.5-super-vl:free", "eigene") == {"enabled": False}
+    assert llm.thinking("deepseek/deepseek-v4-flash", "eigene") == {"effort": "low"}

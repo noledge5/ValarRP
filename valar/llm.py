@@ -606,7 +606,9 @@ def thinking(model: str, purpose: str) -> dict | None:
     found = next((wish for prefix, wish in TURN_THINKING.items() if model.startswith(prefix)), None)
     if found is None:
         return None
-    return {"effort": "low"} if purpose == "eigene" else dict(found)
+    if purpose == "eigene" and not model.startswith("nvidia/nemotron"):  # a little thought took those 35 to over 120 s (357)
+        return {"effort": "low"}
+    return dict(found)
 
 
 # --- Streaming (decision 270) ---
