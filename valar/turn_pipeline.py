@@ -1111,7 +1111,7 @@ class Storyteller(GameMaster):
             step = {"better": 1 if better else 0, "worse": -1}.get(bond.attitude, 0)
             if npc_id in laid and HANDS_NO_FAVOUR:
                 step = min(step, 0)
-            action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step)
+            action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step, was_here=True)
             kept = self._soft(f"{request_id}/{letter}h{number}", action)
             out.bonds += kept
             if kept and step < 0:
@@ -1135,7 +1135,7 @@ class Storyteller(GameMaster):
         for number, (npc_id, wound) in enumerate(sorted(hurt.items()), start=1):
             if npc_id not in worsened:
                 text = wound if wound.startswith("Took ") else f"Hurt by the character: {wound}"
-                out.bonds += self._soft(f"{request_id}/{letter}f{number}", RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
+                out.bonds += self._soft(f"{request_id}/{letter}f{number}", RememberNpc(npc_id=npc_id, text=text[:200], step=-1, was_here=True))
         if not laid and said and self._sought is not None and not self._status().duel:
             laid = laid_hands(said, here)  # they went there to do it, and the reply asked for no roll (343)
         # decision 299: once the act is settled (no roll waits), the one it was done to thinks worse of the character,
@@ -1145,7 +1145,7 @@ class Storyteller(GameMaster):
                 if npc_id not in worsened and npc_id not in hurt:
                     text = f"The character laid hands on them: {_clean(laid[npc_id])}"
                     out.bonds += self._soft(f"{request_id}/{letter}x{number}",
-                                            RememberNpc(npc_id=npc_id, text=text[:200], step=-1))
+                                            RememberNpc(npc_id=npc_id, text=text[:200], step=-1, was_here=True))
             if HANDS_ANSWER:
                 self._answer_hands(request_id, letter, laid, here, out)
         if out.opened is None and (check is not None or not rolling) and not self._status().duel:
@@ -2207,11 +2207,14 @@ class Storyteller(GameMaster):
         gain = None
         words = f"{said} {proposal.reason}"
         # a roll for a loan wins nothing: the loan is the money (297; measured: three Groschen "found", nothing owed, 326)
-        if proposal.win != "nothing" and not (proposal.win == "money" and _says(LOAN_WORDS, "LOAN", words)):
+        win = proposal.win
+        if win == "nothing" and said_in.GERMAN and said_in.PURSE.search(said) and _says(STEAL_WORDS, "STEALS", said):
+            win = "money"  # measured: the purse was in the hand and nothing in it (352)
+        if win != "nothing" and not (win == "money" and _says(LOAN_WORDS, "LOAN", words)):
             source = FUND if (proposal.source or FOUND).strip().casefold() in (FOUND, FUND) else match(proposal.source, here)
             if source is not None:
                 item = _clean(proposal.item)[:60] if proposal.item and proposal.item.strip() else None
-                gain = Gain(kind="geld" if proposal.win == "money" or not item else "ware", source=source, item=item,
+                gain = Gain(kind="geld" if win == "money" or not item else "ware", source=source, item=item,
                             pennies=proposal.worth * _coin_said(proposal.worth, words))
         reason = _clean(proposal.reason)[:200]
         # a failure costs coins only where coins are in play (measured: a missed stab paid its victim, decision 341)

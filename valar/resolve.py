@@ -1869,7 +1869,7 @@ def _resolve_remember_npc(conn: sqlite3.Connection, campaign_id: str, player_id:
     npc = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
     if npc is None:
         return Rejected("unknown_npc", "There is no such NPC.")
-    if npc["location_id"] != player["location_id"]:
+    if npc["location_id"] != player["location_id"] and not action.was_here:
         return Rejected("not_here", "This NPC is not here.")
     old = attitude(conn, campaign_id, action.npc_id, player_id)
     new = max(-2, min(2, old + action.step))

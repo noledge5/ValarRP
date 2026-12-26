@@ -1478,3 +1478,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        told that the thing is missing; what one wears, hands and words do not count as things.
      - Not changed: after a roll the storyteller sometimes walks the character on (1 of 8 replies, with a sentence against it
        0 of 6): too little to change the prompt for.
+
+352. **Three more plays on the free quota** (magic, theft, Ida, a duel), each with a test:
+     - Whoever left by the timetable in the minutes of a turn forgot that turn (4 of 15 turns): memories are kept for everyone
+       who was with the character in it (`was_here`).
+     - A purse pulled from a pocket was told as won and held nothing: words that steal a purse win money, whatever the
+       proposal says; "aus der Tasche ziehen" counts as stealing, out of one's own pocket it does not.

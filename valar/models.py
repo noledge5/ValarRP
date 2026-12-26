@@ -147,6 +147,7 @@ class RememberNpc(BaseModel):
     npc_id: str = Field(min_length=1)
     text: str = Field(default="", max_length=200)
     step: Literal[-1, 0, 1] = 0
+    was_here: bool = False  # decision 352: with the character in this turn, before its minutes took one of them elsewhere
 
 
 class KeepSecret(BaseModel):

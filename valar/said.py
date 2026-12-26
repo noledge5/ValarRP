@@ -398,7 +398,11 @@ TAKES = _rx(r"\b(?:stecke?\b[^.!?;]*\b(?:ein|(?:in|unter)\s+(?:meinen?|die|den)\
             r"|hebe?\b(?:(?!\bund\b)[^.!?;])*\bauf|nehme?\b[^.!?;]*\b(?:mit|an\s+mich|aus\s+(?:dem|der)\s+(?:regal|schrank|truhe|kiste|lade|vitrine|schublade)|vom\s+(?:tisch|boden|regal|pult)))\b")
 PICKED = re.compile(r"\b(?:[Hh]ebe?|[Nn]ehme?|[Ss]tecke?|[Pp]acke?)\s+(?:mir\s+)?(?:eine[nrms]?|ein|die|den|das)\s+(?:[a-zäöüß]+\s+){0,3}"
                     r"([A-ZÄÖÜ][\wäöüß-]{2,})")  # the thing's own noun
-STEALS = _rx(r"\b(?:stehle?|bestehle?|klaue?|entwende|stibitze?|mopse)\b(?!\s+mich\b)")
+PURSE = _rx(r"\b(?:geld\w*|börse|beutel|münzen?|groschen|pfennige?|gulden)\b")
+STEALS = _rx(r"\b(?:stehle?n?|bestehle?n?|klaue?n?|entwenden?|stibitzen?|mopsen?|(?:be)?zu\s*stehlen|bestehlen)\b(?!\s+mich\b)"
+             # "dem nächsten Studenten heimlich die Geldbörse aus der Tasche ziehen" (352), not out of one's own
+             r"|\baus\s+(?:der|dem|seine[rm]|ihre[rm])\s+(?:\w+\s+)?\w*(?:tasche|mantel|gürtel|umhang|jacke)\b[^.!?;]*\b(?:ziehen?|nehmen|fischen|angeln)\b"
+             r"|\b(?:ziehe?|nehme?|fische?|angle)\s+(?:ihm|ihr|dem|der)\b[^.!?;]*\baus\s+(?:der|dem|seine[rm]|ihre[rm])\s+\w*(?:tasche|mantel|gürtel|umhang|jacke)\b")
 CHALLENGES = _rx(r"\b(?:fordere?|herausfordere?)\b[^.!?;]*\bduell\b")
 NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
 
