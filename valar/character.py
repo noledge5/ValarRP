@@ -6,7 +6,7 @@ in `apply.create_character`. Every deviation is a `CharacterError` with a code a
 
 import random
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
@@ -171,9 +171,10 @@ KEEPSAKES = (
 )
 
 
-def random_sheet(content: Content, rng: random.Random) -> CharacterSheet:
+def random_sheet(content: Content, rng: random.Random, taken: Collection[str] = ()) -> CharacterSheet:
     """A random character within the rules as a proposal for the sheet. The points go by preference to the
-    leading attributes of the main skills, so that the character fits together; the background is left to the player."""
+    leading attributes of the main skills, so that the character fits together; the background is left to the player.
+    `taken`: the ids of the characters there are; their names are not proposed again (decision 365)."""
     skills = [s for s in rules.SKILLS if s not in rules.LOCKED_SKILLS]
     main = rng.sample(skills, rules.MAIN_SKILLS)
     side = rng.sample([s for s in skills if s not in main], rules.SIDE_SKILLS)
@@ -185,8 +186,9 @@ def random_sheet(content: Content, rng: random.Random) -> CharacterSheet:
     for _ in range(rules.START_ATTRIBUTE_POINTS):
         room = [a for a in rules.ATTRIBUTES if values[a] < rules.MAX_START_ATTRIBUTE]
         values[rng.choices(room, [weights[a] for a in room])[0]] += 1
+    names = [f"{first} {family}" for first in FIRST_NAMES for family in FAMILY_NAMES]
     return CharacterSheet(
-        name=f"{rng.choice(FIRST_NAMES)} {rng.choice(FAMILY_NAMES)}",
+        name=rng.choice([name for name in names if slug(name) not in taken] or names),
         attributes=values,
         main_skills=tuple(main),
         side_skills=tuple(side),

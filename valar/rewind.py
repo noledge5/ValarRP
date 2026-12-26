@@ -84,6 +84,12 @@ def forget(db_path: Path, player_id: str) -> None:
             drop(copy)
 
 
+def forget_all(db_path: Path) -> None:
+    """Drops every copy: they belong to a save that was set aside (decision 365)."""
+    for copy in _copies(db_path):
+        drop(copy)
+
+
 def _copies(db_path: Path) -> list[Path]:
     """The copies of this save, newest first."""
     return sorted(folder(Path(db_path)).glob("*.db"), reverse=True)

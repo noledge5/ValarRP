@@ -8,9 +8,11 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 39
+SCHEMA_VERSION = 40
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
+# The app sets saves from before this version aside and starts afresh, though they could be migrated (decision 365).
+FRESH_START = 40
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
 MIGRATIONS: dict[int, str] = {
     # decision 252: companions and corrections
@@ -737,6 +739,7 @@ CREATE TABLE IF NOT EXISTS storyline (
 """
 SCHEMA += OPEN_WORLD
 MIGRATIONS[38] = OPEN_WORLD
+MIGRATIONS[39] = "SELECT 1"  # decision 365: only marks the fresh start
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender
@@ -772,15 +775,15 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 
 def set_aside_outdated(path: str | Path) -> Path | None:
-    """A save older than FIRST_MIGRATABLE is renamed, not deleted (decisions 227 and 250):
-    `spiel.db` → `spiel-v12-20261026-1530.db`. Returns the new name, else None. Saves from FIRST_MIGRATABLE on are
+    """A save older than FRESH_START is renamed, not deleted (decisions 227, 250 and 365):
+    `spiel.db` → `spiel-v12-20261026-1530.db`. Returns the new name, else None. Saves from FRESH_START on are
     left alone; init_schema migrates them."""
     path = Path(path)
     if not path.exists():
         return None
     with closing(sqlite3.connect(path)) as conn:
         version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version == 0 or version >= FIRST_MIGRATABLE:
+    if version == 0 or version >= FRESH_START:
         return None  # new, migratable, current or newer than the code: init_schema handles it
     target = path.with_name(f"{path.stem}-v{version}-{datetime.now():%Y%m%d-%H%M%S}{path.suffix}")
     try:

@@ -1641,3 +1641,16 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        character is in, invented places included; before, it marked the nearest painted place as theirs, however far off.
        Ways of more than two days are told in days.
      - Not measured on a model (no test money left): whether the line of the realm pulls college scenes toward politics.
+
+365. **A fresh start for the open world** (the author: "Egal, Spielstände einfach löschen, bring es live"). Extends 227, 250
+     and 278:
+     - The app sets every save from before schema 40 aside at its start (`spiel-v39-….db` stays in the data folder) and
+       begins empty. The migrations stay for the tools and for later saves. Saved sheets, keys, settings and the vault stay.
+       The copies for taking an input back go, because one of them would bring the old save back.
+     - The author's report "the character selection gives an error". Found: the game page failed for a character at
+       a place the world does not know (an own `content.yaml`, a lost place): the painted map since 345, the photograph
+       since 363. It opens now. Whether that was the author's
+       error is not proven; other saves of five older versions opened without one.
+     - One character that cannot be read no longer closes the selection: it is listed and can be deleted.
+     - An internal error names its kind and line on the page, never its text.
+     - A rolled character is not given the name of one there is.
