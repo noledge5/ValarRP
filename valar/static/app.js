@@ -5,38 +5,9 @@
 
 document.documentElement.classList.add("js");
 
-// The texts this script shows, in German when the page is (decision 307); placeholders in braces as on the server.
-const GERMAN = {
-  "Fetching the narration": "Die Erzählung wird geholt",
-  "The game master is thinking": "Die Spielleitung denkt nach",
-  "Connection lost. Asking again": "Verbindung verloren. Frage erneut",
-  "Loading …": "Lädt …",
-  "Older turns (try again)": "Ältere Züge (noch einmal versuchen)",
-  "Error.": "Fehler.",
-  "Error {status}.": "Fehler {status}.",
-  "Answer not readable ({status}).": "Antwort nicht lesbar ({status}).",
-  "Rolled: {roll}": "Gewürfelt: {roll}",
-  "No connection to the server. Sending again takes effect only once.":
-    "Keine Verbindung zum Server. Erneutes Senden wirkt nur einmal.",
-  "{message} Sending again takes effect only once.": "{message} Erneutes Senden wirkt nur einmal.",
-  "Bonus on checks with this skill": "Bonus auf Proben mit dieser Fertigkeit",
-  "New character": "Neue Figur",
-  "spend {n} point": "{n} Punkt verteilen",
-  "spend {n} points": "{n} Punkte verteilen",
-  "{n} point too many": "{n} Punkt zu viel",
-  "{n} points too many": "{n} Punkte zu viel",
-  "choose {n} main skill": "{n} Hauptfertigkeit wählen",
-  "choose {n} main skills": "{n} Hauptfertigkeiten wählen",
-  "choose {n} side skill": "{n} Nebenfertigkeit wählen",
-  "choose {n} side skills": "{n} Nebenfertigkeiten wählen",
-  "choose a starting kit": "eine Startausrüstung wählen",
-  "Still to do: {list}.": "Noch offen: {list}.",
-  "All set.": "Alles bereit.",
-};
-
+// Fills the placeholders in braces, as on the server.
 function t(text, values = {}) {
-  const chosen = document.documentElement.lang === "de" ? GERMAN[text] || text : text;
-  return chosen.replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all));
+  return text.replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all));
 }
 
 const $ = (selector, root = document) => root.querySelector(selector);

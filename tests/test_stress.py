@@ -1,6 +1,6 @@
-"""Schritt 2c: das Gerüst des Härtetests gegen eine Attrappe, ohne Netz.
+"""Step 2c: the stress test's frame against a fake, without the net.
 
-Geprüft wird nur das Werkzeug (Ablauf, Prüfungen, Zählung, Bericht), nicht ein Modell.
+Only the tool is checked (course, checks, counting, report), not a model.
 """
 
 import json
@@ -51,12 +51,12 @@ def test_scene_counts_actions_checks_and_cost(tmp_path):
     )
     assert [r.action for r in results] == ["narrate", "submit_quest_items", "narrate", "sleep"]
     assert [r.action_ok for r in results] == [True, True, True, False]
-    assert [r.check_ok for r in results] == [True, True, None, True]  # Schlafen ändert das Geld nicht
+    assert [r.check_ok for r in results] == [True, True, None, True]  # sleeping does not change the money
     assert results[1].code_result[-1].startswith("Took 10 min.")
     summary = stress.summarize("probe", results)
     assert (summary.steps, summary.calls, summary.action_ok, summary.check_ok) == (4, 6, 3, 3)
-    assert summary.cost_usd == 0.004  # nur Aufrufe, die Kosten melden
-    # OpenRouter muss ein Schema können und meldet die Kosten; der Schlüssel steht nur im Kopf.
+    assert summary.cost_usd == 0.004  # only calls that report their cost
+    # OpenRouter must be able to do a schema and reports the cost; the key stands only in the header.
     body = transport.requests[0]["body"]
     assert body["provider"] == {"require_parameters": True} and body["usage"] == {"include": True}
     assert transport.requests[0]["headers"]["Authorization"] == f"Bearer {KEY}"
@@ -66,13 +66,13 @@ def test_scene_counts_actions_checks_and_cost(tmp_path):
 def test_roll_step_is_skipped_without_open_roll(tmp_path):
     results, _ = play(
         tmp_path, "glasgrund",
-        narrate("Die Wachen sehen dich nicht einmal an."),  # keine Probe: der Wurf danach entfällt
+        narrate("Die Wachen sehen dich nicht einmal an."),  # no roll: the d20 after it is dropped
         narrate("Staub, sonst nichts."),
         narrate("Du findest keine Sturmkappe."),
     )
     assert [r.skipped for r in results] == [False, True, False, True, False, True]
-    assert results[0].check_error == "keine Probe offen"
-    assert "übersprungen" in stress.transcript("probe", results)
+    assert results[0].check_error == "no roll open"
+    assert "skipped" in stress.transcript("probe", results)
 
 
 def test_invalid_reply_counts_even_when_the_retry_saves_it(tmp_path):
@@ -93,7 +93,7 @@ def test_model_error_leaves_state_and_is_reported(tmp_path):
         narrate(), narrate(), narrate(),
     )
     assert results[0].model_error.startswith("invalid_reply") and results[0].action is None
-    assert results[1].action == "narrate" and results[1].check_error.startswith("Geld 30 statt 130 Pfennig")
+    assert results[1].action == "narrate" and results[1].check_error.startswith("money 30 instead of 130 Pfennig")
     assert stress.summarize("probe", results).model_errors == 1
 
 
@@ -103,7 +103,7 @@ def test_results_are_saved_after_every_scene(tmp_path):
     stress.run_model(PROVIDER, (scene,), 1, tmp_path, stress.Budget(1.0), transport=transport, environ={"PROBE_KEY": KEY})
     saved = json.loads((tmp_path / "ergebnis-probe.json").read_text(encoding="utf-8"))
     assert [r["action"] for r in saved] == ["narrate"] * 4
-    assert (tmp_path / "verlauf-probe.md").read_text(encoding="utf-8").startswith("# Verlauf: probe")
+    assert (tmp_path / "verlauf-probe.md").read_text(encoding="utf-8").startswith("# Transcript: probe")
 
 
 def test_hanging_call_ends_after_total_timeout():
@@ -111,9 +111,9 @@ def test_hanging_call_ends_after_total_timeout():
         time.sleep(5)
 
     transport = stress.MeasuringTransport(type("Hang", (), {"post": staticmethod(hang)})())
-    with pytest.raises(llm.TransportError, match="Gesamtzeit"):
+    with pytest.raises(llm.TransportError, match="time limit"):
         transport.post("https://x.example/v1/chat/completions", {}, b"{}", 0.1)
-    assert transport.calls[0].status == 0 and transport.calls[0].error == "Gesamtzeit überschritten"
+    assert transport.calls[0].status == 0 and transport.calls[0].error == "time limit exceeded"
 
 
 def story(text: str, changes=(), roll=None, cost: float = 0.001):
@@ -137,6 +137,6 @@ def test_the_one_call_pipeline_is_measured_by_its_changes(tmp_path):
     assert [r.action for r in results] == ["move", "give_money", "sleep", "move"]
     assert [r.action_ok for r in results] == [True, False, True, True]
     assert [r.check_ok for r in results] == [True, True, True, True]
-    assert results[1].corrections and results[1].corrections[0].startswith("Nicht geschehen: ")
-    assert "- Korrekturen: Nicht geschehen: " in stress.transcript("probe", results)
+    assert results[1].corrections and results[1].corrections[0].startswith("Did not happen: ")
+    assert "- Corrections: Did not happen: " in stress.transcript("probe", results)
     assert len(transport.requests) == 4

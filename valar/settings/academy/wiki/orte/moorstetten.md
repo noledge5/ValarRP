@@ -7,6 +7,7 @@ valar:
   region: rauhenau
   wealth: 1
   ruled_by: fuersten
+  landscapes: [bog, settlement]
 ---
 Moorstetten is crooked wooden huts on stilts, sinking into the mud of the [Schwarzbruch](/orte/schwarzbruch.md). Biting
 peat smoke rises from the chimneys and lies heavy on the grey reed roofs.

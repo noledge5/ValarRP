@@ -13,3 +13,6 @@ In [Rauhenau](/regionen/rauhenau.md), south of the lake, two of them claim the n
 [Glasgrund](/orte/glasgrund.md): Count Albrecht von Dornhagen at [Dornwacht](/orte/dornwacht.md), deep in debt, with
 charters and mercenaries, and Margrave Konrad von Hohenbrück at [Hohenbrück](/orte/hohenbrueck.md), with the better
 soldiers. Their watches keep the law in the towns: fines, the stocks, the cell.
+
+Since the last High Prince died nobody stands above them; once a year they meet as the [Diet](/maechte/the-diet.md) in
+[Reichenfurt](/orte/reichenfurt.md), the seat of Princess Adela, the richest of them.

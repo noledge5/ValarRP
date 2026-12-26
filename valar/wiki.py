@@ -1,17 +1,17 @@
-"""Welt-Wiki im OKF-Format (Entscheidungen 87 bis 93).
+"""World wiki in OKF format (decisions 87 to 93).
 
-Ein Ordner mit Markdown-Seiten (Open Knowledge Format): oben YAML-Felder, darunter freier Text für das Modell.
-Die OKF-Felder (`type`, `title`, `description`, `tags`, `status`, `generated`, `verified` …) sind offen.
-Was der Code braucht, steht im Block `valar` und wird streng geprüft. Fehler verhindern das Laden, Hinweise
-nicht: OKF verlangt Nachsicht bei unbekannten Feldern, unbekannten Typen und Links ins Leere.
+A folder of Markdown pages (Open Knowledge Format): YAML fields on top, below them free text for the model.
+The OKF fields (`type`, `title`, `description`, `tags`, `status`, `generated`, `verified` …) are open.
+What the code needs stands in the block `valar` and is checked strictly. Errors prevent loading, hints do
+not: OKF asks for leniency with unknown fields, unknown types and links into nothing.
 
 Aufruf:
-    python -m valar.wiki check [ORDNER]          # prüfen, Fehler und Hinweise auflisten
-    python -m valar.wiki index [ORDNER]          # index.md je Ordner neu schreiben
-    python -m valar.wiki import DATEI [ORDNER]   # Seiten aus einer Übergabe anlegen (=== pfad.md === je Seite)
-    python -m valar.wiki export DB [KAMPAGNE]    # Kampagnen-Seiten als Übergabe ausgeben (für den Kanon per PR)
+    python -m valar.wiki check [FOLDER]          # check, list errors and hints
+    python -m valar.wiki index [FOLDER]          # write index.md of every folder anew
+    python -m valar.wiki import FILE [FOLDER]    # create pages from a handover (=== path.md === per page)
+    python -m valar.wiki export DB [CAMPAIGN]    # give campaign pages out as a handover (for the canon by PR)
 
-ORDNER ist das Welt-Wiki `welt/` im Repo, wenn nichts angegeben ist.
+FOLDER is the world wiki `welt/` in the repo if nothing is given.
 """
 
 import os
@@ -21,34 +21,34 @@ from collections.abc import Mapping
 from functools import cache
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 from urllib.parse import unquote
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from valar import rules
-from valar.content import Content
+from valar.content import Content, Season
 from valar.models import DifficultyId, Frequency
-from valar.setting import SETTING
+from valar.setting import SETTING, WeatherDef
 
 OKF_VERSION = "0.2"
-# Das Welt-Wiki neben dem Paket `valar`, unabhängig vom Arbeitsverzeichnis.
+# The world wiki beside the package `valar`, whatever the working directory.
 DEFAULT_ROOT = SETTING.wiki_dir or Path(__file__).resolve().parents[1] / "welt"  # decision 254
 RESERVED = ("index.md", "log.md")
 MAX_PAGE_BYTES = 100_000
-# Dateiname ohne .md ist die Seiten-ID: Kleinbuchstaben, Ziffern, Bindestriche; Umlaute als ae, oe, ue, ss.
+# The file name without .md is the page ID: lower case, digits, hyphens; umlauts as ae, oe, ue, ss.
 PAGE_ID = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 PageId = Annotated[str, Field(pattern=PAGE_ID)]
 SkillId = Annotated[str, Field(pattern=r"^SKILL-\d{3}$")]
 
-# Typen, die der Code kennt, und welche Felder im Block `valar` sie haben dürfen. `knowledge` dürfen alle.
+# Types the code knows, and which fields they may have in the block `valar`. All may have `knowledge`.
 TYPES: dict[str, frozenset[str]] = {
-    "Region": frozenset({"parent"}),
+    "Region": frozenset({"parent", "climate"}),
     "Ort": frozenset({"region", "landscapes", "wealth", "ruled_by"}),
     "Landschaft": frozenset(),
-    "Pflanze": frozenset({"occurs", "item"}),
-    "Tier": frozenset({"occurs", "item"}),
+    "Pflanze": frozenset({"occurs", "item", "seasons"}),
+    "Tier": frozenset({"occurs", "item", "seasons"}),
     "Rohstoff": frozenset({"occurs", "item"}),
     "Gegenstand": frozenset({"item"}),
     "NPC-Typ": frozenset({"occurs", "template"}),
@@ -59,16 +59,9 @@ TYPES: dict[str, frozenset[str]] = {
     "Wissen": frozenset(),
 }
 PLACE_TYPES = ("Region", "Landschaft", "Ort")
-# Feste Überschriften im Text (Entscheidung 203); fehlt eine, gibt es einen Hinweis.
-HEADINGS: dict[str, tuple[str, ...]] = {
-    "Ort": ("Stimmung", "Leute", "Konflikte"),
-    "NPC-Typ": ("Stimme", "Will", "Fürchtet"),
-} if SETTING.rules.language == "German" else {  # decision 254: an English setting has English headings
-    "Ort": ("Mood", "People", "Conflicts"),
-    "NPC-Typ": ("Voice", "Wants", "Fears"),
-}
-_OTHER_HEADINGS = {"Ort": ("Mood", "People", "Conflicts"), "NPC-Typ": ("Voice", "Wants", "Fears")} \
-    if SETTING.rules.language == "German" else {"Ort": ("Stimmung", "Leute", "Konflikte"), "NPC-Typ": ("Stimme", "Will", "Fürchtet")}
+# The headings a page's text should have (decision 203); a missing one gives a hint. German pages keep theirs.
+HEADINGS: dict[str, tuple[str, ...]] = {"Ort": ("Mood", "People", "Conflicts"), "NPC-Typ": ("Voice", "Wants", "Fears")}
+_OTHER_HEADINGS = {"Ort": ("Stimmung", "Leute", "Konflikte"), "NPC-Typ": ("Stimme", "Will", "Fürchtet")}
 STATUSES = ("draft", "stable", "deprecated")
 FREQUENCIES: tuple[Frequency, ...] = ("common", "uncommon", "rare", "very_rare")
 
@@ -76,7 +69,7 @@ _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 
 class Occurrence(BaseModel):
-    """Kommt in einer Region, einer Landschaft oder an einem Ort vor, so häufig."""
+    """Occurs in a region, a landscape or at a place, this often."""
 
     model_config = _STRICT
 
@@ -85,7 +78,7 @@ class Occurrence(BaseModel):
 
 
 class ItemDef(BaseModel):
-    """Macht die Seite zum Gegenstand, der ins Gepäck kann (Entscheidung 90)."""
+    """Makes the page an item that can go into the pack (decision 90)."""
 
     model_config = _STRICT
 
@@ -94,7 +87,7 @@ class ItemDef(BaseModel):
 
 
 class KnowledgeStage(BaseModel):
-    """Wissensstufe nach Entscheidung 64: Text, den nur kennt, wer die Probe schafft."""
+    """Level of knowledge by decision 64: text known only to who makes the roll."""
 
     model_config = _STRICT
 
@@ -103,11 +96,11 @@ class KnowledgeStage(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
 
 
-Span = tuple[int, int]  # [von, bis], beide eingeschlossen
+Span = tuple[int, int]  # [from, to], both included
 
 
 class NpcTemplate(BaseModel):
-    """Werte einer NPC-Vorlage (Entscheidungen 11, 102 und 115). Der Code würfelt in den Spannen."""
+    """Values of an NPC template (decisions 11, 102 and 115). The code rolls within the ranges."""
 
     model_config = _STRICT
 
@@ -119,45 +112,66 @@ class NpcTemplate(BaseModel):
     def _check_spans(self) -> "NpcTemplate":
         for name, (low, high) in self.attributes.items():
             if not 1 <= low <= high <= 20:
-                raise ValueError(f"Attribut {name}: Spanne 1 bis 20, von ≤ bis")
+                raise ValueError(f"Attribute {name}: range 1 to 20, from ≤ to")
         for name, (low, high) in self.skills.items():
             if not 0 <= low <= high <= 100:
-                raise ValueError(f"Skill {name}: Spanne 0 bis 100, von ≤ bis")
+                raise ValueError(f"Skill {name}: range 0 to 100, from ≤ to")
         low, high = self.money_pennies
         if not 0 <= low <= high:
-            raise ValueError("Geld: von ≤ bis, nicht negativ")
+            raise ValueError("Money: from ≤ to, not negative")
+        return self
+
+
+SEASONS = ("autumn", "winter", "spring", "summer")
+
+
+class SeasonDef(BaseModel):
+    """A season in a region (decision 362): what the land is like, and its weather table by the day's d20."""
+
+    model_config = _STRICT
+
+    about: str = Field(min_length=1, max_length=300)
+    weather: tuple[WeatherDef, ...] = ()
+
+    @model_validator(mode="after")
+    def _check_table(self) -> "SeasonDef":
+        limits = [w.up_to for w in self.weather]
+        if limits and (limits != sorted(set(limits)) or limits[-1] != 20):
+            raise ValueError("weather: up_to rising, the last one 20")
         return self
 
 
 class GameFields(BaseModel):
-    """Der Block `valar` einer Seite: alles, worauf der Code sich verlässt."""
+    """The block `valar` of a page: everything the code relies on."""
 
     model_config = _STRICT
 
     parent: PageId | None = None
     region: PageId | None = None
     landscapes: tuple[PageId, ...] = ()
-    wealth: int | None = Field(default=None, ge=1, le=5)  # Wohlstand eines Orts (Entscheidung 203)
-    ruled_by: PageId | None = None  # Herrschaft: die Macht, die hier das Sagen hat
+    wealth: int | None = Field(default=None, ge=1, le=5)  # wealth of a place (decision 203)
+    ruled_by: PageId | None = None  # rule: the power that has the say here
     occurs: tuple[Occurrence, ...] = ()
+    seasons: tuple[Season, ...] = ()  # a plant or an animal found only then; empty: all year (362)
+    climate: dict[Season, SeasonDef] = {}  # of a region (362)
     item: ItemDef | None = None
     knowledge: tuple[KnowledgeStage, ...] = ()
     template: NpcTemplate | None = None
-    # Andere Namen, unter denen die Seite im Text auftaucht (Entscheidung 137), z. B. „Guldenbretter“.
+    # Other names under which the page turns up in text (decision 137), e.g. “Guldenbretter”.
     aliases: tuple[Annotated[str, Field(min_length=2, max_length=60)], ...] = ()
 
 
 @dataclass(frozen=True)
 class Page:
     page_id: str
-    path: str  # relativ zum Wiki, mit /
+    path: str  # relative to the wiki, with /
     type: str
     title: str
     description: str | None
     status: str
     game: GameFields
     body: str
-    meta: Mapping[str, Any] = field(default_factory=dict)  # alle Felder, auch die unbekannten
+    meta: Mapping[str, Any] = field(default_factory=dict)  # all fields, the unknown ones too
 
 
 class Problem(NamedTuple):
@@ -183,7 +197,7 @@ class WikiError(ValueError):
 
 @dataclass(frozen=True)
 class Surroundings:
-    """Was zu einem Ort gehört: seine Seite, Regionen (nächste zuerst), Landschaften, was dort vorkommt."""
+    """What belongs to a place: its page, regions (nearest first), landscapes, what occurs there."""
 
     location: Page | None
     regions: tuple[Page, ...]
@@ -196,7 +210,7 @@ class Wiki:
     pages: Mapping[str, Page]
 
     def region_chain(self, region_id: str | None) -> list[Page]:
-        """Die Region und alle Regionen darüber. Kreise schließt das Laden aus."""
+        """The region and all regions above it. Loading rules out circles."""
         chain = []
         while region_id is not None:
             page = self.pages[region_id]
@@ -205,9 +219,9 @@ class Wiki:
         return chain
 
     def check_content(self, content: Content) -> list[Problem]:
-        """Verweise des Inhalts auf das Wiki: Orte auf eine Seite vom Typ Ort, `pages` auf eine vorhandene Seite."""
+        """The content's references to the wiki: places to a page of type Ort, `pages` to an existing page."""
         problems = [
-            Problem(f"Inhalt, Seite für {item_id}", f"Wiki-Seite {page_id!r} fehlt")
+            Problem(f"Content, page for {item_id}", f"Wiki page {page_id!r} is missing")
             for item_id, page_id in content.pages.items()
             if page_id not in self.pages
         ]
@@ -215,19 +229,26 @@ class Wiki:
             if location.wiki is None:
                 continue
             page = self.pages.get(location.wiki)
-            where = f"Inhalt, Ort {location.location_id}"
+            where = f"Content, place {location.location_id}"
             if page is None:
-                problems.append(Problem(where, f"Wiki-Seite {location.wiki!r} fehlt"))
+                problems.append(Problem(where, f"Wiki page {location.wiki!r} is missing"))
             elif page.type != "Ort":
-                problems.append(Problem(where, f"Wiki-Seite {location.wiki!r} ist kein Ort, sondern {page.type}"))
+                problems.append(Problem(where, f"Wiki page {location.wiki!r} is no Ort but {page.type}"))
         return problems
 
     def surroundings(self, content: Content, location_id: str) -> Surroundings:
-        """Seiten zu einem Ort des Inhalts. Ein Unterort ohne eigene Seite nimmt die seines Oberorts.
+        """Pages for a place of the content. A place within another without a page of its own takes its parent's.
 
-        Passen mehrere Vorkommen einer Seite, zählt das genaueste: Ort, dann Landschaft, dann die nächste Region.
+        If several occurrences of a page fit, the most exact counts: place, then landscape, then the nearest region.
         """
         page = None
+        founded = content.locations[content.top(location_id)]
+        if founded.founded:  # it has no page of its own, but it lies in a region (decision 361)
+            if founded.like not in content.locations:
+                return Surroundings(None, (), (), ())
+            around = self.surroundings(content, founded.like)
+            land = tuple(self.pages[page_id] for page_id in founded.land if page_id in self.pages) or around.landscapes
+            return Surroundings(None, around.regions, land, self._occurring(None, land, around.regions))
         current: str | None = location_id
         while current is not None and page is None:
             location = content.locations[current]
@@ -239,7 +260,11 @@ class Wiki:
 
         regions = tuple(self.region_chain(page.game.region))
         landscapes = tuple(self.pages[i] for i in page.game.landscapes)
-        rank = {page.page_id: 0} | {p.page_id: 1 for p in landscapes}
+        return Surroundings(page, regions, landscapes, self._occurring(page, landscapes, regions))
+
+    def _occurring(self, page: Page | None, landscapes: tuple[Page, ...],
+                   regions: tuple[Page, ...]) -> tuple[tuple[Page, Frequency], ...]:
+        rank = ({page.page_id: 0} if page is not None else {}) | {p.page_id: 1 for p in landscapes}
         rank |= {p.page_id: 2 + depth for depth, p in enumerate(regions)}
 
         occurring = []
@@ -250,22 +275,22 @@ class Wiki:
             if matches:
                 occurring.append((other, min(matches)[1]))
         occurring.sort(key=lambda pair: (FREQUENCIES.index(pair[1]), pair[0].title))
-        return Surroundings(page, regions, landscapes, tuple(occurring))
+        return tuple(occurring)
 
 
 def plain_text(text: str) -> str:
-    """Markdown-Links als bloßer Text: [Glasgrund](/orte/glasgrund.md) → Glasgrund."""
+    """Markdown links as plain text: [Glasgrund](/orte/glasgrund.md) → Glasgrund."""
     return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
 
 
 def flat_text(text: str) -> str:
-    """Fließtext für das Modell: ohne Links, Zeilen eines Absatzes zusammengezogen, Absätze bleiben."""
+    """Running text for the model: no links, the lines of a paragraph joined, paragraphs stay."""
     paragraphs = re.split(r"\n\s*\n", plain_text(text).strip())
     return "\n".join(" ".join(p.split()) for p in paragraphs if p.strip())
 
 
 def linked_pages(page: Page, wiki: Wiki) -> list[str]:
-    """Seiten, auf die eine Seite verlinkt, in der Reihenfolge des Textes; nur vorhandene, ohne sich selbst."""
+    """Pages a page links to, in the order of the text; only existing ones, without itself."""
     found = []
     for target in _LINK.findall(page.body):
         page_id = PurePosixPath(target.split("#", 1)[0]).stem
@@ -275,7 +300,7 @@ def linked_pages(page: Page, wiki: Wiki) -> list[str]:
 
 
 def slug(text: str) -> str:
-    """Seiten- oder NPC-ID aus einem Namen: „Grete Müller“ → grete-mueller (Entscheidung 95)."""
+    """Page or NPC ID from a name: “Grete Müller” → grete-mueller (decision 95)."""
     text = text.casefold()
     for umlaut, plain in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
         text = text.replace(umlaut, plain)
@@ -283,15 +308,15 @@ def slug(text: str) -> str:
 
 
 def with_pages(base: Wiki, pages: list[Page]) -> Wiki:
-    """Das Wiki samt weiterer Seiten, z. B. der Kampagnen-Seiten; vorhandene IDs bleiben unberührt."""
+    """The wiki with further pages, e.g. the campaign pages; existing IDs stay untouched."""
     return Wiki({**{p.page_id: p for p in pages if p.page_id not in base.pages}, **base.pages})
 
 
-# --- Lesen und prüfen ---
+# --- reading and checking ---
 
 
 def split_frontmatter(text: str) -> tuple[str, str] | None:
-    """Teilt in YAML und Text. None, wenn die Seite nicht mit einem Block zwischen `---` beginnt."""
+    """Splits into YAML and text. None if the page does not begin with a block between `---`."""
     text = text.lstrip("﻿").replace("\r\n", "\n")
     if not text.startswith("---\n"):
         return None
@@ -308,54 +333,54 @@ def _parse_page(path: Path, rel: str, report: Report) -> Page | None:
         report.errors.append(Problem(rel, message))
 
     if path.stat().st_size > MAX_PAGE_BYTES:
-        return error(f"größer als {MAX_PAGE_BYTES // 1000} kB")
+        return error(f"larger than {MAX_PAGE_BYTES // 1000} kB")
     try:
         parts = split_frontmatter(path.read_text(encoding="utf-8"))
     except UnicodeDecodeError:
-        return error("kein UTF-8")
+        return error("not UTF-8")
     if parts is None:
-        return error("keine Felder: die Seite muss mit --- beginnen und den Block mit --- schließen")
+        return error("no fields: the page must begin with --- and close the block with ---")
     try:
         meta = yaml.safe_load(parts[0])
     except yaml.YAMLError as exc:
-        return error(f"Felder nicht lesbar: {str(exc).splitlines()[0]}")
+        return error(f"Fields cannot be read: {str(exc).splitlines()[0]}")
     if not isinstance(meta, dict):
-        return error("Felder müssen Schlüssel und Werte sein")
+        return error("Fields must be keys and values")
 
     page_id = path.stem
     if not re.match(PAGE_ID, page_id):
-        return error("Dateiname nur aus a-z, 0-9 und Bindestrichen (Umlaute als ae, oe, ue, ss)")
+        return error("File name only of a-z, 0-9 and hyphens (umlauts as ae, oe, ue, ss)")
     type_ = meta.get("type")
     if not isinstance(type_, str) or not type_.strip():
-        return error("Feld type fehlt")
+        return error("Field type is missing")
     for key in ("title", "description"):
         if key in meta and not isinstance(meta[key], str):
-            return error(f"Feld {key} muss Text sein")
+            return error(f"Field {key} must be text")
     status = meta.get("status", "stable")
     if status not in STATUSES:
-        report.warnings.append(Problem(rel, f"status {status!r} unbekannt, gilt als stable"))
+        report.warnings.append(Problem(rel, f"status {status!r} unknown, counts as stable"))
         status = "stable"
 
     raw = meta.get("valar")
     if type_ not in TYPES:
         if raw is not None:
-            return error(f"Typ {type_!r} ist dem Code unbekannt, Block valar nicht erlaubt")
-        report.warnings.append(Problem(rel, f"Typ {type_!r} unbekannt, gilt als allgemeine Seite"))
+            return error(f"Type {type_!r} is unknown to the code, block valar not allowed")
+        report.warnings.append(Problem(rel, f"Type {type_!r} unknown, counts as a general page"))
     if raw is None:
         game = GameFields()
     elif not isinstance(raw, dict):
-        return error("Block valar muss Schlüssel und Werte haben")
+        return error("Block valar must have keys and values")
     else:
         try:
             game = GameFields.model_validate(raw)
         except ValidationError as exc:
             first = exc.errors()[0]
             where = ".".join(str(x) for x in first["loc"])
-            return error(f"valar.{where}: {first['msg']} ({len(exc.errors())} Fehler)")
+            return error(f"valar.{where}: {first['msg']} ({len(exc.errors())} errors)")
         allowed = TYPES[type_] | {"knowledge", "aliases"}
         extra = sorted(game.model_fields_set - allowed)
         if extra:
-            return error(f"Typ {type_} erlaubt im Block valar nicht: {', '.join(extra)}")
+            return error(f"Type {type_} does not allow in the block valar: {', '.join(extra)}")
 
     return Page(
         page_id=page_id,
@@ -376,9 +401,9 @@ def _check_references(report: Report) -> None:
     def need(page: Page, target: str, types: tuple[str, ...], what: str) -> None:
         other = pages.get(target)
         if other is None:
-            report.errors.append(Problem(page.path, f"{what}: Seite {target!r} fehlt"))
+            report.errors.append(Problem(page.path, f"{what}: page {target!r} is missing"))
         elif other.type not in types:
-            report.errors.append(Problem(page.path, f"{what}: {target!r} ist {other.type}, erwartet {'/'.join(types)}"))
+            report.errors.append(Problem(page.path, f"{what}: {target!r} is {other.type}, expected {'/'.join(types)}"))
 
     for page in pages.values():
         g = page.game
@@ -394,24 +419,24 @@ def _check_references(report: Report) -> None:
         for occurrence in g.occurs:
             need(page, occurrence.where, PLACE_TYPES, "valar.occurs")
             if occurrence.where in seen:
-                report.errors.append(Problem(page.path, f"valar.occurs: {occurrence.where!r} doppelt"))
+                report.errors.append(Problem(page.path, f"valar.occurs: {occurrence.where!r} twice"))
             seen.add(occurrence.where)
         skills = [s.skill for s in g.knowledge] + ([g.item.gather_skill] if g.item and g.item.gather_skill else [])
         if g.template is not None:
             skills += list(g.template.skills)
             for attribute in g.template.attributes:
                 if attribute not in rules.ATTRIBUTES:
-                    report.errors.append(Problem(page.path, f"Attribut {attribute!r} unbekannt"))
+                    report.errors.append(Problem(page.path, f"Attribute {attribute!r} unknown"))
         for skill in skills:
             if skill not in rules.SKILLS:
-                report.errors.append(Problem(page.path, f"Skill {skill!r} unbekannt"))
+                report.errors.append(Problem(page.path, f"Skill {skill!r} unknown"))
 
     for page in pages.values():
         seen = {page.page_id}
         parent = page.game.parent
         while parent in pages and pages[parent].type == "Region":
             if parent in seen:
-                report.errors.append(Problem(page.path, "Kreis bei den Oberregionen"))
+                report.errors.append(Problem(page.path, "Circle in the regions above"))
                 break
             seen.add(parent)
             parent = pages[parent].game.parent
@@ -422,8 +447,8 @@ _WIKILINK = re.compile(r"\[\[([^\]]+)\]\]")
 
 
 def _check_sections(report: Report) -> None:
-    """Orte und NPC-Typen: feste Überschriften, Orte dazu Wohlstand und Herrschaft (Entscheidung 203). Nur Hinweise,
-    damit ältere Seiten und Übergaben weiter laden."""
+    """Places and NPC types: fixed headings, for places wealth and rule too (decision 203). Only hints,
+    so that older pages and handovers still load."""
     for page in report.pages.values():
         found = set(re.findall(r"^##\s+(.+?)\s*$", page.body, flags=re.MULTILINE))
         missing = [h for h in HEADINGS.get(page.type, ()) if h not in found]
@@ -431,23 +456,23 @@ def _check_sections(report: Report) -> None:
         if missing and _OTHER_HEADINGS.get(page.type) and not other:  # decision 305: a German game reads English pages
             missing = []
         if missing:
-            report.warnings.append(Problem(page.path, "Überschriften fehlen: " + ", ".join(f"## {h}" for h in missing)))
+            report.warnings.append(Problem(page.path, "Headings missing: " + ", ".join(f"## {h}" for h in missing)))
         if page.type == "Ort":
             fields = [name for name in ("wealth", "ruled_by") if getattr(page.game, name) is None]
             if fields:
-                report.warnings.append(Problem(page.path, "Felder fehlen: " + ", ".join(f"valar.{f}" for f in fields)))
+                report.warnings.append(Problem(page.path, "Fields missing: " + ", ".join(f"valar.{f}" for f in fields)))
 
 
 def _check_links(root: Path, report: Report) -> None:
-    """Links ins Leere sind nach OKF erlaubt (noch ungeschriebenes Wissen); sie werden nur gemeldet.
+    """Links into nothing are allowed by OKF (knowledge not yet written); they are only reported.
 
-    Ein Link wie `orte/sturmhagen.md` (ohne / und ./) gilt erst vom Ordner der Seite aus, dann vom
-    Wiki-Anfang aus; so schreibt Obsidian Links mit „absolutem Pfad im Tresor“ (Entscheidung 105).
+    A link like `orte/sturmhagen.md` (without / and ./) counts first from the page's folder, then from the
+    start of the wiki; Obsidian writes links like that with “absolute path in vault” (decision 105).
     """
     base = root.resolve()
     for page in report.pages.values():
         for target in _WIKILINK.findall(page.body):
-            report.warnings.append(Problem(page.path, f"Wikilink [[{target}]]: bitte als Markdown-Link schreiben"))
+            report.warnings.append(Problem(page.path, f"Wikilink [[{target}]]: please write it as a Markdown link"))
         for target in _LINK.findall(page.body):
             if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) or target.startswith("#"):
                 continue
@@ -461,13 +486,13 @@ def _check_links(root: Path, report: Report) -> None:
                 candidates = [here / target, base / target]
             resolved = [c.resolve() for c in candidates]
             if not all(r.is_relative_to(base) for r in resolved):
-                report.warnings.append(Problem(page.path, f"Link {target} zeigt aus dem Wiki hinaus"))
+                report.warnings.append(Problem(page.path, f"Link {target} points out of the wiki"))
             elif not any(r.exists() for r in resolved):
-                report.warnings.append(Problem(page.path, f"Link {target} führt ins Leere"))
+                report.warnings.append(Problem(page.path, f"Link {target} leads nowhere"))
 
 
 def _walk(root: Path, report: Report) -> tuple[list[tuple[Path, str]], dict[str, list[str]]]:
-    """Alle Markdown-Dateien ohne Verknüpfungen und versteckte Ordner; dazu Unterordner je Ordner."""
+    """All Markdown files without links and hidden folders; and the subfolders of every folder."""
     files = []
     subdirs: dict[str, list[str]] = {}
     for current, dirnames, filenames in os.walk(root, followlinks=False):
@@ -480,17 +505,17 @@ def _walk(root: Path, report: Report) -> tuple[list[tuple[Path, str]], dict[str,
             if not name.endswith(".md"):
                 continue
             if path.is_symlink():
-                report.warnings.append(Problem(rel, "Verknüpfung übersprungen"))
+                report.warnings.append(Problem(rel, "link skipped"))
                 continue
             files.append((path, rel))
     return files, subdirs
 
 
 def scan(root: Path) -> Report:
-    """Liest und prüft das ganze Wiki. Liefert Seiten, Fehler und Hinweise."""
+    """Reads and checks the whole wiki. Gives pages, errors and hints."""
     report = Report()
     if not root.is_dir():
-        report.errors.append(Problem(str(root), "Ordner fehlt"))
+        report.errors.append(Problem(str(root), "Folder is missing"))
         return report
     files, _ = _walk(root, report)
     for path, rel in files:
@@ -502,7 +527,7 @@ def scan(root: Path) -> Report:
         if page is None:
             continue
         if page.page_id in report.pages:
-            report.errors.append(Problem(rel, f"ID {page.page_id!r} gibt es schon in {report.pages[page.page_id].path}"))
+            report.errors.append(Problem(rel, f"ID {page.page_id!r} exists already in {report.pages[page.page_id].path}"))
             continue
         report.pages[page.page_id] = page
     _check_references(report)
@@ -521,11 +546,11 @@ def scan(root: Path) -> Report:
 def _check_log(path: Path, rel: str, report: Report) -> None:
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("## ") and not re.fullmatch(r"## \d{4}-\d{2}-\d{2}", line.strip()):
-            report.warnings.append(Problem(rel, f"Überschrift {line.strip()!r} ist kein Datum JJJJ-MM-TT"))
+            report.warnings.append(Problem(rel, f"Heading {line.strip()!r} is no date YYYY-MM-DD"))
 
 
 def load(root: Path = DEFAULT_ROOT) -> Wiki:
-    """Lädt das Wiki. Fehler lösen `WikiError` aus; Hinweise stören nicht."""
+    """Loads the wiki. Errors raise `WikiError`; hints do not matter."""
     report = scan(root)
     if report.errors:
         raise WikiError(report.errors)
@@ -534,7 +559,7 @@ def load(root: Path = DEFAULT_ROOT) -> Wiki:
 
 @cache
 def default_wiki() -> Wiki:
-    """Das Welt-Wiki, einmal je Prozess geladen."""
+    """The world wiki, loaded once per process."""
     return load(DEFAULT_ROOT)
 
 
@@ -542,7 +567,7 @@ def default_wiki() -> Wiki:
 
 
 def index_texts(root: Path, report: Report) -> dict[str, str]:
-    """Erwarteter Inhalt jeder index.md, je Ordner mit Seiten oder Unterordnern mit Seiten (OKF §8)."""
+    """Expected content of every index.md, per folder with pages or subfolders with pages (OKF §8)."""
     by_dir: dict[str, list[Page]] = {}
     for page in report.pages.values():
         by_dir.setdefault(PurePosixPath(page.path).parent.as_posix(), []).append(page)
@@ -572,7 +597,7 @@ def index_texts(root: Path, report: Report) -> dict[str, str]:
 
 
 def write_indexes(root: Path) -> list[str]:
-    """Schreibt jede index.md neu, die fehlt oder veraltet ist. Gibt die geänderten Pfade zurück."""
+    """Writes every index.md anew that is missing or stale. Returns the changed paths."""
     report = scan(root)
     changed = []
     for rel_dir, text in index_texts(root, report).items():
@@ -590,15 +615,15 @@ _FENCE = re.compile(r"^\s*```[a-zA-Z]*\s*$")
 
 
 def split_handoff(text: str, root: Path) -> dict[Path, str]:
-    """Zerlegt eine Übergabe in Dateien: `=== pfad.md ===` vor jeder Seite. Prüft jeden Pfad streng.
+    """Takes a handover apart into files: `=== path.md ===` before every page. Checks every path strictly.
 
-    Ein Pfad darf mit `welt/` beginnen. Erlaubt sind nur Ordner und Dateinamen aus a-z, 0-9 und
-    Bindestrichen, die Endung .md und keine reservierten Namen; alles bleibt im Wiki-Ordner.
+    A path may begin with `welt/`. Allowed are only folders and file names of a-z, 0-9 and
+    hyphens, the ending .md and no reserved names; everything stays in the wiki folder.
     """
     text = text.replace("\r\n", "\n")
     marks = list(_MARKER.finditer(text))
     if not marks:
-        raise ValueError("keine Seite gefunden: jede Seite beginnt mit einer Zeile === pfad.md ===")
+        raise ValueError("no page found: every page begins with a line === path.md ===")
     base = root.resolve()
     result: dict[Path, str] = {}
     for i, mark in enumerate(marks):
@@ -609,10 +634,10 @@ def split_handoff(text: str, root: Path) -> dict[Path, str]:
             or parts[-1] in RESERVED
             or not all(re.match(PAGE_ID, p) for p in [*parts[:-1], parts[-1][:-3]])
         ):
-            raise ValueError(f"Pfad {mark.group(1)!r} nicht erlaubt")
+            raise ValueError(f"Path {mark.group(1)!r} not allowed")
         target = (base / name).resolve()
         if not target.is_relative_to(base) or target in result:
-            raise ValueError(f"Pfad {mark.group(1)!r} nicht erlaubt")
+            raise ValueError(f"Path {mark.group(1)!r} not allowed")
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
         lines = text[mark.end() : end].strip("\n").splitlines()
         while lines and (not lines[0].strip() or _FENCE.match(lines[0])):
@@ -624,12 +649,12 @@ def split_handoff(text: str, root: Path) -> dict[Path, str]:
 
 
 def import_handoff(text: str, root: Path) -> list[str]:
-    """Legt die Seiten einer Übergabe an. Vorhandene Dateien bleiben unberührt: dann wird nichts geschrieben."""
+    """Creates a handover's pages. Existing files stay untouched: nothing is written then."""
     files = split_handoff(text, root)
     existing = [p for p in files if p.exists()]
     if existing:
         names = ", ".join(p.relative_to(root.resolve()).as_posix() for p in existing)
-        raise ValueError(f"gibt es schon: {names}")
+        raise ValueError(f"exists already: {names}")
     for path, content in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
@@ -637,7 +662,7 @@ def import_handoff(text: str, root: Path) -> list[str]:
 
 
 def page_text(page: Page) -> str:
-    """Eine Seite als OKF-Datei: Felder als YAML, darunter der Text."""
+    """A page as an OKF file: fields as YAML, the text below."""
     meta = {key: value for key, value in page.meta.items() if key != "valar"}
     game = page.game.model_dump(mode="json", exclude_defaults=True)
     if game:
@@ -647,9 +672,9 @@ def page_text(page: Page) -> str:
 
 
 def handoff_text(pages: list[Page], folder: str) -> str:
-    """Seiten als Übergabe (Entscheidung 98), z. B. Kampagnen-Seiten für den Kanon (Entscheidung 108).
-    Eine Zeile im Text, die wie ein Seitenanfang aussieht, wird entschärft, damit sie beim Einlesen
-    keine eigene Datei wird."""
+    """Pages as a handover (decision 98), e.g. campaign pages for the canon (decision 108).
+    A line in the text that looks like the start of a page is defused, so that it does not become
+    a file of its own when read."""
     def safe(text: str) -> str:
         return _MARKER.sub(lambda m: m.group(0).replace("===", "= = ="), text)
 
@@ -657,8 +682,8 @@ def handoff_text(pages: list[Page], folder: str) -> str:
 
 
 def export_campaign(db_path: Path, campaign_id: str) -> str:
-    """Die Kampagnen-Seiten einer Spieldatenbank als Übergabe; die Datenbank wird nur gelesen."""
-    from valar import db, resolve  # erst hier: beide hängen selbst vom Wiki ab
+    """The campaign pages of a game database as a handover; the database is only read."""
+    from valar import db, resolve  # only here: both depend on the wiki themselves
 
     conn = db.connect(db_path)
     try:
@@ -675,13 +700,13 @@ def export_campaign(db_path: Path, campaign_id: str) -> str:
 
 def _print_report(report: Report) -> int:
     for problem in report.errors:
-        print(f"Fehler  {problem}")
+        print(f"Error   {problem}")
     for problem in report.warnings:
-        print(f"Hinweis {problem}")
+        print(f"Hint    {problem}")
     drafts = sum(1 for p in report.pages.values() if p.status == "draft")
     print(
-        f"{len(report.pages)} Seiten, davon {drafts} Entwurf; "
-        f"{len(report.errors)} Fehler, {len(report.warnings)} Hinweise."
+        f"{len(report.pages)} pages, {drafts} of them drafts; "
+        f"{len(report.errors)} errors, {len(report.warnings)} hints."
     )
     return 1 if report.errors else 0
 
@@ -693,22 +718,22 @@ def main(argv: list[str]) -> int:
         case ["index"] | ["index", _]:
             root = Path(argv[1]) if len(argv) > 1 else DEFAULT_ROOT
             changed = write_indexes(root)
-            print("\n".join(f"geschrieben: {c}" for c in changed) or "Alle index.md aktuell.")
+            print("\n".join(f"written: {c}" for c in changed) or "Every index.md is current.")
             return _print_report(scan(root))
         case ["import", source] | ["import", source, _]:
             root = Path(argv[2]) if len(argv) > 2 else DEFAULT_ROOT
             try:
                 written = import_handoff(Path(source).read_text(encoding="utf-8"), root)
             except ValueError as exc:
-                print(f"Nichts geschrieben: {exc}")
+                print(f"Nothing written: {exc}")
                 return 1
-            print("\n".join(f"angelegt: {w}" for w in written))
+            print("\n".join(f"created: {w}" for w in written))
             write_indexes(root)
             return _print_report(scan(root))
         case ["export", database] | ["export", database, _]:
             campaign_id = argv[2] if len(argv) > 2 else "kampagne-1"
             text = export_campaign(Path(database), campaign_id)
-            print(text or f"Keine Kampagnen-Seiten in {campaign_id}.", end="" if text else "\n")
+            print(text or f"No campaign pages in {campaign_id}.", end="" if text else "\n")
             return 0
         case _:
             print(__doc__, file=sys.stderr)

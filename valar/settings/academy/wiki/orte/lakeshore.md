@@ -1,13 +1,15 @@
 ---
 type: Ort
 title: The Lake Shore
-description: The land around Sturmfels on the Storm Lake - shingle, rocks, pine woods and an old tower - open to students on free days.
+description: The land around Sturmfels on the Storm Lake - shingle, rocks, pine woods and an old tower - open to
+  students on free days.
 status: draft
 valar:
   region: sturmsee
   wealth: 1
   ruled_by: fuersten
   aliases: [the shore, the grounds, the woods]
+  landscapes: [lake-and-shore, old-forest]
 ---
 Below the crag a strip of black shingle runs west from the ferry landing to the Crystal Shoals, where the lake throws
 up storm crystals after a storm. Above the shore climb the pines of Blackpine Wood; north of the castle an old

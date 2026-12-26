@@ -1,4 +1,4 @@
-"""Unit-Tests: Schlüssel und Budget-Grenzen im Datenordner (Entscheidungen 168, 176 und 177)."""
+"""Unit tests: keys and budget limits in the data folder (decisions 168, 176 and 177)."""
 
 import json
 
@@ -55,5 +55,5 @@ def test_budget_from_the_web_overrides_the_file(tmp_path):
     keys.save_budget(tmp_path, llm.BudgetSettings(warn_eur=1, stop_eur=2))
 
     assert keys.effective_settings(settings, tmp_path).budget == llm.BudgetSettings(warn_eur=1, stop_eur=2)
-    (tmp_path / keys.BUDGET_FILE).write_text('{"warn_eur": 5, "stop_eur": 1}')  # Unsinn von Hand: gilt nicht
+    (tmp_path / keys.BUDGET_FILE).write_text('{"warn_eur": 5, "stop_eur": 1}')  # nonsense written by hand: does not count
     assert keys.effective_settings(settings, tmp_path).budget == settings.budget

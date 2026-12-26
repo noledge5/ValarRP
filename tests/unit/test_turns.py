@@ -45,7 +45,7 @@ def test_unknown_player_is_rejected_and_logged(conn, scenario):
 
 
 def test_stale_revision_is_reported_before_any_rule_violation(conn, make_scenario):
-    make_scenario(location_id="street")  # der Zug verletzt auch die Ortsregel
+    make_scenario(location_id="street")  # the turn breaks the rule of place too
     conn.execute("BEGIN")
     apply.bump_revision(conn, CAMPAIGN)
     conn.execute("COMMIT")
@@ -64,7 +64,7 @@ def test_reward_and_duration_come_from_the_content(conn, make_scenario):
 def test_replay_returns_the_stored_revision_not_the_current_one(conn, scenario):
     first = submit(conn, "r1", expected_revision=0)
     conn.execute("BEGIN")
-    apply.bump_revision(conn, CAMPAIGN)  # die Kampagne ist inzwischen weitergezählt
+    apply.bump_revision(conn, CAMPAIGN)  # the campaign has moved on meanwhile
     conn.execute("COMMIT")
 
     again = submit(conn, "r1", expected_revision=0)
@@ -80,7 +80,7 @@ def test_a_turn_takes_the_write_lock_first_and_commits_once(conn, scenario):
     submit(conn, "r1", expected_revision=0)
     conn.set_trace_callback(None)
 
-    # Die Schreibsperre kommt vor dem Lesen der Revision: Prüfen und Anwenden sind unteilbar.
+    # The write lock comes before the revision is read: checking and applying are one.
     assert statements[0] == "BEGIN IMMEDIATE"
     assert statements[-1] == "COMMIT"
     assert statements.count("COMMIT") == 1
@@ -90,7 +90,7 @@ def test_submitting_inside_a_foreign_transaction_fails_and_leaves_it_alone(conn,
     conn.execute("BEGIN")
     with pytest.raises(sqlite3.OperationalError):
         submit(conn, "r1", expected_revision=0)
-    assert conn.in_transaction  # die Transaktion des Aufrufers wurde nicht zurückgerollt
+    assert conn.in_transaction  # the caller's transaction was not rolled back
     conn.execute("ROLLBACK")
     assert turn_count(conn) == 0
 
@@ -106,7 +106,7 @@ def test_two_clients_with_the_same_old_revision_the_second_is_rejected(conn, sce
 
     assert first.status == "accepted"
     assert (second.status, second.reject_code) == ("rejected", "stale_revision")
-    assert shards(conn, player_id="player-2") == 5  # der zweite Zug hatte keine Wirkung
+    assert shards(conn, player_id="player-2") == 5  # the second turn had no effect
     assert campaign_row(conn)["revision"] == 1
 
 
@@ -114,8 +114,8 @@ def test_a_second_writer_fails_cleanly_while_the_write_lock_is_held(conn, scenar
     other = db.connect(db_path)
     try:
         other.execute("PRAGMA busy_timeout = 50")
-        conn.execute("BEGIN IMMEDIATE")  # hält die Schreibsperre wie ein laufender Spielzug
-        # Erwartet: Fehler, kein Protokolleintrag, keine offene Transaktion.
+        conn.execute("BEGIN IMMEDIATE")  # holds the write lock like a running turn
+        # Expected: an error, no entry in the log, no open transaction.
 
         with pytest.raises(sqlite3.OperationalError, match="locked"):
             submit(other, "r1", expected_revision=0)

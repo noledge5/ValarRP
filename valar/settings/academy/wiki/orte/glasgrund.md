@@ -8,6 +8,7 @@ valar:
   wealth: 2
   ruled_by: fuersten
   aliases: [Glasgrund, the crystal field]
+  landscapes: [storm-ground]
 ---
 Torn earth, glittering shard dust, the princes' guards at the edge. After every storm fresh crystals lie in the open.
 

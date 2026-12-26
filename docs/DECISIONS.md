@@ -1553,3 +1553,91 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - For comparison, DeepSeek V4.1 Flash 1214 over OpenRouter: 23 of 24, 2.7 s, 0.03, 8 of 10; Nemotron 3.5 Super told 2 of 10.
      - No model refused outright; those that hold back let a person step in. The love scene claimed a past the game does not
        know, so a "we met yesterday" there is also a sound answer.
+
+359. **English again, everything** (the author: "we make everything English again"). Replaces 305, 307 and 308 and ends what
+     310, 313, 314, 316, 325, 327, 339, 340 and 345 did only for a German game; the rules those found in play stay, in English.
+     - There is one language. The German tables, the overlay of the setting's data, the German word patterns and the
+       engine room's language rule are gone; a `rule.language` stored by an older version is passed over.
+     - The rules that understood only German sentences have English ones (`valar/said.py`): setting out for a place, seeking
+       or addressing a person, whom one takes along, what is given, sold, bought or paid, nights and mornings, lessons and
+       what comes after them, attacks on life and limb. Plans, questions and talk about a thing are not the thing.
+     - `words.yaml` says what everyday speech calls a place ("the jetty", "the great hall"), within two hours' walk of it.
+       "The tower" is the one near by, "the Tower" the one of that name.
+     - `older_names.yaml` keeps the German names of places and people. A save or a note from the German game is opened with
+       the English names, and what a model reads of older stories has them too. The older stories themselves stay German, so a
+       new game is the better start.
+     - The search in older moments weighs words and meaning as measured in English (288).
+     - `valar1`, the setting the engine tests run on, is played in English; its world data are German until they are replaced.
+     - The German tests were carried over sentence by sentence. Not measured with a model: the storyteller's prompt is unchanged.
+     - Comments, messages, the old game master's prompt, the stress test's scenes and the docs are English too. German stay
+       the archive of Valar 1 (`docs/archive`), the transcripts of German runs (`docs/haertetest`), the old world `welt/`
+       and the wiki's type names ("Ort", "Pflanze" ...), which the author's own notes use as keys.
+
+360. **The game master judges what work and things are worth** (decided by the author; replaces the fixed wages of 355):
+     - No fixed wage any more. The content has a list of example prices and of day's wages (`prices`, `wages` in
+       `content.yaml`, the author's to change in the engine room). When the player's words are about work, buying or
+       selling, the examples stand beside them, and the game master judges the case: skill, danger, time, season, who pays.
+     - The code checks that the money is there. Somebody with a name pays from their purse and never more; wages and sales
+       are no longer cut to the size of a gift. Someone without a name has no purse, so only gross nonsense is caught, by two
+       touchstones of the author marked `bound` in the price list: an hour's work never brings more than the newest flying
+       broom costs, a day's work buys at least a drink. For a thing sold to someone without a name: twice its known value.
+     - A sale is `hand_over` and `receive` in one turn. Before, a buyer without a name took the thing and paid nothing.
+     - The newest flying broom (90 Gulden) is in the list because the author named it as the touchstone.
+     - Not measured on a model: the budget for paid tests was spent. The new lines stand only in turns about work and money.
+
+361. **The world grows with the character's journeys** (decided by the author: the school may be left, the model may invent
+     places, people and storylines with or without ties to known ones, within what the world allows; widens 289 and 298):
+     - Places out in the world: a farm, an inn on the road, a village, a ruin, a town. The game master gives a name, a
+       sentence, the listed place it lies off, how far on foot ("three hours", "two days") and a direction; either with the
+       move that goes there, or as `new_place` when somebody only names it. The code gives it a point on the map, a way and
+       a travel time, and keeps it (`grown_place`, `grown_spot`, `grown_way`; schema 39). From then on it counts like a
+       written place: corners grow off it, others lie beyond it, one may be on the way there by name. At most thirty days'
+       walk at a time, 600 per game.
+     - Fixed as before: the written places and how they connect, locks, hidden threads. Out of the college there is still
+       no way but the ferry. A second way to a founded place is allowed and never shorter than the straight road.
+     - A founded place shares the region of the written place it lies off by its ways; its landscape is read from the words it
+       is described with, else it is farmland.
+     - Storylines: `story` with a title, where it stands and whether it is over (`storyline`). The state names six, those of
+       the place and of the player's words first, with how long ago each stood so. The player does not see the list, since
+       it may hold what the character does not know.
+     - Long ways have nights in them: after ten hours on the road a camp of fourteen, and the character has slept.
+     - Every game has its own: founded places, ways and storylines belong to the one game, the written world to all.
+     - The prompt: rule 10 and the notes on the college say what is fixed and that everything between and beyond is the game
+       master's to fill. The ban on hooks of its own holds at the college only. Not measured on a model (no budget left).
+     - The painted maps do not show founded places; the ways named below the map do.
+
+362. **Regions have a climate, and a compendium says what grows and lives where** (decided by the author: a wiki of the known
+     world with climate and weather by region, flora and fauna, as a frame the game master fills in detail):
+     - A region page may have a `climate`: for each season a line of what the land is like, and a weather table for the day's
+       d20 (`valar/climate.py`). The roll is as before (109); what it means depends on region and season. Without a climate the
+       region above it counts, at last the table of `rules.yaml`. The school year has four seasons from autumn on.
+     - Weather slows a journey, not the way from hall to hall inside the college.
+     - The state names the season and its line; away from the college also the whole page of the region and its landscapes.
+     - Landscapes, plants, animals and storm beasts are wiki pages (`landschaften`, `pflanzen`, `tiere`): where they are found,
+       how often, in which seasons, and what plants are worth. Up to six of what is found here stand in the state, another choice
+       every day; whatever the words name brings its page. Rooms inside another place have none. The material came from the
+       first Valar's `welt/`, translated, thinned and widened.
+     - A founded place (361) has climate, plants and animals of its land.
+     - The player's list of what is found here names the usual things only, in English words; the rare ones the story brings.
+       Any page can be looked up (`lookup`).
+     - The wiki is the same for every game. What a game invents belongs to that game alone.
+
+363. **Photographs for the wider world** (the author: more Higgsfield artwork for the new things). Extends 345 and 362:
+     - `static/welt/<page>.webp`: the seven landscapes, and two plants and three storm beasts. A place the game invented shows
+       the photograph of its land until the author's ComfyUI has painted the place itself.
+     - A plant or beast with a photograph is shown once under the turn whose story names it, one a turn.
+
+364. **The great places and powers of the realm** (the author accepted the draft as it stood). Extends 298, 361 and 362:
+     - Four regions beyond Rauhenau, each with a climate: the Thunder Mountains (north; Erststein, the church's holy city, and
+       Silberjoch of the free miners), the Salt Coast (west; Meerwacht, the League's port, and the island Grauwerder), the
+       Kornmark (east; Reichenfurt, city of the Diet), the Ash Heath (south; Altenglas, the glass city). Three to five days on
+       foot, by roads with nights on them. What lies beyond is open to play.
+     - Powers: the Diet with its empty chair and Princess Adela, the free miners, the heath clans. Who holds what and whose law
+       counts stands on one page, `the-realm`.
+     - `realm` in `content.yaml`: what the powers do of their own accord, one line for each season of the first year (corn
+       bought up, hunger, the Diet, open war). The storyteller reads the season's line as news from afar; what the character or a
+       storyline changed goes first. After the first year only what play made of it counts.
+     - The wide places have photographs, not yet a painted map. Off the painted maps the map page draws the region the
+       character is in, invented places included; before, it marked the nearest painted place as theirs, however far off.
+       Ways of more than two days are told in days.
+     - Not measured on a model (no test money left): whether the line of the realm pulls college scenes toward politics.

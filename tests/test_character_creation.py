@@ -1,7 +1,7 @@
-"""Schritt 1i: Charaktererschaffung und Attributspunkte verteilen (CHAR, Entscheidungen 30, 31, 33, 49, 148 bis 152).
+"""Step 1i: character creation and spending attribute points (CHAR, decisions 30, 31, 33, 49, 148 to 152).
 
-Die Nummern folgen dem README. Testdaten: eine Testausrüstung mit 3 Gulden, 2 Rationen und einem Seil;
-neue Figuren beginnen im Zunfthaus.
+The numbers follow the README. Test data: a test kit with 3 Gulden, 2 rations and a rope;
+new characters begin in the guild hall.
 """
 
 import io
@@ -62,7 +62,7 @@ def create(conn, **changes) -> str:
 
 
 def rejected(conn, code: str, **changes) -> None:
-    """Abweichung: abgelehnt mit `code`, nichts geändert."""
+    """A deviation: rejected with `code`, nothing changed."""
     before = dump_state(conn)
     with pytest.raises(CharacterError) as error:
         create(conn, **changes)
@@ -95,7 +95,7 @@ def test_1_point_buy_all_at_eight_plus_eighteen(conn, campaign):
     [
         ({"STR": 14, "GES": 12, "KON": 10, "WEI": 12, "CHA": 9}, "points_not_spent"),  # 17 Punkte
         ({"STR": 14, "GES": 12, "KON": 10, "WEI": 12, "CHA": 11}, "points_not_spent"),  # 19 Punkte
-        ({"STR": 16, "GES": 12, "KON": 10, "WEI": 10, "CHA": 10}, "attribute_range"),  # über 15
+        ({"STR": 16, "GES": 12, "KON": 10, "WEI": 10, "CHA": 10}, "attribute_range"),  # above 15
         ({"STR": 15, "GES": 15, "KON": 7, "WEI": 13, "CHA": 8}, "attribute_range"),  # unter 8
         ({"STR": 14, "GES": 12, "KON": 10, "WEI": 12, "MAG": 10}, "unknown_attribute"),
         ({}, "points_not_spent"),
@@ -118,7 +118,7 @@ def test_2_two_main_skills_at_thirty_and_four_side_skills_at_fifteen(conn, campa
 
     values = {skill.skill_id: skill.value for skill in status(conn).skills}
     assert values == {"SKILL-101": 30, "SKILL-405": 30} | {skill: 15 for skill in SIDE}
-    # Beispiel aus CHAR: Hauptskill 30 (+3) und STR 14 (+2) ergeben +5.
+    # Example from CHAR: main skill 30 (+3) and STR 14 (+2) make +5.
     attempt(conn, "a1", 0, player_id="alrik-weidner", content=CONTENT_1I)
     assert status(conn).open_roll.bonus == 5
 
@@ -132,7 +132,7 @@ def test_2_two_main_skills_at_thirty_and_four_side_skills_at_fifteen(conn, campa
         (("SKILL-101", "SKILL-101"), SIDE, "skill_twice"),
         (MAIN, ("SKILL-101", *SIDE[1:]), "skill_twice"),
         (("SKILL-101", "SKILL-999"), SIDE, "unknown_skill"),
-        (("SKILL-101", "SKILL-501"), SIDE, "skill_locked"),  # Ziehen: gesperrt, bis Energie Zahlen hat
+        (("SKILL-101", "SKILL-501"), SIDE, "skill_locked"),  # drawing: locked until energy has numbers
         (MAIN, ("SKILL-501", *SIDE[1:]), "skill_locked"),
     ],
 )
@@ -140,7 +140,7 @@ def test_2_wrong_skill_choices_are_rejected(conn, campaign, main, side, code):
     rejected(conn, code, main_skills=main, side_skills=side)
 
 
-# --- 3: Startbudget, Ausrüstung, Hintergrund ---
+# --- 3: starting budget, kit, background ---
 
 
 def test_3_money_and_items_come_from_the_kit_background_is_soft_state(conn, campaign):
@@ -245,7 +245,7 @@ def test_3_the_figure_survives_reopening(conn, campaign, db_path):
 
 @pytest.fixture
 def pool(conn):
-    """Die Figur aus den Probe-Tests mit STR 14 und 3 Punkten im Vorrat."""
+    """The character from the roll tests with STR 14 and 3 points in the pool."""
     add_campaign(conn, CAMPAIGN)
     add_player(conn, PLAYER, attributes={"STR": 14, "GES": 18})
     conn.execute("BEGIN")
@@ -266,7 +266,7 @@ def test_4_points_come_from_the_pool(conn, pool):
 
     assert result.status == "accepted" and result.revision == 1
     assert (attributes(conn)["STR"], attribute_points(conn)) == (16, 1)
-    assert campaign_row(conn)["game_minutes"] == 0  # kostet keine Zeit
+    assert campaign_row(conn)["game_minutes"] == 0  # costs no time
 
 
 def test_4_not_more_than_the_pool(conn, pool):
@@ -362,7 +362,7 @@ def test_cli_creation_asks_again_after_each_mistake(db_path):
     assert "Keepsake: Ein abgegriffener Holzwürfel" in output
     assert "Klingenwaffen 30 (0 ticks)" in output and "Naturkunde 15 (0 ticks)" in output
 
-    code, output = run_main(db_path, "status\n")  # nächster Start: dieselbe Figur, keine neue Erschaffung
+    code, output = run_main(db_path, "status\n")  # next start: the same character, no new creation
     assert code == 0 and "Create a new character" not in output and "Alrik Weidner · Level 1" in output
 
 

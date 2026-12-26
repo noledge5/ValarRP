@@ -1,7 +1,7 @@
-"""Schritt 1h: Tageswechsel mit Folgen und erzählte Knappheit (Entscheidungen 12, 57, 101, 121 bis 123).
+"""Step 1h: change of day with consequences and told scarcity (decisions 12, 57, 101, 121 to 123).
 
-Die Nummern folgen dem README. Testdaten: Spielbeginn 8 Uhr, Seed 0. Wetter mit Seed 0: Tag 1 ruhig,
-Tag 2 Böenwind (Wahrnehmung −2), Tag 3 Unwetter (Reisezeit × 2).
+The numbers follow the README. Test data: the game begins at 8 o'clock, seed 0. Weather with seed 0: day 1 calm,
+day 2 gusts (perception −2), day 3 storm (travel time × 2).
 """
 
 import math
@@ -34,12 +34,12 @@ from valar.content import BOOMTOWN, CONTENT, GUILD_HALL, VILLAGE, Content, Route
 from valar.models import AddItems, MarkScarcity, Sleep
 
 DAY = rules.MINUTES_PER_DAY
-MIDNIGHT = 16 * 60  # Spielminute der ersten Mitternacht (Start 8 Uhr)
+MIDNIGHT = 16 * 60  # game minute of the first midnight (start at 8 o'clock)
 
 
 @pytest.fixture
 def player(conn):
-    """Die Figur aus 1b: Klingenwaffen 30 und STR 14, Bonus +5; ohne Rationen."""
+    """The character from 1b: bladed weapons 30 and STR 14, bonus +5; no rations."""
     add_campaign(conn, CAMPAIGN)
     add_player(conn, PLAYER, attributes={"STR": 14, "GES": 8}, skills={SKILL: 30})
 
@@ -69,7 +69,7 @@ def day_changes(result) -> list:
     return [effect for effect in result.effects if effect.type == "day_change"]
 
 
-# --- 1: Schlafen bis zum Morgen ---
+# --- 1: sleep until the morning ---
 
 
 def test_1_sleep_lasts_until_six_in_the_morning(conn, player):
@@ -84,13 +84,13 @@ def test_1_sleep_lasts_until_six_in_the_morning(conn, player):
 
 
 def test_1_sleep_lasts_at_most_twelve_hours(conn, player):
-    result = sleep(conn, "s1", 0)  # 8 Uhr: bis 6 Uhr wären es 22 Stunden
+    result = sleep(conn, "s1", 0)  # 8 o'clock: until 6 it would be 22 hours
     assert result.effects[0].minutes == rules.MAX_SLEEP_MINUTES
 
 
 def test_1_six_hours_of_sleep_remove_one_stage(conn, player):
     give_rations(conn, 3)
-    set_game_minutes(conn, 28 * 60)  # 28 Stunden wach: Übermüdet (Stufe 2), 12 Uhr an Tag 2
+    set_game_minutes(conn, 28 * 60)  # awake for 28 hours: overtired (level 2), 12 o'clock on day 2
     assert condition(conn).exhaustion == 2
 
     sleep(conn, "s1", 0)  # 12 Stunden: zwei Stufen weniger
@@ -99,7 +99,7 @@ def test_1_six_hours_of_sleep_remove_one_stage(conn, player):
     assert (shown.exhaustion, shown.awake_hours) == (0, 0)
 
 
-# --- 2: Je Mitternacht genau einmal: Ration oder Hunger, Wetter ---
+# --- 2: exactly once per midnight: ration or hunger, weather ---
 
 
 def test_2_at_midnight_a_ration_is_eaten(conn, player):
@@ -152,18 +152,18 @@ def test_2_no_midnight_no_day_change(conn, player):
     assert day_changes(result) == []
 
 
-# --- 3: Zwei Mitternächte in einem Zug ---
+# --- 3: two midnights in one turn ---
 
 
 def test_3_a_turn_over_two_midnights_triggers_both(conn, player):
     long_road = Content(
-        **(dict(CONTENT) | {"routes": (*CONTENT.routes[:3], Route(a=BOOMTOWN, b=VILLAGE, minutes=30 * 60), CONTENT.routes[4])})
+        **(dict(CONTENT) | {"routes": (*CONTENT.routes[:3], Route(a=BOOMTOWN, b=VILLAGE, minutes=20 * 60), CONTENT.routes[4])})
     )
     add_player(conn, "wanderer", location_id=BOOMTOWN)
     give_rations(conn, 1, "wanderer")
     set_game_minutes(conn, MIDNIGHT - 60)
 
-    result = move(conn, "m1", 0, VILLAGE, player_id="wanderer", content=long_road)
+    result = move(conn, "m1", 0, VILLAGE, player_id="wanderer", content=long_road)  # 20 hours and a camp of 14 (361)
 
     assert [c.day for c in day_changes(result)] == [2, 3]
     wanderer = [next(p for p in c.players if p.player_id == "wanderer") for c in day_changes(result)]
@@ -171,7 +171,7 @@ def test_3_a_turn_over_two_midnights_triggers_both(conn, player):
     assert rations(conn, "wanderer") == 0
 
 
-# --- 4: Erschöpfung ohne Schlaf ---
+# --- 4: exhaustion without sleep ---
 
 
 @pytest.mark.parametrize("hours, stage", [(17, 0), (18, 1), (24, 2), (36, 3), (48, 4), (80, 4)])
@@ -182,12 +182,12 @@ def test_4_exhaustion_grows_in_stages_without_sleep(conn, player, hours, stage):
     assert (shown.exhaustion, shown.exhaustion_name) == (stage, rules.EXHAUSTION_NAMES[stage])
 
 
-# --- 5: Malus im Bonus beim Öffnen ---
+# --- 5: penalty in the bonus when it opens ---
 
 
 def test_5_hunger_and_exhaustion_lower_the_bonus_at_opening(conn, player):
     conn.execute("UPDATE player SET hunger = 2")  # Mager: −2
-    set_game_minutes(conn, 20 * 60)  # 20 Stunden wach: Müde −1; Tag 2 (Böenwind, kein Malus auf Klingen)
+    set_game_minutes(conn, 20 * 60)  # awake for 20 hours: tired −1; day 2 (gusts, no penalty on blades)
 
     attempt(conn, "a1", 0)
 
@@ -196,7 +196,7 @@ def test_5_hunger_and_exhaustion_lower_the_bonus_at_opening(conn, player):
 
 
 def test_5_weather_lowers_perception_and_slows_travel(conn, player):
-    set_game_minutes(conn, MIDNIGHT + 60)  # Tag 2: Böenwind, Wahrnehmung −2
+    set_game_minutes(conn, MIDNIGHT + 60)  # day 2: gusts, perception −2
     conn.execute("UPDATE player SET awake_since = ?", (MIDNIGHT,))
     attempt(conn, "a1", 0, skill_id="SKILL-405")
     assert open_roll_row(conn)["bonus"] == -2  # Wahrnehmung 0, WEI 10
@@ -213,7 +213,7 @@ def test_5_the_first_day_is_calm():
     assert all(rules.weather_of_day(7, day) == rules.weather_of_day(7, day) for day in range(2, 9))
 
 
-# --- 6: Erzählte Knappheit ---
+# --- 6: told scarcity ---
 
 GATHER_CONTENT = content_pointing_to(boomtown="testdorf")
 
@@ -237,11 +237,11 @@ def scarcity(page_id: str = "sumpfkraut", level: str = "scarce", duration: str =
 
 def test_6_scarce_makes_gathering_one_stage_harder(conn, herbs):
     result = herbs(submit, "k1", 0, action=scarcity())
-    assert result.status == "accepted" and campaign_row(conn)["game_minutes"] == 0  # kostet keine Zeit
+    assert result.status == "accepted" and campaign_row(conn)["game_minutes"] == 0  # costs no time
 
     herbs(gather, "g1", 1, "sumpfkraut")
 
-    assert open_roll_row(conn)["difficulty"] == "DIFF-03"  # häufig wäre DIFF-02
+    assert open_roll_row(conn)["difficulty"] == "DIFF-03"  # common would be DIFF-02
 
 
 def test_6_gone_rejects_gathering_until_it_expires(conn, herbs):
@@ -251,7 +251,7 @@ def test_6_gone_rejects_gathering_until_it_expires(conn, herbs):
     assert herbs(gather, "g1", 1, "sumpfkraut").reject_code == "scarce"
     assert_only_log_changed(before, dump_state(conn))
 
-    set_game_minutes(conn, DAY)  # ein Tag später: vorbei
+    set_game_minutes(conn, DAY)  # a day later: over
     herbs(gather, "g2", 1, "sumpfkraut")
     assert open_roll_row(conn)["difficulty"] == "DIFF-02"
 
@@ -262,7 +262,7 @@ def test_6_the_stronger_scarcity_counts_and_nothing_gets_easier(conn, herbs):
     assert herbs(gather, "g1", 2, "sumpfkraut").reject_code == "scarce"
 
     assert set(MarkScarcity.model_fields) == {"type", "page_id", "level", "duration", "reason"}
-    assert set(MarkScarcity.model_fields["level"].annotation.__args__) == {"scarce", "gone"}  # kein „reichlich“
+    assert set(MarkScarcity.model_fields["level"].annotation.__args__) == {"scarce", "gone"}  # no “plenty”
 
 
 def test_6_scarcity_only_for_things_here(conn, herbs):

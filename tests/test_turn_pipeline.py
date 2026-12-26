@@ -105,11 +105,11 @@ def test_what_the_code_refuses_becomes_a_correction_and_reaches_the_next_turn(co
 
     assert money(conn) == START_MONEY
     # paying more than one has is corrected; a stranger "joining" is only narration (measured, decision 253)
-    assert len(result.corrections) == 1 and result.corrections[0].startswith("Nicht geschehen: ")
+    assert len(result.corrections) == 1 and result.corrections[0].startswith("Did not happen: ")
     assert exchange(conn, "r1")["corrections"].splitlines() == list(result.corrections)
 
     master.play("r2", "Und jetzt?")
-    assert "Corrections (did not happen): Nicht geschehen: " in task(transport, 1)
+    assert "Corrections (did not happen): Did not happen: " in task(transport, 1)
 
 
 def test_a_gift_is_trimmed_and_says_so(conn, scene, test_wiki):
@@ -120,7 +120,7 @@ def test_a_gift_is_trimmed_and_says_so(conn, scene, test_wiki):
     result = teller(conn, test_wiki, transport).play("r1", "Ich danke Hanne.")
 
     assert money(conn) == START_MONEY + rules.GIFT_CAP
-    assert result.corrections == (f"Gekürzt: Hanne Ruß gibt nur {rules.format_money(rules.GIFT_CAP)} statt"
+    assert result.corrections == (f"Trimmed: Hanne Ruß gives only {rules.format_money(rules.GIFT_CAP)} instead of"
                                   f" {rules.format_money(400)}",)
 
 
@@ -152,7 +152,7 @@ def test_talk_alone_lifts_attitude_only_up_to_friendly(conn, scene, test_wiki):
 
 def test_talk_leaves_a_line_in_the_chronicle(conn, scene, test_wiki):
     teller(conn, test_wiki, FakeTransport(story())).play("r1", "Ich frage Hanne nach dem Weg.")
-    assert exchange(conn, "r1")["chronicle"].endswith(": „Ich frage Hanne nach dem Weg.“")
+    assert exchange(conn, "r1")["chronicle"].endswith(": “Ich frage Hanne nach dem Weg.”")
 
 
 # --- rolls ---
@@ -172,7 +172,7 @@ def test_a_roll_stops_at_the_run_up_and_the_outcome_comes_after_the_d20(conn, sc
     opened = master.play("r1", "Ich breche die Tür auf.")
 
     assert opened.turn.status == "awaiting_roll" and len(transport.requests) == 1
-    assert opened.narration == "Du stemmst die Schulter gegen die Tür.\n\nDu setzt an: Tür aufbrechen. Jetzt entscheidet der Wurf."
+    assert opened.narration == "Du stemmst die Schulter gegen die Tür.\n\nYou set out to: Tür aufbrechen. Now the die decides."
 
     rolled = master.roll("r2", 15)
 
@@ -191,7 +191,7 @@ def test_after_a_failed_roll_nothing_is_learned_or_given(conn, scene, test_wiki)
     rolled = master.roll("r2", 2)
 
     assert rolled.turn.check.outcome in ("failure", "fumble") and rolled.notes == () and money(conn) == START_MONEY
-    assert rolled.corrections == ("Nicht geschehen: Hanne gibt nichts, der Versuch ist gescheitert",)
+    assert rolled.corrections == ("Did not happen: Hanne gives nothing, the attempt failed",)
 
 
 def test_routine_is_not_rolled_and_its_outcome_is_told_at_once(conn, scene, test_wiki):
@@ -260,7 +260,7 @@ def test_the_prompt_names_the_language_and_the_world(conn, scene, test_wiki):
     transport = FakeTransport(story())
     teller(conn, test_wiki, transport).play("r1", "Ich warte.")
     system = transport.requests[0]["body"]["messages"][0]["content"]
-    assert "in German" in system and "crystal rush" in system
+    assert "in English" in system and "crystal rush" in system
     assert "sexual" not in system  # decision 290: no content rules in the engine
 
 
@@ -286,7 +286,7 @@ def test_the_command_line_shows_corrections_and_companions(conn, scene, test_wik
     session.handle("Hanne, komm mit. Ich zahle alles.")
 
     text = out.getvalue()
-    assert "Comes with you: Hanne Ruß" in text and "Correction: Nicht geschehen: " in text
+    assert "Comes with you: Hanne Ruß" in text and "Correction: Did not happen: " in text
 
 
 def test_measured_slips_are_absorbed(conn, scene, test_wiki):
@@ -294,7 +294,7 @@ def test_measured_slips_are_absorbed(conn, scene, test_wiki):
     walks off, and the model writing the code's announcement itself."""
     nobody = [{"type": "joins", "who": "niemand"}, {"type": "leaves", "who": "Hanne"},
               {"type": "receive", "giver": "niemand", "what": "money", "item": None, "amount": 5, "reason": "x"}]
-    run_up = "Du stemmst dich gegen die Tür.\n\nDu setzt an: Tür aufbrechen. Jetzt entscheidet der Wurf."
+    run_up = "Du stemmst dich gegen die Tür.\n\nYou set out to: Tür aufbrechen. Now the die decides."
     transport = FakeTransport(story("x"), story("Hanne dreht sich weg und geht.", nobody), story(run_up, roll=ATTEMPT))
     master = teller(conn, test_wiki, transport)
 
@@ -303,7 +303,7 @@ def test_measured_slips_are_absorbed(conn, scene, test_wiki):
     assert first.narration == "Hanne dreht sich weg und geht." and npc(conn, "follows") is None
 
     opened = master.play("r2", "Ich breche die Tür auf.")
-    assert opened.narration.count("Du setzt an:") == 1
+    assert opened.narration.count("You set out to:") == 1
 
 
 def test_bystanders_and_repeats_do_not_flood_the_corrections(conn, scene, test_wiki):
@@ -318,4 +318,4 @@ def test_bystanders_and_repeats_do_not_flood_the_corrections(conn, scene, test_w
     second = master.play("r2", "Ich zahle alles.")
 
     assert npc(conn, "follows") == PLAYER and len(first.corrections) == 1
-    assert len(second.corrections) == 4 and second.corrections[-1] == "… und 2 weitere"
+    assert len(second.corrections) == 4 and second.corrections[-1] == "… and 2 more"

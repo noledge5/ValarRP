@@ -15,7 +15,7 @@ from valar import cli
         (105, "1 Gulden, 5 Pfennig"),
     ],
 )
-def test_format_money_in_gulden_groschen_pfennig(pennies, text):  # Entscheidung 32
+def test_format_money_in_gulden_groschen_pfennig(pennies, text):  # decision 32
     assert cli.format_money(pennies) == text
 
 
@@ -48,7 +48,7 @@ def test_find_ignores_case_spaces_and_dashes():
     assert cli._find("schlösser-knacken", names, "Skill") == "SKILL-202"
     assert cli._find("skill-202", names, "Skill") == "SKILL-202"
     with pytest.raises(cli.InputError):
-        cli._find("Schloss", names, "Skill")  # kein Raten bei Teilwörtern
+        cli._find("Schloss", names, "Skill")  # no guessing with parts of words
 
 
 def test_plain_turns_markdown_links_into_text():

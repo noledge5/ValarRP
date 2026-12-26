@@ -30,7 +30,7 @@ def test_a_lesson_soon_is_expected_with_a_way_to_go_there(conn):
     assert expected and expected[0].when == "in 25 min" and not expected[0].now and not expected[0].here
     html = webview.render_expected(status(conn), "/spiel/x", "web-" + "0" * 32, True)
     place = CONTENT.locations[lesson.location_id].name
-    assert "Go now" in html and f'value="I go to {place}."' in html
+    assert "Go now" in html and f'value="I go to the {place}."' in html
 
 
 def test_when_the_character_is_there_no_button_and_once_it_is_over_it_is_gone(conn):

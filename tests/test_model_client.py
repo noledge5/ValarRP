@@ -1,7 +1,7 @@
-"""Schritt 2a: Modell-Client gegen eine Attrappe, ohne Netz (Entscheidungen 4, 5, 67, 153 bis 157).
+"""Step 2a: model client against a fake, without the net (decisions 4, 5, 67, 153 to 157).
 
-Die Nummern folgen dem README. Testdaten: zwei Anbieter, „frei“ (kostenlos) und „bezahlt“ (1 € je Million Tokens
-Eingabe, 2 € Ausgabe), Budget mit Warnung bei 10 € und Stopp bei 20 €. Erwartet wird eine Aktion (`ACTIONS`).
+The numbers follow the README. Test data: two providers, “frei” (free) and “bezahlt” (1 € per million tokens
+in, 2 € out), a budget with a warning at 10 € and a stop at 20 €. An action (`ACTIONS`) is expected.
 """
 
 import json
@@ -41,7 +41,7 @@ SLEEP = json.dumps({"type": "sleep"})
 
 @pytest.fixture
 def game(conn):
-    """Ein Spielstand, an dem sich durch den Client nichts ändern darf."""
+    """A save the client must not change in any way."""
     add_campaign(conn, CAMPAIGN)
     add_player(conn, PLAYER)
 
@@ -81,7 +81,7 @@ def spend(conn, euros: float, month: str = "2026-10") -> None:
     )
 
 
-# --- 1: Gültige Antwort wird zur Aktion, sonst genau ein Wiederholungsversuch ---
+# --- 1: a valid answer becomes the action, else exactly one retry ---
 
 
 def test_1_a_valid_answer_becomes_the_action(conn, game):
@@ -106,21 +106,21 @@ def test_1_the_schema_goes_to_the_provider(conn, game):
 
 
 def test_1_the_schema_is_flattened_for_every_provider():
-    """Härtetest 2c: Gemini verstand oneOf, $ref und const nicht und lieferte nur {"type": …}."""
+    """Stress test 2c: Gemini did not understand oneOf, $ref and const and gave only {"type": …}."""
     flat = llm.provider_schema(ACTIONS.json_schema())
     text = json.dumps(flat)
     for key in ('"$ref"', '"$defs"', '"oneOf"', '"const"', '"discriminator"', '"default"'):
         assert key not in text
     move = next(v for v in flat["anyOf"] if v["properties"]["type"] == {"enum": ["move"], "type": "string"})
     assert move["required"] == ["type", "destination_id"]
-    # Ein freies Feld bleibt frei: Pflicht, aber null ist erlaubt.
+    # An optional field stays optional: required, but null is allowed.
     attempt = next(v for v in flat["anyOf"] if v["properties"]["type"]["enum"] == ["attempt"])
     assert set(attempt["required"]) == set(attempt["properties"])
 
 
 def test_1_a_reference_cycle_is_refused():
     looped = {"$defs": {"A": {"type": "object", "properties": {"a": {"$ref": "#/$defs/A"}}}}, "$ref": "#/$defs/A"}
-    with pytest.raises(ValueError, match="Kreis"):
+    with pytest.raises(ValueError, match="circle"):
         llm.provider_schema(looped)
 
 
@@ -206,7 +206,7 @@ def test_1_grok_on_openrouter_thinks_less(conn, game, base_url, model, expected)
 @pytest.mark.parametrize(
     "bad",
     [
-        "Ich schlafe jetzt.",  # kein JSON
+        "Ich schlafe jetzt.",  # no JSON
         json.dumps({"type": "sleep", "minutes": 600}),  # Zusatzfeld
         json.dumps({"type": "fly"}),  # unbekannte Aktion
         json.dumps({"type": "move"}),  # Pflichtfeld fehlt
@@ -248,16 +248,16 @@ def test_1_a_broken_reply_counts_as_invalid(conn, game, body):
     assert ask(conn, transport).attempts == 2
 
 
-# --- 2: Kosten und Monatsbudget ---
+# --- 2: cost and monthly budget ---
 
 
 def test_2_costs_are_counted_per_call(conn, game):
-    settings = llm.ModelSettings(provider=(SETTINGS.provider[1],))  # nur der bezahlte
+    settings = llm.ModelSettings(provider=(SETTINGS.provider[1],))  # only the paid one
     transport = FakeTransport(chat("Unsinn", 1000, 50), chat(SLEEP, 1200, 20))
 
     ask(conn, transport, settings=settings)
 
-    # 1000 × 1 € + 50 × 2 € je Million Tokens = 1100 Millionstel Euro; dann 1200 + 40.
+    # 1000 × 1 € + 50 × 2 € per million tokens = 1100 millionths of a euro; then 1200 + 40.
     assert calls(conn) == [
         ("2026-10", "bezahlt", "bezahlt-modell", 1000, 50, 1100, "invalid"),
         ("2026-10", "bezahlt", "bezahlt-modell", 1200, 20, 1240, "ok"),
@@ -293,7 +293,7 @@ def test_2_at_the_budget_the_game_stops_before_the_next_call(conn, game):
         ask(conn, transport)
 
     assert error.value.code == "budget"
-    assert transport.requests == []  # gar nicht erst gefragt
+    assert transport.requests == []  # not even asked
     assert game_state(conn) == before
 
 
@@ -315,7 +315,7 @@ def test_2_a_new_month_starts_at_zero(conn, game):
     assert ask(conn, FakeTransport(chat(SLEEP)), month=10).value == Sleep()
 
 
-# --- 3: Schlüssel nur aus der Umgebung, nie in Datenbank, Einstellungen oder Meldungen ---
+# --- 3: keys only from the environment, never in database, settings or messages ---
 
 
 def test_3_the_key_goes_only_into_the_authorization_header(conn, game, db_path):
@@ -399,7 +399,7 @@ def test_1_temperature_and_length_go_along_when_set(conn, game):  # decision 274
     assert "temperature" not in transport.requests[0]["body"] and "max_tokens" not in transport.requests[0]["body"]
 
 
-# --- 4: Zeitüberschreitung und Netzfehler, erschöpftes Kontingent ---
+# --- 4: timeout and network error, used-up quota ---
 
 
 @pytest.mark.parametrize("reply", [llm.HttpResponse(500, b"{}"), llm.HttpResponse(401, b"{}")])
@@ -410,15 +410,15 @@ def test_4_a_provider_error_is_an_error_without_effect(conn, game, reply):
     assert error.value.code == "provider_error"
     assert game_state(conn) == before
     assert [c[-1] for c in calls(conn)] == ["error", "error"]
-    assert llm.RESTING == {}  # ein echter Fehler ist kein Grund zu ruhen
+    assert llm.RESTING == {}  # a real error is no reason to rest
 
 
 def test_4_no_answer_moves_on_and_the_provider_rests(conn, game):
-    """Entscheidung 223 (ändert 193 und 210): Zeitüberschreitung führt weiter, der Anbieter ruht REST_S Sekunden."""
+    """Decision 223 (changes 193 and 210): a timeout leads on, the provider rests for REST_S seconds."""
     transport = FakeTransport(llm.TransportError("TimeoutError"), chat(SLEEP), chat(SLEEP))
 
     first = ask(conn, transport)
-    second = ask(conn, transport, clock=lambda: 1000.0 + llm.REST_S - 1)  # ein neuer Client, derselbe Prozess
+    second = ask(conn, transport, clock=lambda: 1000.0 + llm.REST_S - 1)  # a new client, the same process
 
     assert (first.provider, second.provider) == ("bezahlt", "bezahlt")
     assert [r["headers"]["Authorization"] for r in transport.requests] == [f"Bearer {KEY}"] + [f"Bearer {OTHER_KEY}"] * 2
@@ -470,7 +470,7 @@ def test_4_all_quotas_exhausted(conn, game):
 
 def test_the_example_settings_are_valid():
     settings = llm.load_settings(Path(__file__).parents[1] / "modelle.example.toml")
-    assert [p.name for p in settings.provider] == ["openrouter", "openrouter-deepseek", "gemini", "mistral", "gemini-reserve", "gemini-bezahlt"]  # Entscheidungen 181, 210, 214, 215, 254
+    assert [p.name for p in settings.provider] == ["openrouter", "openrouter-deepseek", "gemini", "mistral", "gemini-reserve", "gemini-bezahlt"]  # decisions 181, 210, 214, 215, 254
     assert (settings.budget.warn_eur, settings.budget.stop_eur) == (10, 20)
 
 
@@ -480,7 +480,7 @@ def test_the_example_settings_are_valid():
         {"provider": []},
         {"provider": [provider().model_dump(), provider().model_dump()]},  # doppelter Name
         {"budget": {"warn_eur": 30, "stop_eur": 20}, "provider": [provider().model_dump()]},
-        {"provider": [provider().model_dump() | {"key_env": "sk-abc"}]},  # sieht aus wie ein Schlüssel
+        {"provider": [provider().model_dump() | {"key_env": "sk-abc"}]},  # looks like a key
     ],
 )
 def test_wrong_settings_are_rejected(data):

@@ -126,7 +126,7 @@ def test_the_painted_maps_open_where_the_character_is(conn):  # decision 345
     (castle, lake, land), open_ = _maps(conn)
     assert open_ == [0] and '<g class="karte-hier"><title>Library' in castle and "/karten/burg.webp?v=" in castle
     assert "Sturmfels (Library)" in lake and "Sturmfels (Library)" in land  # further out: the college, with the room
-    assert 'data-eingabe="I go to Storm Hall."' in castle and "Ferry Landing" not in castle
+    assert 'data-eingabe="I go to the Storm Hall."' in castle and "Ferry Landing" not in castle
     at(conn, "kesselhaven_inn")
     (castle, lake, land), open_ = _maps(conn)
     assert open_ == [1] and "karte-hier" not in castle and "Kesselhaven (Drowned Bell)" in lake

@@ -1,13 +1,13 @@
-"""Schlüssel und Budget aus der Weboberfläche (Schritt 3, Entscheidungen 168, 176 und 177).
+"""Keys and budget from the web page (step 3, decisions 168, 176 and 177).
 
-Ein Schlüssel kann außer aus der Umgebung auch über die Weboberfläche kommen. Er liegt in `schluessel.json` im
-Datenordner neben dem Spielstand, nur für den Server lesbar (0600), und gilt nur, wenn die Umgebungsvariable fehlt.
-Nie in Datenbank, Repo, Protokoll oder Fehlermeldung; angezeigt werden nur die letzten vier Zeichen.
+A key can come from the web page as well as from the environment. It lies in `schluessel.json` in the
+data folder beside the save, readable only for the server (0600), and counts only if the environment variable is missing.
+Never in database, repo, log or error message; only the last four characters are shown.
 
-Die Grenzen des Budgets lassen sich in der Weboberfläche ändern und liegen dann in `budget.json`; sie gehen den
-Werten aus `modelle.toml` vor. Ob die Seite Vorschläge des Modells zeigt (Entscheidung 201), steht in `anzeige.json`,
-die gewählten Plätze 1 bis 3 der Rotation in `kette.json` (Entscheidung 236).
-Alles ist Einstellung, kein Spielzustand.
+The limits of the budget can be changed on the web page and lie in `budget.json` then; they come before the
+values in `modelle.toml`. Whether the page shows the model's suggestions (decision 201) stands in `anzeige.json`,
+the chosen slots 1 to 3 of the rotation in `kette.json` (decision 236).
+All of it is settings, no game state.
 """
 
 import json
@@ -30,24 +30,24 @@ LOCAL_FILE = "lokal.json"
 LOCAL_KEY = "LOCAL_MODEL_KEY"
 LOCAL_NAME = "dory"  # the provider's name, and the model's name at the server (--alias)
 NO_KEY_NEEDED = "no-key-needed"  # sent where the server at home asks for none
-CHAIN_SLOTS = 3  # Plätze der Rotation, die man auf der Seite wählt (Entscheidung 236)
+CHAIN_SLOTS = 3  # slots of the rotation chosen on the page (decision 236)
 KEY_ENV = re.compile(r"^[A-Z][A-Z0-9_]*$")
-KEY = re.compile(r"^[\x21-\x7e]{8,400}$")  # druckbar, ohne Leerzeichen: steht später im Kopf `Authorization`
-SHOWN = 4  # so viele Zeichen am Ende zeigt die Seite
+KEY = re.compile(r"^[\x21-\x7e]{8,400}$")  # printable, no spaces: it stands in the `Authorization` header later
+SHOWN = 4  # this many characters at the end are shown on the page
 
 
 class KeyInputError(ValueError):
-    """Falscher Name oder falscher Schlüssel. Die Meldung enthält nie den Schlüssel."""
+    """Wrong name or wrong key. The message never holds the key."""
 
 
 class KeyStore:
-    """Schlüssel je Umgebungsvariable in einer eigenen Datei im Datenordner."""
+    """Keys per environment variable in a file of their own in the data folder."""
 
     def __init__(self, data_dir: str | Path) -> None:
         self.path = Path(data_dir) / KEY_FILE
 
     def read(self) -> dict[str, str]:
-        """Alle gültigen Einträge. Fehlt die Datei oder ist sie kaputt, gibt es keine."""
+        """All valid entries. If the file is missing or broken, there are none."""
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -74,14 +74,14 @@ class KeyStore:
             self._write(stored)
 
     def environ(self, environ: Mapping[str, str] = os.environ) -> Mapping[str, str]:
-        """Für den Modell-Client: die Umgebung geht vor, die Datei gilt, wenn die Variable fehlt."""
+        """For the model client: the environment comes first, the file counts if the variable is missing."""
         return ChainMap({k: v for k, v in environ.items() if v}, self.read(), {LOCAL_KEY: NO_KEY_NEEDED})
 
     def _write(self, keys: dict[str, str]) -> None:
         _replace(self.path, json.dumps(keys))
 
 def key_state(key_env: str, environ: Mapping[str, str], store: KeyStore) -> tuple[str, str | None]:
-    """Woher der Schlüssel kommt: ("env", None), ("file", letzte Zeichen) oder ("missing", None)."""
+    """Where the key comes from: ("env", None), ("file", last characters) or ("missing", None)."""
     if environ.get(key_env):
         return "env", None
     key = store.read().get(key_env)
@@ -148,7 +148,7 @@ def with_offered(settings: llm.ModelSettings, data_dir: str | Path) -> llm.Model
 
 
 def load_budget(data_dir: str | Path) -> llm.BudgetSettings | None:
-    """Die Grenzen aus der Weboberfläche, oder None, wenn keine gesetzt oder die Datei kaputt ist."""
+    """The limits from the web page, or None if none are set or the file is broken."""
     try:
         data = json.loads((Path(data_dir) / BUDGET_FILE).read_text(encoding="utf-8"))
         return llm.BudgetSettings.model_validate(data)
@@ -160,18 +160,18 @@ def save_budget(data_dir: str | Path, budget: llm.BudgetSettings) -> None:
     _replace(Path(data_dir) / BUDGET_FILE, budget.model_dump_json())
 
 class ChainSlot(BaseModel):
-    """Ein gewählter Platz der Rotation: Anbieter aus `modelle.toml`, Modell aus seiner Liste, Preise von dort."""
+    """A chosen slot of the rotation: provider from `modelle.toml`, model from its list, prices from there."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     provider: str = Field(min_length=1, max_length=40)
-    model: str = Field(pattern=r"^[\w.:/@+-]{1,120}$")  # geht in jeden Aufruf: keine Leerzeichen, keine Steuerzeichen
+    model: str = Field(pattern=r"^[\w.:/@+-]{1,120}$")  # goes into every call: no spaces, no control characters
     input_eur_per_million: float | None = Field(default=None, ge=0)
     output_eur_per_million: float | None = Field(default=None, ge=0)
 
 
 def load_chain(data_dir: str | Path) -> list[ChainSlot]:
-    """Die gewählten Plätze, oder keine, wenn nichts gewählt oder die Datei kaputt ist."""
+    """The chosen slots, or none if nothing is chosen or the file is broken."""
     try:
         data = json.loads((Path(data_dir) / CHAIN_FILE).read_text(encoding="utf-8"))
         return [ChainSlot.model_validate(slot) for slot in data][:CHAIN_SLOTS]
@@ -184,9 +184,9 @@ def save_chain(data_dir: str | Path, chain: list[ChainSlot]) -> None:
 
 
 def apply_chain(settings: llm.ModelSettings, chain: list[ChainSlot]) -> llm.ModelSettings:
-    """Die gewählten Plätze vorn, je als eigener Anbieter „1. openrouter“ (eigene Ruhe, Entscheidung 223), danach die
-    Anbieter aus `modelle.toml` als Rückfall, außer einem, der schon mit demselben Modell vorn steht. Ein Preis, den die
-    Liste nicht kennt, kommt vom Anbieter aus der Datei."""
+    """The chosen slots first, each as a provider of its own “1. openrouter” (its own rest, decision 223), then the
+    providers from `modelle.toml` as a fallback, except one that stands in front with the same model. A price the
+    list does not know comes from the provider in the file."""
     providers = {p.name: p for p in settings.provider}
     front = []
     for number, slot in enumerate(chain, start=1):
@@ -203,7 +203,7 @@ def apply_chain(settings: llm.ModelSettings, chain: list[ChainSlot]) -> llm.Mode
 
 
 def effective_settings(settings: llm.ModelSettings, data_dir: str | Path) -> llm.ModelSettings:
-    """Die Einstellungen aus der Datei, mit Budget-Grenzen und gewählter Rotation aus der Weboberfläche, falls gesetzt."""
+    """The settings from the file, with budget limits and chosen rotation from the web page, if set."""
     budget = load_budget(data_dir)
     settings = settings if budget is None else settings.model_copy(update={"budget": budget})
     chain = load_chain(data_dir)
@@ -216,7 +216,7 @@ def effective_settings(settings: llm.ModelSettings, data_dir: str | Path) -> llm
 
 
 def _replace(path: Path, text: str) -> None:
-    """Schreibt in eine neue Datei (0600, von `mkstemp`) und tauscht sie dann aus: nie eine halbe Datei."""
+    """Writes to a new file (0600, by `mkstemp`) and then swaps it in: never half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:

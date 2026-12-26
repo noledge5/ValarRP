@@ -1,7 +1,7 @@
 """Schritt 1c: Orte, Bewegen, Szene, Dauer freier Versuche.
 
-Ausgangslage (roll_scenario): Die Figur steht im Zunfthaus, Spielbeginn 8:00 Uhr (Spielminute 0).
-Bonus +5, gegen SG 12 (DIFF-03) reicht eine 7 und bringt 2 Ticks. Reine Testdaten.
+Starting position (roll_scenario): the character stands in the guild hall, the game begins at 8:00 (game minute 0).
+Bonus +5, against DC 12 (DIFF-03) a 7 is enough and brings 2 ticks. Test data only.
 """
 
 import pytest
@@ -28,7 +28,7 @@ from valar import apply, db, queries
 from valar.content import BOOMTOWN, CONTENT, CRYSTAL_FIELD, GUILD_HALL, TAVERN, VILLAGE
 from valar.models import ACTIONS, AdvanceTime, EnterLocation
 
-SUCCESS = 7  # 7 + 5 = 12 = SG von DIFF-03
+SUCCESS = 7  # 7 + 5 = 12 = DC of DIFF-03
 OTHER_SKILL = "SKILL-405"  # Wahrnehmung
 
 
@@ -37,18 +37,18 @@ def scene_of(conn) -> int:
 
 
 def ticks_shown(result) -> int:
-    """Mögliche Ticks, wie sie beim Öffnen gezeigt werden."""
+    """Possible ticks as shown when it opens."""
     assert result.status == "awaiting_roll"
     return result.effects[0].ticks_on_success
 
 
 def success_in(conn, request_id: str, revision: int, *, value: int = SUCCESS, player_id: str = PLAYER, **kwargs):
-    """Versuch und gelungener Wurf. Gibt (Öffnen, Wurf) zurück; die Revision steigt um 2."""
+    """Attempt and a roll won. Returns (open, roll); the revision rises by 2."""
     opened = attempt(conn, f"{request_id}-a", revision, player_id=player_id, **kwargs)
     return opened, roll(conn, f"{request_id}-b", revision + 1, value=value, player_id=player_id)
 
 
-# --- 1: Bewegen zu einem verbundenen Ort ---
+# --- 1: moving to a connected place ---
 
 
 def test_1_moving_to_a_connected_location(conn, roll_scenario):
@@ -62,7 +62,7 @@ def test_1_moving_to_a_connected_location(conn, roll_scenario):
 
     longer = move(conn, "req-1b", expected_revision=1, destination_id=CRYSTAL_FIELD)
     assert longer.status == "accepted"
-    assert tuple(campaign_row(conn)) == (2, 5 + 90)  # Reisezeit aus dem Inhalt
+    assert tuple(campaign_row(conn)) == (2, 5 + 90)  # travel time from the content
 
 
 # --- 2: Ablehnungen ---
@@ -72,8 +72,8 @@ def test_1_moving_to_a_connected_location(conn, roll_scenario):
     "destination, code",
     [
         ("atlantis", "unknown_location"),
-        (CRYSTAL_FIELD, "not_connected"),  # vom Zunfthaus nur über Sturmhagen
-        (TAVERN, "not_connected"),  # Nachbar-Unterort, aber keine direkte Verbindung
+        (CRYSTAL_FIELD, "not_connected"),  # from the guild hall only through Sturmhagen
+        (TAVERN, "not_connected"),  # a neighbour within the same place, but no direct connection
         (GUILD_HALL, "already_there"),
     ],
 )
@@ -86,7 +86,7 @@ def test_2_unknown_unconnected_or_own_location_is_rejected(conn, roll_scenario, 
     assert_only_log_changed(before, dump_state(conn))
 
 
-# --- 3: Ort und Unterort ---
+# --- 3: a place and a place within it ---
 
 
 def test_3_location_and_sub_location_work_like_any_connection(conn, roll_scenario):
@@ -97,10 +97,10 @@ def test_3_location_and_sub_location_work_like_any_connection(conn, roll_scenari
 
     assert (out.status, into.status) == ("accepted", "accepted")
     assert location(conn) == TAVERN
-    assert campaign_row(conn)["game_minutes"] == 5 + 5  # beide Dauern aus dem Inhalt
+    assert campaign_row(conn)["game_minutes"] == 5 + 5  # both durations from the content
 
 
-# --- 4: Neue Szene bei Ortswechsel und um Mitternacht ---
+# --- 4: a new scene with a change of place and at midnight ---
 
 
 def test_4_moving_starts_a_new_scene(conn, roll_scenario):
@@ -108,8 +108,8 @@ def test_4_moving_starts_a_new_scene(conn, roll_scenario):
     move(conn, "req-4a", expected_revision=0, destination_id=BOOMTOWN)
     assert scene_of(conn) == 5 != first
 
-    move(conn, "req-4b", expected_revision=1, destination_id=GUILD_HALL)  # zurück an denselben Ort
-    assert scene_of(conn) == 10  # trotzdem eine neue Szene
+    move(conn, "req-4b", expected_revision=1, destination_id=GUILD_HALL)  # back at the same place
+    assert scene_of(conn) == 10  # a new scene all the same
 
 
 def test_4b_midnight_starts_a_new_scene_without_moving(conn, roll_scenario):
@@ -131,7 +131,7 @@ def test_4c_a_journey_over_midnight_starts_its_scene_at_the_arrival(conn, roll_s
     assert status.scene_start == 16 * 60 - 60 + 240
 
 
-# --- 5: Höchstens einmal Ticks je Skill und Szene ---
+# --- 5: ticks at most once per skill and scene ---
 
 
 def test_5_second_success_in_the_same_skill_and_scene_gives_no_ticks(conn, roll_scenario):
@@ -140,7 +140,7 @@ def test_5_second_success_in_the_same_skill_and_scene_gives_no_ticks(conn, roll_
 
     opened, second = success_in(conn, "req-5b", 2)
 
-    assert ticks_shown(opened) == 0  # schon beim Öffnen so gezeigt
+    assert ticks_shown(opened) == 0  # shown like this when it opens
     assert second.check.outcome == "success"
     assert second.check.ticks == 0
     assert skill_row(conn)[:2] == (30, 2)
@@ -149,7 +149,7 @@ def test_5_second_success_in_the_same_skill_and_scene_gives_no_ticks(conn, roll_
 def test_5b_another_skill_still_gives_ticks(conn, roll_scenario):
     success_in(conn, "req-5a", 0)
 
-    # Wahrnehmung 0 und WEI 10: Bonus 0, gegen SG 12 also eine 12.
+    # Perception 0 and WIS 10: bonus 0, so a 12 against DC 12.
     opened, result = success_in(conn, "req-5b", 2, skill_id=OTHER_SKILL, value=12)
 
     assert result.check.outcome == "success"
@@ -169,7 +169,7 @@ def test_5c_a_new_scene_gives_ticks_again(conn, roll_scenario):
 def test_5d_midnight_gives_ticks_again(conn, roll_scenario):
     set_game_minutes(conn, 16 * 60 - 30)  # 23:30
     success_in(conn, "req-5a", 0)
-    set_game_minutes(conn, 16 * 60)  # Mitternacht, ohne Ortswechsel
+    set_game_minutes(conn, 16 * 60)  # midnight, without a change of place
 
     opened, result = success_in(conn, "req-5b", 2)
 
@@ -197,13 +197,13 @@ def test_5f_routine_does_not_use_up_the_scene(conn, roll_scenario):
 
 
 def test_5g_the_scene_at_opening_counts(conn, roll_scenario):
-    """Geöffnet vor Mitternacht, gewürfelt danach: Die Ticks zählen für die alte Szene."""
+    """Opened before midnight, rolled after it: the ticks count for the old scene."""
     set_game_minutes(conn, 16 * 60 - 1)  # 23:59
     opened = attempt(conn, "req-5a", 0, duration="hour")
     assert ticks_shown(opened) == 2
-    roll(conn, "req-5b", 1, value=SUCCESS)  # 1 Stunde später: 0:59 an Tag 2
+    roll(conn, "req-5b", 1, value=SUCCESS)  # 1 hour later: 0:59 on day 2
 
-    # Die neue Szene ist noch unverbraucht. Ohne Ration hungert die Figur seit Mitternacht (−1, Schritt 1h).
+    # The new scene is still unused. Without a ration the character hungers since midnight (−1, step 1h).
     opened, result = success_in(conn, "req-5c", 2, value=SUCCESS + 1)
     assert (ticks_shown(opened), result.check.ticks) == (2, 2)
 
@@ -221,11 +221,11 @@ def test_5h_scene_rule_is_per_player(conn, roll_scenario):
 
 
 @pytest.mark.parametrize("duration, minutes", [("moment", 5), ("hour", 60), ("half_day", 360)])
-@pytest.mark.parametrize("die", [SUCCESS, 1])  # die Zeit vergeht auch bei einem Patzer
+@pytest.mark.parametrize("die", [SUCCESS, 1])  # time passes on a fumble too
 def test_6_the_roll_credits_the_duration_of_the_attempt(conn, roll_scenario, duration, minutes, die):
     opened = attempt(conn, "req-6a", 0, duration=duration)
-    assert opened.effects[0].minutes == minutes  # beim Öffnen gespeichert und gezeigt
-    assert campaign_row(conn)["game_minutes"] == 0  # das Öffnen kostet keine Zeit
+    assert opened.effects[0].minutes == minutes  # stored and shown when it opens
+    assert campaign_row(conn)["game_minutes"] == 0  # opening costs no time
 
     result = roll(conn, "req-6b", 1, value=die)
 
@@ -245,7 +245,7 @@ def test_6b_an_attempt_over_midnight_ends_the_scene_afterwards(conn, roll_scenar
     assert status.scene_start == 16 * 60 != scene_before
 
 
-# --- 7: Szene oder Minuten in der Aktion ---
+# --- 7: scene or minutes in the action ---
 
 
 @pytest.mark.parametrize(
@@ -262,11 +262,11 @@ def test_6b_an_attempt_over_midnight_ends_the_scene_afterwards(conn, roll_scenar
     ],
 )
 def test_7_scene_or_minutes_in_the_action_are_refused(raw):
-    with pytest.raises(ValueError):  # ValidationError, bevor ein Spielzug entsteht
+    with pytest.raises(ValueError):  # ValidationError before there is a turn
         ACTIONS.validate_json(raw)
 
 
-# --- 8: Umsehen und Zustand sind Abfragen ---
+# --- 8: looking around and state are queries ---
 
 
 def test_8_look_and_status_are_queries_not_turns(conn, roll_scenario):
@@ -276,7 +276,7 @@ def test_8_look_and_status_are_queries_not_turns(conn, roll_scenario):
     seen = queries.look(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
     status = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
 
-    assert dump_state(conn) == before  # kein Protokoll, keine Revision, keine Zeit
+    assert dump_state(conn) == before  # no log, no revision, no time
     assert (seen.location_id, seen.name) == (BOOMTOWN, "Sturmhagen")
     assert [(e.location_id, e.minutes) for e in seen.exits] == [
         (GUILD_HALL, 5),
@@ -288,7 +288,7 @@ def test_8_look_and_status_are_queries_not_turns(conn, roll_scenario):
     assert not conn.in_transaction
 
 
-# --- immer mitgeprüft ---
+# --- always checked too ---
 
 
 def test_while_a_roll_is_open_moving_is_rejected(conn, roll_scenario):
@@ -311,7 +311,7 @@ def test_duplicate_move_replays_without_moving_again(conn, roll_scenario):
     assert again.replayed
     assert again.model_copy(update={"replayed": False}) == first
     assert dump_state(conn) == after_first
-    assert campaign_row(conn)["game_minutes"] == 5  # die Zeit vergeht nur einmal
+    assert campaign_row(conn)["game_minutes"] == 5  # time passes only once
 
 
 def test_stale_revision_on_a_move_is_rejected(conn, roll_scenario):
@@ -334,7 +334,7 @@ def test_error_while_moving_rolls_everything_back(conn, roll_scenario, monkeypat
     with pytest.raises(RuntimeError, match="Ankommen"):
         move(conn, "req-e", 0, destination_id=BOOMTOWN)
 
-    assert dump_state(conn) == before  # auch die schon vorgerückte Zeit ist zurückgerollt
+    assert dump_state(conn) == before  # the time moved on already is rolled back too
     assert turn_count(conn) == 0
 
     monkeypatch.undo()
@@ -371,7 +371,7 @@ def test_location_scene_and_used_ticks_survive_reopening_the_database(conn, roll
         assert open_roll_row(reopened)["minutes"] == 60
 
         result = roll(reopened, "req-r4", 4, value=SUCCESS)
-        assert result.check.ticks == 0  # dieselbe Szene, wie beim Öffnen gezeigt
+        assert result.check.ticks == 0  # the same scene as shown when it opened
         assert campaign_row(reopened)["game_minutes"] == 5 + 5 + 60
         assert last_turn(reopened)["status"] == "accepted"
     finally:

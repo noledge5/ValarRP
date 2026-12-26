@@ -98,7 +98,7 @@ def test_queries_never_write_and_leave_no_transaction(conn, roll_scenario, query
     query(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
     assert dump_state(conn) == before
     assert not conn.in_transaction
-    conn.execute("UPDATE player SET money_pennies = 1")  # Nur-Lese-Modus ist wieder aus
+    conn.execute("UPDATE player SET money_pennies = 1")  # read-only mode is off again
 
 
 @pytest.mark.parametrize("query", [queries.look, queries.status])

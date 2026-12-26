@@ -1,8 +1,8 @@
-"""Teile der Spielseite für die Weboberfläche (Entscheidungen 186, 190, 191 und 206).
+"""Parts of the game page (decisions 186, 190, 191 and 206).
 
-Jede Funktion baut fertiges HTML aus dem Spielstand und maskiert jeden Text. Die Seite und der JSON-Weg für das Skript
-nutzen dieselben Funktionen, so gibt es die Anzeige nur einmal. Hier wird nur gelesen: Die Funktionen laufen auf einer
-Verbindung im Lesemodus.
+Every function builds finished HTML from the save and escapes every text. The page and the JSON way for the script
+use the same functions, so everything is shown in one way only. Here is only reading: the functions run on a
+connection in read mode.
 """
 
 import html
@@ -16,20 +16,22 @@ from pathlib import Path
 
 from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades
 from valar import speech as voices
+from valar.context import mentioned, span
 from valar.models import TurnResult
-from valar.setting import german_words
+from valar.resolve import MARCH
+from valar.setting import said_bare
 from valar.turns import stored_result
-from valar.ui import german, status_line, u
+from valar.ui import u
 from valar.wiki import default_wiki
 
-STORY_EXCHANGES = 20  # so viele Wechsel zeigt die Spielseite auf einmal
-MAX_STORY_EXCHANGES = 200  # ohne Skript: so weit reicht „Ältere Züge“
-# Reiter der Seitenleiste
+STORY_EXCHANGES = 20  # this many exchanges the game page shows at once
+MAX_STORY_EXCHANGES = 200  # without the script: this far “Older turns” reaches
+# tabs of the side bar
 # decision 296 (replaces 280's grouping): attitudes are hidden; the People tab groups by where someone is
 PLACES_OF_PEOPLE = {1: "Here", 0: "Elsewhere", -9: "Dead or vanished"}
 GONE_GROUP = -9  # decision 282
 TABS = {"status": "Status", "schau": "Look", "karte": "Map", "personen": "People", "notizen": "Notes", "hilfe": "Help"}
-# Harte Folgen: Zeilen der Sitzung, die so beginnen, bekommen ein Etikett; die Zeile selbst bleibt ganz stehen.
+# Hard consequences: lines of the session that begin like this get a label; the line itself stays whole.
 CONSEQUENCE_LABELS = (
     ("Arrived:", "Place"),
     ("Now:", "Time"),
@@ -64,43 +66,8 @@ CONSEQUENCE_LABELS = (
     ("Game master unreachable", "Error"),
 )
 BAD_LABELS = {"Rejected", "Error", "Budget", "Correction"}
-# decision 307: the result lines stay English for the code that reads them; a German game shows them in German
-SHOWN_DE = (
-    ("Arrived: ", "Angekommen: "), ("Now: ", "Jetzt: "), ("d20 ", "W20 "), ("Routine ", "Routine "),
-    ("Comes with you: ", "Kommt mit: "), ("Stays behind: ", "Bleibt zurück: "), ("Correction: ", "Korrektur: "),
-    ("Open check: ", "Offene Probe: "), ("Check called: ", "Probe angesetzt: "),
-    ("Opposed roll: ", "Vergleichende Probe: "), ("No ticks: ", "Keine Striche: "), ("Reason: ", "Grund: "),
-    ("Stake: ", "Einsatz: "), ("Received: ", "Erhalten: "), ("Paid: ", "Bezahlt: "), ("Gathered: ", "Gesammelt: "),
-    ("Learned: ", "Gelernt: "), ("New campaign page: ", "Neue Kampagnenseite: "), ("New: ", "Neu: "),
-    ("Remembered by ", "In Erinnerung bei "), ("Place changed: ", "Ort verändert: "),
-    ("Noted (rumor): ", "Notiert (Gerücht): "), ("Noted (fact): ", "Notiert (Tatsache): "), ("Noted: ", "Notiert: "),
-    ("Marked: ", "Vermerkt: "), ("Midnight: ", "Mitternacht: "), ("Slept.", "Geschlafen."),
-    ("Quest done: ", "Auftrag erledigt: "), ("Level up: ", "Stufenaufstieg: "), ("Warning: ", "Warnung: "),
-    ("Rejected: ", "Abgelehnt: "), ("Game master unreachable", "Spielleitung nicht erreichbar"),
-    ("(Narration missing", "(Erzählung fehlt"),
-)
-SHOWN_DE_ANYWHERE = ((" New scene.", " Neue Szene."), ("Did not happen: ", "Nicht geschehen: "),
-                     (". Reason: ", ". Grund: "))
-
-
-def shown_line(line: str) -> str:
-    """A result line as the reader sees it: in a German game its fixed English start in German (decision 307)."""
-    if not german():
-        return line
-    for english, german_start in SHOWN_DE:
-        if line.startswith(english):
-            line = german_start + line[len(english):]
-            break
-    for english, german_text in SHOWN_DE_ANYWHERE:
-        line = line.replace(english, german_text)
-    if line.startswith(("Jetzt: ", "Mitternacht: ", "Took ")):  # "Took 5 min. Now: Day 7, 06:53", "Midnight: Day 3, weather: …"
-        line = re.sub(r"^Took (\d+) min\.", r"Dauer: \1 Min.", line)
-        line = re.sub(r"\bDay (\d+)", r"Tag \1", line).replace(" Now: ", " Jetzt: ").replace(", weather: ", ", Wetter: ")
-    return line
-
-
-ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll now:")  # stehen schon im Würfelfeld
-# Eingabe im Modus Rede (Entscheidung 192); older saves hold the German form
+ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll now:")  # stand in the die field already
+# input in the mode speech (decision 192); older saves hold the German form
 SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
 AUTHOR_NOTE = "Author's note: "  # decision 275: the player as author, out of character
 ROLL_INPUT = re.compile(r"(?:wurf|roll) (\d+)")  # a roll as the session stores it
@@ -110,7 +77,7 @@ e = html.escape
 
 @dataclass(frozen=True)
 class Reports:
-    """Für den Melde-Knopf an jedem Zug: neue request_ids und je Zug die Art der letzten Meldung."""
+    """For the report button at every turn: new request_ids and per turn the kind of the last report."""
 
     new_request_id: Callable[[], str]
     reported: Callable[[Iterable[str]], dict[str, str]]
@@ -125,7 +92,7 @@ BELL = ('<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focu
 
 
 def render_situation(status: queries.StatusResult, url: str, bell: str = "") -> str:
-    """Kopf des Chats: Name und die harten Werte, die sich mit jedem Zug ändern können."""
+    """Head of the chat: name and the hard values that can change with every turn."""
     c = status.condition
     chips = [
         (None, u("Day {day}, {time}", day=status.clock.day, time=e(status.clock.time))),
@@ -174,10 +141,10 @@ def render_story(
     reports: Reports | None = None,
     scenes: Callable[[str], str] | None = None,
 ) -> str:
-    """Die Wechsel vor `before` (sonst die neuesten), älteste zuerst, mit harten Folgen und Kapiteln.
+    """The exchanges before `before` (else the newest), oldest first, with hard consequences and chapters.
 
-    Der Zug `current` zeigt die Ausgabe der Sitzung, wie sie gerade kam; frühere Züge zeigen ihre gespeicherten Folgen.
-    Mit `reports` bekommt jeder Zug einen Melde-Knopf (Entscheidung 206)."""
+    The turn `current` shows the session's output as it just came; earlier turns show their stored consequences.
+    With `reports` every turn gets a report button (decision 206)."""
     rows = session.conn.execute(
         "SELECT exchange_id, request_id, player_input, turn_request_id, narration FROM exchange"
         " WHERE campaign_id = ? AND player_id = ? AND (? IS NULL OR exchange_id < ?) ORDER BY exchange_id DESC LIMIT ?",
@@ -187,6 +154,7 @@ def render_story(
     reported = reports.reported([row["request_id"] for row in rows]) if reports else {}
     story, shown = [], False
     people = speaking_people(session)
+    pictured: set[str] = set()  # decision 363
     for row in reversed(rows):
         turn = stored_result(session.conn, session.campaign_id, row["turn_request_id"]) if row["turn_request_id"] else None
         if output is not None and row["request_id"] == current:
@@ -203,11 +171,12 @@ def render_story(
         )
         story.append(
             render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
-                            cast=people, edit=edit, scene=scenes(row["request_id"]) if scenes and row["narration"] else "")
+                            cast=people, edit=edit, scene=named_images(session, row["narration"], pictured)
+                            + (scenes(row["request_id"]) if scenes and row["narration"] else ""))
         )
-        last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # Kapitel nach dem letzten Schritt
+        last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # chapter after the last step
         story.append(render_chapter(session, last))
-    if output and not shown:  # ohne Spielleiter, Befehle, Fehler: die Ausgabe der Sitzung als eigener Eintrag
+    if output and not shown:  # without a game master, commands, errors: the session's output as an entry of its own
         story.append(render_output(said, output))
     if more and before is None:  # decision 264: a returning player reads the last day's summary first
         diary = days.journal(session.conn, session.campaign_id, session.player_id)
@@ -228,7 +197,7 @@ def render_exchange(
     player_input: str, narration: str | None, consequences: list[str] | None, *, newest: bool, report: str = "",
     cast: Iterable = (), edit: str = "", scene: str = "",
 ) -> str:
-    """Ein Wechsel im Verlauf: Eingabe, Erzählung des Modells, darunter getrennt die harten Folgen und der Melde-Knopf."""
+    """One exchange in the history: input, the model's narration, below it apart the hard consequences and the report button."""
     roll = ROLL_INPUT.fullmatch(player_input)
     spoken = SPEECH.fullmatch(player_input)
     words = spoken and (spoken.group(1) if spoken.group(1) is not None else spoken.group(2))
@@ -280,10 +249,10 @@ def render_edit(url: str, turn: str, narration: str, request_id: str) -> str:
 
 
 def render_report(url: str, turn: str, reported: str | None, request_id: str) -> str:
-    """Melde-Knopf an einem Zug: Was war (Fehler, unlogisch, zu hart, zu leicht, toll), dazu ein Satz.
+    """Report button at a turn: what it was (error, illogical, too hard, too easy, great), and a sentence.
 
-    Ohne Skript ein Formular in einem aufklappbaren Kasten; das Skript schickt es ohne Neuladen. Gemeldet wird ins
-    Protokoll, nie in den Spielstand."""
+    Without the script a form in a box that opens; the script sends it without loading the page again. It goes to the
+    log, never into the save."""
     kinds = "".join(
         f'<label><input type="radio" name="was" value="{key}" required><span>{e(u(label))}</span></label>'
         for key, label in journal.REPORT_KINDS.items()
@@ -301,7 +270,7 @@ def render_report(url: str, turn: str, reported: str | None, request_id: str) ->
 
 
 def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
-    """Kapitel-Trenner nach einem Zug, der einen neuen Tag oder einen neuen Ort bringt."""
+    """Chapter divider after a turn that brings a new day or a new place."""
     if turn is None or turn.status != "accepted":
         return ""
     parts = []
@@ -314,12 +283,12 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
         place = session.content.locations[places[-1]]
         parts.append(place.name)
         # decision 304: the place's photograph in the story itself; decision 345: a few of them move
-        shown = place_image(place.location_id, place.name, "kapitel-bild", moving=True)
+        shown = place_image(place.location_id, place.name, "kapitel-bild", moving=True, land=place.land)
     return f'<h2 class="kapitel"><span>{e(" · ".join(parts))}</span></h2>{shown}' if parts else ""
 
 
 def render_output(said: str | None, output: str) -> str:
-    """Ausgabe der Sitzung ohne Wechsel des Spielleiters: Befehle, Abfragen, Ablehnung, Fehler."""
+    """The session's output without an exchange with the game master: commands, queries, rejection, errors."""
     lines = [line for line in output.splitlines() if not line.startswith("Roll now:")]
     text = "\n".join(lines).strip("\n")
     said_html = f'<p class="du">{e(said)}</p>' if said else ""
@@ -327,18 +296,18 @@ def render_output(said: str | None, output: str) -> str:
 
 
 def consequence_lines(output: str, narration: str | None) -> list[str]:
-    """Die Ausgabe der Sitzung ohne die Erzählung: das, was der Code bestimmt hat."""
+    """The session's output without the narration: what the code decided."""
     if narration and narration in output:
         output = output.replace(narration, "", 1)
     return [line.strip() for line in output.splitlines() if line.strip() and not line.startswith(ROLL_CARD_LINES)]
 
 
 def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None) -> list[str]:
-    """Die Folgen eines früheren Zugs aus dem gespeicherten Spielzug, mit denselben Zeilen wie beim Spielen.
+    """The consequences of an earlier turn from the stored turn, with the same lines as in play.
 
-    Die Uhrzeit danach fehlt (sie stünde nur als heutiger Stand da); die angesagte Probe steht in einer Zeile."""
+    The time afterwards is missing (it would only be today's); the roll announced stands in one line."""
     lines = []
-    for step in [turn, *steps_after(session, request_id)] if turn is not None else []:  # Entscheidung 225
+    for step in [turn, *steps_after(session, request_id)] if turn is not None else []:  # decision 225
         if step.status == "awaiting_roll":
             roll = next((effect for effect in step.effects if effect.type == "open_roll"), None)
             if roll is not None:
@@ -371,6 +340,7 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
 
 PORTRAIT_DIR = Path(__file__).parent / "static" / "bilder"
 PHOTO_DIR = Path(__file__).parent / "static" / "orte"  # decision 345: photographs of the written places
+WORLD_DIR = Path(__file__).parent / "static" / "welt"  # decision 363: landscapes, beasts and plants, by page of the wiki
 FILM_DIR = Path(__file__).parent / "static" / "filme"  # decision 345: silent loops of a few of them
 PORTRAIT_TYPES = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
 NAME_SKIP = {"Rector", "Magister", "Magistra", "Brother", "Mother", "Bruder", "Mutter", "von"}
@@ -422,12 +392,37 @@ def place_film(location_id: str) -> Path | None:
     return film
 
 
-def place_image(location_id: str, name: str, css: str, *, moving: bool = False) -> str:
+LAND_STANDS_IN = {"mountains": "high-moor"}  # a landscape without a photograph of its own
+
+
+def world_image(page_id: str, name: str, css: str) -> str:
+    """The photograph of a landscape, a beast or a plant that ships with the game (decision 363), where there is one."""
+    path = WORLD_DIR / f"{page_id}.webp"
+    if not path.is_file():
+        return ""
+    src = picture_url(path, f"/welt/{page_id}.webp")
+    return (f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(name)}">'
+            f'<img class="{css}" src="{e(src)}" alt="{e(name)}" loading="lazy"></a>')
+
+
+def named_images(session: cli.Session, narration: str | None, shown: set[str]) -> str:
+    """What the story names and a photograph shows, one picture a turn; `shown` keeps what the page has already."""
+    for page in mentioned(session.wiki or default_wiki(), voices.unmarked(narration)) if narration else ():
+        if page.type in ("Pflanze", "Tier") and page.page_id not in shown and (
+                image := world_image(page.page_id, page.title, "kapitel-bild")):
+            shown.add(page.page_id)
+            return image
+    return ""
+
+
+def place_image(location_id: str, name: str, css: str, *, moving: bool = False, land: tuple[str, ...] = ()) -> str:
     """A place's picture as a link to it large (decision 309). `moving`: with its loop laid over it, which the script
-    starts unless the reader asked for less motion."""
+    starts unless the reader asked for less motion. `land`: the landscapes of a place the game invented, whose
+    photograph stands in until ComfyUI has painted the place itself (decision 363)."""
     path = place_picture(location_id)
     if path is None:
-        return ""
+        best = [page_id for page_id in land if page_id != "farmland"] or land
+        return world_image(LAND_STANDS_IN.get(best[0], best[0]), name, css) if best else ""
     src = picture_url(path, f"/bild/ort/{location_id}")
     film = place_film(location_id) if moving else None
     clip = f' data-film="{e(picture_url(film, f"/film/{location_id}.mp4"))}"' if film is not None else ""
@@ -654,12 +649,12 @@ def speaking_people(session: cli.Session) -> list:
 
 
 def emphasis(escaped: str) -> str:
-    """*kursiv* oder **fett** aus der Erzählung als Kursivschrift; der Text ist schon maskiert."""
+    """*italic* or **bold** from the narration as italics; the text is escaped already."""
     return re.sub(r"\*{1,2}([^*\n]+?)\*{1,2}", r"<em>\1</em>", escaped)
 
 
 def steps_after(session: cli.Session, request_id: str) -> list[TurnResult]:
-    """Die gespeicherten weiteren Schritte eines Zugs (Entscheidung 225), in ihrer Reihenfolge."""
+    """The stored further steps of a turn (decision 225), in their order."""
     results = (stored_result(session.conn, session.campaign_id, t) for t in gm.follow_up_ids(session.conn, session.campaign_id, request_id))
     return [result for result in results if result is not None]
 
@@ -685,7 +680,7 @@ def render_consequences(lines: list[str]) -> str:
     for line in map(hide_numbers, lines):
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ""
-        items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(shown_line(line))}</li>")
+        items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(line)}</li>")
     return f'<ul class="folgen" aria-label="{u("Consequences")}">{"".join(items)}</ul>'
 
 
@@ -700,7 +695,7 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
     if roll.npc_roll:
         who = {n.npc_id: n.name for n in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki)}
         against = f'<p class="klein">{u("{name} rolls against you.", name=e(who.get(roll.npc_roll.npc_id, roll.npc_roll.npc_id)))}</p>'
-    stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # Entscheidung 231
+    stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # decision 231
     # decision 299: twenty numbers to tap, no keyboard and no native modal (measured on an iPhone: the number pad has
     # no return key, and the centred dialog sat behind it)
     dice = "".join(f'<button name="wurf" value="{n}">{n}</button>' for n in range(1, 21))
@@ -835,7 +830,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     entry comes what is next and the curfew. Without a timetable the agenda lines as before."""
     content = session.content
     if not content.timetable:
-        lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(status_line(line))}</li>" for n, line in enumerate(status.agenda))
+        lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
         return f'<h3>{u("Timetable")}</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
     minute = schedule.minute_of(status.clock.time)
     names = {member.npc_id: member.name for member in content.cast}
@@ -843,7 +838,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     for n, entry in enumerate(schedule.on_day(content, status.clock.day)):
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
-        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(status_line(schedule.describe(entry, content, names)))}</li>")
+        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
     for n, a in enumerate(status.appointments):  # decision 265
         when = u("now") if a.now else (a.time if a.day == status.clock.day else u("day {day}, {time}", day=a.day, time=a.time))
         who = u(" with {who}", who=a.who) if a.who else ""
@@ -851,9 +846,9 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
                     f"{e(when)}: {e(a.what)}{e(who)} ({e(a.place)})</li>")
     later = [line for line in status.agenda if line.startswith("Curfew") or (
         line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
-    rows += [f"<li{key_attr(f'agenda-{n}')}>{e(status_line(line))}</li>" for n, line in enumerate(later)]
+    rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
     title = u("{weekday}, day {day}", weekday=schedule.weekday_name(content, status.clock.day), day=status.clock.day)
-    term = "".join(f'<p class="klein">{e(status_line(line))}</p>' for line in status.calendar[1:])  # decision 266
+    term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
     return f'<h3>{u("Timetable")}</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
 
 
@@ -861,7 +856,7 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     seen = session.look()
     parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
     parts = [f'<h2{key_attr("ort")}>{e(seen.name)}</h2>']
-    parts.append(place_image(seen.location_id, seen.name, "ort-bild"))  # decision 302
+    parts.append(place_image(seen.location_id, seen.name, "ort-bild", land=session.content.locations[seen.location_id].land))  # decision 302
     if parent:
         parts.append(f'<p class="klein">{u("in {place}", place=e(parent.name))}</p>')
     parts.append(f"<p>{e(seen.description)}</p>")
@@ -873,13 +868,14 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     parts.append(f'<p class="etikett">{u("Ways:")}</p>{render_exits(seen, with_master)}')
     if seen.regions:
         landscapes = [u("Landscape: {names}", names=", ".join(seen.landscapes))] if seen.landscapes else []
-        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *map(status_line, seen.standing)]))}</p>')
+        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))}</p>')
     for text in seen.known_here:
         parts.append(f'<p><b class="etikett">{u("You know:")}</b> {e(text)}</p>')
-    if seen.things:
+    listed = [t for t in seen.things if t.frequency in cli.SEEN_AT_ONCE or not session.content.grounds]
+    if listed:
         things = "".join(
-            f"<li><span>{e(t.title)} <small>({e(t.type)}, {cli.FREQUENCY_NAMES[t.frequency]}{u(', gatherable') if t.gatherable else ''})</small></span></li>"
-            for t in seen.things
+            f"<li><span>{e(t.title)} <small>({e(u(cli.TYPE_NAMES.get(t.type, t.type)))}, {cli.FREQUENCY_NAMES[t.frequency]}{u(', gatherable') if t.gatherable else ''})</small></span></li>"
+            for t in listed
         )
         parts.append(f'<p class="etikett">{u("Found here:")}</p><ul class="liste">{things}</ul>')
     return "".join(parts)
@@ -892,7 +888,7 @@ def render_exits(seen: queries.LookResult, with_master: bool) -> str:
         prompt = go_prompt(exit_.name, with_master, exit_.location_id)
         exits.append(
             f"<li><span>{e(exit_.name)} <small>({e(direction)}{e(cli.format_distance(exit_.distance_m))},"
-            f" {u('{minutes} min', minutes=exit_.minutes)})</small></span>"
+            f" {span(exit_.minutes)})</small></span>"
             f'<button type="button" class="leise klein nur-js" data-eingabe="{e(prompt)}">{u("Go")}</button></li>'
         )
     return f'<ul class="liste">{"".join(exits) or "<li>" + u("none") + "</li>"}</ul>'
@@ -933,9 +929,12 @@ def places_seen(session: cli.Session) -> set[str]:
     return been | {end for route in session.content.routes if route.a in been or route.b in been for end in (route.a, route.b)}
 
 
+NEAR_SPOT_M = 3000  # metres: nearer than this, a place without a mark of its own counts to the nearest one
+
+
 def spot_of(content, drawn, location_id: str) -> str | None:
     """The place on a painted map a location belongs to: itself or the place it is in; on the open land else the
-    nearest one."""
+    nearest one, if it is close by (364)."""
     place: str | None = location_id
     while place is not None:
         if place in drawn.spots:
@@ -944,7 +943,8 @@ def spot_of(content, drawn, location_id: str) -> str | None:
     if drawn.inside:
         return None
     here = content.locations[location_id]
-    return min(drawn.spots, key=lambda key: math.hypot(content.locations[key].x - here.x, content.locations[key].y - here.y))
+    away, key = min((math.hypot(content.locations[key].x - here.x, content.locations[key].y - here.y), key) for key in drawn.spots)
+    return key if away <= NEAR_SPOT_M else None
 
 
 def is_on(content, drawn, location_id: str) -> bool:
@@ -957,6 +957,8 @@ def is_on(content, drawn, location_id: str) -> bool:
 
 
 def way_text(minutes: int) -> str:
+    if minutes > 2 * MARCH:
+        return span(minutes)
     return u("{minutes} min", minutes=minutes) if minutes < 90 else u("about {hours} h", hours=round(minutes / 60))
 
 
@@ -1012,26 +1014,42 @@ def render_painted_maps(session: cli.Session, with_master: bool) -> str:
              and (content_parent := session.content.locations[place].parent_id)}
     maps = session.content.maps
     current = next((n for n, drawn in enumerate(maps) if is_on(session.content, drawn, seen.location_id)), len(maps) - 1)
+    beyond = ""
+    if not any(spot_of(session.content, drawn, seen.location_id) for drawn in maps):  # decision 364: off the paintings
+        svg, roads = drawn_map(session, seen, with_master)
+        beyond, current = (f'<details class="karten-blatt" name="karte" open><summary>{u("Around {place}", place=e(seen.name))}</summary>'
+                           f'{svg}{roads}</details>'), None
     sheets = "".join(
         f'<details class="karten-blatt" name="karte"{" open" if n == current else ""}><summary>{e(drawn.title)}</summary>'
         f'{painted_map(session, drawn, seen, with_master, known, been)}'
         f'<button type="button" class="leise klein nur-js" data-karte-gross>{u("Show large")}</button></details>'
         for n, drawn in enumerate(maps))
     return (
-        f'<h2>{u("Map")}</h2>{sheets}<p class="klein">{u("Red: you. Red ring: one way from here. Dark ring: further off. Pale: not been there yet.")}'
+        f'<h2>{u("Map")}</h2>{beyond}{sheets}<p class="klein">{u("Red: you. Red ring: one way from here. Dark ring: further off. Pale: not been there yet.")}'
         f' {u("Tap a place to fill the input field.")}</p>'
         f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
     )
 
 
 def render_map(session: cli.Session, with_master: bool) -> str:
-    """Karte des Gebiets aus dem Inhalt (Entscheidung 191): Orte, Wege, Standort. Unterorte stehen in der Liste darunter.
+    """Map of the area from the content (decision 191): places, ways, position. Places within others stand in the list below.
 
-    Ein Tipp auf einen erreichbaren Ort füllt nur das Eingabefeld."""
+    A tap on a place that can be reached only fills the input field."""
     content = session.content
     if content.maps:  # decision 345; the drawn one below serves a setting without paintings
         return render_painted_maps(session, with_master)
     seen = session.look()
+    svg, roads = drawn_map(session, seen, with_master)
+    return (
+        f'<h2>{u("Map")}</h2>{svg}<p class="klein">{u("North is up. Red: you; ringed: reachable from here.")}'
+        f'{u(" Tap a place to fill the input field.") if " data-eingabe=" in svg else ""}</p>'
+        f'{roads}<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
+    )
+
+
+def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool) -> tuple[str, str]:
+    """The region the character is in, drawn from the points of its places, and the roads that lead out of it."""
+    content = session.content
     here = seen.location_id
     while content.locations[here].parent_id:
         here = content.locations[here].parent_id
@@ -1045,7 +1063,10 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     book = session.wiki or default_wiki()
 
     def region(location_id: str) -> str | None:
-        page = book.pages.get(content.locations[location_id].wiki or "")
+        place = content.locations[location_id]
+        if place.founded and place.like in content.locations:  # decision 364: it lies in the region of the place it came up from
+            place = content.locations[place.like]
+        page = book.pages.get(place.wiki or "")
         return page.game.region if page is not None else None
 
     mine = region(here)
@@ -1058,10 +1079,10 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     points = [(loc.x, loc.y) for loc in places] + [p for route in shown for p in content.route_points(route)]
     min_x, max_x = min(x for x, _ in points), max(x for x, _ in points)
     min_y, max_y = min(y for _, y in points), max(y for _, y in points)
-    span = max(max_x - min_x, max_y - min_y, 1000)
-    pad_x, pad_y = span // 5, span // 8  # Platz für Namen am Rand
+    extent = max(max_x - min_x, max_y - min_y, 1000)
+    pad_x, pad_y = extent // 5, extent // 8  # room for names at the edge
     width, height = max_x - min_x + 2 * pad_x, max_y - min_y + 2 * pad_y
-    unit = max(width, height) / 100  # 1 Einheit = 1 % der längeren Seite
+    unit = max(width, height) / 100  # 1 unit = 1 % of the longer side
 
     def at(x: int, y: int) -> str:
         return f"{x - min_x + pad_x},{max_y - y + pad_y}"  # Norden oben
@@ -1091,19 +1112,16 @@ def render_map(session: cli.Session, with_master: bool) -> str:
         f'<svg class="karte" viewBox="0 0 {width} {height}" role="img" aria-label="{u("Map: you are at {place}", place=e(seen.name))}">'
         f'<g stroke-width="{unit * 0.7:.0f}">{"".join(lines)}</g>{"".join(marks)}</svg>'
     )
-    return (
-        f'<h2>{u("Map")}</h2>{svg}<p class="klein">{u("North is up. Red: you; ringed: reachable from here.")}'
-        f'{u(" Tap a place to fill the input field.") if reachable else ""}</p>'
-        + (f'<p class="klein">{u("Roads out:")} ' + ", ".join(
+    return svg, (
+        (f'<p class="klein">{u("Roads out:")} ' + ", ".join(
             u("from {start} to {end}", start=e(content.locations[a].name), end=e(content.locations[b].name))
             + (f" ({e(book.pages[region(b)].title)})" if region(b) in book.pages else "") for a, b in out) + "</p>"
            if out else "")
-        + f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
     )
 
 
 def render_people(session: cli.Session, status: queries.StatusResult) -> str:
-    """Alle bekannten NPCs: Wer, wo, wie beschrieben und was über sie notiert ist."""
+    """All known NPCs: who, where, how described and what is noted about them."""
     people = queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki, player_id=session.player_id)
     notes = queries.facts(session.conn, campaign_id=session.campaign_id, player_id=session.player_id)
     cast = {member.npc_id: member for member in session.content.cast}
@@ -1183,7 +1201,7 @@ def render_help(with_master: bool) -> str:
 
 
 def render_side(session: cli.Session, status: queries.StatusResult, url: str, show: str, with_master: bool) -> str:
-    """Seitenleiste mit Reitern. Ohne Skript schalten Links um; das Skript markiert Reiter mit Neuem."""
+    """Side bar with tabs. Without the script links switch; the script marks tabs with news."""
     tabs = "".join(
         f'<a href="{e(url)}?zeige={key}#seite" data-reiter="{key}"'
         + (' class="aktiv" aria-current="true"' if key == show else "")
@@ -1214,7 +1232,7 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
 
 
 def speech(text: str) -> str:
-    """Rede statt Handlung: so steht die Eingabe für das Modell eindeutig als wörtliche Rede da."""
+    """Speech instead of action: so the input stands clearly as direct speech for the model."""
     return f"I say: “{text}”"
 
 
@@ -1227,17 +1245,18 @@ def go_prompt(place: str, with_master: bool, location_id: str | None = None) -> 
     """What a way button puts in the input field: a sentence for the game master, else the command."""
     if not with_master:
         return f"go {place}"
-    said = german_words("ways").get(location_id or "") if german() else None  # decision 345: "in die Bibliothek"
-    return f"Ich gehe {said[0]}." if said else u("I go to {place}.", place=place)
+    if (bare := said_bare()) and location_id not in bare:  # decision 359: "to the Library", but "to Kesselhaven"
+        place = "the " + re.sub(r"^the\s+", "", place, flags=re.IGNORECASE)
+    return u("I go to {place}.", place=place)
 
 
 def key_attr(key: str | None) -> str:
-    """Schlüssel, an dem das Skript nach einem Zug erkennt, was sich geändert hat."""
+    """A key by which the script sees after a turn what has changed."""
     return f' data-k="{e(key)}"' if key else ""
 
 
 def signed(number: int) -> str:
-    """Vorzeichen mit echtem Minus, wie das Skript es zeigt."""
+    """Sign with a real minus, as the script shows it."""
     return f"+{number}" if number >= 0 else f"−{-number}"
 
 

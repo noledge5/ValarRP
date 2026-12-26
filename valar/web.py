@@ -1,22 +1,22 @@
-"""Weboberfläche (Schritt 3, Entscheidungen 2, 3, 167 bis 169, 171 bis 177, 184 bis 191 und 205 bis 209).
+"""Web page (step 3, decisions 2, 3, 167 to 169, 171 to 177, 184 to 191 and 205 to 209).
 
-Ein kleiner WSGI-Server aus der Standardbibliothek. Seiten kommen fertig vom Server und funktionieren als Formulare
-auch ohne JavaScript. Das eigene Skript `static/app.js` macht daraus eine Chat-Oberfläche: Es schickt dieselben
-Formulare an `/spiel/ID/zug` und setzt die Teile ein, die der Server dafür baut (Entscheidung 186). Regeln prüft nur
-der Server. Läuft im Docker-Container auf der Synology, im Heimnetz und über Tailscale (Entscheidung 183).
+A small WSGI server from the standard library. Pages come finished from the server and work as forms
+without JavaScript too. The game's own script `static/app.js` makes a chat of them: it sends the same
+forms to `/spiel/ID/zug` and puts in the parts the server builds for it (decision 186). Only
+the server checks rules. Runs in a Docker container on the Synology, in the home network and over Tailscale (decision 183).
 
     python -m valar.web --daten daten --hosts synology,synology.tail1234.ts.net
 
-Die Seite übersetzt nur Eingaben und zeigt Ergebnisse; Züge laufen über dieselbe Sitzung wie die Kommandozeile
-(`cli.Session`), mit Spielleiter, wenn `modelle.toml` im Datenordner liegt. Jedes Formular trägt eine eigene
-request_id: Doppelt abgeschickt wirkt es nur einmal (Entscheidung 3).
+The page only translates input and shows results; turns run through the same session as the command line
+(`cli.Session`), with a game master if `modelle.toml` lies in the data folder. Every form has a
+request_id of its own: sent twice, it acts only once (decision 3).
 
-Schutz (Entscheidung 174): nur bekannte Hostnamen (gegen DNS-Rebinding), POST nur von derselben Herkunft (gegen
-fremde Seiten im selben Browser), strenge Sicherheitskopfzeilen, Skripte nur vom eigenen Server, jeder Text maskiert,
-Formulare höchstens 64 KB.
+Protection (decision 174): only known host names (against DNS rebinding), POST only from the same origin (against
+foreign pages in the same browser), strict security headers, scripts only from this server, every text escaped,
+forms of 64 KB at most.
 
-Protokoll (Entscheidung 200): Modellaufrufe, Meldungen zu einem Zug (`/spiel/ID/melden`) und Fehler aus dem Browser
-(`/fehler`) liegen in `protokoll.db`, nicht im Spielstand. Der Export unter „Einstellungen“ liefert alles seit dem letzten.
+Log (decision 200): model calls, reports on a turn (`/spiel/ID/melden`) and errors from the browser
+(`/fehler`) lie in `protokoll.db`, not in the save. The export under “Settings” gives everything since the last one.
 """
 
 import argparse
@@ -50,7 +50,7 @@ from valar import apply, backup, character, cli, db, engine, engine_web, gm, ins
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
-from valar.ui import german, u
+from valar.ui import u
 from valar.wiki import Wiki, default_wiki
 
 DB_FILE = "spiel.db"
@@ -88,10 +88,10 @@ CSP = (
 HEADERS = [
     ("Content-Security-Policy", CSP),
     ("X-Content-Type-Options", "nosniff"),
-    ("Referrer-Policy", "same-origin"),  # fremde Seiten erfahren nichts; eigene Formulare tragen ihre Herkunft (Entscheidung 189)
+    ("Referrer-Policy", "same-origin"),  # foreign pages learn nothing; our own forms carry their origin (decision 189)
 ]
 STATIC_DIR = Path(__file__).parent / "static"
-# Was der Server ausliefert, fest benannt: kein Pfad aus der Anfrage erreicht die Platte.
+# What the server delivers, named one by one: no path from the request reaches the disk.
 STATIC = {
     "/stil.css": ("stil.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -99,11 +99,12 @@ STATIC = {
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
     f"/karten/{p.name}": (f"karten/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "karten").glob("*.webp"))} | {
+    f"/welt/{p.name}": (f"welt/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "welt").glob("*.webp"))} | {  # decision 363
     f"/film/{p.name}": (f"filme/{p.name}", "video/mp4") for p in sorted((STATIC_DIR / "filme").glob("*.mp4"))}  # decision 345
 FONT_CACHE = "public, max-age=604800"
 JSON_TYPE = "application/json; charset=utf-8"
 CREATION_STEPS = {"name": "Name", "attribute": "Attributes", "skills": "Skills", "ausruestung": "Starting kit", "herkunft": "Origin"}
-# Help texts with values, as keys for the German table (decision 307)
+# Help texts with values
 ATTRIBUTES_HELP = (
     "All start at {start}. Spend exactly {points} points, none above\n{most}. On the right is the modifier that counts on"
     " every check."
@@ -121,7 +122,7 @@ CHAIN_HELP = (
 LOCAL_HELP = (
     "NVIDIA's small model on your own computer: free and private. tools/dory.sh fetches the full weights (8.2 GB) and starts"
     " it there; docs/DORY.md explains the steps. Enter the computer's address here, then choose dory in the rotation below."
-    " It was trained mainly for English, so its German is unproven. An empty address removes it."
+    " An empty address removes it."
 )
 LOG_HELP = (
     "For each model call the prompt, answer, duration and errors, never a key; also your reports and errors from the\n"
@@ -157,7 +158,7 @@ class Response:
     content_type: str = "text/html; charset=utf-8"
     location: str | None = None
     cache: str = "no-store"
-    download: str | None = None  # Dateiname: die Antwort ist eine Datei zum Speichern, keine Seite
+    download: str | None = None  # file name: the answer is a file to save, no page
     stream: Iterator[bytes] | None = None  # decision 270: server-sent events instead of a body
     extra: tuple[tuple[str, str], ...] = ()  # more headers
 
@@ -198,7 +199,7 @@ class Form:
 
 
 class App:
-    """Die Anwendung. Je Anfrage eine eigene Datenbankverbindung; Züge laufen nacheinander (eine Sperre)."""
+    """The application. One database connection per request; turns run one after the other (one lock)."""
 
     def __init__(
         self,
@@ -230,12 +231,12 @@ class App:
         self.now = now
         self.keys = keys.KeyStore(self.data_dir)
         self.lock = threading.Lock()
-        self.pings: dict[str, tuple[datetime, llm.PingResult]] = {}  # letzte Prüfung je Schlüssel, nur im Speicher
+        self.pings: dict[str, tuple[datetime, llm.PingResult]] = {}  # last check per key, only in memory
         self.drafts: dict[str, rewind.Draft] = {}  # decision 275: a taken-back input, back into the field once
         self.taken_back: set[str] = set()  # request_ids of take-backs already done: a double tap takes back once
-        self.model_lists: dict[str, list[llm.ModelOption]] = {}  # je Anbieter, bis zum Neustart (Entscheidung 236)
+        self.model_lists: dict[str, list[llm.ModelOption]] = {}  # per provider, until the restart (decision 236)
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.journal = journal.Journal(self.data_dir / journal.JOURNAL_FILE, now=now)  # eigene Datei, kein Spielzustand
+        self.journal = journal.Journal(self.data_dir / journal.JOURNAL_FILE, now=now)  # a file of its own, no game state
         # decision 301: the author's own prompts, messages and rules, from DATEN/werkstatt into the modules
         self.room = engine.Room(self.data_dir)
         self.room_problems = self.room.apply()
@@ -244,7 +245,7 @@ class App:
         # decision 302: pictures of people and places from the author's ComfyUI, painted beside play
         self.painter = pictures.Painter(self.data_dir / "bilder")
         webview.OWN_PICTURES = self.data_dir / "bilder"
-        old = db.set_aside_outdated(self.db_path)  # Entscheidung 227: alter Spielstand bleibt als Datei liegen
+        old = db.set_aside_outdated(self.db_path)  # decision 227: an old save stays as a file
         if old is not None:
             print(f"The old save is now {old.name}; a new game starts with schema {db.SCHEMA_VERSION}.", file=sys.stderr)
         other = db.set_aside_other_setting(self.db_path, SETTING.name)  # decision 254: a save of another setting
@@ -548,8 +549,8 @@ class App:
         return f'<details class="vorlagen"><summary>{u("Saved characters ({count})", count=len(saved))}</summary><ul>{rows}</ul></details>', forms
 
     def create(self, form: Form | None, *, proposal: Form | None = None, notice: str | None = None) -> Response:
-        """Charaktererschaffung (Schritt 1i) als ein Formular. Jede Abweichung: Meldung, nichts angelegt.
-        `proposal` füllt den Bogen vor (Zufallsfigur), angelegt wird erst beim Abschicken."""
+        """Character creation (step 1i) as one form. Every deviation: a message, nothing created.
+        `proposal` fills the sheet in (random character); it is created only when sent."""
         error, step = None, None
         if form is not None:
             try:
@@ -560,10 +561,10 @@ class App:
                         raise character.CharacterError("player_exists", u("There is already a character named {name}.", name=repr(sheet.name)))
                     player_id = apply.create_character(conn, self._new_campaign(conn, sheet.player_id), sheet, self.content)
                 templates.save(self.data_dir, player_id, form_from(sheet).fields)  # decision 278
-                if self.model_settings()[0] is not None:  # gleich mit einem Einstieg (Entscheidung 218)
+                if self.model_settings()[0] is not None:  # with an opening at once (decision 218)
                     try:
                         self.play(player_id, Form({"request_id": [new_request_id()], "einstieg": ["1"]}))
-                    except Exception:  # die Figur steht; die Spielseite bietet den Einstieg noch einmal an
+                    except Exception:  # the character stands; the game page offers the opening again
                         traceback.print_exc()
                 return redirect(play_url(player_id))
             except character.CharacterError as problem:
@@ -611,7 +612,7 @@ class App:
         )
 
     def create_form(self, form: Form, error: str | None, step: str | None, saved: str = "") -> str:
-        """Ohne JavaScript ein langes Formular in Abschnitten; das Skript macht daraus Schritte und zählt mit."""
+        """Without JavaScript a long form in sections; the script makes steps of it and keeps count."""
         wiki = self.wiki or default_wiki()
         values = form_attributes(form)
 
@@ -720,9 +721,9 @@ class App:
     def _game_master(
         self, conn: sqlite3.Connection, player_id: str, request_id: str | None = None
     ) -> tuple[gm.GameMaster | None, str | None]:
-        """Der Spielleiter, wenn es Einstellungen gibt; sonst None und, bei kaputter Datei, warum.
+        """The game master, if there are settings; else None and, for a broken file, why.
 
-        Jeder Modellaufruf kommt mit Figur und Zug ins Protokoll."""
+        Every model call goes to the log with character and turn."""
         settings, problem = self.model_settings()
         if settings is None:
             return None, problem
@@ -789,9 +790,9 @@ class App:
 
     def play(self, player_id: str, form: Form, *, as_json: bool = False,
              on_text: Callable[[str], None] | None = None) -> Response:
-        """Eine Eingabe: freier Text, Befehl oder Wurf. Dieselbe request_id wirkt nur einmal.
+        """One input: free text, command or roll. The same request_id acts only once.
 
-        Als Formular kommt die ganze Seite zurück, unter `/zug` dieselben Teile als JSON für das Skript."""
+        As a form the whole page comes back, under `/zug` the same parts as JSON for the script."""
         request_id = form.get("request_id")
         if not REQUEST_ID.match(request_id):
             raise HttpError("400 Bad Request", u("Form without a valid request_id. Please reload the page."))
@@ -800,7 +801,7 @@ class App:
         opening = bool(form.get("einstieg"))
         line = gm.OPENING_INPUT if opening else (f"wurf {roll}" if roll else text)
         if text and not roll and form.get("art") == "rede" and not text.startswith("!") and self.model_settings()[0]:
-            line = webview.speech(text)  # Rede statt Handlung (Entscheidung 192)
+            line = webview.speech(text)  # speech instead of action (decision 192)
         if text and not roll and form.get("art") == "regie" and not text.startswith("!") and self.model_settings()[0]:
             line = webview.author_note(text)  # decision 275: the player as author, out of character
         if not line:
@@ -808,7 +809,7 @@ class App:
                 self._player(conn, player_id)
                 return self.play_response(conn, player_id, as_json, notice=u("Empty input."))
         out = io.StringIO()
-        self.journal.touch()  # gespielt wird jetzt: zählt für die Sitzung (Entscheidung 207)
+        self.journal.touch()  # someone plays now: counts for the session (decision 207)
         with self.lock:
             backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
         self.lock.acquire()
@@ -890,7 +891,7 @@ class App:
             )
 
     def play_response(self, conn: sqlite3.Connection, player_id: str, as_json: bool, **kwargs) -> Response:
-        with db.read_only(conn):  # die Anzeige ändert nichts, auch nicht aus Versehen
+        with db.read_only(conn):  # showing changes nothing, not by mistake either
             parts, title = self.play_parts(conn, player_id, **kwargs)
         if as_json:
             return Response("200 OK", json.dumps({"titel": title, "teile": parts}, ensure_ascii=False), JSON_TYPE)
@@ -914,7 +915,7 @@ class App:
         show: str | None = None,
         story_limit: int = webview.STORY_EXCHANGES,
     ) -> tuple[dict[str, str], str]:
-        """Die Teile der Spielseite: Lage, Verlauf, Eingabe unten, Seitenleiste. Jeder Text wird maskiert."""
+        """The parts of the game page: situation, history, input at the bottom, side bar. Every text is escaped."""
         session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
         status = session.status()
         with_master = self.model_settings()[0] is not None
@@ -927,7 +928,7 @@ class App:
         if not story:
             hint = u("Write what your character does or says.") if with_master else u("Without a game master the commands apply, e.g. look.")
             story = f'<p class="leer">{u("Nothing has happened yet.")} {e(hint)}</p>'
-            if with_master:  # der Einstieg nach dem Erschaffen kam nicht zustande: noch einmal anbieten
+            if with_master:  # the opening after creation did not come about: offer it again
                 story += (
                     f'<form method="post" action="{e(url)}" data-zug class="nachholen">'
                     f'<input type="hidden" name="request_id" value="{new_id}"><input type="hidden" name="einstieg" value="1">'
@@ -941,7 +942,7 @@ class App:
         ).fetchone()
         retry = ""
         if with_master and last and last["narration"] is None and REQUEST_ID.match(last["request_id"]):
-            # dieselbe request_id holt nur die Erzählung nach (Entscheidung 163)
+            # the same request_id only adds the narration (decision 163)
             retry = (
                 f'<form method="post" action="{e(url)}" data-zug class="nachholen"><p>{u("The narration of the last turn is missing.")}</p>'
                 f'<input type="hidden" name="request_id" value="{e(last["request_id"])}">'
@@ -1056,7 +1057,7 @@ class App:
                                     waiting=("szenen", turn) in self.painter.busy(), failed=failed)
 
     def older_story(self, player_id: str, before: str) -> Response:
-        """Ältere Wechsel für das Skript, als fertiges HTML; nur gelesen."""
+        """Older exchanges for the script, as finished HTML; only read."""
         if not before.isdigit():
             raise HttpError("400 Bad Request", u("Invalid value."))
         with closing(self._connect()) as conn:
@@ -1069,14 +1070,14 @@ class App:
         return Response("200 OK", json.dumps({"verlauf": story}, ensure_ascii=False), JSON_TYPE)
 
     def _reports(self, player_id: str) -> webview.Reports:
-        """Für den Melde-Knopf an jedem Zug: frische request_ids und was schon gemeldet ist."""
+        """For the report button at every turn: fresh request_ids and what has been reported."""
         return webview.Reports(new_request_id, lambda turns: self.journal.reports_for(player_id, turns))
 
-    # --- Protokoll: Melden, Fehler aus dem Browser, Export ---
+    # --- log: reports, errors from the browser, export ---
 
     def report(self, player_id: str, form: Form, *, as_json: bool) -> Response:
-        """Eine Meldung zu einem Zug (Fehler, unlogisch, zu hart, zu leicht, toll), dazu ein Satz. Ändert keinen
-        Spielstand; Eingabe und Erzählung des Zugs kommen als Abschrift ins Protokoll."""
+        """A report on a turn (error, illogical, too hard, too easy, great), and a sentence. Changes no
+        save; the turn's input and narration go to the log as a copy."""
         request_id, turn, kind = form.get("request_id"), form.get("zug"), form.get("was")
         if not REQUEST_ID.match(request_id):
             raise HttpError("400 Bad Request", u("Form without a valid request_id. Please reload the page."))
@@ -1114,7 +1115,7 @@ class App:
         return Response("200 OK", json.dumps({"melden": button, "hinweis": u(PLAY_NOTICES["gemeldet"])}, ensure_ascii=False), JSON_TYPE)
 
     def client_error(self, form: Form, environ: Mapping[str, str]) -> Response:
-        """Ein Fehler, den die Seite selbst meldet (Skriptfehler, Verbindungsabbruch). Nur fürs Protokoll."""
+        """An error the page itself sends (script error, lost connection). Only for the log."""
         request_id, kind = form.get("request_id"), form.get("art")
         if not REQUEST_ID.match(request_id) or kind not in journal.CLIENT_ERROR_KINDS:
             raise HttpError("400 Bad Request", u("Invalid error report."))
@@ -1134,7 +1135,7 @@ class App:
         return Response("200 OK", json.dumps({"ok": True, "neu": stored}), JSON_TYPE)
 
     def export(self, form: Form) -> Response:
-        """Alles seit dem letzten Export als Datei (Entscheidung 209). Dieselbe request_id liefert dieselbe Datei."""
+        """Everything since the last export as a file (decision 209). The same request_id gives the same file."""
         if not REQUEST_ID.match(form.get("request_id")):
             return self.settings_page(error=u("Form without a valid request_id. Please reload the page."), status="400 Bad Request")
         if not self.journal.usable:
@@ -1149,39 +1150,39 @@ class App:
         except KeyError:
             raise HttpError("404 Not Found", u("There is no such export.")) from None
 
-    # --- Einstellungen: Schlüssel und Budget ---
+    # --- settings: keys and budget ---
 
     def model_settings(self) -> tuple[llm.ModelSettings | None, str | None]:
         if not self.settings_path.exists():
             return None, None
         try:
             settings = llm.load_settings(self.settings_path)
-        except (OSError, ValueError) as error:  # fehlende Rechte, falsches TOML oder Feld
+        except (OSError, ValueError) as error:  # missing rights, wrong TOML or field
             return None, u("{file} is not readable ({error}); playing without a game master.", file=self.settings_path.name,
                            error=type(error).__name__)
         return keys.effective_settings(settings, self.data_dir), None
 
     def file_settings(self) -> llm.ModelSettings | None:
-        """Die Anbieter, wie sie in `modelle.toml` stehen, ohne die gewählte Rotation: für Schlüssel und Auswahl."""
+        """The providers as they stand in `modelle.toml`, without the chosen rotation: for keys and choice."""
         try:
             return keys.with_offered(llm.load_settings(self.settings_path), self.data_dir)
         except (OSError, ValueError):
             return None
 
     def model_options(self, provider: llm.ProviderSettings) -> list[llm.ModelOption]:
-        """Das Modell aus der Datei und die geladene Liste des Anbieters. Die Seite selbst geht nie aufs Netz."""
+        """The model from the file and the provider's loaded list. The page itself never goes to the net."""
         own = llm.ModelOption(provider.model, provider.input_eur_per_million, provider.output_eur_per_million)
         found = {o.model: o for o in (*keys.tried_models(provider), *self.model_lists.get(provider.name, ()))}  # the loaded price counts
         return [own, *(o for o in found.values() if o.model != provider.model)]
 
     def load_model_lists(self) -> Response:
-        """Die Modelllisten aller Anbieter mit Schlüssel holen (kostenlos, je bis 10 s), ohne Sperre: sie wartet aufs Netz."""
+        """Fetch the model lists of all providers with a key (free, up to 10 s each), without the lock: it waits for the net."""
         own = self.file_settings()
         environ = self.keys.environ(self.environ)
         for provider in own.provider if own else ():
             try:
                 options = llm.list_models(provider, environ, self.transport)
-            except Exception:  # nur eine Auswahlhilfe; die Seite bleibt
+            except Exception:  # only a help to choose; the page stays
                 traceback.print_exc()
                 options = []
             if options:
@@ -1361,7 +1362,7 @@ class App:
         return Response(status, page(u("Settings"), body))
 
     def ping_line(self, name: str) -> str:
-        """Ergebnis der letzten Prüfung dieses Anbieters, seit dem Start des Servers, und ob er gerade ruht."""
+        """Result of this provider's last check since the server started, and whether it rests now."""
         left = llm.RESTING.get(name, 0) - time.monotonic()
         rest = (
             '<p class="pruefung schlecht" role="status">'
@@ -1379,17 +1380,17 @@ class App:
         )
 
     def ping(self, settings: llm.ModelSettings, key_env: str) -> None:
-        """Kurzer Ping an jeden Anbieter mit diesem Schlüssel (Entscheidungen 212, 213); ohne Sperre, er wartet aufs Netz."""
+        """A short ping to every provider with this key (decisions 212, 213); without the lock, it waits for the net."""
         environ = self.keys.environ(self.environ)
         for provider in settings.provider:
             if provider.key_env == key_env:
                 try:
-                    with closing(self._connect()) as conn:  # der Probeaufruf zählt ins Budget wie jeder Aufruf
+                    with closing(self._connect()) as conn:  # the trial call counts against the budget like every call
                         result = llm.ping(
                             provider, environ, transport=self.transport, call_log=self.journal.calls(),
                             ledger=llm.Ledger(conn), budget=settings.budget, now=self.now,
                         )
-                except Exception:  # die Prüfung ist nur ein Hinweis; der Schlüssel ist trotzdem gespeichert
+                except Exception:  # the check is only a hint; the key is stored all the same
                     traceback.print_exc()
                     result = llm.PingResult(False, u("Check failed (internal error)"), None, 0)
                 self.pings[provider.name] = (self.now(), result)
@@ -1406,7 +1407,7 @@ class App:
         return redirect("/einstellungen?ok=geprueft")
 
     def chain_section(self, settings: llm.ModelSettings, own: llm.ModelSettings) -> str:
-        """Plätze 1 bis 3 der Rotation, je Anbieter und Modell aus dessen Liste (Entscheidung 236)."""
+        """Slots 1 to 3 of the rotation, each a provider and a model from its list (decision 236)."""
         chain = keys.load_chain(self.data_dir)
         usable = [p for p in own.provider if keys.key_state(p.key_env, self.environ, self.keys)[0] != "missing"]
         groups = [(p.name, self.model_options(p)) for p in usable]
@@ -1485,7 +1486,7 @@ class App:
         return redirect("/einstellungen?ok=kette")
 
     def journal_section(self) -> str:
-        """Protokoll: was seit dem letzten Export dazukam, Export als Datei."""
+        """Log: what was added since the last export, export as a file."""
         if not self.journal.usable:
             return f'<section><h2>{u("Log")}</h2><p class="fehler">{e(self.journal.problem)}</p></section>'
         open_ = self.journal.pending()
@@ -1525,7 +1526,7 @@ class App:
                 self.keys.set(key_env, form.get("schluessel"))
             except keys.KeyInputError as error:
                 return self.settings_page(error=str(error), status="400 Bad Request")
-        self.ping(settings, key_env)  # gleich nach dem Eintragen: gilt der Schlüssel?
+        self.ping(settings, key_env)  # right after it is entered: does the key count?
         return redirect("/einstellungen?ok=schluessel")
 
     def set_budget(self, form: Form) -> Response:
@@ -1547,7 +1548,7 @@ class App:
 
 
 def sheet_from(form: Form) -> character.CharacterSheet:
-    """Der Bogen aus dem Formular; Text wird wie in der Kommandozeile geprüft (Steuerzeichen, Länge)."""
+    """The sheet from the form; text is checked as on the command line (control characters, length)."""
     name = character.check_text(form.get("name"), character.MAX_NAME)
     character.check_name(name)
     attributes = {}
@@ -1591,7 +1592,7 @@ def has_exchanges(conn: sqlite3.Connection, campaign_id: str, player_id: str) ->
 
 
 def form_from(sheet: character.CharacterSheet) -> Form:
-    """Der Bogen als Formular, wie ihn der Spieler abgeschickt hätte."""
+    """The sheet as a form, as the player would have sent it."""
     return Form(
         {f"attr_{a}": [str(v)] for a, v in sheet.attributes.items()}
         | {
@@ -1609,7 +1610,7 @@ def form_from(sheet: character.CharacterSheet) -> Form:
 
 
 def form_attributes(form: Form) -> dict[str, int]:
-    """Die Attribute, die sich als Zahl lesen lassen; nur für die Anzeige, geprüft wird in `character`."""
+    """The attributes that can be read as a number; only to show them, `character` checks."""
     values = {}
     for attribute in rules.ATTRIBUTES:
         try:
@@ -1620,7 +1621,7 @@ def form_attributes(form: Form) -> dict[str, int]:
 
 
 def text_step(form: Form) -> str:
-    """Welcher Schritt einen Textfehler hat: der Name, sonst Gegenstand oder Hintergrund."""
+    """Which step has a text error: the name, else thing or background."""
     try:
         character.check_text(form.get("name"), character.MAX_NAME)
     except character.CharacterError:
@@ -1629,16 +1630,16 @@ def text_step(form: Form) -> str:
 
 
 def story_limit(text: str) -> int:
-    """Wie viele Wechsel die Seite ohne Skript zeigt (`?verlauf=`), begrenzt."""
+    """How many exchanges the page shows without the script (`?verlauf=`), limited."""
     count = int(text) if text.isdigit() else webview.STORY_EXCHANGES
     return max(webview.STORY_EXCHANGES, min(count, webview.MAX_STORY_EXCHANGES))
 
 
 def same_origin(environ: Mapping[str, str]) -> bool:
-    """POST nur von dieser Seite selbst: Origin passt zum Host, sonst muss der Browser same-origin melden.
+    """POST only from this page itself: Origin fits the host, else the browser must report same-origin.
 
-    Kommt doch `Origin: null` (so war es mit `Referrer-Policy: no-referrer`, Entscheidungen 187 und 189), zählt
-    `Sec-Fetch-Site`, das keine Seite selbst setzen kann."""
+    If `Origin: null` comes after all (as it did with `Referrer-Policy: no-referrer`, decisions 187 and 189),
+    `Sec-Fetch-Site` counts, which no page can set itself."""
     origin = environ.get("HTTP_ORIGIN")
     if origin is not None and origin != "null":
         parts = urlsplit(origin)
@@ -1672,12 +1673,12 @@ def sse(event: str, data: str) -> bytes:
 
 
 def asks_json(environ: Mapping[str, str]) -> bool:
-    """Das eigene Skript fragt nach JSON; ein Formular ohne Skript nicht."""
+    """The game's own script asks for JSON; a form without the script does not."""
     return environ.get("HTTP_ACCEPT", "").split(",")[0].strip().lower() == "application/json"
 
 
 def address(text: str) -> str:
-    """Adresse aus dem Browser fürs Protokoll: ohne ?-Teil und #, gekürzt."""
+    """Address from the browser for the log: without the ? part and #, cut."""
     try:
         parts = urlsplit(text.strip())
     except ValueError:
@@ -1695,7 +1696,7 @@ def count(number: int, one: str, many: str) -> str:
 
 
 def shown_time(text: str | None) -> str:
-    """Zeit aus dem Protokoll für die Seite: 24.10.2026, 14:05 UTC."""
+    """Time from the log for the page: 24.10.2026, 14:05 UTC."""
     if not text:
         return "–"
     moment = journal.parse(text)
@@ -1703,7 +1704,7 @@ def shown_time(text: str | None) -> str:
 
 
 def version_section(environ: Mapping[str, str]) -> str:
-    """Welche Version läuft (Entscheidung 211): Commit und Zeit des Builds, von der CI ins Abbild geschrieben."""
+    """Which version runs (decision 211): commit and time of the build, written into the image by CI."""
     commit = environ.get("VALAR_VERSION", "").strip()
     built = environ.get("VALAR_BUILT", "").strip()
     if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
@@ -1724,7 +1725,7 @@ def download(file: journal.ExportFile) -> Response:
 
 
 def request_ids(first: str) -> Callable[[], str]:
-    """Die request_id aus dem Formular; ein zweiter Versuch derselben Eingabe (veraltete Revision) hängt -2 an."""
+    """The request_id from the form; a second try of the same input (stale revision) adds -2."""
     count = 0
 
     def next_id() -> str:
@@ -1740,7 +1741,7 @@ def new_request_id() -> str:
 
 
 def price(option: llm.ModelOption) -> str:
-    """„ · 0,53/1,58 €“ je Million Tokens, leer ohne Preis; 0 heißt kostenlos."""
+    """“ · 0.53/1.58 €” per million tokens, empty without a price; 0 means free."""
     if option.input_eur_per_million is None or option.output_eur_per_million is None:
         return ""
     if not option.input_eur_per_million and not option.output_eur_per_million:
@@ -1793,7 +1794,7 @@ def _with_ok(url: str, ok: str) -> str:
 
 def page(title: str, body: str, kind: str = "seite-blatt") -> str:
     return f"""<!doctype html>
-<html lang="{"de" if german() else "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light"><meta name="theme-color" content="#1d1712">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/symbol-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">

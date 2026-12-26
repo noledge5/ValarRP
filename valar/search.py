@@ -1,11 +1,11 @@
-"""Nachschlagen im Wiki (Entscheidungen 140 und 144): Volltextsuche in SQLite (FTS5).
+"""Looking things up in the wiki (decisions 140 and 144): full-text search in SQLite (FTS5).
 
-Jede Seite wird an ihren Überschriften in Abschnitte geteilt; lange Abschnitte zusätzlich an Absätzen, sodass
-ein Treffer nie eine lange Seite ganz liefert. Wissensstufen stehen nicht im Index: Gesucht wird nur in dem,
-was jeder weiß.
+Every page is split at its headings into sections; long sections at paragraphs too, so that
+a hit never gives a long page whole. Levels of knowledge do not stand in the index: only what
+everyone knows is searched.
 
-Die Suche hängt an der Schnittstelle `Retriever`. Eine Vektorsuche kann später als zweiter Retriever dazukommen
-und mit `fuse` (Reciprocal Rank Fusion) verbunden werden, ohne dass sich der Kontextbauer ändert.
+The search hangs on the interface `Retriever`. A vector search can join later as a second retriever
+and be combined with `fuse` (Reciprocal Rank Fusion) without a change to the context builder.
 """
 
 import re
@@ -16,16 +16,16 @@ from typing import Protocol
 
 from valar.wiki import Page, Wiki, flat_text, plain_text
 
-CHUNK_CHARS = 800  # Höchstlänge eines Treffers in Zeichen
+CHUNK_CHARS = 800  # greatest length of a hit in characters
 SEARCH_LIMIT = 3
 MIN_TERM = 3  # Trigramme brauchen mindestens drei Zeichen
-# Häufige Wörter, die nichts unterscheiden.
+# Common words that distinguish nothing.
 STOPWORDS = frozenset(
     "aber alle als auch auf aus bei bin bis das dass dem den der des die ein eine einem einen einer eines"
     " für gibt hat ich ihr ist mit nach nicht noch nur oder sich sie sind und uns von was welche wer wie"
     " wir wird woher wohin zum zur über etwas gegen hier dort kann".split()
 )
-# Endungen, die für die Suche abgeschnitten werden („Blutungen“ → „blut“). Bewusst einfach.
+# Endings cut off for the search (German, for the old wiki). Simple on purpose.
 SUFFIXES = ("ungen", "ung", "en", "er", "es", "e", "n", "s")
 
 
@@ -33,7 +33,7 @@ SUFFIXES = ("ungen", "ung", "en", "er", "es", "e", "n", "s")
 class Hit:
     page_id: str
     title: str
-    heading: str | None  # Überschrift des Abschnitts, None für den Anfang der Seite
+    heading: str | None  # heading of the section, None for the start of the page
     text: str
     rank: int  # 1 = bester Treffer
 
@@ -52,7 +52,7 @@ class Chunk:
 
 
 def chunks(page: Page) -> list[Chunk]:
-    """Abschnitte einer Seite: Text vor der ersten Überschrift, dann je Überschrift; lange Teile an Absätzen."""
+    """Sections of a page: text before the first heading, then per heading; long parts at paragraphs."""
     aliases = " ".join(page.game.aliases)
     parts: list[tuple[str | None, str]] = []
     heading, lines = None, []
@@ -76,7 +76,7 @@ def chunks(page: Page) -> list[Chunk]:
 
 
 def _split(text: str) -> list[str]:
-    """Teilt an Absätzen, notfalls an Zeilen und Sätzen, bis jedes Stück höchstens CHUNK_CHARS lang ist."""
+    """Splits at paragraphs, if need be at lines and sentences, until every piece has CHUNK_CHARS at most."""
     if len(text) <= CHUNK_CHARS:
         return [text]
     pieces, current = [], ""
@@ -84,7 +84,7 @@ def _split(text: str) -> list[str]:
         unit = unit.strip()
         if not unit:
             continue
-        while len(unit) > CHUNK_CHARS:  # ein einzelner Riesensatz
+        while len(unit) > CHUNK_CHARS:  # one giant sentence
             pieces.append(unit[:CHUNK_CHARS])
             unit = unit[CHUNK_CHARS:]
         if current and len(current) + 1 + len(unit) > CHUNK_CHARS:
@@ -98,7 +98,7 @@ def _split(text: str) -> list[str]:
 
 
 def terms(query: str) -> list[str]:
-    """Suchbegriffe einer freien Frage: Wörter ohne Füllwörter, dazu ihr Stamm ohne häufige Endungen."""
+    """Search terms of a free question: words without fillers, and their stem without common endings."""
     found: list[str] = []
     for word in re.findall(r"\w+", query.casefold()):
         if len(word) < MIN_TERM or word in STOPWORDS or word.isdigit():
@@ -117,11 +117,11 @@ def _stem(word: str) -> str:
 
 
 class FullTextRetriever:
-    """Volltextsuche über alle Abschnitte eines Wikis, in einer SQLite-Datenbank im Speicher.
+    """Full-text search over all sections of a wiki, in an SQLite database in memory.
 
-    Trigramme finden auch Wortteile („kraut“ in „Sumpfkraut“). Titel und Aliase wiegen mehr als der Text.
-    Die Abfrage wird aus einzelnen, in Anführungszeichen gesetzten Wörtern gebaut; FTS5-Syntax aus der Eingabe
-    wirkt dadurch nie als Befehl.
+    Trigrams find parts of words too (“weed” in “bogweed”). Title and aliases weigh more than the text.
+    The query is built from single words in quotation marks; FTS5 syntax from the input
+    never acts as a command.
     """
 
     def __init__(self, wiki: Wiki) -> None:
@@ -156,8 +156,8 @@ def _hit(chunk: Chunk, rank: int) -> Hit:
 
 
 def fuse(rankings: Sequence[Sequence[Hit]], *, limit: int = SEARCH_LIMIT, k: int = 60) -> list[Hit]:
-    """Reciprocal Rank Fusion: verbindet die Trefferlisten mehrerer Retriever über ihre Ränge (1 / (k + Rang)).
-    Für den Tag, an dem eine Vektorsuche dazukommt; heute gibt es nur einen Retriever."""
+    """Reciprocal Rank Fusion: combines the hits of several retrievers by their ranks (1 / (k + rank)).
+    For the day a vector search joins; today there is only one retriever."""
     scores: dict[tuple[str, str | None, str], float] = {}
     first: dict[tuple[str, str | None, str], Hit] = {}
     for ranking in rankings:

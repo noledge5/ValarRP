@@ -1,11 +1,11 @@
-"""Abfragen: Umsehen, Zustand anzeigen, Betrachten. Sie lesen nur und sind keine Spielzüge
-(Entscheidung 56): kein Protokoll, keine Revision, keine Zeit."""
+"""Queries: look around, show state, examine. They only read and are no turns
+(decision 56): no log, no revision, no time."""
 
 import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import db, hearing, places, rules, schedule, search
+from valar import climate, db, hearing, places, rules, schedule, search
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
@@ -22,7 +22,7 @@ class UnknownPlayer(LookupError):
 
 
 class UnknownPage(LookupError):
-    """Die Seite gibt es nicht, oder sie gehört nicht zum Ort der Spielfigur."""
+    """The page does not exist, or it does not belong to the character's place."""
 
 
 class Clock(BaseModel):
@@ -39,14 +39,14 @@ class Exit(BaseModel):
     location_id: str
     name: str
     minutes: int
-    distance_m: int  # Weglänge
+    distance_m: int  # length of the way
     direction: str | None  # Himmelsrichtung in Luftlinie (N, NO, O, …)
     fare_pennies: int = 0  # decision 298
     danger: str | None = None
 
 
 class Thing(BaseModel):
-    """Etwas, das laut Wiki am Ort vorkommt, mit dem, was die Figur darüber weiß."""
+    """Something that occurs here according to the wiki, with what the character knows about it."""
 
     model_config = _FROZEN
 
@@ -55,11 +55,11 @@ class Thing(BaseModel):
     type: str
     frequency: Frequency
     gatherable: bool
-    known: list[str]  # Texte der Wissensstufen, die die Figur kennt oder ohne Wurf sieht
+    known: list[str]  # texts of the levels the character knows or sees without a roll
 
 
 class NpcView(BaseModel):
-    """Ein NPC, wie die Spielfigur ihn sieht; seine Werte bleiben verborgen."""
+    """An NPC as the character sees them; their values stay hidden."""
 
     model_config = _FROZEN
 
@@ -69,11 +69,11 @@ class NpcView(BaseModel):
     template_title: str
     description: str
     location_id: str
-    wants: str = ""  # Entscheidung 197: beim ersten Treffen fest
+    wants: str = ""  # decision 197: fixed at the first meeting
     fears: str = ""
-    attitude: int = 0  # Haltung zur abfragenden Figur, -2 bis 2; 0 auch ohne Figur
-    memories: list[str] = []  # was zwischen beiden geschah, älteste zuerst, höchstens MAX_NPC_MEMORY_SHOWN
-    secret: str = ""  # nur für den Spielleiter, nie für die Seite (Entscheidung 239)
+    attitude: int = 0  # attitude to the character who asks, -2 to 2; 0 without a character too
+    memories: list[str] = []  # what happened between the two, oldest first, at most MAX_NPC_MEMORY_SHOWN
+    secret: str = ""  # only for the game master, never for the page (decision 239)
     follows: bool = False  # accompanies the asking character (decision 252)
     gone: str | None = None  # "dead" or "vanished" (decision 282)
     edges: str = ""  # temperament, lines, pull: only for the storyteller (decision 293)
@@ -86,7 +86,7 @@ class NpcView(BaseModel):
 class FactView(BaseModel):
     model_config = _FROZEN
 
-    kind: str  # "fact" oder "rumor"
+    kind: str  # "fact" or "rumor"
     text: str
     subject: str | None
     source_npc_id: str | None
@@ -100,33 +100,33 @@ class LookResult(BaseModel):
     name: str
     description: str
     parent_id: str | None
-    x: int | None  # Punkt auf der Karte in Metern; None für Orte außerhalb des Inhalts
+    x: int | None  # point on the map in metres; None for places outside the content
     y: int | None
     exits: list[Exit]
-    # Andere Spielfiguren am selben Ort, nach player_id.
+    # Other player characters at the same place, by player_id.
     others_here: list[str]
     clock: Clock
-    # Aus dem Wiki (Entscheidung 106, Stufe 1): Region (nächste zuerst), Landschaften, was die Figur über den
-    # Ort selbst weiß (versteckte Dinge sind Stufen mit Wahrnehmung), und was hier vorkommt.
+    # From the wiki (decision 106, level 1): region (nearest first), landscapes, what the character knows about the
+    # place itself (hidden things are levels with perception), and what occurs here.
     regions: list[str] = []
     landscapes: list[str] = []
-    wealth: int | None = None  # Wohlstand 1 bis 5 und Herrschaft (Titel der Macht), aus der Seite des Orts
+    wealth: int | None = None  # wealth 1 to 5 and rule (title of the power), from the place's page
     ruled_by: str | None = None
     known_here: list[str] = []
     things: list[Thing] = []
-    npcs: list[NpcView] = []  # NPCs am selben Ort, nach Name
-    place_memory: list[str] = []  # Orts-Gedächtnis, älteste zuerst, höchstens MAX_PLACE_MEMORY_SHOWN (Entscheidung 198)
+    npcs: list[NpcView] = []  # NPCs at the same place, by name
+    place_memory: list[str] = []  # place memory, oldest first, at most MAX_PLACE_MEMORY_SHOWN (decision 198)
 
     @property
     def standing(self) -> list[str]:
-        """Wohlstand und Herrschaft in Worten, z. B. ["Wohlstand: arm", "Herrschaft: Die Fürsten"]."""
+        """Wealth and rule in words, e.g. ["Wealth: poor", "Ruled by: The princes"]."""
         return ([f"Wealth: {rules.WEALTH_NAMES[self.wealth]}"] if self.wealth else []) + (
             [f"Ruled by: {self.ruled_by}"] if self.ruled_by else []
         )
 
 
 class ExamineResult(BaseModel):
-    """Eine Seite, wie die Figur sie kennt: Text für alle und die Wissensstufen, die sie kennt."""
+    """A page as the character knows it: text for everyone and the levels they know."""
 
     model_config = _FROZEN
 
@@ -159,8 +159,8 @@ class OpenRollView(BaseModel):
     ticks_on_success: int
     reason: str
     minutes: int
-    npc_roll: NpcRoll | None = None  # Vergleichsprobe: Wurf des NPCs, sein Gesamt ist der SG
-    stakes: tuple[str, ...] = ()  # der Einsatz in Worten, schon gekürzt (Entscheidung 231)
+    npc_roll: NpcRoll | None = None  # contest: the NPC's roll, its total is the DC
+    stakes: tuple[str, ...] = ()  # the stake in words, trimmed already (decision 231)
 
 
 class FormulaView(BaseModel):
@@ -190,7 +190,7 @@ class MagicView(BaseModel):
 
 
 class ConditionView(BaseModel):
-    """Hunger, Erschöpfung und Wetter (Entscheidung 101), mit dem Malus, den sie beim Öffnen einer Probe geben."""
+    """Hunger, exhaustion and weather (decision 101), with the penalty they give when a roll opens."""
 
     model_config = _FROZEN
 
@@ -200,7 +200,7 @@ class ConditionView(BaseModel):
     exhaustion_name: str
     awake_hours: int
     weather: str
-    malus: int  # Summe aus Hunger, Erschöpfung und Wetter auf alle Proben (Wahrnehmung kann mehr verlieren)
+    malus: int  # sum of hunger, exhaustion and weather on all rolls (perception can lose more)
 
 
 class AppointmentView(BaseModel):
@@ -362,14 +362,14 @@ class StatusResult(BaseModel):
     name: str
     location_id: str
     location_name: str
-    scene_start: int  # Beginn der laufenden Szene in Spielminuten
+    scene_start: int  # start of the current scene in game minutes
     money_pennies: int
     attributes: dict[str, int]
     attribute_points: int
     level: int
-    background: str  # weicher Zustand aus der Erschaffung
+    background: str  # soft state from creation
     keepsake: str
-    skills: list[SkillView]  # nur Skills mit eigener Zeile, nach skill_id
+    skills: list[SkillView]  # only skills with a row of their own, by skill_id
     inventory: dict[str, int]
     quests: dict[str, str]
     open_roll: OpenRollView | None
@@ -415,7 +415,7 @@ def look(
     content: Content = CONTENT,
     wiki: Wiki | None = None,
 ) -> LookResult:
-    """Was die Spielfigur an ihrem Ort sieht. Ohne `wiki` gilt das Welt-Wiki."""
+    """What the character sees at their place. Without `wiki` the world wiki counts."""
     content = places.grown(conn, campaign_id, content)  # decision 289
     base = wiki or default_wiki()
     with db.snapshot(conn):
@@ -430,6 +430,7 @@ def look(
         ).fetchall()
         around = wiki.surroundings(content, location_id) if location_id in content.locations else None
         indoors = location_id in content.locations and content.locations[location_id].indoors
+        season = climate.season(content, rules.clock(game_minutes, content.start_minute_of_day)[0])  # decision 362
         known_here = known_texts(conn, campaign_id, player, around.location) if around and around.location else []
         things = [
             Thing(
@@ -440,7 +441,8 @@ def look(
                 gatherable=not indoors and page.game.item is not None and page.game.item.gather_skill is not None,
                 known=known_texts(conn, campaign_id, player, page),
             )
-            for page, frequency in (around.occurring if around else ())
+            for page, frequency in (around.occurring if around and _open_land(content, location_id) else ())
+            if not page.game.seasons or season in page.game.seasons
         ]
         npcs = conn.execute(
             "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, edges, state, state_at,"
@@ -492,8 +494,8 @@ def examine(
     content: Content = CONTENT,
     wiki: Wiki | None = None,
 ) -> ExamineResult:
-    """Betrachten ohne Probe: was jeder sieht und was die Figur schon weiß (Entscheidung 64).
-    Nur Seiten, die zum Ort der Figur gehören. Mehr erfährt sie über die Aktion `examine`."""
+    """Look without a roll: what everyone sees and what the character knows already (decision 64).
+    Only pages that belong to the character's place. They learn more through the action `examine`."""
     content = places.grown(conn, campaign_id, content)  # decision 289
     base = wiki or default_wiki()
     with db.snapshot(conn):
@@ -517,8 +519,8 @@ def examine(
 def npcs(
     conn: sqlite3.Connection, *, campaign_id: str, wiki: Wiki | None = None, player_id: str | None = None
 ) -> list[NpcView]:
-    """Alle NPCs der Kampagne, nach Name. Wo sie stehen, zeigt `location_id`; mit `player_id` auch Haltung und
-    Gedächtnis zu dieser Figur."""
+    """All NPCs of the campaign, by name. `location_id` shows where they are; with `player_id` also attitude and
+    memory towards this character."""
     base = wiki or default_wiki()
     with db.snapshot(conn):
         _campaign(conn, campaign_id)
@@ -548,7 +550,7 @@ def player_body(conn: sqlite3.Connection, campaign_id: str, player_id: str, now:
 
 
 def _bonds(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> tuple[dict[str, int], dict[str, list[str]]]:
-    """Haltung und die letzten Zeilen Gedächtnis aller NPCs zu einer Figur (Entscheidung 197)."""
+    """Attitude and the last lines of memory of all NPCs towards a character (decision 197)."""
     attitudes = {row["npc_id"]: row["attitude"] for row in conn.execute(
         "SELECT npc_id, attitude FROM npc_bond WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     )}
@@ -592,8 +594,8 @@ def lookup(
     wiki: Wiki | None = None,
     limit: int = search.SEARCH_LIMIT,
 ) -> list[search.Hit]:
-    """Nachschlagen (Entscheidung 140): wenige Abschnitte aus Kanon und Kampagnen-Seiten, kein Spielzug.
-    Wissensstufen stehen nicht im Index."""
+    """Look something up (decision 140): a few sections from canon and campaign pages, no turn.
+    Levels of knowledge do not stand in the index."""
     with db.snapshot(conn):
         _campaign(conn, campaign_id)
         world = campaign_wiki(conn, campaign_id, wiki or default_wiki())
@@ -601,7 +603,7 @@ def lookup(
 
 
 def facts(conn: sqlite3.Connection, *, campaign_id: str, player_id: str) -> list[FactView]:
-    """Was die Spielfigur notiert hat, in der Reihenfolge des Erfahrens."""
+    """What the character has noted, in the order it was learned."""
     with db.snapshot(conn):
         _campaign(conn, campaign_id)
         _player(conn, campaign_id, player_id)
@@ -620,7 +622,7 @@ def known_texts(conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row,
 def status(
     conn: sqlite3.Connection, *, campaign_id: str, player_id: str, content: Content = CONTENT
 ) -> StatusResult:
-    """Zustand der Spielfigur samt Uhr, Revision und offener Probe."""
+    """The character's state with clock, revision and open roll."""
     content = places.grown(conn, campaign_id, content)  # decision 289
     with db.snapshot(conn):
         game_minutes, revision = _campaign(conn, campaign_id)
@@ -775,9 +777,16 @@ def agenda_lines(content: Content, game_minutes: int) -> list[str]:
     return lines
 
 
+def _open_land(content: Content, location_id: str) -> bool:
+    """Where plants and animals of the land are found (decision 362): with grounds of a college, not in the rooms and
+    houses inside another place."""
+    return not content.grounds or location_id not in content.locations or \
+        content.locations[content.anchor(location_id)].parent_id is None
+
+
 def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Content) -> ConditionView:
     day, _ = rules.clock(game_minutes, content.start_minute_of_day)
-    today = rules.weather_of_day(seed, day)
+    today = climate.weather(content, default_wiki(), player["location_id"], seed, day)  # decision 362
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], game_minutes)
     return ConditionView(
         hunger=player["hunger"],

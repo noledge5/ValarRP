@@ -1,14 +1,14 @@
-"""Modell-Client (Schritt 2a, Entscheidungen 4, 5, 67, 142 und 153 bis 157).
+"""Model client (step 2a, decisions 4, 5, 67, 142 and 153 to 157).
 
-Spricht das OpenAI-Format (Chat Completions) mit einer Kette von Anbietern: Ist das Kontingent eines Anbieters
-erschöpft (HTTP 429), fehlt Guthaben (402) oder ist er überlastet (503, Entscheidungen 210 und 213), kommt der
-nächste dran. Jede Antwort wird gegen ein Pydantic-Schema geprüft; ist sie
-ungültig, gibt es genau einen Wiederholungsversuch mit dem Fehler als Hinweis, dann einen Fehler. Kosten werden
-je Aufruf protokolliert; ist das Monatsbudget erreicht, ruft der Client nichts mehr auf. Ein Protokoll (`CallLog`,
-Entscheidung 200) bekommt je Aufruf Prompt, Antwort, Dauer und Fehler, ohne Schlüssel.
+Speaks the OpenAI format (chat completions) with a chain of providers: if a provider's quota is
+used up (HTTP 429), credit is missing (402) or it is overloaded (503, decisions 210 and 213), the
+next one takes over. Every answer is checked against a Pydantic schema; if it is
+invalid there is exactly one retry with the error as a hint, then an error. Cost is logged
+per call; once the monthly budget is reached, the client calls nothing more. A log (`CallLog`,
+decision 200) gets prompt, answer, duration and error of every call, without a key.
 
-Der Client fasst den Spielstand nie an. Schlüssel kommen nur aus der Umgebung und stehen nie in Datenbank,
-Einstellungen oder Fehlermeldungen. Tests laufen ohne Netz gegen eine Attrappe (`Transport`).
+The client never touches the save. Keys come only from the environment and never stand in database,
+settings or error messages. Tests run without the net against a fake (`Transport`).
 """
 
 import ipaddress
@@ -40,14 +40,14 @@ from pydantic import (
 )
 
 from valar import apply
-from valar.setting import german_names
+from valar.setting import current_names
 
 T = TypeVar("T")
 
 MAX_RESPONSE_BYTES = 1_000_000
-MAX_LOGGED_ERROR = 500  # so viel einer Fehlerantwort steht im Protokoll
-MAX_LOGGED_RAW = 2000  # so viel einer Antwort ohne Chat-Format
-CHARS_PER_TOKEN = 4  # Schätzung, wenn ein Anbieter keine Token-Zahlen meldet (wie im Kontextbauer)
+MAX_LOGGED_ERROR = 500  # this much of an error answer stands in the log
+MAX_LOGGED_RAW = 2000  # this much of an answer that is not in chat format
+CHARS_PER_TOKEN = 4  # an estimate when a provider reports no token counts (as in the context builder)
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 TAILNET = ipaddress.ip_network("100.64.0.0/10")  # Tailscale addresses (decision 274)
 HOME_SUFFIXES = (".ts.net", ".local", ".lan", ".home.arpa")
@@ -84,22 +84,22 @@ Outcome = Literal["ok", "invalid", "quota", "error"]
 ErrorCode = Literal["budget", "no_provider", "invalid_reply", "provider_error"]
 
 
-# --- Einstellungen (Datei, ohne Schlüssel) ---
+# --- settings (file, without keys) ---
 
 
 class ProviderSettings(BaseModel):
-    """Ein Anbieter mit einem Modell. Preise in Euro je Million Tokens; 0 heißt kostenlos."""
+    """A provider with a model. Prices in euros per million tokens; 0 means free."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: str = Field(min_length=1, max_length=40)
     base_url: str
     model: str = Field(min_length=1)
-    key_env: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")  # Name der Umgebungsvariable, nie der Schlüssel selbst
+    key_env: str = Field(pattern=r"^[A-Z][A-Z0-9_]*$")  # name of the environment variable, never the key itself
     input_eur_per_million: float = Field(default=0, ge=0)
     output_eur_per_million: float = Field(default=0, ge=0)
-    output: OutputMode = "json_schema"  # wie der Anbieter JSON erzwingt
-    timeout_s: float = Field(default=60, gt=0, le=300)  # Gemini Flash brauchte im Härtetest bis 32 s je Aufruf
+    output: OutputMode = "json_schema"  # how the provider enforces JSON
+    timeout_s: float = Field(default=60, gt=0, le=300)  # Gemini Flash took up to 32 s per call in the stress test
     # decision 274: a streamed call that sends nothing this long hands over (Gemini hung 60 s a turn in play); a local
     # model reading a long prompt may need more. Also the longest pause between two pieces of the stream.
     first_token_s: float = Field(default=20, gt=0, le=300)
@@ -112,7 +112,7 @@ class ProviderSettings(BaseModel):
     @field_validator("base_url")
     @classmethod
     def _https_only(cls, url: str) -> str:
-        """Schlüssel gehen nur verschlüsselt hinaus; unverschlüsselt nur ins eigene Netz (decision 274)."""
+        """Keys go out only encrypted; unencrypted only into the home network (decision 274)."""
         parts = urlsplit(url)
         local = parts.scheme == "http" and bool(parts.hostname) and home_host(parts.hostname)
         if not (parts.scheme == "https" or local) or not parts.hostname or parts.query or parts.fragment:
@@ -129,7 +129,7 @@ class BudgetSettings(BaseModel):
     @model_validator(mode="after")
     def _order(self) -> "BudgetSettings":
         if self.warn_eur > self.stop_eur:
-            raise ValueError("Die Warnung muss vor dem Stopp kommen")
+            raise ValueError("The warning must come before the stop")
         return self
 
 
@@ -164,17 +164,17 @@ class ModelSettings(BaseModel):
 
 
 def load_settings(path: str | Path) -> ModelSettings:
-    """Liest die Einstellungen aus einer TOML-Datei (Vorlage: modelle.example.toml)."""
+    """Reads the settings from a TOML file (template: modelle.example.toml)."""
     with open(path, "rb") as file:
         return ModelSettings.model_validate(tomllib.load(file))
 
 
 def cost_micro_eur(provider: ProviderSettings, input_tokens: int, output_tokens: int) -> int:
-    """Kosten in Millionstel Euro, aufgerundet: Euro je Million Tokens mal Tokens."""
+    """Cost in millionths of a euro, rounded up: euros per million tokens times tokens."""
     return math.ceil(input_tokens * provider.input_eur_per_million + output_tokens * provider.output_eur_per_million)
 
 
-# --- Transport: der einzige Weg ins Netz ---
+# --- transport: the only way to the net ---
 
 
 @dataclass(frozen=True)
@@ -184,7 +184,7 @@ class HttpResponse:
 
 
 class TransportError(Exception):
-    """Zeitüberschreitung oder Netzfehler, ohne Antwort."""
+    """Timeout or network error, no answer."""
 
 
 class Transport(Protocol):
@@ -194,24 +194,24 @@ class Transport(Protocol):
 
 
 class CallLog(Protocol):
-    """Nimmt je Aufruf auf, was geschah (`journal.CallRecorder`). Darf nie einen Schlüssel bekommen."""
+    """Records for every call what happened (`journal.CallRecorder`). Must never get a key."""
 
     def record(self, **call) -> None: ...
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Weiterleitungen werden nicht befolgt: Sonst ginge der Schlüssel im Kopf an eine andere Adresse."""
+    """Redirects are not followed: the key in the header would go to another address."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
 
 class UrllibTransport:
-    """HTTP mit der Standardbibliothek. Folgt keiner Weiterleitung, liest höchstens MAX_RESPONSE_BYTES.
+    """HTTP with the standard library. Follows no redirect, reads at most MAX_RESPONSE_BYTES.
 
-    `timeout` gilt für den ganzen Aufruf, nicht nur je Lesen: OpenRouter schickt beim Warten Leerzeichen, dann griffe
-    die Zeitgrenze von urllib nie (im Härtetest hing ein Aufruf über 15 Minuten). Nach Ablauf der Frist endet der
-    Aufruf beim nächsten Lesen; ein einzelnes Lesen wartet höchstens `timeout`."""
+    `timeout` counts for the whole call, not only per read: OpenRouter sends spaces while waiting, and urllib's
+    limit would never take hold (in the stress test a call hung for over 15 minutes). After the deadline the
+    call ends at the next read; a single read waits `timeout` at most."""
 
     def __init__(self) -> None:
         self._opener = urllib.request.build_opener(_NoRedirect)
@@ -225,7 +225,7 @@ class UrllibTransport:
         deadline = time.monotonic() + timeout
         request = urllib.request.Request(url, data=body, headers=dict(headers), method="POST")
         try:
-            response = self._opener.open(request, timeout=min(timeout, first_byte or timeout))  # Adresse geprüft
+            response = self._opener.open(request, timeout=min(timeout, first_byte or timeout))  # address checked
         except urllib.error.HTTPError as error:
             return error.code, iter([error.read(MAX_RESPONSE_BYTES)])
         except (urllib.error.URLError, TimeoutError, OSError) as error:
@@ -236,7 +236,7 @@ class UrllibTransport:
             with response:
                 while size < MAX_RESPONSE_BYTES:
                     if time.monotonic() > deadline:
-                        raise TransportError("Gesamtzeit überschritten")
+                        raise TransportError("time limit exceeded")
                     try:
                         line = response.readline(65_536)
                     except (TimeoutError, OSError) as error:
@@ -254,7 +254,7 @@ class UrllibTransport:
     def _send(self, request: urllib.request.Request, timeout: float) -> HttpResponse:
         deadline = time.monotonic() + timeout
         try:
-            with self._opener.open(request, timeout=timeout) as response:  # Adresse in ProviderSettings geprüft
+            with self._opener.open(request, timeout=timeout) as response:  # address checked in ProviderSettings
                 return HttpResponse(response.status, _read_until(response, deadline))
         except urllib.error.HTTPError as error:
             return HttpResponse(error.code, error.read(MAX_RESPONSE_BYTES))
@@ -263,12 +263,12 @@ class UrllibTransport:
 
 
 def _read_until(response, deadline: float) -> bytes:
-    """Liest, was ankommt, bis zum Ende, zu MAX_RESPONSE_BYTES oder zur Frist; nach der Frist ein Fehler."""
+    """Reads what comes, up to the end, to MAX_RESPONSE_BYTES or to the deadline; after the deadline an error."""
     chunks: list[bytes] = []
     size = 0
     while size < MAX_RESPONSE_BYTES:
         if time.monotonic() > deadline:
-            raise TimeoutError("Gesamtzeit überschritten")
+            raise TimeoutError("time limit exceeded")
         chunk = response.read1(min(65_536, MAX_RESPONSE_BYTES - size))
         if not chunk:
             break
@@ -281,7 +281,7 @@ def _read_until(response, deadline: float) -> bytes:
 
 
 class Ledger:
-    """Kosten je Aufruf in der Tabelle `model_call`, jeder Eintrag in eigener Transaktion."""
+    """Cost per call in the table `model_call`, every entry in a transaction of its own."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
@@ -317,7 +317,7 @@ class Ledger:
 
 
 class ModelError(RuntimeError):
-    """Kein gültiges Ergebnis. Der Spielstand ist unberührt. Die Meldung enthält nie einen Schlüssel."""
+    """No valid result. The save is untouched. The message never holds a key."""
 
     def __init__(self, code: ErrorCode, message: str) -> None:
         super().__init__(message)
@@ -329,13 +329,13 @@ class Reply[V]:
     value: V
     provider: str
     model: str
-    attempts: int  # Aufrufe beim antwortenden Anbieter, 1 oder 2
-    budget_warning: bool  # Warnschwelle des Monats erreicht
+    attempts: int  # calls to the provider that answered, 1 or 2
+    budget_warning: bool  # the month's warning threshold is reached
 
 
 @dataclass(frozen=True)
 class _Answer:
-    """Eine Antwort des Anbieters, noch ungeprüft. `log` schreibt sie ins Protokoll, sobald das Ergebnis feststeht."""
+    """A provider's answer, not yet checked. `log` writes it to the log as soon as the result is known."""
 
     text: str | None
     input_tokens: int
@@ -343,16 +343,16 @@ class _Answer:
     log: Callable[..., None]
 
 
-# Ein gestörter Anbieter ruht so lange: Er rückt in der Kette nach hinten (Entscheidung 223).
+# A troubled provider rests this long: it moves back in the chain (decision 223).
 REST_S = 300
-# Gerade nicht verfügbar: kein Guthaben, Kontingent erschöpft, Gateway gestört, überlastet. Dazu Zeitüberschreitung.
+# Not available now: no credit, quota used up, gateway trouble, overloaded. A timeout too.
 UNAVAILABLE = (402, 429, 502, 503, 504)
-# ponytail: im Prozess gehalten, nach einem Neustart leer; reicht für einen Server mit einem Spieler.
-RESTING: dict[str, float] = {}  # Anbietername → monotonic-Zeit, bis zu der er ruht
+# ponytail: kept in the process, empty after a restart; enough for a server with one player.
+RESTING: dict[str, float] = {}  # provider name → monotonic time until which it rests
 
 
 class _Unavailable(Exception):
-    """Dieser Anbieter kann gerade nicht (UNAVAILABLE oder keine Antwort). Er ruht, der nächste ist dran."""
+    """This provider cannot now (UNAVAILABLE or no answer). It rests, the next one takes over."""
 
 
 class _Failed(Exception):
@@ -389,16 +389,16 @@ class ModelClient:
     on_text: Callable[[str], None] | None = None  # decision 270: the story as it is written, for the web page
 
     def request(self, messages: list[dict[str, str]], adapter: TypeAdapter[T], *, schema_name: str = "antwort") -> Reply[T]:
-        """Fragt die Anbieter der Reihe nach, bis einer eine gültige Antwort liefert oder alle erschöpft sind.
-        Wer gerade ruht, kommt erst nach den anderen dran, aber nie gar nicht (Entscheidung 223)."""
-        messages = [{**m, "content": german_names(m["content"])} for m in messages]  # decision 339
+        """Asks the providers in turn until one gives a valid answer or all are used up.
+        Whoever rests comes after the others, but never not at all (decision 223)."""
+        messages = [{**m, "content": current_names(m["content"])} for m in messages]  # decision 339
         month = self.now().strftime("%Y-%m")
         usable = [(p, self.environ.get(p.key_env, "")) for p in self.settings.provider]
         usable = [(p, key) for p, key in usable if key]
         if not usable:
             raise ModelError("no_provider", "No provider has a key in the environment.")
         now = self.clock()
-        usable.sort(key=lambda pair: self.resting.get(pair[0].name, 0) > now)  # stabil: die Kette bleibt sonst gleich
+        usable.sort(key=lambda pair: self.resting.get(pair[0].name, 0) > now)  # stable: the chain stays the same otherwise
         failures: list[ModelError] = []
         for provider, key in usable:
             try:
@@ -510,7 +510,7 @@ class ModelClient:
             if reasoning is not None:
                 body["reasoning"] = reasoning
         if "response_format" in body and "openrouter.ai" in provider.base_url:
-            # Nur Unteranbieter, die das Format können; sonst entscheidet der Zufall (Entscheidung 214).
+            # Only sub-providers that can do the format; chance decides otherwise (decision 214).
             body["provider"] = {"require_parameters": True}
         headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
         estimate = sum(len(m.get("content", "")) for m in messages) // CHARS_PER_TOKEN
@@ -518,7 +518,7 @@ class ModelClient:
 
         def log(outcome: Outcome, *, status: int | None = None, error: str | None = None, reply: str | None = None,
                 input_tokens: int = 0, output_tokens: int = 0) -> None:
-            """Ins Protokoll, nie mit Schlüssel: Text wird bereinigt, von Fehlern der Anmeldung bleibt nur der Code."""
+            """To the log, never with a key: text is cleaned, of sign-in errors only the code is left."""
             if self.call_log is None:
                 return
             self.call_log.record(
@@ -565,10 +565,10 @@ class ModelClient:
                 response = self.transport.post(
                     f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), provider.timeout_s
                 )
-        except TransportError as error:  # keine Antwort: der nächste, dieser ruht (Entscheidung 223)
+        except TransportError as error:  # no answer: the next one, this one rests (decision 223)
             failed("error", error=f"keine Antwort ({error})")
             raise _Unavailable() from None
-        if response.status in UNAVAILABLE:  # Entscheidungen 210, 213, 223: der nächste, dieser ruht
+        if response.status in UNAVAILABLE:  # decisions 210, 213, 223: the next one, this one rests
             failed("quota" if response.status == 429 else "error", status=response.status, error=_error_body(response))
             raise _Unavailable()
         if response.status in (400, 404) and "reasoning" in body:
@@ -592,7 +592,7 @@ class ModelClient:
             input_tokens = int(usage.get("prompt_tokens", estimate))
             output_tokens = int(usage.get("completion_tokens", len(text or "") // CHARS_PER_TOKEN))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            # Kein Chat-Format: wie eine ungültige Antwort, ohne Token-Zahlen; gezählt wird die Schätzung.
+            # Not in chat format: like an invalid answer, without token counts; the estimate counts.
             return _Answer(None, estimate, 0, partial(log, status=200, reply=raw[:MAX_LOGGED_RAW], input_tokens=estimate))
         text = text if isinstance(text, str) else None
         input_tokens, output_tokens = max(input_tokens, 0), max(output_tokens, 0)
@@ -698,21 +698,21 @@ def read_stream(lines, on_text: Callable[[str], None], plain: bool = False) -> t
     return "".join(content), usage
 
 
-# --- Ping: Ist der Anbieter erreichbar, gilt der Schlüssel, antwortet das Modell? (Entscheidungen 212 und 213) ---
+# --- ping: is the provider there, does the key count, does the model answer? (decisions 212 and 213) ---
 
 PING_TIMEOUT_S = 10  # Modellliste
-PING_CALL_TIMEOUT_S = 20  # Mini-Aufruf: ein überlastetes Modell braucht länger, die Seite soll nicht ewig warten
+PING_CALL_TIMEOUT_S = 20  # a tiny call: an overloaded model takes longer, the page should not wait forever
 PING_MESSAGES = [{"role": "user", "content": "Reply only with: OK"}]
 PING_MAX_TOKENS = 5
 
 
-USD_EUR = 0.92  # ponytail: fester Kurs für OpenRouter-Preise; aus einer Kursquelle, wenn er spürbar abweicht
-OPENROUTER_FEE = 1.055  # Gebühr beim Aufladen (Entscheidung 214)
+USD_EUR = 0.92  # ponytail: a fixed rate for OpenRouter's prices; from a source of rates, should it be far off
+OPENROUTER_FEE = 1.055  # fee when topping up (decision 214)
 
 
 @dataclass(frozen=True)
 class ModelOption:
-    """Ein Modell aus der Liste des Anbieters (Entscheidung 236). Preise in Euro je Million Tokens; None: unbekannt."""
+    """A model from the provider's list (decision 236). Prices in euros per million tokens; None: unknown."""
 
     model: str
     input_eur_per_million: float | None = None
@@ -720,8 +720,8 @@ class ModelOption:
 
 
 def list_models(provider: ProviderSettings, environ: Mapping[str, str], transport: Transport | None = None) -> list[ModelOption]:
-    """Die Chat-Modelle des Anbieters (`GET …/models`, kostenlos). Bei OpenRouter nur, was `response_format` kann (wie
-    `require_parameters` im Spiel), mit Preisen samt Gebühr; bei Mistral nur Chat-Modelle. Fehler: leere Liste."""
+    """The provider's chat models (`GET …/models`, free). At OpenRouter only what can do `response_format` (like
+    `require_parameters` in play), with prices including the fee; at Mistral only chat models. Error: empty list."""
     key = environ.get(provider.key_env, "")
     if not key:
         return []
@@ -745,15 +745,15 @@ def list_models(provider: ProviderSettings, environ: Mapping[str, str], transpor
         except (KeyError, TypeError, ValueError):
             costs = [None, None]
         if any(c is not None and c < 0 for c in costs):
-            continue  # OpenRouter markiert so Modelle mit wechselndem Preis
+            continue  # OpenRouter marks models with a changing price like this
         options[model] = ModelOption(model, *costs)
     return sorted(options.values(), key=lambda o: o.model)
 
 
 @dataclass(frozen=True)
 class PingResult:
-    ok: bool  # erreichbar, Schlüssel gilt, Modell antwortet
-    text: str  # für die Seite, ohne Antworttext des Anbieters
+    ok: bool  # reachable, the key counts, the model answers
+    text: str  # for the page, without the provider's answer text
     status: int | None
     duration_ms: int
 
@@ -769,9 +769,9 @@ def ping(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
     resting: dict[str, float] = RESTING,
 ) -> PingResult:
-    """Erst die Modellliste (`GET …/models`, kostenlos): erreichbar, Schlüssel gilt, Modell bekannt. Dann ein winziger
-    echter Aufruf: Nur er zeigt fehlendes Guthaben (402), ein erschöpftes Kontingent oder Überlastung. Er zählt wie
-    jeder Aufruf ins Budget und unterbleibt, wenn der Stopp erreicht ist."""
+    """First the list of models (`GET …/models`, free): reachable, key valid, model known. Then a tiny
+    real call: only it shows missing credit (402), a used-up quota or overload. It counts against the budget like
+    every call and is left out once the stop is reached."""
     key = environ.get(provider.key_env, "")
     if not key:
         return PingResult(False, "no key", None, 0)
@@ -799,12 +799,12 @@ def ping(
     def done(ok: bool, text: str, status: int | None) -> PingResult:
         return PingResult(ok, _redact(text, key), status, round((time.monotonic() - started) * 1000))
 
-    # 1. Modellliste
+    # 1. list of models
     try:
         response = transport.get(f"{provider.base_url}/models", {"Authorization": f"Bearer {key}"}, PING_TIMEOUT_S)
     except TransportError as problem:
         text = f"not reachable ({problem})"
-        log("ping", started, False, None, text, f"keine Antwort ({problem})")
+        log("ping", started, False, None, text, f"no answer ({problem})")
         return done(False, text, None)
     listed, text = _list_text(provider, response)
     log("ping", started, listed is not False, response.status, text, None if response.status == 200 else _error_body(response))
@@ -825,7 +825,7 @@ def ping(
         answer = transport.post(f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), PING_CALL_TIMEOUT_S)
     except TransportError as problem:
         text = f"the model does not answer within {PING_CALL_TIMEOUT_S} s ({problem}), probably overloaded"
-        log("ping-aufruf", began, False, None, text, f"keine Antwort ({problem})", messages=messages)
+        log("ping-aufruf", began, False, None, text, f"no answer ({problem})", messages=messages)
         if ledger is not None:
             ledger.record(month=month, provider=provider, input_tokens=0, output_tokens=0, outcome="error")
         return done(False, text, None)
@@ -836,12 +836,12 @@ def ping(
         outcome: Outcome = "ok" if ok else ("quota" if answer.status == 429 else "error")
         ledger.record(month=month, provider=provider, outcome=outcome, **({"input_tokens": 0, "output_tokens": 0} | tokens))
     if ok:
-        resting.pop(provider.name, None)  # grünes „Prüfen“: der Anbieter ist sofort wieder vorn
+        resting.pop(provider.name, None)  # a green check: the provider is in front again at once
     return done(ok, text, answer.status)
 
 
 def _list_text(provider: ProviderSettings, response: HttpResponse) -> tuple[bool | None, str]:
-    """Was die Modellliste sagt. False: hier schon gescheitert; None: nicht lesbar, der Aufruf entscheidet."""
+    """What the list of models says. False: failed here already; None: unreadable, the call decides."""
     if response.status in (401, 403):
         return False, f"key invalid or without rights (error {response.status})"
     if response.status == 429:
@@ -851,7 +851,7 @@ def _list_text(provider: ProviderSettings, response: HttpResponse) -> tuple[bool
     if response.status != 200:
         return False, f"error {response.status}"
     try:
-        # Mistral führt Kurznamen wie `mistral-medium-latest` als `aliases` neben der ID (Entscheidung 232)
+        # Mistral lists short names like `mistral-medium-latest` as `aliases` beside the ID (decision 232)
         names = {str(n) for m in json.loads(response.body)["data"] for n in [m["id"], *(m.get("aliases") or ())]}
     except (ValueError, KeyError, TypeError):
         return None, "reachable, key valid"
@@ -861,7 +861,7 @@ def _list_text(provider: ProviderSettings, response: HttpResponse) -> tuple[bool
 
 
 def _call_text(provider: ProviderSettings, response: HttpResponse) -> tuple[bool, str, dict[str, int]]:
-    """Was der Mini-Aufruf sagt, mit Tokens fürs Budget."""
+    """What the tiny call says, with tokens for the budget."""
     start = "reachable, key valid, but "
     if response.status == 402:
         return False, start + "no credit (error 402). For Gemini: use a key from a project without billing.", {}
@@ -886,12 +886,12 @@ _DROPPED_KEYS = {"$defs", "discriminator", "title", "default"}
 
 
 def provider_schema(schema: dict) -> dict:
-    """Das Schema in der Teilmenge, die alle Anbieter verstehen (Härtetest 2c): Verweise eingesetzt, `anyOf` statt
-    `oneOf`, `enum` statt `const`, ohne Titel und Standardwerte, und jedes Feld Pflicht.
+    """The schema in the subset all providers understand (stress test 2c): references filled in, `anyOf` instead of
+    `oneOf`, `enum` instead of `const`, no titles and defaults, and every field required.
 
-    Gemini wirft Unbekanntes sonst weg und liefert in Aufruf A nur {"action": {"type": "…"}}; bei DeepSeek drückte
-    das Erzwingen die Antwort in den einfachsten Zweig. Pflicht heißt auch `type` mit Standardwert, damit der Anbieter
-    die Aktion nennt; ein freies Feld bleibt über `null` im `anyOf` frei. Geprüft wird danach wie immer mit Pydantic.
+    Gemini throws the unknown away otherwise and gives only {"action": {"type": "…"}} in call A; with DeepSeek
+    the enforcing pushed the answer into the simplest branch. Required also means `type` with a default, so that the provider
+    names the action; an optional field stays optional through `null` in the `anyOf`. Pydantic checks it afterwards as always.
     """
     defs = schema.get("$defs", {})
 
@@ -903,7 +903,7 @@ def provider_schema(schema: dict) -> dict:
         if "$ref" in node:
             name = node["$ref"].rsplit("/", 1)[-1]
             if name in seen or name not in defs:
-                raise ValueError(f"Schema mit Kreis oder unbekanntem Verweis: {name}")
+                raise ValueError(f"Schema with a circle or an unknown reference: {name}")
             return walk(defs[name], seen + (name,))
         flat: dict = {}
         for key, value in node.items():
@@ -944,7 +944,7 @@ def without_limits(node: object, names: bool = False) -> object:
 
 
 def _strip_fences(text: str) -> str:
-    """Kleine Modelle setzen JSON gern in ```json … ```; der Inhalt zählt."""
+    """Small models like to put JSON in ```json … ```; the content counts."""
     match = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, flags=re.DOTALL)
     return match.group(1) if match else text
 
@@ -1090,7 +1090,7 @@ def _problems(error: ValidationError) -> str:
 
 
 def _correction(error: ValidationError) -> str:
-    """Der Hinweis für den einen Wiederholungsversuch: was am JSON nicht passte, ohne die Eingabe zu wiederholen."""
+    """The hint for the one retry: what did not fit in the JSON, without repeating the input."""
     # decision 294: in English like every instruction (the game is English, decision 292)
     hint = ""
     if any(e["loc"] == ("text",) for e in error.errors()):  # measured: "text": [[null]] twice in a row (decision 319)
@@ -1100,8 +1100,8 @@ def _correction(error: ValidationError) -> str:
 
 
 def _error_body(response: HttpResponse) -> str | None:
-    """Der Anfang einer Fehlerantwort fürs Protokoll. Bei Fehlern der Anmeldung (401, 403) nichts: Dort wiederholen
-    Anbieter gern Teile des Schlüssels."""
+    """The start of an error answer for the log. Nothing for sign-in errors (401, 403): providers like to
+    repeat parts of the key there."""
     if response.status in (401, 403):
         return None
     return response.body[:MAX_LOGGED_ERROR].decode("utf-8", errors="replace") or None

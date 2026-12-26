@@ -11,7 +11,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter,
 from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from valar import rules
-from valar.setting import german_names
+from valar.setting import current_names
 from valar.wiki import slug
 
 _STRICT = ConfigDict(extra="forbid", frozen=True)
@@ -71,6 +71,24 @@ def _hours(value):
 
 
 Hours = Annotated[int, BeforeValidator(_hours)]
+_WALK_UNITS = (("week", 7 * 8 * 60), ("day", 8 * 60), ("min", 1), ("hour", 60))  # a day's walk is eight hours
+
+
+def _walk(value):
+    """A distance as people say it, in minutes on foot (decision 361): "two hours", "half a day", "3 days' walk"."""
+    if value is None or isinstance(value, (int, float)):
+        return None if not value or value < 0 else max(1, round(value * 60))  # a bare number: hours
+    said = str(value).strip().casefold().replace("-", " ")
+    if said in PLACEHOLDERS or said in ("0", "here"):
+        return None
+    unit = next((minutes for word, minutes in _WALK_UNITS if word in said), 60)
+    count = re.search(r"\d+(?:\.\d+)?", said)
+    many = float(count[0]) if count else 0.5 if re.match(r"(?:about |some |roughly )?(?:a )?half\b", said) else next(
+        (n for word, n in NUMBERS.items() if re.search(rf"\b{word}\b", said)), 1)
+    return max(1, round((many + (0.5 if "and a half" in said else 0)) * unit))
+
+
+Walk = Annotated[int | None, BeforeValidator(_walk), WithJsonSchema({"anyOf": [{"type": "string"}, {"type": "null"}]})]
 MIN_TEXT = 20
 # measured (decision 254): DeepSeek once narrated a whole turn and a roll reason in Chinese. The games are written in
 # Latin script, so a reply with CJK characters is invalid and the client asks again.
@@ -104,6 +122,9 @@ class MoveTo(BaseModel):
     # lies off (None: where the character is)
     new_place: str | None = Field(default=None, max_length=200)
     near: str | None = Field(default=None, max_length=80)
+    # decision 361: a place of its own out in the world: how far on foot from `near`, and which way
+    away: Walk = None
+    direction: str | None = Field(default=None, max_length=40)
 
 
 class Joins(BaseModel):
@@ -287,6 +308,29 @@ class LoreChange(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+class NewPlaceChange(BaseModel):
+    """A place of its own out in the world that somebody names or the character finds (decision 361)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["new_place"] = "new_place"
+    name: str = Field(min_length=1, max_length=80)
+    text: Annotated[str, _cut(200)] = Field(min_length=1, max_length=200)
+    near: str | None = Field(default=None, max_length=80)
+    away: Walk = None
+    direction: str | None = Field(default=None, max_length=40)
+
+
+class StoryChange(BaseModel):
+    """A storyline of the game master's own, begun or moved on (decision 361)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["story"] = "story"
+    title: Annotated[str, _cut(80)] = Field(min_length=1, max_length=80)
+    now: Annotated[str, _cut(400)] = Field(min_length=1, max_length=400)
+    place: str | None = Field(default=None, max_length=80)
+    over: bool = False
+
+
 class BorrowChange(BaseModel):
     """The character borrows money from a person here (decision 297)."""
 
@@ -353,6 +397,7 @@ class DeedChange(BaseModel):
 
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
+          | NewPlaceChange | StoryChange
           | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
         MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange, Buy,
@@ -548,8 +593,8 @@ def match(given: str | None, names: dict[str, str]) -> str | None:
     within = [key for key, name in names.items() if len(said) > 1 and said <= set(slug(name).split("-"))]
     if len(within) == 1:
         return within[0]
-    if (german := german_names(given)) != given:  # an older name in a reply (339)
-        return match(german, names)
+    if (now := current_names(given)) != given:  # an older name in a reply (339)
+        return match(now, names)
     slugs = {slug(name): key for key, name in names.items()}
     close = difflib.get_close_matches(wanted, list(slugs), n=2, cutoff=0.8)
     if len(close) == 1 or (len(close) == 2 and difflib.SequenceMatcher(None, wanted, close[0]).ratio()

@@ -8,6 +8,7 @@ valar:
   wealth: 3
   ruled_by: fuersten
   aliases: [Burg Dornwacht, the count's castle]
+  landscapes: [farmland, high-moor]
 ---
 An old castle on a hill south of Sturmhagen, the seat of Count Albrecht von Dornhagen. New mercenaries stand at an old
 gate; the chapel is being rebuilt with church money; the count's creditors write every week.

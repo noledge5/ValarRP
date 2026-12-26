@@ -1,11 +1,11 @@
-"""Resolver: lesen den Zustand und geben Effekte zurück. Sie schreiben nie."""
+"""Resolvers: they read the state and return effects. They never write."""
 
 import json
 import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import hearing, places, rules, schedule
+from valar import climate, hearing, places, rules, schedule
 from valar.content import CastMember, Content, ThreadDef, edges_text
 
 def own_key(player_id: str) -> str:
@@ -23,6 +23,9 @@ from valar.models import (
     AddCondition,
     AddDeed,
     AddLore,
+    AddWay,
+    KeepStory,
+    SetStory,
     SetNpcState,
     AddPlace,
     KeepLore,
@@ -140,7 +143,7 @@ class Accepted:
 
 @dataclass(frozen=True)
 class AwaitingRoll:
-    """Der Versuch ist angenommen und hat eine offene Probe eröffnet. Die Handlung ist angehalten."""
+    """The attempt is accepted and has opened an open roll. The action is on hold."""
 
     effects: list[Effect]
 
@@ -163,9 +166,9 @@ def resolve(
     content: Content,
     wiki: Wiki | None = None,
 ) -> Resolution:
-    """`wiki` fehlt nur, wo das Welt-Wiki gilt; es wird erst geladen, wenn eine Aktion es braucht.
+    """`wiki` is missing only where the world wiki counts; it is loaded only when an action needs it.
 
-    Vergeht Zeit über Mitternacht, hängt der Code jeden Tageswechsel an (Entscheidungen 57 und 101).
+    If time passes midnight, the code adds every change of day (decisions 57 and 101).
     """
     resolution = _resolve(conn, campaign_id, player_id, action, content, wiki)
     if isinstance(resolution, Accepted):
@@ -632,8 +635,8 @@ def _resolve(
             return Accepted([AdvanceTime(minutes=action.minutes)])
         case ReceiveGift():
             return _resolve_receive_gift(conn, campaign_id, player_id, action, wiki)
-        case EarnWage():  # decision 355
-            return Accepted([AddMoney(pennies=action.pennies)])
+        case EarnWage():  # decision 360
+            return _resolve_earn(conn, campaign_id, player_id, action, content, wiki)
         case PickUp():  # decision 348
             ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=1), 1, "picked up", wiki)
             return Accepted(list(ware[1])) if ware else Rejected("nothing_to_give", f"{action.item} is no trifle.")
@@ -647,6 +650,8 @@ def _resolve(
             return _resolve_open_place(conn, campaign_id, player_id, action, content)
         case KeepLore():  # decision 289
             return _resolve_keep_lore(conn, campaign_id, player_id, action)
+        case KeepStory():  # decision 361
+            return _resolve_keep_story(conn, campaign_id, player_id, action, content)
         case NoteCondition():  # decision 294
             return _resolve_note_condition(conn, campaign_id, player_id, action)
         case NoteState():
@@ -722,6 +727,9 @@ def _game_minutes(conn: sqlite3.Connection, campaign_id: str) -> int:
     ).fetchone()["game_minutes"]
 
 
+MARCH, CAMP = 10 * 60, 14 * 60  # minutes: a day on the road, and the evening and night after it (361)
+
+
 def _resolve_move(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Move, content: Content, *, unseen: bool = False
 ) -> Resolution:
@@ -740,10 +748,13 @@ def _resolve_move(
         minutes = content.path_minutes(player["location_id"], action.destination_id)
     if minutes is None:
         return Rejected("not_connected", "No way leads straight there from here.")
-    # Das Wetter des Aufbruchstags verlängert die Reise (Entscheidung 101).
-    minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content))
+    # The weather of the day of departure lengthens the journey (decision 101).
+    if content.away(action.destination_id) or content.away(player["location_id"]) or not content.grounds:  # not from hall to hall
+        minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content, player["location_id"]))
+    camps, last_leg = divmod(minutes - 1, MARCH)  # decision 361: a long way has nights in it
+    minutes += camps * CAMP
 
-    # Die Ankunft beginnt eine neue Szene (Entscheidung 53).
+    # Arriving begins a new scene (decision 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
     guarded = _guarded_move(conn, campaign_id, player_id, action.destination_id, minutes, arrived_at, content,
                             unseen=unseen)
@@ -765,6 +776,7 @@ def _resolve_move(
         [
             *([PayMoney(pennies=fare)] if fare else []),
             AdvanceTime(minutes=minutes),
+            *([Rest(debt=0, awake_since=arrived_at - last_leg - 1)] if camps else []),
             EnterLocation(location_id=action.destination_id, arrived_at=arrived_at),
             *(MoveNpc(npc_id=row["npc_id"], location_id=action.destination_id) for row in companions),
         ]
@@ -1009,10 +1021,10 @@ def _stake(
     against: str | None,
     wiki: Wiki | None,
 ) -> tuple[Stake, ...]:
-    """Der Einsatz einer Probe nach den Weltgesetzen Quelle und Maßstab (Entscheidungen 196 und 231). Das Modell schlägt
-    frei vor; der Code kürzt auf das Glaubhafte, statt abzulehnen: höchstens, was der NPC hier im Beutel hat, und
-    höchstens die Obergrenze der Stufe, ohne Zahl des Modells genau so viel. Ein Fehlschlag kostet die Hälfte, wenn das
-    Modell einen Verlust nennt. Eine unbekannte Quelle oder ein leerer Beutel lässt nur den Gewinn wegfallen."""
+    """The stake of a roll by the world laws source and scale (decisions 196 and 231). The model proposes
+    freely; the code trims to what is credible instead of rejecting: at most what the NPC here has in their purse, and
+    at most the tier's upper limit, exactly that without a number from the model. A failure costs half if the
+    model names a loss. An unknown source or an empty purse drops only the win."""
     cap = rules.STAKE_CAP[difficulty]
     stakes: list[Stake] = []
     value, giver = 0, None
@@ -1060,8 +1072,8 @@ def _stake(
 def _ware(
     conn: sqlite3.Connection, campaign_id: str, gain: Gain, most: int, reason: str, wiki: Wiki | None
 ) -> tuple[int, tuple[Effect, ...]] | None:
-    """Eine Ware als Gewinn: eine bekannte Ware mit ihrem Wert aus dem Wiki (zu wertvoll: fällt weg), sonst eine neue
-    Kampagnen-Seite, deren Wert der Code auf `most` begrenzt. Der Wert gilt dann, auch beim Handel."""
+    """A ware as a win: a known ware with its value from the wiki (too valuable: dropped), else a new
+    campaign page whose value the code limits to `most`. That value counts from then on, in trade too."""
     world = campaign_wiki(conn, campaign_id, wiki or default_wiki())
     page_id = slug(gain.item) or "ware"
     page = world.pages.get(page_id)
@@ -1080,7 +1092,7 @@ def _ware(
 
 
 def _check_player(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> sqlite3.Row | None:
-    """Was eine Probe über die Spielfigur braucht: Ort, Ankunft, Hunger, Schlaf. Attribute: player_bonus."""
+    """What a roll needs to know of the character: place, arrival, hunger, sleep. Attributes: player_bonus."""
     return conn.execute(
         "SELECT player_id, location_id, arrived_at, hunger, fatigue_debt, awake_since, charge, charge_at, burn FROM player"
         " WHERE campaign_id = ? AND player_id = ?",
@@ -1096,7 +1108,7 @@ def body_conditions(conn: sqlite3.Connection, campaign_id: str, player_id: str, 
 
 
 def player_bonus(conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row, skill_id: str) -> int:
-    """Bonus der Spielfigur in einem Skill (MECH-01 ohne Wurf), mit Skillwert 0 ohne eigene Zeile."""
+    """The character's bonus in a skill (MECH-01 without a roll), with skill value 0 without a row of its own."""
     row = conn.execute(
         "SELECT value FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
         (campaign_id, player["player_id"], skill_id),
@@ -1120,18 +1132,18 @@ def _open_roll(
     extra_bonus: int = 0,
     cast: Cast | None = None,
 ) -> OpenRoll:
-    """Die offene Probe mit allem, was der Spieler vorher sieht (Entscheidung 44).
+    """The open roll with everything the player sees before (decision 44).
 
-    Bei der Vergleichsprobe ist das Gesamt des NPCs der SG; Stufe und Ticks folgen daraus (Entscheidung 63).
+    In a contest the NPC's total is the DC; tier and ticks follow from it (decision 63).
     """
     now = _game_minutes(conn, campaign_id)
-    # Hunger, Erschöpfung und Wetter sind im Bonus beim Öffnen schon eingerechnet (Entscheidung 101).
+    # Hunger, exhaustion and weather are in the bonus when it opens (decision 101).
     stage = rules.exhaustion(player["fatigue_debt"], player["awake_since"], now)
-    malus = rules.check_malus(skill_id, player["hunger"], stage, _weather_today(conn, campaign_id, content))
+    malus = rules.check_malus(skill_id, player["hunger"], stage, _weather_today(conn, campaign_id, content, player["location_id"]))
     malus -= player["burn"]  # storm-burn weighs on every check until the next sleep (decision 255)
     malus -= rules.body_malus(body_conditions(conn, campaign_id, player["player_id"], now))  # decision 294
     bonus = player_bonus(conn, campaign_id, player, skill_id) + malus + extra_bonus
-    # Es zählt die Szene beim Öffnen (Entscheidung 58).
+    # The scene when it opened counts (decision 58).
     scene = rules.scene_start(player["arrived_at"], now, content.start_minute_of_day)
     ticked = conn.execute(
         "SELECT ticked_scene FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
@@ -1159,19 +1171,19 @@ def _open_roll(
     )
 
 
-# --- Untersuchen und Sammeln (Entscheidungen 64 und 92) ---
+# --- examining and gathering (decisions 64 and 92) ---
 
 
 @dataclass(frozen=True)
 class StageView:
-    """Eine Wissensstufe aus Sicht der Spielfigur."""
+    """A level of knowledge from the character's view."""
 
     skill_id: str
     difficulty: DifficultyId
     dc: int
     text: str
-    learned: bool  # durch Untersuchen gelernt, dauerhaft
-    passive: bool  # ohne Wurf sichtbar: 10 + Bonus erreicht den SG
+    learned: bool  # learned by examining, for good
+    passive: bool  # visible without a roll: 10 + bonus reaches the DC
 
     @property
     def known(self) -> bool:
@@ -1179,7 +1191,7 @@ class StageView:
 
 
 def stages_for(conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row, page: Page) -> list[StageView]:
-    """Alle Wissensstufen einer Seite, nach SG, bei Gleichstand in der Reihenfolge der Seite."""
+    """All levels of a page, by DC, in the page's order when equal."""
     learned = {
         (row["skill_id"], row["difficulty"])
         for row in conn.execute(
@@ -1206,7 +1218,7 @@ def stages_for(conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row, 
 
 
 def pages_here(wiki: Wiki, content: Content, location_id: str) -> dict[str, Page]:
-    """Alle Seiten, die zum Ort gehören: Ort, Regionen, Landschaften und was dort vorkommt."""
+    """All pages that belong to the place: place, regions, landscapes and what occurs there."""
     if location_id not in content.locations:
         return {}
     around = wiki.surroundings(content, location_id)
@@ -1244,8 +1256,8 @@ def _resolve_examine(
     unknown = [stage for stage in stages if not stage.known]
     if not unknown:
         return Rejected("nothing_to_learn", "There is nothing new to learn here.")
-    # Probe im Skill der nächsten unbekannten Stufe. Ein Erfolg kann alle noch nicht gelernten Stufen
-    # dieses Skills öffnen, bis zur Höhe des Gesamts (Entscheidung 64).
+    # Roll in the skill of the next unknown level. A success can open all levels of this skill not yet
+    # learned, up to the height of the total (decision 64).
     target = unknown[0]
     consequences = tuple(
         LearnKnowledge(page_id=page.page_id, skill_id=s.skill_id, difficulty=s.difficulty, dc=s.dc)
@@ -1293,14 +1305,14 @@ def _resolve_gather(
         return Rejected("not_here", "That is not here.")
 
     difficulty, most = rules.GATHER[frequency]
-    # Erzählte Knappheit macht nur schwerer oder unmöglich (Entscheidung 123).
+    # Told scarcity makes it only harder or impossible (decision 123).
     place = wiki.surroundings(content, player["location_id"]).location
     level = _scarcity(conn, campaign_id, place.page_id if place else None, page.page_id)
     if level == "gone":
         return Rejected("scarce", "There is none of it to be found here right now.")
     if level == "scarce":
         difficulty = rules.harder(difficulty)
-    # Die Menge würfelt der Code schon beim Öffnen; sie steht in der offenen Probe und im Spielzug.
+    # The code rolls the quantity when it opens; it stands in the open roll and in the turn.
     campaign = conn.execute(
         "SELECT seed, revision FROM campaign WHERE campaign_id = ?", (campaign_id,)
     ).fetchone()
@@ -1339,7 +1351,7 @@ def _resolve_meet_npc(
     template_page = wiki.pages.get(action.template_id)
     if template_page is None or template_page.game.template is None:
         return Rejected("unknown_template", "There is no such NPC template.")
-    # Wichtige Figuren schreibt der Autor (Entscheidung 11): kein NPC mit ihrem Namen.
+    # The author writes important people (decision 11): no NPC with their name.
     wanted = slug(action.name)
     if any(p.type == "Person" and wanted in (p.page_id, slug(p.title)) for p in wiki.pages.values()):
         return Rejected("important_figure", "Only the author creates this figure.")
@@ -1357,7 +1369,7 @@ def _resolve_meet_npc(
         number += 1
         npc_id = f"{base}-{number}"
 
-    # Werte würfelt der Code in den Spannen der Vorlage; sie stehen im Spielzug (Entscheidung 62).
+    # The code rolls values within the template's ranges; they stand in the turn (decision 62).
     template = template_page.game.template
     campaign = conn.execute("SELECT seed, revision FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()
     rng = rules.turn_rng(campaign["seed"], campaign["revision"])
@@ -1385,7 +1397,7 @@ def _resolve_meet_npc(
                 circle=circle,
                 edges=edges_text(action.gender, action.temperament, action.lines, action.pull),
             ),
-            # Wer nur in der Erzählung auftritt (introduce_npc), kostet keine eigene Zeit.
+            # Whoever appears only in the narration (introduce_npc) costs no time of their own.
             *([AdvanceTime(minutes=content.action_minutes["talk"])] if action.type == "meet_npc" else []),
         ]
     )
@@ -1427,7 +1439,7 @@ def _resolve_contest(
     if npc["location_id"] != player["location_id"]:
         return Rejected("not_here", "This NPC is not here.")
 
-    # Der NPC würfelt beim Öffnen mit dem Zufall des Codes; nur die Summe zählt (Entscheidung 63).
+    # The NPC rolls when it opens, with the code's randomness; only the sum counts (decision 63).
     skill = conn.execute(
         "SELECT value FROM npc_skill WHERE campaign_id = ? AND npc_id = ? AND skill_id = ?",
         (campaign_id, action.npc_id, against),
@@ -1451,7 +1463,7 @@ def _resolve_contest(
                 minutes=rules.ATTEMPT_MINUTES[action.duration],
                 on_success=_stake(conn, campaign_id, player, action, difficulty, action.npc_id, wiki),
                 npc_roll=npc_roll,
-                # Haltung des NPCs zur Figur, -2 bis 2 (Entscheidung 197): Wohlwollen erleichtert, Feindschaft erschwert
+                # the NPC's attitude to the character, -2 to 2 (decision 197): goodwill makes it easier, enmity harder
                 extra_bonus=attitude(conn, campaign_id, action.npc_id, player_id),
             )
         ]
@@ -1461,19 +1473,19 @@ def _resolve_contest(
 # --- Tageswechsel, Schlaf, Knappheit (Schritt 1h) ---
 
 
-def _weather_today(conn: sqlite3.Connection, campaign_id: str, content: Content) -> rules.Weather:
+def _weather_today(conn: sqlite3.Connection, campaign_id: str, content: Content, location_id: str) -> rules.Weather:
     row = conn.execute("SELECT seed, game_minutes FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()
     day, _ = rules.clock(row["game_minutes"], content.start_minute_of_day)
-    return rules.weather_of_day(row["seed"], day)
+    return climate.weather(content, default_wiki(), location_id, row["seed"], day)  # decision 362
 
 
 def _day_changes(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, effects: list[Effect]
 ) -> list[DayChange]:
-    """Ein Tageswechsel je Mitternacht, die die Zeit dieses Zugs überschreitet, für alle Figuren der Kampagne.
+    """One change of day per midnight that this turn's time passes, for all characters of the campaign.
 
-    Je Mitternacht genau einmal: eine Ration essen, sonst Hunger; dazu das Wetter des neuen Tags.
-    Rationen, die der Zug der handelnden Figur gibt oder nimmt, zählen schon mit.
+    Exactly once per midnight: eat a ration, else hunger; and the new day's weather.
+    Rations the acting character's turn gives or takes count already.
     """
     minutes = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
     if not minutes:
@@ -1483,6 +1495,8 @@ def _day_changes(
     last, _ = rules.clock(campaign["game_minutes"] + minutes, content.start_minute_of_day)
     if last == first:
         return []
+    where = next((e.location_id for e in reversed(effects) if isinstance(e, EnterLocation)), None) or conn.execute(
+        "SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()[0]
 
     rows = conn.execute(
         "SELECT p.player_id, p.hunger, p.family, COALESCE(i.quantity, 0) AS rations FROM player p"
@@ -1514,6 +1528,7 @@ def _day_changes(
         purses = {m.npc_id: m.money_pennies for m in content.cast if m.money_pennies} \
             if content.weekdays and schedule.weekday(content, day) == 1 else {}
         roll = rules.weather_roll(campaign["seed"], day)
+        weather = climate.weather(content, default_wiki(), where, campaign["seed"], day)  # decision 362
         # the other students win and lose points too, so the Cup lives (decision 256)
         drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
         points = {key: drift.randint(0, 12) for key in content.circles}
@@ -1526,7 +1541,7 @@ def _day_changes(
             cup_year = year - 1
             cup_winner = next((key for key, c in content.circles.items() if c.name == standings[0][0]), None) \
                 if standings and standings[0][1] > 0 else None
-        days.append(DayChange(day=day, weather_roll=roll, weather=rules.weather(roll).name, players=tuple(players), purses=purses,
+        days.append(DayChange(day=day, weather_roll=roll, weather=weather.name, players=tuple(players), purses=purses,
                               points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner))
     return days
 
@@ -1578,7 +1593,7 @@ def _resolve_sleep(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
 
 
 def _scarcity(conn: sqlite3.Connection, campaign_id: str, location_page: str | None, page_id: str) -> str | None:
-    """Die stärkste erzählte Knappheit, die gerade gilt: "gone", "scarce" oder None."""
+    """The strongest told scarcity that counts now: "gone", "scarce" or None."""
     if location_page is None:
         return None
     rows = conn.execute(
@@ -1631,7 +1646,7 @@ def _resolve_record_fact(
         ).fetchone()
         if known is None:
             return Rejected("unknown_npc", "There is no such NPC.")
-    # Nur weicher Zustand, keine Zeit: Notieren ist Buchführung, keine Handlung.
+    # Only soft state, no time: noting is bookkeeping, no act.
     return Accepted(
         [AddFact(kind=action.kind, text=action.text, subject=action.subject, source_npc_id=action.source_npc_id)]
     )
@@ -1817,6 +1832,36 @@ def _resolve_receive_gift(
     return Accepted([*effects, TakeFromNpc(npc_id=action.npc_id, pennies=value)])
 
 
+FULL_DAY = 5 * 60  # minutes of work that count as a day's
+
+
+def _resolve_earn(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: EarnWage, content: Content,
+                  wiki: Wiki | None) -> Resolution:
+    """What work or a sale brings (decision 360): the game master's sum, kept to what the payer has. Someone without a
+    name has no purse in the game: there only gross nonsense is caught, by the two bounds of the price list, and for a
+    thing sold by twice its known value."""
+    pennies = action.pennies
+    if action.npc_id is not None:
+        npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
+        if isinstance(npc, Rejected):
+            return npc
+        pennies = min(pennies, npc["money_pennies"])
+    elif action.sold is not None:
+        page = campaign_wiki(conn, campaign_id, wiki or default_wiki()).pages.get(action.sold)
+        value = page.game.item.value_pennies if page is not None and page.game.item is not None else None
+        pennies = min(pennies, 2 * value * action.quantity if value else rules.GIFT_CAP)
+    else:
+        bounds = {price.bound: price.pennies for price in content.prices if price.bound}
+        if "hour_most" in bounds:
+            pennies = min(pennies, max(1, bounds["hour_most"] * action.minutes // 60))
+        if action.minutes >= FULL_DAY:
+            pennies = max(pennies, bounds.get("day_least", 0))
+    if pennies <= 0:
+        return Rejected("nothing_to_give", "Nothing is paid.")
+    return Accepted([AddMoney(pennies=pennies), *(
+        [TakeFromNpc(npc_id=action.npc_id, pennies=pennies)] if action.npc_id is not None else [])])
+
+
 def _resolve_buy(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: BuyItem, wiki: Wiki | None) -> Resolution:
     """Money for a thing (decision 335). A known ware costs at least its value, so nothing is bought to be sold dearer."""
     if action.npc_id is not None:
@@ -1858,7 +1903,7 @@ def _resolve_give_item(conn: sqlite3.Connection, campaign_id: str, player_id: st
 
 
 def attitude(conn: sqlite3.Connection, campaign_id: str, npc_id: str, player_id: str) -> int:
-    """Haltung des NPCs zur Figur, -2 bis 2; ohne Eintrag neutral (Entscheidung 197)."""
+    """The NPC's attitude to the character, -2 to 2; neutral without an entry (decision 197)."""
     row = conn.execute(
         "SELECT attitude FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?", (campaign_id, npc_id, player_id)
     ).fetchone()
@@ -1882,7 +1927,7 @@ def _resolve_remember_npc(conn: sqlite3.Connection, campaign_id: str, player_id:
 
 
 def _resolve_keep_secret(conn: sqlite3.Connection, campaign_id: str, action: KeepSecret) -> Resolution:
-    """Ein Geheimnis gilt einmal und danach fest (Entscheidung 239). Kein Wurf, keine Zeit."""
+    """A secret counts once and is fixed afterwards (decision 239). No roll, no time."""
     npc = conn.execute("SELECT secret FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
     if npc is None:
         return Rejected("unknown_npc", "There is no such NPC.")
@@ -1892,8 +1937,8 @@ def _resolve_keep_secret(conn: sqlite3.Connection, campaign_id: str, action: Kee
 
 
 def encounters(conn: sqlite3.Connection, campaign_id: str, npc_id: str) -> int:
-    """In wie vielen Zügen die Figur mit diesem NPC zu tun hatte: angelegt, angesprochen, Probe, Geld, Gedächtnis.
-    Gezählt wird je Zug einmal, über den Teil der request_id vor dem ersten `/`."""
+    """In how many turns the character dealt with this NPC: made, spoken to, roll, money, memory.
+    Every turn counts once, by the part of the request_id before the first `/`."""
     return conn.execute(
         "SELECT COUNT(DISTINCT CASE WHEN instr(request_id, '/') THEN substr(request_id, 1, instr(request_id, '/') - 1)"
         " ELSE request_id END) FROM turn WHERE campaign_id = ? AND status != 'rejected' AND ("
@@ -1915,6 +1960,8 @@ def _resolve_open_place(conn: sqlite3.Connection, campaign_id: str, player_id: s
     if parent not in content.locations:
         return Rejected("unknown_location", "There is no such place.")
     name = " ".join(action.name.split())
+    if action.minutes is not None:
+        return _found_place(name, action, places.trailhead(content, parent), content)
     if any(slug(location.name) == slug(name) for location in content.locations.values()):
         return Rejected("place_known", "That place is there already.")
     lock = content.locations[parent].lock
@@ -1926,6 +1973,46 @@ def _resolve_open_place(conn: sqlite3.Connection, campaign_id: str, player_id: s
         return Rejected("no_room", "There is no room for another place there.")
     return Accepted([AddPlace(location_id=places.new_id(name, content.locations), parent_id=parent, name=name,
                               description=" ".join(action.description.split()))])
+
+
+def _found_place(name: str, action: OpenPlace, start: str, content: Content) -> Resolution:
+    """A place of its own out in the world (decision 361), so far on foot off `start`. Told of again from elsewhere, a
+    founded place gets a second way; how the written places connect stays as written."""
+    minutes = max(places.WALK_LEAST, min(places.WALK_MOST, action.minutes))
+    known = next((key for key, location in content.locations.items() if slug(location.name) == slug(name)), None)
+    if known is not None:
+        other = content.top(known)
+        if other == start or content.route_between(other, start) is not None or not (
+                content.locations[other].founded or content.locations[start].founded):
+            return Rejected("place_known", "That place is there already.")
+        return Accepted([AddWay(a=start, b=other, minutes=max(minutes, places.least_minutes(content, start, other)))])
+    if sum(1 for location in content.locations.values() if location.founded) >= places.MAX_FOUNDED:
+        return Rejected("no_room", "There is no room for another place there.")
+    x, y = places.spot(content, start, minutes, action.direction)
+    key = places.new_id(name, content.locations)
+    return Accepted([AddPlace(location_id=key, parent_id=start, name=name, description=" ".join(action.description.split()),
+                              x=x, y=y), AddWay(a=start, b=key, minutes=minutes)])
+
+
+def _resolve_keep_story(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: KeepStory,
+                        content: Content) -> Resolution:
+    """A storyline as it stands now (decision 361). It is the game master's to begin and to move; the written hidden
+    threads are not: they have their own steps."""
+    if _check_player(conn, campaign_id, player_id) is None:
+        return Rejected("unknown_player", "There is no such character.")
+    title = " ".join(action.title.split())
+    key = slug(title)
+    if not key:
+        return Rejected("no_title", "The story has no name.")
+    known = conn.execute("SELECT now, over FROM storyline WHERE campaign_id = ? AND story_id = ?", (campaign_id, key)).fetchone()
+    now = " ".join(action.now.split())
+    if known is None and conn.execute("SELECT count(*) FROM storyline WHERE campaign_id = ?",
+                                      (campaign_id,)).fetchone()[0] >= places.MAX_STORIES:
+        return Rejected("no_room", "Enough stories are under way.")
+    if known is not None and (known[0], bool(known[1])) == (now, action.over):
+        return Rejected("lore_known", "That is known already.")
+    return Accepted([SetStory(story_id=key, title=title, now=now, over=action.over,
+                              location_id=action.location_id if action.location_id in content.locations else None)])
 
 
 def _resolve_keep_lore(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: KeepLore) -> Resolution:
@@ -2011,7 +2098,7 @@ def _resolve_note_place(conn: sqlite3.Connection, campaign_id: str, player_id: s
 def _resolve_raise_attribute(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: RaiseAttribute
 ) -> Resolution:
-    """Punkte nur aus dem Vorrat, kein Attribut über 20 (Entscheidung 49). Kostet keine Zeit."""
+    """Points only from the pool, no attribute above 20 (decision 49). Costs no time."""
     player = conn.execute(
         "SELECT attribute_points FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     ).fetchone()
@@ -2069,7 +2156,7 @@ def _resolve_create_page(
 
 
 def campaign_wiki(conn: sqlite3.Connection, campaign_id: str, base: Wiki) -> Wiki:
-    """Das Wiki, wie es in dieser Kampagne gilt: Kanon samt Kampagnen-Seiten (Entscheidung 108)."""
+    """The wiki as it counts in this campaign: canon and campaign pages (decision 108)."""
     rows = conn.execute(
         "SELECT * FROM campaign_page WHERE campaign_id = ? ORDER BY page_id", (campaign_id,)
     ).fetchall()
@@ -2113,14 +2200,14 @@ def _resolve_submit_roll(
     if open_roll is None or open_roll["player_id"] != player_id:
         return Rejected("no_open_roll", "No check is open.")
 
-    # SG und Bonus gelten so, wie sie dem Spieler beim Öffnen gezeigt wurden.
+    # DC and bonus count as they were shown to the player when it opened.
     total = action.value + open_roll["bonus"]
     result = rules.outcome(action.value, total, open_roll["dc"])
     gained = open_roll["ticks_on_success"] if result in ("success", "critical_success") else 0
 
     effects: list[Effect] = [ClearOpenRoll()]
-    # Die Folgen, wie beim Öffnen festgehalten. Eine Wissensstufe gilt, wenn das Gesamt sie erreicht;
-    # die Stufe der Probe gilt bei jedem Erfolg, auch bei der natürlichen 20. Der Einsatz gilt je Ausgang.
+    # The consequences as fixed when it opened. A level counts if the total reaches it;
+    # the roll's own level counts on every success, on the natural 20 too. The stake counts by outcome.
     reach = max(total, open_roll["dc"])
     for consequence in CONSEQUENCES.validate_json(open_roll["on_success_json"]):
         if isinstance(consequence, Stake):
@@ -2148,14 +2235,14 @@ def _resolve_submit_roll(
             ).fetchone()[0]
             levels = rules.level(ups_before + points) - rules.level(ups_before)
             if levels:
-                effects.append(GrantAttributePoints(points=levels))  # 1 Attributspunkt je Level
-        # Nur vergebene Ticks verbrauchen die Szene, ein Fehlschlag nicht (Entscheidung 58).
+                effects.append(GrantAttributePoints(points=levels))  # 1 attribute point per level
+        # Only ticks given use the scene up, a failure does not (decision 58).
         effects.append(MarkSkillScene(skill_id=skill_id, scene=open_roll["scene"]))
     if open_roll["cast_json"]:  # magic: drawn at every outcome, storm-burn when overdrawn (decision 255)
         player = _check_player(conn, campaign_id, player_id)
         effects += _cast_effects(conn, campaign_id, player, Cast.model_validate_json(open_roll["cast_json"]),
                                  content, gained=gained)
-    # Die Zeit vergeht bei jedem Ausgang (Entscheidungen 59, 60).
+    # Time passes whatever the outcome (decisions 59, 60).
     # Where the outcome takes the character later than the roll lasts, the clock goes along (measured: they were on the
     # ferry before they had left, decision 343).
     now = _game_minutes(conn, campaign_id)

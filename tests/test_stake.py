@@ -1,7 +1,7 @@
-"""Einsatz einer Probe nach den Weltgesetzen Quelle und Maßstab (Entscheidungen 196 und 231).
+"""The stake of a roll by the world laws source and scale (decisions 196 and 231).
 
-Testdaten: Die Spielfigur steht im Zunfthaus mit Startgeld. Der Händler Udo steht daneben mit 50 Pfennig im Beutel,
-der Bauer Bert in Sturmhagen. Im Test-Wiki gibt es die Ware Hornknopf (Wert 4 Pfennig).
+Test data: the player character stands in the guild hall with starting money. The trader Udo stands beside them with 50 Pfennig in the purse,
+the farmer Bert in Sturmhagen. The test wiki has the ware Hornknopf (value 4 Pfennig).
 """
 
 import pytest
@@ -52,11 +52,11 @@ def stakes(conn) -> tuple[str, ...]:
     return queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.stakes
 
 
-# --- Quelle und Maßstab: gekürzt beim Öffnen, sichtbar vor dem Wurf ---
+# --- source and scale: trimmed when it opens, visible before the roll ---
 
 
 def test_a_gain_is_cut_to_the_cap_of_the_stage_and_shown_before_the_roll(conn, scene):
-    try_for(conn, Gain(source="udo", pennies=500), loss=True)  # SG 12: höchstens 3 Tagelöhne
+    try_for(conn, Gain(source="udo", pennies=500), loss=True)  # DC 12: 3 day's wages at most
 
     assert stakes(conn) == (
         "On success: 3 Groschen from Udo", "On a critical success, also: 2 Groschen", "On failure: you lose 1 Groschen, 5 Pfennig to Udo"
@@ -66,11 +66,11 @@ def test_a_gain_is_cut_to_the_cap_of_the_stage_and_shown_before_the_roll(conn, s
 def test_an_npc_gives_at_most_what_is_in_his_purse(conn, scene):
     try_for(conn, Gain(source="udo", pennies=500), difficulty="DIFF-05")  # Obergrenze 300, Beutel 50
 
-    assert stakes(conn) == ("On success: 5 Groschen from Udo",)  # kritisch: nichts mehr im Beutel
+    assert stakes(conn) == ("On success: 5 Groschen from Udo",)  # critical: nothing left in the purse
 
 
 def test_without_a_number_the_code_takes_what_stage_and_source_allow(conn, scene):
-    try_for(conn, Gain(source="udo"))  # das Modell nennt meist keinen Betrag: SG 12 gibt 3 Groschen
+    try_for(conn, Gain(source="udo"))  # the model mostly names no amount: DC 12 gives 3 Groschen
 
     assert stakes(conn)[0] == "On success: 3 Groschen from Udo"
 
@@ -102,7 +102,7 @@ def test_a_critical_success_brings_money_twice_never_beyond_the_source(conn, sce
     try_for(conn, Gain(source="udo", pennies=30))
     roll(conn, "s2", 1, value=20)
 
-    assert (money(conn), purse(conn)) == (90, 0)  # 30 und noch einmal 20, mehr hat Udo nicht
+    assert (money(conn), purse(conn)) == (90, 0)  # 30 and another 20, Udo has no more
 
 
 @pytest.mark.parametrize("die", [1, 3])
@@ -114,7 +114,7 @@ def test_a_failure_costs_at_most_half_and_goes_to_the_source(conn, scene, die):
 
 
 def test_a_herrenless_find_needs_no_purse(conn, scene):
-    try_for(conn, Gain(source="fund", pennies=10), difficulty="DIFF-01")  # SG 8: höchstens ½ Tagelohn
+    try_for(conn, Gain(source="fund", pennies=10), difficulty="DIFF-01")  # DC 8: ½ day's wage at most
 
     assert stakes(conn) == ("On success: 5 Pfennig as a find", "On a critical success, also: 5 Pfennig")
 
@@ -135,7 +135,7 @@ def test_a_new_ware_becomes_a_page_whose_value_the_code_caps(conn, scene, test_w
     try_for(conn, Gain(kind="ware", source="udo", pennies=900, item="Silberring"), test_wiki=test_wiki)
     assert stakes(conn) == ("On success: Silberring (worth 3 Groschen) from Udo",)
 
-    roll(conn, "s2", 1, value=20, wiki=test_wiki)  # eine Ware kommt auch kritisch nur einmal
+    roll(conn, "s2", 1, value=20, wiki=test_wiki)  # a ware comes only once on a critical success too
 
     page = conn.execute("SELECT title, type, value_pennies FROM campaign_page WHERE page_id = 'silberring'").fetchone()
     assert tuple(page) == ("Silberring", "Gegenstand", 30)

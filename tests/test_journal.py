@@ -1,7 +1,7 @@
-"""Schritt 4a: Protokoll und Melde-Knopf, ohne Netz und ohne Browser (Entscheidungen 200, 204 und 205 bis 209).
+"""Step 4a: log and report button, without the net and without a browser (decisions 200, 204 and 205 to 209).
 
-Die Nummern folgen dem README. Die Anwendung wird direkt als WSGI aufgerufen; das Modell ist eine Attrappe.
-Testdaten wie in den Tests der Weboberfläche.
+The numbers follow the README. The application is called directly as WSGI; the model is a fake.
+Test data as in the web page's tests.
 """
 
 import json
@@ -113,7 +113,7 @@ def export(browser: Browser, request_id: str | None = None):
 
 
 def client(tmp_path: Path, *replies, providers: int = 1) -> tuple[llm.ModelClient, journal.Journal, sqlite3.Connection]:
-    """Ein Modell-Client mit Protokoll, ohne Webseite."""
+    """A model client with a log, without a web page."""
     conn = db.connect(tmp_path / "spiel.db")
     db.init_schema(conn)
     log = journal.Journal(tmp_path / journal.JOURNAL_FILE, now=lambda: NOW)
@@ -130,7 +130,7 @@ def client(tmp_path: Path, *replies, providers: int = 1) -> tuple[llm.ModelClien
 
 
 
-# --- 1: Je Modellaufruf ein Eintrag ---
+# --- 1: one entry per model call ---
 
 
 def test_1_each_model_call_is_logged_with_turn_prompt_reply_and_duration(game_db, data_dir, test_wiki):
@@ -148,7 +148,7 @@ def test_1_each_model_call_is_logged_with_turn_prompt_reply_and_duration(game_db
         assert call["duration_ms"] >= 0 and call["error"] is None
         assert (call["input_tokens"], call["output_tokens"]) == (100, 10)
     sent = json.loads(calls[0]["messages"])
-    assert sent == transport.requests[0]["body"]["messages"]  # der ganze Prompt, wie er hinausging
+    assert sent == transport.requests[0]["body"]["messages"]  # the whole prompt as it went out
     assert "Ich gehe hinaus." in sent[-1]["content"]
     assert json.loads(calls[0]["reply"]) == {"action": TO_TOWN}
     assert "Du trittst hinaus in den Schlamm." in calls[1]["reply"]
@@ -161,9 +161,9 @@ def test_1_an_invalid_reply_and_its_retry_are_two_entries(tmp_path):
 
     first, second = rows(tmp_path, "model_call")
     assert (first["attempt"], first["outcome"], first["reply"]) == (1, "invalid", "kein JSON")
-    assert first["error"] and "Antwort" in first["error"]  # was am Schema nicht passte
+    assert first["error"] and "Antwort" in first["error"]  # what did not fit the schema
     assert (second["attempt"], second["outcome"]) == (2, "ok")
-    assert len(json.loads(second["messages"])) == 3  # mit der Korrektur
+    assert len(json.loads(second["messages"])) == 3  # with the correction
 
 
 @pytest.mark.parametrize(
@@ -193,7 +193,7 @@ def test_1_exhausted_quota_is_logged_before_the_next_provider(tmp_path):
     assert [(c["provider"], c["outcome"], c["http_status"]) for c in calls] == [("p0", "quota", 429), ("p1", "ok", 200)]
 
 
-# --- 2: Nie ein Schlüssel ---
+# --- 2: never a key ---
 
 
 def test_2_no_key_in_the_journal_or_the_export(tmp_path):
@@ -213,7 +213,7 @@ def test_2_no_key_in_the_journal_or_the_export(tmp_path):
 
     calls = rows(tmp_path, "model_call")
     assert [c["outcome"] for c in calls] == ["error", "error", "error", "invalid", "ok"]
-    assert calls[2]["http_status"] == 401 and calls[2]["error"] is None  # bei 401/403 bleibt nur der Code
+    assert calls[2]["http_status"] == 401 and calls[2]["error"] is None  # for 401/403 only the code is left
     assert KEY.encode() not in (tmp_path / journal.JOURNAL_FILE).read_bytes()
     assert KEY.encode() not in log.export("web-" + "e" * 32).body
     assert "***" in calls[1]["error"] and "***" in calls[3]["reply"]
@@ -242,11 +242,11 @@ def test_3_entries_older_than_30_days_are_deleted(tmp_path):
     log.client_error(request_id="web-" + "a" * 32, kind="skript", message="m", page="/", source="", line=None, col=None, stack="", agent="")
 
     clock.now = NOW + journal.KEEP + timedelta(seconds=1)
-    journal.Journal(tmp_path / journal.JOURNAL_FILE, now=clock)  # beim Start wird aufgeräumt
+    journal.Journal(tmp_path / journal.JOURNAL_FILE, now=clock)  # the start tidies up
 
     assert [c["request_id"] for c in rows(tmp_path, "model_call")] == ["web-neu"]
     assert len(rows(tmp_path, "client_error")) == 1
-    assert len(rows(tmp_path, "session")) == 1  # die alte Sitzung ist mit weg
+    assert len(rows(tmp_path, "session")) == 1  # the old session is gone with it
 
 
 def test_3_a_new_session_also_clears_old_entries(tmp_path):
@@ -255,7 +255,7 @@ def test_3_a_new_session_also_clears_old_entries(tmp_path):
     log.client_error(request_id="web-" + "a" * 32, kind="skript", message="m", page="/", source="", line=None, col=None, stack="", agent="")
 
     clock.now += journal.KEEP + timedelta(hours=1)
-    log.touch()  # der Server lief durch, ohne Neustart
+    log.touch()  # the server ran on, without a restart
 
     assert rows(tmp_path, "client_error") == [] and [s["session_no"] for s in rows(tmp_path, "session")] == [2]
 
@@ -311,7 +311,7 @@ def test_4_every_turn_has_a_report_button(game_db, data_dir, test_wiki):
     for turn in exchange_ids(game_db):
         assert f'name="zug" value="{turn}"' in page.text
     ids = [line for line in page.text.split('name="request_id" value="')[1:]]
-    assert len({i[:36] for i in ids}) == len(ids)  # jedes Formular eine eigene request_id
+    assert len({i[:36] for i in ids}) == len(ids)  # every form has a request_id of its own
     for kind, label in journal.REPORT_KINDS.items():
         assert f'name="was" value="{kind}"' in page.text and label in page.text
 
@@ -331,7 +331,7 @@ def test_4_a_report_stores_kind_sentence_and_a_copy_of_the_turn(game_db, data_di
     assert row["session_no"] == 1
     shown = browser.get(f"/spiel/{PLAYER}", "ok=gemeldet")
     assert "Thanks, reported." in shown.text and '<summary class="gemeldet">Reported: Illogical</summary>' in shown.text
-    assert dump_state(game_db) == before  # Melden ändert keinen Spielstand
+    assert dump_state(game_db) == before  # a report changes no save
 
 
 def test_4_with_the_script_without_reloading(game_db, data_dir, test_wiki):
@@ -344,7 +344,7 @@ def test_4_with_the_script_without_reloading(game_db, data_dir, test_wiki):
     answer = json.loads(page.text)
     assert page.code == 200 and answer["hinweis"] == "Thanks, reported."
     assert "Reported: Great" in answer["melden"] and f'value="{turn}"' in answer["melden"]
-    assert rows(data_dir, "report")[0]["note"] == ""  # der Satz ist freiwillig
+    assert rows(data_dir, "report")[0]["note"] == ""  # the sentence is optional
 
 
 def test_4_older_turns_also_have_the_button(game_db, data_dir, test_wiki):
@@ -406,7 +406,7 @@ def test_4_a_turn_of_another_character_cannot_be_reported(game_db, data_dir, tes
     assert page.code == 404 and rows(data_dir, "report") == []
 
 
-# --- 5: Fehler aus dem Browser ---
+# --- 5: errors from the browser ---
 
 
 def test_5_the_page_reports_a_script_error(game_db, data_dir, test_wiki):
@@ -417,7 +417,7 @@ def test_5_the_page_reports_a_script_error(game_db, data_dir, test_wiki):
     assert (page.code, json.loads(page.text)) == (200, {"ok": True, "neu": True})
     (row,) = rows(data_dir, "client_error")
     assert (row["kind"], row["message"], row["page"]) == ("skript", "ReferenceError: x is not defined", f"/spiel/{PLAYER}")
-    assert (row["source"], row["line"], row["col"]) == ("http://localhost:8000/app.js", 12, 5)  # ohne ?-Teil
+    assert (row["source"], row["line"], row["col"]) == ("http://localhost:8000/app.js", 12, 5)  # without the ? part
     assert row["agent"] == "Mozilla/5.0 (iPhone) Safari/605.1" and "initPlay" in row["stack"]
 
 
@@ -498,7 +498,7 @@ def test_6_the_export_brings_everything_since_the_last_one(game_db, data_dir, te
     later = json.loads(export(browser).text)
 
     assert later["export"] == 2 and len(later["calls"]) == 1 and later["reports"] == later["client_errors"] == []
-    assert "0 model calls, 0 reports" in browser.get("/einstellungen").text  # nach dem Export steht wieder 0 da
+    assert "0 model calls, 0 reports" in browser.get("/einstellungen").text  # after the export it says 0 again
     assert "Last export: no. 2" in browser.get("/einstellungen").text
 
 
@@ -524,7 +524,7 @@ def test_6_an_export_needs_a_valid_form(game_db, data_dir, test_wiki):
     assert page.code == 400 and "request_id" in page.text and rows(data_dir, "export") == []
 
 
-# --- 7: Schutz wie bisher ---
+# --- 7: protection as before ---
 
 
 @pytest.mark.parametrize("path", ["/fehler", f"/spiel/{PLAYER}/melden", "/einstellungen/export"])
@@ -554,7 +554,7 @@ def test_7_every_text_in_the_button_is_escaped(game_db, data_dir, test_wiki):
     page = browser.get(f"/spiel/{PLAYER}")
 
     assert "<script>alert" not in page.text and 'value="cli-&quot;&gt;&lt;script&gt;' in page.text
-    assert report(browser, nasty).code == 303  # auch ein solcher Zug lässt sich melden
+    assert report(browser, nasty).code == 303  # a turn like this can be reported too
 
 
 def test_7_the_export_is_a_file_not_a_page(game_db, data_dir, test_wiki):
@@ -567,7 +567,7 @@ def test_7_the_export_is_a_file_not_a_page(game_db, data_dir, test_wiki):
     assert page.headers["X-Content-Type-Options"] == "nosniff" and "script-src 'self'" in page.headers["Content-Security-Policy"]
 
 
-# --- 8: Das Protokoll ist kein Spielstand ---
+# --- 8: the log is no save ---
 
 
 def test_8_the_journal_is_its_own_file_and_the_game_keeps_its_schema(game_db, data_dir, test_wiki):
@@ -580,7 +580,7 @@ def test_8_the_journal_is_its_own_file_and_the_game_keeps_its_schema(game_db, da
     report(browser, exchange_ids(game_db)[0])
     client_error(browser)
 
-    assert game_db.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 38  # schema 38 (decision 343)
+    assert game_db.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 39  # schema 39 (decision 361)
     assert {r[0] for r in game_db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")} == tables
     with sqlite3.connect(data_dir / journal.JOURNAL_FILE) as conn:
         assert conn.execute("PRAGMA user_version").fetchone()[0] == journal.SCHEMA_VERSION

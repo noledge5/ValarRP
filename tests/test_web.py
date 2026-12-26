@@ -1,7 +1,7 @@
-"""Schritt 3: Weboberfläche, ohne Netz und ohne Browser (Entscheidungen 167 bis 169 und 171 bis 177).
+"""Step 3: web page, without the net and without a browser (decisions 167 to 169 and 171 to 177).
 
-Die Nummern folgen dem README. Die Anwendung wird direkt als WSGI aufgerufen; das Modell ist eine Attrappe.
-Testdaten wie in Schritt 2b: Sturmhagen zeigt auf das Testdorf des Test-Wikis.
+The numbers follow the README. The application is called directly as WSGI; the model is a fake.
+Test data as in step 2b: Sturmhagen points to the test village of the test wiki.
 """
 
 import io
@@ -65,7 +65,7 @@ SHEET = {
 
 
 def game_state(state: dict) -> dict:
-    """Spielstand ohne das Kostenprotokoll: Auch ein gescheiterter Aufruf wird gezählt."""
+    """The save without the cost log: a failed call is counted too."""
     return {t: rows for t, rows in state.items() if t not in ("model_call", "sqlite_sequence")}
 
 
@@ -122,7 +122,7 @@ class Browser:
         def start_response(status, response_headers):
             seen["status"], seen["headers"] = status, dict(response_headers)
 
-        text = b"".join(self.app(environ, start_response)).decode(errors="replace")  # Schriften sind binär
+        text = b"".join(self.app(environ, start_response)).decode(errors="replace")  # fonts are binary
         return Page(seen["status"], seen["headers"], text)
 
     def get(self, path: str, query: str = "", **kwargs) -> Page:
@@ -132,7 +132,7 @@ class Browser:
         return self.call("POST", path, data, **kwargs)
 
     def say(self, text: str, page: Page | None = None) -> Page:
-        """Eine Eingabe auf der Spielseite, mit der request_id des zuletzt gezeigten Formulars."""
+        """An input on the game page, with the request_id of the form shown last."""
         page = page or self.get(f"/spiel/{PLAYER}")
         return self.post(f"/spiel/{PLAYER}", {"request_id": page.request_id(), "eingabe": text})
 
@@ -150,7 +150,7 @@ def data_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def game_db(data_dir: Path):
-    """Der Spielstand im Datenordner, mit der Testfigur im Zunfthaus (Bonus +5 auf Klingenwaffen)."""
+    """The save in the data folder, with the test character in the guild hall (bonus +5 on bladed weapons)."""
     data_dir.mkdir()
     conn = db.connect(data_dir / web.DB_FILE)
     db.init_schema(conn)
@@ -194,9 +194,9 @@ def test_1_a_random_character_fills_the_form_and_creates_nothing(data_dir, test_
 
     form = browser.get("/erschaffen", "zufall=1")
 
-    assert form.code == 200 and form.text.count(" checked") == rules.MAIN_SKILLS + rules.SIDE_SKILLS + 1  # dazu Ausrüstung
+    assert form.code == 200 and form.text.count(" checked") == rules.MAIN_SKILLS + rules.SIDE_SKILLS + 1  # and the kit
     assert re.search(r'name="gegenstand"[^>]* value="[^"]+"', form.text)
-    assert browser.get("/").headers["Location"] == "/erschaffen"  # noch keine Figur
+    assert browser.get("/").headers["Location"] == "/erschaffen"  # no character yet
 
 
 def test_1_the_form_creates_the_character(data_dir, test_wiki):
@@ -208,7 +208,7 @@ def test_1_the_form_creates_the_character(data_dir, test_wiki):
     assert (page.code, page.headers["Location"]) == (303, "/spiel/grete-mueller")
     play = browser.get("/spiel/grete-mueller")
     assert play.code == 200 and "Grete Müller" in play.text
-    assert "Tell the opening" in play.text  # die Attrappe antwortet nicht: der Einstieg wird noch einmal angeboten
+    assert "Tell the opening" in play.text  # the fake does not answer: the opening is offered again
     with db.connect(data_dir / web.DB_FILE) as conn:
         row = conn.execute("SELECT name, money_pennies FROM player WHERE player_id = 'grete-mueller'").fetchone()
     assert (row["name"], row["money_pennies"]) == ("Grete Müller", 250)
@@ -216,7 +216,7 @@ def test_1_the_form_creates_the_character(data_dir, test_wiki):
 
 
 def test_1_a_new_character_starts_with_an_opening(data_dir, test_wiki):
-    """Spieltest: „Noch ist nichts geschehen“ war ein schwacher Anfang (Entscheidung 218)."""
+    """Playtest: “nothing has happened yet” was a weak beginning (decision 218)."""
     opening = chat(json.dumps({"text": "Ein *Schürfer* packt dich am Ärmel: „Hilf mir!“", "notes": [], "npcs": []}))
     browser = Browser(make_app(data_dir, test_wiki, FakeTransport(opening)))
 
@@ -226,7 +226,7 @@ def test_1_a_new_character_starts_with_an_opening(data_dir, test_wiki):
     assert "Ein <em>Schürfer</em> packt dich am Ärmel" in play.text
     assert "(Einstieg)" not in play.text and "Tell the opening" not in play.text
     again = browser.post("/spiel/grete-mueller", {"request_id": "web-" + "0" * 32, "einstieg": "1"})
-    assert again.text.count("Ein <em>Schürfer</em> packt dich am Ärmel") == 1  # nur einmal je Figur (the edit box aside)
+    assert again.text.count("Ein <em>Schürfer</em> packt dich am Ärmel") == 1  # only once per character (the edit box aside)
 
 
 def test_1_test_items_show_their_name_not_their_id(data_dir, test_wiki):
@@ -274,7 +274,7 @@ def test_1_the_same_name_twice_is_rejected(data_dir, test_wiki):
     assert page.code == 400 and "There is already a character named" in page.text
 
 
-# --- 2: Spielen mit Spielleiter ---
+# --- 2: playing with a game master ---
 
 
 def test_2_free_text_goes_to_the_game_master(game_db, data_dir, test_wiki):
@@ -285,15 +285,15 @@ def test_2_free_text_goes_to_the_game_master(game_db, data_dir, test_wiki):
 
     assert page.code == 200
     assert "Du trittst hinaus in den Schlamm." in page.text
-    assert "Arrived: Sturmhagen. New scene." in page.text  # harte Folgen, wie der Code sie bestimmt hat
+    assert "Arrived: Sturmhagen. New scene." in page.text  # hard consequences as the code decided them
     assert location(game_db) == BOOMTOWN
     later = browser.get(f"/spiel/{PLAYER}")
     assert "Ich gehe hinaus nach Sturmhagen." in later.text and "Du trittst hinaus in den Schlamm." in later.text
-    assert "Sturmhagen" in later.text.split("</header>")[0]  # Kopf zeigt den neuen Ort
+    assert "Sturmhagen" in later.text.split("</header>")[0]  # the head shows the new place
 
 
 def test_2_several_steps_show_all_their_consequences_also_later(game_db, data_dir, test_wiki):
-    """Entscheidung 225: beide Ankünfte stehen im Verlauf, das Kapitel nennt den letzten Ort."""
+    """Decision 225: both arrivals stand in the history, the chapter names the last place."""
     steps = chat(json.dumps({"action": TO_TOWN, "then": [{"type": "move", "destination_id": "crystal_field"}]}))
     browser = Browser(make_app(data_dir, test_wiki, FakeTransport(steps, tell("Du ziehst weiter zum Feld."))))
 
@@ -306,13 +306,13 @@ def test_2_several_steps_show_all_their_consequences_also_later(game_db, data_di
 
 
 def test_2_an_open_roll_shows_a_die_field_and_the_roll_is_narrated(game_db, data_dir, test_wiki):
-    transport = FakeTransport(decide(ATTEMPT), tell("Die Tür gibt nach."))  # vor dem Wurf kein Aufruf B (Entscheidung 233)
+    transport = FakeTransport(decide(ATTEMPT), tell("Die Tür gibt nach."))  # no call B before the roll (decision 233)
     browser = Browser(make_app(data_dir, test_wiki, transport))
 
     page = browser.say("Ich breche die Tür auf.")
 
     assert 'name="wurf"' in page.text and "Roll: <strong>" in page.text and "DC 12" not in page.text  # decision 296
-    assert "Jetzt entscheidet der Wurf." in page.text
+    assert "Now the die decides." in page.text
     rolled = browser.post(f"/spiel/{PLAYER}", {"request_id": page.request_id(), "wurf": "15"})
     assert "Die Tür gibt nach." in rolled.text and "d20 15:" in rolled.text and "DC 12" not in rolled.text
     assert 'name="wurf"' not in rolled.text
@@ -329,11 +329,11 @@ def test_2_a_model_error_changes_nothing_and_is_shown(game_db, data_dir, test_wi
     assert game_state(dump_state(game_db)) == game_state(before)
 
 
-# --- 3: request_id je Formular ---
+# --- 3: request_id per form ---
 
 
 def test_3_a_form_sent_twice_acts_once(game_db, data_dir, test_wiki):
-    transport = FakeTransport(decide(TO_TOWN), tell("Du trittst hinaus."))  # nur zwei Antworten: kein dritter Aufruf
+    transport = FakeTransport(decide(TO_TOWN), tell("Du trittst hinaus."))  # only two answers: no third call
     browser = Browser(make_app(data_dir, test_wiki, transport))
     form = browser.get(f"/spiel/{PLAYER}")
 
@@ -342,7 +342,7 @@ def test_3_a_form_sent_twice_acts_once(game_db, data_dir, test_wiki):
 
     assert len(transport.requests) == 2 and turn_count(game_db) == 1
     assert "Du trittst hinaus." in second.text and "Arrived: Sturmhagen" in second.text
-    assert first.request_id() != second.request_id() != form.request_id()  # jede Seite bringt ein neues Formular
+    assert first.request_id() != second.request_id() != form.request_id()  # every page brings a new form
 
 
 def test_3_the_same_form_with_other_text_is_refused(game_db, data_dir, test_wiki):
@@ -380,7 +380,7 @@ def test_3_a_missing_narration_is_fetched_with_the_same_request_id(game_db, data
     assert turn_count(game_db) == 1 and len(transport.requests) == 3
 
 
-# --- 4: Abfragen und Spielen ohne Modell ---
+# --- 4: queries and playing without a model ---
 
 
 @pytest.mark.parametrize(("show", "expected"), [("schau", "Ways:"), ("status", "Money:"), ("notizen", "Nothing noted"), ("hilfe", "Commands:")])
@@ -403,7 +403,7 @@ def test_4_without_model_settings_the_commands_of_the_command_line_apply(game_db
     page = browser.say("gehe Sturmhagen", form)
 
     assert "Arrived: Sturmhagen" in page.text and location(game_db) == BOOMTOWN and transport.requests == []
-    assert "Commands:" in browser.say("tanze wild").text  # falsche Eingabe: Hilfetext, kein Spielzug
+    assert "Commands:" in browser.say("tanze wild").text  # wrong input: help text, no turn
     assert turn_count(game_db) == 1
 
 
@@ -415,7 +415,7 @@ def test_4_unknown_player_or_page(game_db, data_dir, test_wiki):
     assert browser.call("PUT", "/").code == 405
 
 
-# --- 5: Schlüssel ---
+# --- 5: keys ---
 
 
 def test_5_a_key_is_stored_and_shown_only_by_its_end(game_db, data_dir, test_wiki):
@@ -448,7 +448,7 @@ def test_5_the_client_uses_the_stored_key_and_the_environment_comes_first(game_d
 
 
 def test_5_the_rotation_takes_a_model_from_the_list_of_the_provider(game_db, data_dir, test_wiki):
-    """Entscheidung 236: Platz 1 bis 3 je Anbieter und Modell aus dessen Liste; gespielt wird damit, mit dessen Preis."""
+    """Decision 236: slots 1 to 3, each a provider and a model from its list; it is played with that, at its price."""
     listing = llm.HttpResponse(200, json.dumps({"data": [
         {"id": "gross", "supported_parameters": ["response_format"], "pricing": {"prompt": "0.000001", "completion": "0.000002"}},
         {"id": "ohne-json", "supported_parameters": ["tools"], "pricing": {"prompt": "0", "completion": "0"}},
@@ -456,7 +456,7 @@ def test_5_the_rotation_takes_a_model_from_the_list_of_the_provider(game_db, dat
     transport = FakeTransport(listing, decide(TO_TOWN), tell())
     browser = Browser(make_app(data_dir, test_wiki, transport, environ={"FREI_KEY": "k-12345678"}))
 
-    assert "No lists loaded yet" in browser.get("/einstellungen").text  # die Seite selbst geht nie aufs Netz
+    assert "No lists loaded yet" in browser.get("/einstellungen").text  # the page itself never goes to the net
     browser.post("/einstellungen/modelle", {})
     page = browser.get("/einstellungen").text
     assert '<option value="frei|gross">gross · 0.97/1.94 €</option>' in page and "ohne-json" not in page
@@ -471,7 +471,7 @@ def test_5_the_rotation_takes_a_model_from_the_list_of_the_provider(game_db, dat
 
 
 def test_5_a_resting_provider_says_so_in_the_settings(game_db, data_dir, test_wiki):
-    llm.RESTING["frei"] = time.monotonic() + 90  # Entscheidung 223
+    llm.RESTING["frei"] = time.monotonic() + 90  # decision 223
     assert "Resting for 2 more min after a failure" in Browser(make_app(data_dir, test_wiki)).get("/einstellungen").text
 
 
@@ -509,7 +509,7 @@ def test_5_a_broken_key_file_counts_as_empty(data_dir):
     assert store.read() == {}
     store.set("FREI_KEY", SECRET_KEY)
     assert store.read() == {"FREI_KEY": SECRET_KEY}
-    assert [p.name for p in data_dir.iterdir()] == [keys.KEY_FILE]  # keine Reste der Zwischendatei
+    assert [p.name for p in data_dir.iterdir()] == [keys.KEY_FILE]  # nothing left of the temporary file
 
 
 # --- 6: Budget ---
@@ -631,10 +631,10 @@ def test_7_model_text_is_escaped_and_headers_are_strict(game_db, data_dir, test_
         assert response.headers["X-Content-Type-Options"] == "nosniff"
         assert response.headers["Cache-Control"] == "no-store"
         assert response.headers["Referrer-Policy"] == "same-origin"  # fremde Seiten erfahren nichts
-    # Nur das eigene Skript vom eigenen Server, kein Inline-Skript (Entscheidung 184)
+    # only the game's own script from its own server, no inline script (decision 184)
     for response in (page, browser.get("/erschaffen"), browser.get("/einstellungen")):
         assert re.findall(r"<script[^>]*>", response.text) == ['<script src="/app.js" defer>']
-        assert not re.search(r"<[^>]*\son[a-z]+\s*=", response.text)  # keine Ereignis-Attribute
+        assert not re.search(r"<[^>]*\son[a-z]+\s*=", response.text)  # no event attributes
         assert "script-src 'self';" in response.headers["Content-Security-Policy"]
         assert "unsafe" not in response.headers["Content-Security-Policy"]
 
@@ -651,15 +651,15 @@ def test_8_the_game_survives_a_restart_of_the_server(game_db, data_dir, test_wik
     restarted = Browser(make_app(data_dir, test_wiki))
     page = restarted.get(f"/spiel/{PLAYER}")
 
-    assert "Du trittst hinaus." in page.text and "Jetzt entscheidet der Wurf." in page.text
-    assert 'name="wurf"' in page.text  # die offene Probe ist wieder da
+    assert "Du trittst hinaus." in page.text and "Now the die decides." in page.text
+    assert 'name="wurf"' in page.text  # the open roll is there again
 
 
-# --- 9: Chat ohne Neuladen, Erschaffung mit Zählern, eigene Dateien (Entscheidungen 184 und 185) ---
+# --- 9: chat without loading again, creation with counters, own files (decisions 184 and 185) ---
 
 
 def zug(browser: Browser, data: dict, **kwargs) -> tuple[Page, dict]:
-    """Ein Zug, wie das Skript ihn schickt: dasselbe Formular an /zug, Antwort als JSON."""
+    """A turn as the script sends it: the same form to /zug, the answer as JSON."""
     page = browser.post(f"/spiel/{PLAYER}/zug", data, **kwargs)
     return page, json.loads(page.text)
 
@@ -677,7 +677,7 @@ def test_9_a_turn_as_json_brings_the_parts_of_the_page(game_db, data_dir, test_w
     story = answer["teile"]["verlauf"]
     narration, consequences = story.split('<ul class="folgen"')
     assert "Du trittst hinaus in den Schlamm." in narration and "Arrived" not in narration
-    assert "Arrived: Sturmhagen. New scene." in consequences  # harte Folgen getrennt von der Erzählung
+    assert "Arrived: Sturmhagen. New scene." in consequences  # hard consequences apart from the narration
     assert "Sturmhagen" in answer["teile"]["lage"] and location(game_db) == BOOMTOWN
     assert Page("", {}, answer["teile"]["unten"]).request_id() not in (form.request_id(),)  # neues Formular
 
@@ -761,7 +761,7 @@ def test_9_the_side_bar_shows_state_look_notes_and_help(game_db, data_dir, test_
 
     tabs = dict(re.findall(r'<section class="tafel" data-tafel="(\w+)"( hidden)?>', page.text))
     assert tabs == {"status": " hidden", "schau": "", "karte": " hidden", "personen": " hidden", "notizen": " hidden", "hilfe": " hidden"}
-    assert 'data-eingabe="I go to Sturmhagen."' in page.text  # Weg als Knopf, füllt nur das Eingabefeld
+    assert 'data-eingabe="I go to Sturmhagen."' in page.text  # a way as a button, only fills the input field
     assert "Money:" in page.text and "STR" in page.text and "Nothing noted yet." in page.text and "Commands:" in page.text
 
 
@@ -779,7 +779,7 @@ def test_9_static_files_come_from_a_fixed_list(game_db, data_dir, test_wiki):
 
 
 def test_9_creation_is_grouped_and_counts_on_the_server_too(data_dir):
-    browser = Browser(make_app(data_dir, None))  # das echte Wiki: Gegenstände mit Beschreibung
+    browser = Browser(make_app(data_dir, None))  # the real wiki: items with a description
 
     form = browser.get("/erschaffen").text
     wrong = browser.post("/erschaffen", SHEET | {"attr_STR": "12", "neben": ["SKILL-201"]})
@@ -787,13 +787,13 @@ def test_9_creation_is_grouped_and_counts_on_the_server_too(data_dir):
     for group in ("Kampf (Nah)", "Diebeskunst", "Soziales", "Wissen", "Körper", "Handwerk"):
         assert f"<legend>{group}</legend>" in form
     assert 'data-punkte="18"' in form and 'data-max="15"' in form and 'data-haupt="2"' in form and 'data-neben="4"' in form
-    assert "Vorrat für fast eine Woche" in form and "Verpflegung für einen Tag" in form  # Ausrüstung mit Beschreibung
-    assert 'data-start-schritt="attribute"' in wrong.text  # die Abweichung öffnet ihren Schritt
+    assert "Vorrat für fast eine Woche" in form and "Verpflegung für einen Tag" in form  # kit with a description
+    assert 'data-start-schritt="attribute"' in wrong.text  # the deviation opens its step
     assert '<b data-zaehler="punkte">2</b>' in wrong.text and '<b data-zaehler="neben">1 / 4</b>' in wrong.text
     assert 'value="SKILL-201" checked' in wrong.text  # Auswahl bleibt stehen
 
 
-# --- 10: Einfacher und intensiver spielen (Entscheidungen 190 und 191) ---
+# --- 10: playing more simply and more intensely (decisions 190 and 191) ---
 
 
 def test_10_earlier_turns_keep_their_consequences_and_chapters(game_db, data_dir, test_wiki):
@@ -807,9 +807,9 @@ def test_10_earlier_turns_keep_their_consequences_and_chapters(game_db, data_dir
 
     first, second = story.split("Ich breche die Tür auf.")
     assert "Arrived: Sturmhagen. New scene." in first and "Noted (rumor): Im Moor tanzt ein Irrlicht." in first
-    assert '<h2 class="kapitel"><span>Sturmhagen</span></h2>' in first  # neuer Ort: Kapitel nach dem Zug
+    assert '<h2 class="kapitel"><span>Sturmhagen</span></h2>' in first  # a new place: chapter after the turn
     assert "Check called: Klingenwaffen. Reason: Tür aufbrechen" in second
-    assert "Now:" not in first  # die heutige Uhrzeit gehört nicht zu einem alten Zug
+    assert "Now:" not in first  # today's time does not belong to an old turn
     assert "kapitel-bild" not in story
     (data_dir / "bilder" / "orte").mkdir(parents=True, exist_ok=True)  # decision 304: the place's photo in the story
     (data_dir / "bilder" / "orte" / f"{BOOMTOWN}.webp").write_bytes(b"RIFF....WEBP")
@@ -853,12 +853,12 @@ def test_10_the_ways_fill_the_field_from_the_map_and_nothing_stands_above_the_in
 
     assert 'class="vorschlaege' not in page and 'data-eingabe="I look around."' not in page
     assert 'data-eingabe="I go to Sturmhagen."' in page and 'data-eingabe="go Sturmhagen"' in without_master
-    assert 'name="wurf"' in rolling  # bei offener Probe zählt nur der Wurf
+    assert 'name="wurf"' in rolling  # while a roll is open only the die counts
     assert turn_count(game_db) == 1
 
 
 def test_9_the_stake_stands_in_the_die_field_before_the_roll(game_db, data_dir, test_wiki):
-    """Entscheidung 231: Was bei Erfolg und Fehlschlag auf dem Spiel steht, sieht der Spieler wie den SG."""
+    """Decision 231: the player sees what is at stake on success and failure, like the DC."""
     search = {"type": "attempt", "skill_id": "SKILL-403", "difficulty": "DIFF-01", "duration": "moment", "reason": "Münzen suchen",
               "gain": {"kind": "geld", "source": "fund", "item": None, "pennies": 0}, "loss": True}
     browser = Browser(make_app(data_dir, test_wiki, FakeTransport(decide(search), tell("Du bückst dich."))))
@@ -892,8 +892,8 @@ def test_10_map_people_and_change_keys(game_db, data_dir, test_wiki):
 
     tafel = lambda name: page.split(f'data-tafel="{name}"')[1].split("</section>")[0]  # noqa: E731
     assert '<svg class="karte"' in tafel("karte") and 'class="karte-hier"' in tafel("karte")
-    assert "Sturmhagen (Zunfthaus)" in tafel("karte")  # Unterort: der Ort darüber mit Namen
-    assert 'class="karte-ziel" data-eingabe="I go to Sturmhagen."' not in tafel("karte")  # nur Unterorte erreichbar
+    assert "Sturmhagen (Zunfthaus)" in tafel("karte")  # a place within another: the place above it by name
+    assert 'class="karte-ziel" data-eingabe="I go to Sturmhagen."' not in tafel("karte")  # only places within can be reached
     assert "Hanne Ruß" in tafel("personen") and "Rußige Hände" in tafel("personen") and "Holzkohle" in tafel("personen")
     assert 'data-k="geld"' in page and 'data-k="npc-hanne-russ"' in page and 'data-k="note-0"' in page
 
@@ -913,7 +913,7 @@ def test_10_the_page_can_be_installed_as_an_app(game_db, data_dir, test_wiki):
     assert browser.get("/symbol-1.png").code == 404
 
 
-# --- 11: Handlung oder Rede (Entscheidung 192) ---
+# --- 11: action or speech (decision 192) ---
 
 
 def test_11_speech_reaches_the_model_as_spoken_words(game_db, data_dir, test_wiki):
@@ -941,8 +941,8 @@ def test_11_actions_commands_and_rolls_stay_as_they_are(game_db, data_dir, test_
     without_master = plain.post(f"/spiel/{PLAYER}", {"request_id": plain.get(f"/spiel/{PLAYER}").request_id(), "eingabe": "status", "art": "rede"})
 
     assert "Ich gehe." in transport.prompts()[0] and "I say" not in transport.prompts()[0]
-    assert "Ways:" in command.text and len(transport.requests) == 2  # Befehl mit ! bleibt ein Befehl
-    assert "Money:" in without_master.text and 'name="art"' not in without_master.text  # ohne Spielleiter keine Wahl
+    assert "Ways:" in command.text and len(transport.requests) == 2  # a command with ! stays a command
+    assert "Money:" in without_master.text and 'name="art"' not in without_master.text  # no choice without a game master
 
 
 # --- R3.2: Circle, timetable and meals in the side panel (decision 254) ---

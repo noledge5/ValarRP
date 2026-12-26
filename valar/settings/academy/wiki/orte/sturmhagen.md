@@ -8,6 +8,7 @@ valar:
   wealth: 3
   ruled_by: fuersten
   aliases: [Guldenbretter, the plank town]
+  landscapes: [settlement, storm-ground]
 ---
 Shacks hammered together in a hurry, mud to the ankles, prospectors everywhere. People call it Guldenbretter. One stone
 building, the Guild House, stands among the shacks; in the alehouse there is thin beer and talk of the

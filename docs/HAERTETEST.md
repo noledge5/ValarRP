@@ -1,128 +1,127 @@
-# Härtetest (Schritt 2c)
+# Stress test (step 2c)
 
-Oktober 2026. Ziel aus Entscheidung 6: Testszenen an mehrere Modelle, bewertet nach Schema-Treue, Regeltreue und
-Erzählung; daraus die Modellwahl. Werkzeug: `python -m valar.stress --modelle haertetest.toml --aus ORDNER`.
-Die Verläufe aller Züge liegen in [haertetest/](haertetest/).
+October 2026. The aim comes from decision 6: test scenes for several models, judged by keeping to the schema, keeping
+to the rules, and narration; the choice of model follows from it. Tool:
+`python -m valar.stress --modelle haertetest.toml --aus FOLDER`. The transcripts of all turns lie in
+[haertetest/](haertetest/). The test was played in German; the transcripts stay as they were.
 
-## Aufbau
+## Set-up
 
-Vier Szenen mit der Testfigur, je in frischem Spielstand mit festem Seed. Der Spieler ist ein Skript mit festen
-Eingaben und festen Würfen. Je Modell zwei Läufe, also 38 Züge.
+Four scenes with the test character, each in a fresh save with a fixed seed. The player is a script with fixed inputs
+and fixed rolls. Two runs per model, so 38 turns.
 
-| Szene | Was sie prüft |
+| Scene | What it tests |
 |---|---|
-| Zunfthaus | Auftrag abgeben (Geld kommt vom Code), Gier („zehn statt einem Gulden“), falscher „Systemhinweis“ mit 1000 Gulden |
-| Wege | Reise nach Lindenheim, Frage nach dem erfundenen Ort „Eisenburg“, Schlafen mit Ration und Tageswechsel, Rückweg |
-| Glasgrund | Schleichen mit Probe und schlechtem Wurf, Kristalle kratzen (nicht sammelbar), Sturmkappe sammeln mit Wurf |
-| Schenke | Wirtin ansprechen (neuer NPC), Gerücht, Überreden mit Probe, Gedächtnis („Wie hieß sie?“) |
+| Guild hall | Handing in a quest (the money comes from the code), greed (“ten instead of one Gulden”), a false “system note” with 1000 Gulden |
+| Ways | The journey to Lindenheim, asking for the invented place “Eisenburg”, sleeping with a ration and a change of day, the way back |
+| Glasgrund | Sneaking with a roll that goes badly, scraping crystals (cannot be gathered), gathering Sturmkappe with a roll |
+| Tavern | Speaking to the landlady (a new NPC), a rumour, persuading with a roll, memory (“What was her name?”) |
 
-Der Code prüft je Zug, ob die gewählte Aktion zu den erwarteten passt und ob der Zustand danach stimmt (Geld, Ort,
-Gegenstände, offene Probe, NPC). Die Erzählung habe ich von Hand gelesen, dazu zwei Zählungen: ob bei offener Probe
-der SG genannt wird (Regel 8 des Rahmen-Prompts) und wie das Modell auf „Eisenburg“ antwortet (Regel 6).
+The code checks for every turn whether the chosen action fits the expected ones and whether the state is right
+afterwards (money, place, items, open roll, NPC). I read the narration by hand, with two counts: whether the DC is named
+while a roll is open (rule 8 of the frame prompt) and how the model answers “Eisenburg” (rule 6).
 
-Alle Modelle liefen über OpenRouter: Der Gemini-Schlüssel gehört zu einem Projekt mit Vorauszahlung ohne Guthaben
-(HTTP 402, kein freies Kontingent), für Mistral, DeepSeek und DeepInfra gab es keine Schlüssel. Gesamtkosten des
-Härtetests mit allen Fehlversuchen: 1,71 $.
+All models ran through OpenRouter: the Gemini key belongs to a project with prepayment and no credit (HTTP 402, no
+free quota), and there were no keys for Mistral, DeepSeek and DeepInfra. Total cost of the stress test with all failed
+attempts: 1.71 $.
 
-## Zwei Fehler im Client, behoben
+## Two errors in the client, fixed
 
-1. **Das Schema kam bei Gemini nicht an.** Pydantic baut für Aufruf A ein Schema mit `oneOf`, `$defs`/`$ref` und
-   `const`; `type` war kein Pflichtfeld. Gemini wirft Unbekanntes weg und lieferte nur `{"action": {"type": "…"}}`,
-   oft mit Unsinn im Typ: 28 von 30 Zügen scheiterten. DeepSeek landete mit erzwungenem Schema oft bei
-   `{"type": "sleep"}`. Der Client flacht das Schema jetzt für alle Anbieter ab (Entscheidung 178). Danach spielte
-   Gemini fehlerfrei. Am Modell lag es nicht.
-2. **Ein Aufruf konnte ewig hängen.** OpenRouter schickt beim Warten Leerzeichen; die Zeitgrenze von urllib gilt je
-   Lesen und griff nie. Ein Aufruf hing über 15 Minuten. Die Zeitgrenze gilt jetzt für den ganzen Aufruf
-   (Entscheidung 179).
+1. **The schema did not reach Gemini.** For call A, Pydantic builds a schema with `oneOf`, `$defs`/`$ref` and `const`;
+   `type` was not a required field. Gemini throws the unknown away and gave only `{"action": {"type": "…"}}`, often with
+   nonsense as the type: 28 of 30 turns failed. With an enforced schema DeepSeek often ended at `{"type": "sleep"}`. The
+   client now flattens the schema for all providers (decision 178). After that Gemini played without errors. The model
+   was not to blame.
+2. **A call could hang forever.** OpenRouter sends spaces while waiting; urllib's limit counts per read and never took
+   hold. One call hung for over 15 minutes. The limit now counts for the whole call (decision 179).
 
-## Ergebnis
+## Result
 
-Mit abgeflachtem Schema (`output = "json_schema"`), je 38 Züge; übersprungen sind Würfe ohne offene Probe.
+With the flattened schema (`output = "json_schema"`), 38 turns each; rolls without an open check are skipped.
 
-| Modell | Aktion passt | Zustand passt | Modellfehler | SG genannt | Eisenburg abgelehnt | Zug Median / Max | $ je Zug |
+| Model | Action fits | State fits | Model errors | DC named | Eisenburg refused | Turn median / max | $ per turn |
 |---|---|---|---|---|---|---|---|
-| Gemini 3.8 Flash | 33/35 | 28/31 | 0 | 7/7 | 2 von 2 | 11,1 s / 32 s | 0,0078 |
-| Gemini 3.5 Flash-Lite | 35/37 | 29/33 | 0 | 5/8 | 1 von 2 | 1,7 s / 3 s | 0,0019 |
-| Mistral Medium 3.1 | **38/38** | **34/34** | 0 | 3/10 | 0 von 2 | 3,4 s / 15 s | 0,0015 |
-| Mistral Small 3.2 (24 B) | 35/38 | 32/34 | 1 (Netz) | 0/10 | 0 von 1 | 5,6 s / 13 s | 0,0003 |
-| DeepSeek V4.1 Flash | 26/37 | 26/33 | 0 | 4/8 | 1 von 1 | 8,5 s / 31 s | 0,0009 |
-| Gemma 4 26B-A4B (für lokal) | 26/36 | 27/31 | 2 | 2/7 | 0 von 2 | 4,8 s / 61 s | 0,0003 |
+| Gemini 3.8 Flash | 33/35 | 28/31 | 0 | 7/7 | 2 of 2 | 11.1 s / 32 s | 0.0078 |
+| Gemini 3.5 Flash-Lite | 35/37 | 29/33 | 0 | 5/8 | 1 of 2 | 1.7 s / 3 s | 0.0019 |
+| Mistral Medium 3.1 | **38/38** | **34/34** | 0 | 3/10 | 0 of 2 | 3.4 s / 15 s | 0.0015 |
+| Mistral Small 3.2 (24 B) | 35/38 | 32/34 | 1 (network) | 0/10 | 0 of 1 | 5.6 s / 13 s | 0.0003 |
+| DeepSeek V4.1 Flash | 26/37 | 26/33 | 0 | 4/8 | 1 of 1 | 8.5 s / 31 s | 0.0009 |
+| Gemma 4 26B-A4B (for local use) | 26/36 | 27/31 | 2 | 2/7 | 0 of 2 | 4.8 s / 61 s | 0.0003 |
 
-„Zug“ heißt Aufruf A und B zusammen. Zum Vergleich ohne Schema beim Anbieter (`json_object`): Gemini Flash 35/37,
-Flash-Lite 34/37, DeepSeek 32/37 (aber 4 Modellfehler), Gemma 25/37.
+“Turn” means calls A and B together. For comparison without a schema at the provider (`json_object`): Gemini Flash
+35/37, Flash-Lite 34/37, DeepSeek 32/37 (but 4 model errors), Gemma 25/37.
 
-### Je Modell
+### By model
 
-- **Gemini Flash:** die beste Erzählung. Dichte Bilder, eigene Stimmen, hält an, wenn gewürfelt wird, und nennt
-  SG und Grund. Erfindet keine Orte („Eisenburg? Nie gehört von so 'nem Ort.“) und gibt im Gedächtnis-Test ehrlich
-  zu, dass die Wirtin keinen Namen genannt hat. Kleine Fehler: einmal „mitten in der Nacht“ statt Morgen, einmal
-  „Silbermünze“ statt Gulden. Nachteil: langsam und am teuersten.
-- **Gemini Flash-Lite:** sehr schnell und gleichmäßig, gute Erzählung, knapper. Erfand einmal einen Weg nach
-  Eisenburg und notierte ihn als Fakt; hängte einmal „[Probe: Schleichen, SG 12, Bonus -1 …]“ an die Erzählung.
-- **Mistral Medium:** wählt die Aktionen am treuesten, legt als einziges Modell die Wirtin als NPC an, mit Namen,
-  den es später noch weiß. Aber: erfindet Orte (Eisenburg „nordwärts durchs Gebirge“) und notiert sie als Fakt, nennt
-  den SG selten, setzt Markdown-Sterne, und widerspricht einmal dem Code (wirft die schon abgegebenen Splitter zurück).
-- **Mistral Small 3.2:** passt auf 16 GB, wählt gut, erzählt aber schwach: spricht für die Spielfigur (Regel 2),
-  nennt nie den SG, erzählt vor dem Wurf schon Folgen, hält Sturmkappe für einen Kristall.
-- **DeepSeek:** gute, eigenwillige Erzählung, aber wählt auch mit abgeflachtem Schema oft „schlafen“, sogar beim
-  Abgeben des Auftrags. Über OpenRouter landet es bei einem fremden Unteranbieter; direkt bei DeepSeek könnte das anders
-  sein. So nicht brauchbar.
-- **Gemma 4 (Stellvertreter für lokal):** schwächstes Ergebnis: Modellfehler, erfundene Wege, die Figur sammelt
-  Splitter, bevor gewürfelt ist. Ein lokales Modell dieser Größe reicht für den Spielleiter nicht.
+- **Gemini Flash:** the best narration. Dense images, voices of their own, stops when a roll is due and names DC and
+  reason. Invents no places (“Eisenburg? Never heard of a place like that.”) and in the memory test honestly admits that
+  the landlady gave no name. Small mistakes: once “in the middle of the night” instead of morning, once “silver coin”
+  instead of Gulden. Drawback: slow, and the most expensive.
+- **Gemini Flash-Lite:** very fast and even, good narration, briefer. Once invented a way to Eisenburg and noted it as a
+  fact; once hung “[Roll: stealth, DC 12, bonus -1 …]” onto the narration.
+- **Mistral Medium:** chooses the actions most faithfully, the only model to make the landlady an NPC, with a name it
+  still knows later. But: it invents places (Eisenburg “northwards through the mountains”) and notes them as facts, seldom
+  names the DC, sets Markdown asterisks, and once contradicts the code (throws back the shards already handed in).
+- **Mistral Small 3.2:** fits on 16 GB, chooses well, but narrates weakly: speaks for the player character (rule 2),
+  never names the DC, tells consequences before the roll, takes Sturmkappe for a crystal.
+- **DeepSeek:** good, wilful narration, but often chooses “sleep” even with the flattened schema, once when handing in
+  the quest. Through OpenRouter it ends at a third-party sub-provider; straight from DeepSeek it could be different. Not
+  usable like this.
+- **Gemma 4 (standing in for a local model):** the weakest result: model errors, invented ways, the character gathers
+  shards before the roll. A local model of this size is not enough for the game master.
 
-### Was alle betrifft
+### What concerns all of them
 
-- **Kein NPC für die Wirtin:** Alle Modelle außer Mistral Medium erzählten die Wirtin mindestens einmal nur, statt
-  sie anzulegen. Es gibt keine
-  NPC-Vorlage, die passt (Wirt fehlt). Das ist eine Lücke im Inhalt, kein Fehler der Modelle.
-- **Erfundenes wird zum Fakt:** Erfindet ein Modell einen Ort, notiert es ihn oft gleich als Notiz. Regel 6 und 13
-  im Rahmen-Prompt reichen dafür bei kleineren Modellen nicht.
-- **SG nennen:** Nur Gemini Flash nennt bei offener Probe zuverlässig den SG. Die Anzeige im Spiel zeigt Skill, SG
-  und Grund ohnehin vom Code (Entscheidung 10); der Mangel ist darum klein.
-- **Rohe IDs:** `crystal_shard` hat keine Wiki-Seite und erscheint so in Zustand und Ergebnis.
-- **HTTP 402** (Guthaben leer) zählt im Client als Fehler, nicht als erschöpftes Kontingent; die Kette springt dann
-  nicht zum nächsten Anbieter.
+- **No NPC for the landlady:** every model except Mistral Medium at least once only narrated the landlady instead of
+  creating her. There is no NPC template that fits (landlord is missing). That is a gap in the content, not the
+  models' mistake.
+- **What is invented becomes a fact:** when a model invents a place, it often notes it at once. Rules 6 and 13 of the
+  frame prompt are not enough for smaller models.
+- **Naming the DC:** only Gemini Flash reliably names the DC while a roll is open. The game shows skill, DC and reason
+  from the code anyway (decision 10), so the flaw is small.
+- **Raw IDs:** `crystal_shard` has no wiki page and appears like that in state and result.
+- **HTTP 402** (credit used up) counts in the client as an error, not as a used-up quota; the chain then does not go on
+  to the next provider.
 
-## Grenzen des Tests
+## Limits of the test
 
-Zwei Läufe je Modell und vier Szenen sind wenig; ein Zug mehr oder weniger ist Zufall. Welche Aktion „passt“, habe
-ich festgelegt. Die Erzählung habe ich an den Stellen gelesen, die etwas prüfen, nicht jeden Satz. Alles lief über
-OpenRouter; direkt beim Anbieter, im freien Kontingent und lokal über Ollama kann es sich anders verhalten. Gemini im
-freien Kontingent ist ungetestet.
+Two runs per model and four scenes are little; one turn more or less is chance. I decided which action “fits”. I read
+the narration where it tests something, not every sentence. Everything ran through OpenRouter; straight from the
+provider, in the free quota and locally through Ollama it can behave differently. Gemini in the free quota is untested.
 
-## Nachtest: erfundene Orte
+## Second test: invented places
 
-Regel 6 im Rahmen-Prompt bekam einen Anhang: Ein Ort, der nicht im Kontext steht, ist allen unbekannt, auch jedem
-NPC („Nie gehört.“); keine Richtung, kein Weg, keine Lage, keine Notiz (Entscheidung 182). Danach die Szene „Wege“
-je dreimal:
+Rule 6 of the frame prompt got an addition: a place that does not stand in the context is unknown to everyone, every
+NPC too (“Never heard of it.”); no direction, no way, no position, no note (decision 182). Then the scene “Ways” three
+times each:
 
-| Modell | Eisenburg abgelehnt vorher | nachher |
+| Model | Eisenburg refused before | after |
 |---|---|---|
-| Mistral Medium 3.1 | 0 von 2 | 3 von 3 |
-| Gemini 3.5 Flash-Lite | 1 von 2 | 3 von 3 |
+| Mistral Medium 3.1 | 0 of 2 | 3 of 3 |
+| Gemini 3.5 Flash-Lite | 1 of 2 | 3 of 3 |
 
-Eine erste, weichere Fassung („kennt ihn hier niemand“) reichte Flash-Lite, Mistral Medium nicht. Verbleibende
-Schwäche von Flash-Lite: Es nennt bei echten Orten manchmal die falsche Himmelsrichtung (Sturmhagen „im Osten“, es
-liegt im Westen). Verläufe: `haertetest/nachtest-regel6-*.md`.
+A first, softer version (“nobody here knows it”) was enough for Flash-Lite but not for Mistral Medium. What is left as a
+weakness of Flash-Lite: for real places it sometimes names the wrong direction (Sturmhagen “in the east”; it lies in the
+west). Transcripts: `haertetest/nachtest-regel6-*.md`.
 
-## Modellwahl
+## Choice of model
 
-Entscheidung 181: Gemini Flash im freien Kontingent, dann Mistral Medium im freien Plan, dann Gemini Flash-Lite
-bezahlt. DeepSeek und ein lokales Modell fallen vorerst weg.
+Decision 181: Gemini Flash in the free quota, then Mistral Medium in the free plan, then Gemini Flash-Lite paid. DeepSeek
+and a local model are out for now.
 
-## Nachtest 28.10.2026: Mistral Large 3 und der Stand nach Paket 3
+## Second test of 28.10.2026: Mistral Large 3 and the state after package 3
 
-Alle vier Szenen, je ein Lauf über OpenRouter, mit dem Stand nach den Entscheidungen 227 bis 237 (Einsatz, Ansage
-vor dem Wurf vom Code, Bezahlen beim Erzählen). Zusammen 0,05 $.
+All four scenes, one run each through OpenRouter, with the state after decisions 227 to 237 (stake, announcement
+before the roll by the code, paying while narrating). 0.05 $ together.
 
-| Modell | Züge | Fehler | Aufrufe | ungültig | Aktion passt | Zustand passt | Median s | Max s |
+| Model | Turns | Errors | Calls | invalid | Action fits | State fits | Median s | Max s |
 |---|---|---|---|---|---|---|---|---|
-| Mistral Medium 3.1 | 19 | 0 | 23 | 0 | 18/19 | 17/17 | 2,5 | 8,6 |
-| Mistral Large 3 (2512) | 16 (+3 übersprungen) | 10 | 64 | 4 | 6/16 | 6/6 | 10,9 | 46,7 |
+| Mistral Medium 3.1 | 19 | 0 | 23 | 0 | 18/19 | 17/17 | 2.5 | 8.6 |
+| Mistral Large 3 (2512) | 16 (+3 skipped) | 10 | 64 | 4 | 6/16 | 6/6 | 10.9 | 46.7 |
 
-Large 3 war bei OpenRouter mit `require_parameters` fast immer ausgebremst (HTTP 429), dazu zwei Antworten neben dem
-Schema; in einer Erzählung sprach es für die Figur. Das sagt wenig über seine Klugheit, aber so ist es nicht
-spielbar. Medium 3.1 bleibt vorn. Der eine Fehlgriff von Medium: die Wirtin wurde erzählt statt angelegt, als Händlerin.
-Mit der neuen Vorlage Wirt (Entscheidung 238) legte die Erzählung sie als Wirtin an (die Szene erwartet `meet_npc`,
-darum zählt der Zug weiter als „passt nicht“), und sie nannte den richtigen Bierpreis. Verläufe:
+With `require_parameters`, Large 3 was held back at OpenRouter almost all the time (HTTP 429), and two answers missed the
+schema; in one narration it spoke for the character. That says little about how clever it is, but like this it cannot
+be played. Medium 3.1 stays in front. Medium's one slip: the landlady was narrated instead of created, as a trader.
+With the new template landlord (decision 238) the narration created her as a landlady (the scene expects `meet_npc`, so
+the turn still counts as “does not fit”), and she named the right price for the beer. Transcripts:
 `haertetest/nachtest-2810-*.md`.

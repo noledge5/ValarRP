@@ -7,6 +7,7 @@ valar:
   region: rauhenau
   wealth: 3
   ruled_by: fuersten
+  landscapes: [farmland, settlement]
 ---
 Old farms around a mighty linden, and behind them a grove with offering stones.
 

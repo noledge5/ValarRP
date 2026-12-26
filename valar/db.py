@@ -1,4 +1,4 @@
-"""Schema und Verbindung. Geschrieben wird Spielzustand nur in apply.py."""
+"""Schema and connection. Game state is written only in apply.py."""
 
 import sqlite3
 from collections.abc import Iterator
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 38
+SCHEMA_VERSION = 39
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
@@ -76,10 +76,10 @@ MIGRATIONS: dict[int, str] = {
 
 DEFAULT_ATTRIBUTE = 10  # an attribute without its own row
 
-# Alle Zeilen gehören zu einer Kampagne; Spieler haben zusätzlich eine player_id.
-# Geld in Pfennig als ganze Zahl (1 Gulden = 100 Pfennig).
+# All rows belong to a campaign; players also have a player_id.
+# Money in Pfennig as a whole number (1 Gulden = 100 Pfennig).
 SCHEMA = """
--- `seed`: Grundlage für den Zufall des Codes (Entscheidung 62), bei der Anlage gesetzt.
+-- `seed`: basis for the code's randomness (decision 62), set at creation.
 CREATE TABLE IF NOT EXISTS campaign (
     campaign_id  TEXT NOT NULL PRIMARY KEY,
     revision     INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
@@ -152,13 +152,13 @@ CREATE TABLE IF NOT EXISTS player_attribute (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- `background` und `keepsake` (persönlicher Gegenstand) sind weicher Zustand aus der Charaktererschaffung
--- (Entscheidungen 30 und 33): Das Modell erzählt damit, Regeln lesen sie nicht.
+-- `background` and `keepsake` (a personal thing) are soft state from character creation
+-- (decisions 30 and 33): the model tells with them, rules do not read them.
 
--- `hunger`: Stufe 0 bis 4, ändert sich nur um Mitternacht. Erschöpfung wird nicht gespeichert, sondern aus
--- `fatigue_debt` (offene Stufen nach dem letzten Schlaf) und den Stunden seit `awake_since` gerechnet.
+-- `hunger`: level 0 to 4, changes only at midnight. Exhaustion is not stored but worked out from
+-- `fatigue_debt` (levels left after the last sleep) and the hours since `awake_since`.
 
--- Erzählte Knappheit (Entscheidung 123): ein Ding an einem Ort (Ort-Seite) ist bis `until` knapp oder weg.
+-- Told scarcity (decision 123): a thing at a place (its page) is scarce or gone until `until`.
 CREATE TABLE IF NOT EXISTS scarcity (
     scarcity_id   INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id   TEXT NOT NULL REFERENCES campaign (campaign_id),
@@ -169,12 +169,12 @@ CREATE TABLE IF NOT EXISTS scarcity (
     reason        TEXT NOT NULL
 ) STRICT;
 
--- `arrived_at`: Spielminute der Ankunft am Ort. Daraus und aus der letzten Mitternacht
--- leitet der Code die laufende Szene ab (rules.scene_start); um Mitternacht wird nichts geschrieben.
+-- `arrived_at`: game minute of arrival at the place. From it and the last midnight
+-- the code derives the current scene (rules.scene_start); nothing is written at midnight.
 
--- Fehlende Zeile = Skillwert 0. `ticks` zählen zum nächsten Punkt, `ups` sind die Aufstiege
--- (Level = 1 + Summe der Aufstiege / 10, wird nicht gespeichert).
--- `ticked_scene`: Szene (ihr Beginn in Spielminuten), in der der Skill zuletzt Ticks gebracht hat.
+-- No row = skill value 0. `ticks` count towards the next point, `ups` are the raises
+-- (level = 1 + sum of raises / 10, not stored).
+-- `ticked_scene`: the scene (its start in game minutes) in which the skill last brought ticks.
 CREATE TABLE IF NOT EXISTS player_skill (
     campaign_id TEXT NOT NULL,
     player_id   TEXT NOT NULL,
@@ -187,8 +187,8 @@ CREATE TABLE IF NOT EXISTS player_skill (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- Kostenprotokoll des Modell-Clients (Schritt 2a, Entscheidungen 5 und 153): je Aufruf ein Eintrag, kein
--- Spielzustand. `month` (JJJJ-MM, UTC) zählt fürs Monatsbudget; Kosten in Millionstel Euro. Kein Schlüssel.
+-- Cost log of the model client (step 2a, decisions 5 and 153): one entry per call, no
+-- game state. `month` (YYYY-MM, UTC) counts for the monthly budget; cost in millionths of a euro. No key.
 CREATE TABLE IF NOT EXISTS model_call (
     call_id        INTEGER PRIMARY KEY AUTOINCREMENT,
     month          TEXT NOT NULL CHECK (month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'),
@@ -200,9 +200,9 @@ CREATE TABLE IF NOT EXISTS model_call (
     outcome        TEXT NOT NULL CHECK (outcome IN ('ok', 'invalid', 'quota', 'error'))
 ) STRICT;
 
--- Wechsel mit dem Spielleiter (Schritt 2b, Entscheidungen 158 bis 166): Eingabe, Erzählung und Chronikzeile.
--- Gedächtnis des Modells, kein harter Zustand. `turn_request_id`: der Spielzug der Aktion, wenn es einen gab.
--- `narration` fehlt, wenn die Erzählung scheiterte; dieselbe request_id holt sie nach.
+-- Exchanges with the game master (step 2b, decisions 158 to 166): input, narration and chronicle line.
+-- The model's memory, no hard state. `turn_request_id`: the turn of the action, if there was one.
+-- `narration` is missing if telling it failed; the same request_id adds it.
 -- An appointment the character made, or a detention (decision 265): `start` in minutes after midnight of `day`.
 CREATE TABLE IF NOT EXISTS appointment (
     appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -293,10 +293,10 @@ CREATE TABLE IF NOT EXISTS exchange (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- Die offene Probe. Der Primärschlüssel erzwingt: höchstens eine je Spielfigur (decision 250; before: per campaign).
--- `minutes` werden beim Wurf gutgeschrieben, `scene` ist die Szene beim Öffnen.
--- `on_success_json`: Folgen eines Erfolgs, beim Öffnen festgehalten (Entscheidung 61).
--- `npc_roll_json`: bei der Vergleichsprobe der Wurf des NPCs; sein Gesamt ist `dc` (Entscheidung 63).
+-- The open roll. The primary key enforces it: at most one per character (decision 250; before: per campaign).
+-- `minutes` are credited at the roll, `scene` is the scene when it was opened.
+-- `on_success_json`: consequences of a success, fixed when opened (decision 61).
+-- `npc_roll_json`: in a contest the NPC's roll; its total is `dc` (decision 63).
 CREATE TABLE IF NOT EXISTS open_roll (
     campaign_id      TEXT NOT NULL REFERENCES campaign (campaign_id),
     player_id        TEXT NOT NULL,
@@ -316,8 +316,8 @@ CREATE TABLE IF NOT EXISTS open_roll (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- Wissensstufen, die eine Spielfigur durch Untersuchen kennt (Entscheidung 64), dauerhaft.
--- Eine Stufe ist auf ihrer Wiki-Seite durch Skill und Schwierigkeit bestimmt.
+-- Levels of knowledge a character has from examining (decision 64), for good.
+-- A level is identified on its wiki page by skill and difficulty.
 CREATE TABLE IF NOT EXISTS player_knowledge (
     campaign_id TEXT NOT NULL,
     player_id   TEXT NOT NULL,
@@ -328,8 +328,8 @@ CREATE TABLE IF NOT EXISTS player_knowledge (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- NPCs (Entscheidung 11): gespeichert erst, wenn die Spielfigur sie anspricht. Werte aus der Vorlage
--- (NPC-Typ-Seite im Wiki) und dem Zufall des Codes; das Modell setzt keine.
+-- NPCs (decision 11): stored only when the character speaks to them. Values from the template
+-- (NPC type page in the wiki) and the code's randomness; the model sets none.
 CREATE TABLE IF NOT EXISTS npc (
     campaign_id   TEXT NOT NULL REFERENCES campaign (campaign_id),
     npc_id        TEXT NOT NULL,
@@ -337,9 +337,9 @@ CREATE TABLE IF NOT EXISTS npc (
     name          TEXT NOT NULL,
     description   TEXT NOT NULL,
     location_id   TEXT NOT NULL,
-    wants         TEXT NOT NULL DEFAULT '',  -- was er will, beim ersten Treffen fest (Entscheidung 197)
-    fears         TEXT NOT NULL DEFAULT '',  -- wovor er Angst hat
-    secret        TEXT NOT NULL DEFAULT '',  -- ab der zweiten Begegnung, nur für den Spielleiter (Entscheidung 239)
+    wants         TEXT NOT NULL DEFAULT '',  -- what they want, fixed at the first meeting (decision 197)
+    fears         TEXT NOT NULL DEFAULT '',  -- what they are afraid of
+    secret        TEXT NOT NULL DEFAULT '',  -- from the second meeting on, only for the game master (decision 239)
     money_pennies INTEGER NOT NULL DEFAULT 0 CHECK (money_pennies >= 0),
     follows       TEXT,  -- the player_id this NPC accompanies, else NULL (decision 252)
     gone          TEXT CHECK (gone IN ('dead', 'vanished')),  -- after a failure on a questline (decision 282)
@@ -353,7 +353,7 @@ CREATE TABLE IF NOT EXISTS npc (
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 
--- Haltung eines NPCs zu einer Spielfigur, -2 feindlich bis 2 verbündet; ohne Zeile neutral (Entscheidung 197).
+-- An NPC's attitude to a character, -2 hostile to 2 allied; neutral without a row (decision 197).
 CREATE TABLE IF NOT EXISTS npc_bond (
     campaign_id TEXT NOT NULL,
     npc_id      TEXT NOT NULL,
@@ -364,7 +364,7 @@ CREATE TABLE IF NOT EXISTS npc_bond (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- Was zwischen NPC und Spielfigur geschah, je ein Satz, vom Modell ergänzt (Entscheidung 197).
+-- What happened between NPC and character, one sentence each, added by the model (decision 197).
 CREATE TABLE IF NOT EXISTS npc_memory (
     memory_id    INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id  TEXT NOT NULL,
@@ -376,7 +376,7 @@ CREATE TABLE IF NOT EXISTS npc_memory (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- Orts-Gedächtnis: was ein Ergebnis am Ort sichtbar verändert hat, je ein Satz, gilt als Wahrheit (Entscheidung 198).
+-- Place memory: what an outcome visibly changed at the place, one sentence each, counts as true (decision 198).
 CREATE TABLE IF NOT EXISTS place_memory (
     memory_id    INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id  TEXT NOT NULL REFERENCES campaign (campaign_id),
@@ -403,7 +403,7 @@ CREATE TABLE IF NOT EXISTS npc_skill (
     FOREIGN KEY (campaign_id, npc_id) REFERENCES npc (campaign_id, npc_id)
 ) STRICT;
 
--- Weiche Fakten (Entscheidungen 8 und 107): was eine Spielfigur erfahren hat, mit Quelle.
+-- Soft facts (decisions 8 and 107): what a character has learned, with its source.
 CREATE TABLE IF NOT EXISTS fact (
     fact_id       INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id   TEXT NOT NULL,
@@ -417,8 +417,8 @@ CREATE TABLE IF NOT EXISTS fact (
     FOREIGN KEY (campaign_id, source_npc_id) REFERENCES npc (campaign_id, npc_id)
 ) STRICT;
 
--- Kampagnen-Seiten im Wiki (Entscheidungen 91 und 108): gelten nur in dieser Kampagne.
--- Vorkommen und Wert setzt der Code aus der Seitenvorlage.
+-- Campaign pages in the wiki (decisions 91 and 108): they hold only in this campaign.
+-- The code sets occurrence and value from the page template.
 CREATE TABLE IF NOT EXISTS campaign_page (
     campaign_id   TEXT NOT NULL REFERENCES campaign (campaign_id),
     page_id       TEXT NOT NULL,
@@ -451,9 +451,9 @@ CREATE TABLE IF NOT EXISTS quest_state (
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
 
--- Spielzug-Protokoll. Abgelehnte Züge stehen auch hier, ändern aber keine Revision.
--- `awaiting_roll`: der Versuch hat eine Probe eröffnet (angenommen, Revision +1).
--- `context_json`: welche Seiten in welcher Stufe ins Modell gingen und was wegfiel (Entscheidung 143).
+-- Turn log. Rejected turns stand here too but change no revision.
+-- `awaiting_roll`: the attempt opened a roll (accepted, revision +1).
+-- `context_json`: which pages went into the model at which level and what was left out (decision 143).
 CREATE TABLE IF NOT EXISTS turn (
     turn_id         INTEGER PRIMARY KEY AUTOINCREMENT,
     campaign_id     TEXT NOT NULL REFERENCES campaign (campaign_id),
@@ -717,6 +717,26 @@ INSERT INTO appointment (appointment_id, campaign_id, player_id, npc_id, locatio
     SELECT appointment_id, campaign_id, player_id, npc_id, location_id, day, start, what, kind, status FROM appointment_old;
 DROP TABLE appointment_old;
 """
+# decision 361: the open world. A grown place with a point on the map is one of its own out in the world; the ways to it; and
+# the storylines the game master began
+OPEN_WORLD = """
+CREATE TABLE IF NOT EXISTS grown_spot (
+    campaign_id TEXT NOT NULL, location_id TEXT NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, location_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS grown_way (
+    campaign_id TEXT NOT NULL, a TEXT NOT NULL, b TEXT NOT NULL, minutes INTEGER NOT NULL CHECK (minutes > 0),
+    PRIMARY KEY (campaign_id, a, b)
+) STRICT;
+CREATE TABLE IF NOT EXISTS storyline (
+    campaign_id TEXT NOT NULL, story_id TEXT NOT NULL, title TEXT NOT NULL,
+    now TEXT NOT NULL CHECK (length(now) BETWEEN 1 AND 400), location_id TEXT,
+    over INTEGER NOT NULL DEFAULT 0, begun INTEGER NOT NULL, touched INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, story_id)
+) STRICT;
+"""
+SCHEMA += OPEN_WORLD
+MIGRATIONS[38] = OPEN_WORLD
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender
@@ -744,7 +764,7 @@ INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
-    """Öffnet die Datenbank. Transaktionen steuert der Code selbst (BEGIN/COMMIT/ROLLBACK)."""
+    """Opens the database. The code controls transactions itself (BEGIN/COMMIT/ROLLBACK)."""
     conn = sqlite3.connect(path, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -815,10 +835,10 @@ def init_schema(conn: sqlite3.Connection) -> None:
         _script(conn, f"BEGIN;{SCHEMA}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;")
         return
     if not FIRST_MIGRATABLE <= version <= SCHEMA_VERSION:
-        raise RuntimeError(f"Unbekannte Schema-Version {version}, erwartet {SCHEMA_VERSION}")
+        raise RuntimeError(f"Unknown schema version {version}, expected {SCHEMA_VERSION}")
     for step in range(version, SCHEMA_VERSION):
         if step not in MIGRATIONS:
-            raise RuntimeError(f"Keine Migration von Schema {step} nach {step + 1}")
+            raise RuntimeError(f"No migration from schema {step} to {step + 1}")
         _script(conn, f"BEGIN;{MIGRATIONS[step]};PRAGMA user_version = {step + 1};COMMIT;")
 
 
@@ -852,7 +872,7 @@ def npc_attributes(conn: sqlite3.Connection, campaign_id: str, npc_id: str) -> d
 
 @contextmanager
 def read_only(conn: sqlite3.Connection) -> Iterator[None]:
-    """Jeder Schreibversuch auf dieser Verbindung scheitert. Hier laufen die Resolver."""
+    """Every attempt to write on this connection fails. The resolvers run in here."""
     conn.execute("PRAGMA query_only = ON")
     try:
         yield

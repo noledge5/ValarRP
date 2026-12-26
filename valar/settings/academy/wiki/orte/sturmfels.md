@@ -8,6 +8,7 @@ valar:
   wealth: 4
   ruled_by: board-of-sturmfels
   aliases: [the academy, the castle, the school]
+  landscapes: [lake-and-shore]
 ---
 A castle of black stone on a crag, reached from the ferry landing by the Hundred Steps. Five towers stand around the Gate
 Court, one for each Circle. The Storm Hall has a ceiling of glass; the library has sealed stacks; deep in the rock lies

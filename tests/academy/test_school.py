@@ -252,7 +252,7 @@ def test_after_the_lesson_waits_for_its_end_and_english_keeps_its_quotes(conn):
     transport = FakeTransport(story("When the bell goes you stay behind. „Yes?“ he asks.", [{"type": "time", "passes": "hour"}]))
     result = teller(conn, transport).play("t1", "After the lesson I ask Kaltenbach about the homework.")
     assert "wait for the end of Formulae (10:00)" in prompt(transport)
-    assert clock(conn).time == "09:55" and "“Yes?“" in result.narration
+    assert clock(conn).time == "09:55" and "“Yes?”" in result.narration
 
 
 def test_a_made_up_formula_name_in_a_lesson_learns_what_is_taught(conn):
@@ -281,7 +281,7 @@ def test_a_failed_lock_is_not_tried_again_by_the_outcome_and_a_found_thing_says_
     master.play("t1", "I try to get through the grille into the sealed stacks.")
     master.roll("t2", 1)
     assert status(conn).open_roll is None and status(conn).location_id == "library"
-    result = master.play("t3", "I take the notebook from the desk.")
+    result = master.play("t3", "I look around the reading desk.")
     assert result.corrections == ("Did not happen: “notebook” into the pack (found things come into the pack only as"
                                   " the win of a roll)",)
 

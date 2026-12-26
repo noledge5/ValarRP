@@ -1,7 +1,7 @@
-"""Der einzige Code, der schreibt: Spielzustand und Spielzug-Protokoll.
+"""The only code that writes: game state and turn log.
 
-Die Funktionen laufen in einer Transaktion, die der Aufrufer geöffnet hat:
-`turns.submit_turn` für Spielzüge, beim Aufbau einer Kampagne der Aufrufer selbst.
+The functions run in a transaction the caller has opened:
+`turns.submit_turn` for turns, the caller itself when a campaign is set up.
 """
 
 import json
@@ -22,6 +22,8 @@ from valar.models import (
     AddCondition,
     AddDeed,
     AddLore,
+    AddWay,
+    SetStory,
     AddWord,
     MarkSpread,
     AddDebt,
@@ -80,13 +82,13 @@ from valar.rules import MAX_ATTRIBUTE, MEALS_PROVIDED, RATION, SKILLS
 
 
 class ApplyError(RuntimeError):
-    """Ein Effekt passt nicht zum Zustand. Die Transaktion wird zurückgerollt."""
+    """An effect does not fit the state. The transaction is rolled back."""
 
 
 def create_campaign(
     conn: sqlite3.Connection, campaign_id: str, *, seed: int | None = None, content: Content = CONTENT
 ) -> None:
-    """Legt eine Kampagne an. Ohne `seed` wird er zufällig gezogen; Tests setzen ihn fest.
+    """Creates a campaign. Without `seed` one is drawn at random; tests set it.
 
     The written cast of the setting is created with it, each where the timetable puts them at the start (254)."""
     if seed is None:
@@ -133,9 +135,9 @@ def create_player(
     family: str = "",
     gender: str = "",
 ) -> None:
-    """Legt eine Spielfigur an. Nicht genannte Attribute stehen auf 10, nicht genannte Skills auf 0.
+    """Creates a player character. Attributes not named are 10, skills not named are 0.
 
-    Die Figur kommt zur aktuellen Spielzeit an ihrem Ort an und ist ausgeruht; damit beginnt ihre erste Szene.
+    The character arrives at their place at the current game time and is rested; their first scene begins then.
     """
     unknown = set(attributes or {}) - set(ATTRIBUTES)
     if unknown:
@@ -171,7 +173,7 @@ def create_player(
 def create_campaign_from_content(
     conn: sqlite3.Connection, campaign_id: str, content: Content, *, seed: int | None = None
 ) -> str:
-    """Neue Kampagne mit der Testfigur aus dem Inhalt, in einer Transaktion. Gibt die player_id zurück."""
+    """A new campaign with the test character from the content, in one transaction. Returns the player_id."""
     start = content.start_player
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -253,10 +255,10 @@ def edit_narration(conn: sqlite3.Connection, campaign_id: str, player_id: str, r
 def create_character(
     conn: sqlite3.Connection, campaign_id: str, sheet: character.CharacterSheet, content: Content
 ) -> str:
-    """Legt eine neu erschaffene Figur in einer Transaktion an (Schritt 1i). Gibt die player_id zurück.
+    """Creates a newly made character in one transaction (step 1i). Returns the player_id.
 
-    Erst wird der Bogen geprüft; jede Abweichung ist ein `CharacterError`, und es ändert sich nichts.
-    Kein Spielzug: Wie die Anlage einer Kampagne erhöht das weder Zeit noch Revision (Entscheidung 149).
+    The sheet is checked first; every deviation is a `CharacterError`, and nothing changes.
+    No turn: like setting up a campaign, this raises neither time nor revision (decision 149).
     """
     character.check_sheet(sheet, content)
     kit = content.start_kits[sheet.kit_id]
@@ -417,6 +419,20 @@ def apply_effects(
                              " game_minutes) VALUES (?, ?, ?, ?, ?, ?)",
                              (campaign_id, effect.location_id, effect.parent_id, effect.name, effect.description,
                               _game_minutes_now(conn, campaign_id)))
+                if effect.x is not None and effect.y is not None:  # decision 361
+                    conn.execute("INSERT INTO grown_spot (campaign_id, location_id, x, y) VALUES (?, ?, ?, ?)",
+                                 (campaign_id, effect.location_id, effect.x, effect.y))
+            case AddWay():  # decision 361
+                conn.execute("INSERT OR IGNORE INTO grown_way (campaign_id, a, b, minutes) VALUES (?, ?, ?, ?)",
+                             (campaign_id, effect.a, effect.b, effect.minutes))
+            case SetStory():
+                now = _game_minutes_now(conn, campaign_id)
+                conn.execute("INSERT INTO storyline (campaign_id, story_id, title, now, location_id, over, begun, touched)"
+                             " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (campaign_id, story_id) DO UPDATE SET"
+                             " now = excluded.now, location_id = coalesce(excluded.location_id, location_id),"
+                             " over = excluded.over, touched = excluded.touched",
+                             (campaign_id, effect.story_id, effect.title, effect.now, effect.location_id, int(effect.over),
+                              now, now))
             case AddCondition():  # decision 294
                 conn.execute("INSERT INTO body_condition (campaign_id, npc_id, player_id, kind, text, serious, since, until)"
                              " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (campaign_id, effect.npc_id, player_id, effect.kind,
@@ -473,22 +489,22 @@ def apply_effects(
                     (effect.points, effect.ticks, campaign_id, player_id, effect.formula_id),
                 )
                 if cursor.rowcount != 1:
-                    raise ApplyError(f"Formel {effect.formula_id!r} ist nicht gelernt")
+                    raise ApplyError(f"Formula {effect.formula_id!r} is not learned")
             case SetCircle():
                 conn.execute("UPDATE player SET circle = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.circle_id, campaign_id, player_id))
             case _:
-                raise TypeError(f"Kein Anwender für Effekt {type(effect).__name__}")
+                raise TypeError(f"Nothing applies the effect {type(effect).__name__}")
 
 
 def bump_revision(conn: sqlite3.Connection, campaign_id: str) -> int:
-    """Erhöht die Revision um 1 und gibt den neuen Wert zurück."""
+    """Raises the revision by 1 and returns the new value."""
     row = conn.execute(
         "UPDATE campaign SET revision = revision + 1 WHERE campaign_id = ? RETURNING revision",
         (campaign_id,),
     ).fetchone()
     if row is None:
-        raise ApplyError(f"Kampagne {campaign_id!r} existiert nicht")
+        raise ApplyError(f"Campaign {campaign_id!r} does not exist")
     return row["revision"]
 
 
@@ -523,7 +539,7 @@ def record_turn(
     )
 
 
-# --- einzelne Effekte; jeder prüft per Zeilenzahl, dass er wirklich getroffen hat ---
+# --- single effects; each checks by its row count that it really hit something ---
 
 
 def _remove_items(
@@ -535,7 +551,7 @@ def _remove_items(
         (effect.quantity, campaign_id, player_id, effect.item_id, effect.quantity),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Zu wenige {effect.item_id!r} zum Entfernen")
+        raise ApplyError(f"Too few {effect.item_id!r} to remove")
 
 
 def _add_items(
@@ -567,7 +583,7 @@ def _pay_money(conn: sqlite3.Connection, campaign_id: str, player_id: str, effec
         (effect.pennies, campaign_id, player_id, effect.pennies),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Spielfigur {player_id!r} fehlt oder hat zu wenig Geld")
+        raise ApplyError(f"Character {player_id!r} is missing or has too little money")
     if effect.npc_id is not None:
         conn.execute(
             "UPDATE npc SET money_pennies = money_pennies + ? WHERE campaign_id = ? AND npc_id = ?",
@@ -581,7 +597,7 @@ def _take_from_npc(conn: sqlite3.Connection, campaign_id: str, effect: TakeFromN
         (effect.pennies, campaign_id, effect.npc_id, effect.pennies),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"NPC {effect.npc_id!r} fehlt oder hat zu wenig")
+        raise ApplyError(f"NPC {effect.npc_id!r} is missing or has too little")
 
 
 def _game_minutes_now(conn: sqlite3.Connection, campaign_id: str) -> int:
@@ -607,7 +623,7 @@ def _set_secret(conn: sqlite3.Connection, campaign_id: str, effect: SetSecret) -
         (effect.text, campaign_id, effect.npc_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"NPC {effect.npc_id!r} fehlt oder hat schon ein Geheimnis")
+        raise ApplyError(f"NPC {effect.npc_id!r} is missing or has a secret already")
 
 
 def _add_place_memory(conn: sqlite3.Connection, campaign_id: str, effect: AddPlaceMemory) -> None:
@@ -633,7 +649,7 @@ def _advance_time(conn: sqlite3.Connection, campaign_id: str, effect: AdvanceTim
         (effect.minutes, campaign_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Kampagne {campaign_id!r} existiert nicht")
+        raise ApplyError(f"Campaign {campaign_id!r} does not exist")
 
 
 def _enter_location(
@@ -652,7 +668,7 @@ def _enter_location(
 
 
 def _open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: OpenRoll) -> None:
-    # Ist schon eine Probe offen, verletzt das den Primärschlüssel: IntegrityError, Rollback.
+    # If a roll is open already, this violates the primary key: IntegrityError, rollback.
     conn.execute(
         "INSERT INTO open_roll (campaign_id, player_id, skill_id, difficulty, dc, bonus,"
         " ticks_on_success, reason, minutes, scene, on_success_json, npc_roll_json, cast_json)"
@@ -680,14 +696,14 @@ def _clear_open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str)
         "DELETE FROM open_roll WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Keine offene Probe von {player_id!r}")
+        raise ApplyError(f"No open roll of {player_id!r}")
 
 
 def _adjust_skill(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: AdjustSkill
 ) -> None:
-    # Erst UPDATE, dann INSERT: Ein Upsert prüfte die CHECKs schon am neuen Wert allein,
-    # und die Tick-Änderung kann negativ sein.
+    # First UPDATE, then INSERT: an upsert would check the CHECKs on the new value alone,
+    # and the change in ticks can be negative.
     cursor = conn.execute(
         "UPDATE player_skill SET value = value + ?, ticks = ticks + ?, ups = ups + ?"
         " WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
@@ -726,7 +742,7 @@ def _grant_attribute_points(
 def _learn_knowledge(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: LearnKnowledge
 ) -> None:
-    # Schon Bekanntes bleibt bekannt; zweimal lernen ändert nichts.
+    # What is known stays known; learning twice changes nothing.
     conn.execute(
         "INSERT OR IGNORE INTO player_knowledge (campaign_id, player_id, page_id, skill_id, difficulty)"
         " VALUES (?, ?, ?, ?, ?)",
@@ -772,7 +788,7 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
 def _npc_update(conn: sqlite3.Connection, campaign_id: str, npc_id: str, column: str, value: str | None) -> None:
     """Companions (decision 252): who an NPC follows, and where it is."""
     if column not in ("follows", "location_id"):
-        raise ApplyError(f"Spalte {column!r} wird so nicht geschrieben")
+        raise ApplyError(f"Column {column!r} is not written like this")
     cursor = conn.execute(f"UPDATE npc SET {column} = ? WHERE campaign_id = ? AND npc_id = ?", (value, campaign_id, npc_id))
     if cursor.rowcount != 1:
         raise ApplyError(f"NPC {npc_id!r} existiert nicht")
@@ -889,7 +905,7 @@ def _adjust_attribute(conn: sqlite3.Connection, campaign_id: str, player_id: str
         (effect.points, campaign_id, player_id, effect.attribute, effect.points, MAX_ATTRIBUTE),
     )
     if points.rowcount != 1 or value.rowcount != 1:
-        raise ApplyError(f"Attribut {effect.attribute} lässt sich nicht um {effect.points} heben")
+        raise ApplyError(f"Attribute {effect.attribute} cannot be raised by {effect.points}")
 
 
 def record_model_call(
@@ -903,7 +919,7 @@ def record_model_call(
     cost_micro_eur: int,
     outcome: str,
 ) -> None:
-    """Protokolliert einen Aufruf des Modells mit seinen Kosten (Schritt 2a). Kein Spielzustand."""
+    """Logs a call to the model with its cost (step 2a). No game state."""
     conn.execute(
         "INSERT INTO model_call (month, provider, model, input_tokens, output_tokens, cost_micro_eur, outcome)"
         " VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -923,7 +939,7 @@ def record_exchange(
     chronicle: str | None,
     corrections: tuple[str, ...] = (),
 ) -> None:
-    """Ein Wechsel mit dem Spielleiter (Schritt 2b): Gedächtnis des Modells, kein harter Zustand. `corrections`: what
+    """An exchange with the game master (step 2b): the model's memory, no hard state. `corrections`: what
     the code refused or trimmed from the model's proposals, one line each (decision 252)."""
     conn.execute(
         "INSERT INTO exchange (campaign_id, request_id, player_id, player_input, turn_request_id, narration, chronicle,"
@@ -967,7 +983,7 @@ def add_corrections(conn: sqlite3.Connection, *, campaign_id: str, request_id: s
         (text, text, campaign_id, request_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Wechsel {request_id!r} fehlt")
+        raise ApplyError(f"Exchange {request_id!r} fehlt")
 
 
 def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, note: str) -> None:
@@ -980,17 +996,17 @@ def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: s
         (max(0, 2000 - len(suffix)), suffix, campaign_id, request_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Wechsel {request_id!r} hat keine Erzählung")
+        raise ApplyError(f"Exchange {request_id!r} has no narration")
 
 
 def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, narration: str) -> None:
-    """Holt eine gescheiterte Erzählung nach. Eine vorhandene wird nie überschrieben."""
+    """Adds a narration that failed before. An existing one is never overwritten."""
     cursor = conn.execute(
         "UPDATE exchange SET narration = ? WHERE campaign_id = ? AND request_id = ? AND narration IS NULL",
         (narration, campaign_id, request_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Wechsel {request_id!r} hat schon eine Erzählung oder fehlt")
+        raise ApplyError(f"Exchange {request_id!r} has a narration already or is missing")
 
 
 # --- the vault (decision 291): the author's edits between sessions, checked by vault.py ---

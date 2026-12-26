@@ -1,25 +1,25 @@
-# Einstellungen des Modell-Clients (Schritt 2a, Entscheidung 153). Vorlage: kopieren nach modelle.toml.
-# Hier stehen nie Schlüssel, nur der Name der Umgebungsvariable (key_env), in der der Schlüssel liegt.
-# Modellnamen und Preise sind Beispiele: vor Gebrauch beim Anbieter nachsehen.
-# Preise in Euro je Million Tokens; 0 heißt kostenlos und zählt nicht zum Budget.
-# output: json_schema (Anbieter prüft gegen das Schema), json_object (nur gültiges JSON) oder none.
+# Settings of the model client (step 2a, decision 153). Template: copy to modelle.toml.
+# Keys never stand here, only the name of the environment variable (key_env) that holds the key.
+# Model names and prices are examples: look them up at the provider before use.
+# Prices in euros per million tokens; 0 means free and does not count against the budget.
+# output: json_schema (the provider checks against the schema), json_object (only valid JSON) or none.
 
 # Which game master runs the turn (decision 252): "two_calls" (action, then narration) or "one_call"
 # (narration with proposed changes, checked by the code).
 pipeline = "two_calls"
 
 [budget]
-warn_eur = 10  # ab hier eine Warnung
-stop_eur = 20  # ab hier ruft der Client nichts mehr auf
+warn_eur = 10  # a warning from here on
+stop_eur = 20  # from here on the client calls nothing more
 
-# Die Anbieter werden in dieser Reihenfolge versucht. Antwortet einer nicht oder meldet er kein Guthaben, ein
-# erschöpftes Kontingent oder Überlastung (HTTP 402, 429, 502, 503, 504), kommt der nächste dran, und der gestörte
-# ruht 5 Minuten am Ende der Kette (Entscheidung 223). Anbieter ohne Schlüssel werden übersprungen.
+# The providers are tried in this order. If one does not answer or reports no credit, a
+# used-up quota or overload (HTTP 402, 429, 502, 503, 504), the next one takes over, and the troubled one
+# rests for 5 minutes at the end of the chain (decision 223). Providers without a key are skipped.
 
-# Kette nach dem Härtetest (Entscheidung 181). Gemini braucht zwei Schlüssel aus zwei Google-Projekten: einen ohne
-# Abrechnung für das freie Kontingent und einen mit Abrechnung für die bezahlte Reserve.
+# The chain after the stress test (decision 181). Gemini needs two keys from two Google projects: one without
+# billing for the free quota and one with billing for the paid reserve.
 
-# Zuerst bezahlt über OpenRouter (Entscheidungen 214 und 215): ein Schlüssel, unabhängig von Googles Überlastung.
+# First paid through OpenRouter (decisions 214 and 215): one key, independent of Google's overload.
 # Mistral Medium 3.1 is gone from OpenRouter (HTTP 404, November 2026); Mistral Large 2512 replaced it after the stress
 # test of decision 253: as faithful, about 6 s per call. Prices incl. the 5.5 % top-up fee, November 2026.
 [[provider]]
@@ -46,18 +46,18 @@ output = "json_schema"
 name = "gemini"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
 model = "gemini-3.8-flash"
-key_env = "GEMINI_API_KEY"  # Projekt ohne Abrechnung: freies Kontingent, kostet nichts
+key_env = "GEMINI_API_KEY"  # project without billing: free quota, costs nothing
 output = "json_schema"
 
 [[provider]]
 name = "mistral"
 base_url = "https://api.mistral.ai/v1"
-model = "mistral-medium-2604"  # Mistral Medium 3.5; 3.1 (mistral-medium-2508) ist seit 31.08.2026 abgeschaltet
-key_env = "MISTRAL_API_KEY"  # Plan „Experiment“, kostenlos
+model = "mistral-medium-2604"  # Mistral Medium 3.5; 3.1 (mistral-medium-2508) was switched off on 31.08.2026
+key_env = "MISTRAL_API_KEY"  # plan “Experiment”, free
 output = "json_schema"
 
-# Reserve mit demselben freien Schlüssel (Entscheidung 210): antwortete schnell, als Gemini 3.8 Flash überlastet war.
-# Nicht im Härtetest geprüft.
+# A reserve with the same free key (decision 210): it answered fast when Gemini 3.8 Flash was overloaded.
+# Not checked in the stress test.
 [[provider]]
 name = "gemini-reserve"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
@@ -69,8 +69,8 @@ output = "json_schema"
 name = "gemini-bezahlt"
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
 model = "gemini-3.5-flash-lite"
-key_env = "GEMINI_PAID_API_KEY"  # Projekt mit Abrechnung
-input_eur_per_million = 0.3  # Dollarpreis, Oktober 2026, als Euro gezählt: lieber zu hoch
+key_env = "GEMINI_PAID_API_KEY"  # project with billing
+input_eur_per_million = 0.3  # price in dollars, October 2026, counted as euros: rather too high
 output_eur_per_million = 2.5
 output = "json_schema"
 

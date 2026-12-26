@@ -1,8 +1,8 @@
-# ValarRP auf der Synology (Entscheidungen 175, 188 und 259). Werte in einer Datei .env daneben, siehe README.
-# Das Abbild baut die CI nach jedem Merge (ghcr.io/noledge5/valarrp). Watchtower holt neue Versionen von selbst
-# (alle 5 Minuten) und startet ValarRP damit neu; die Daten in ./daten bleiben.
-# Der Port hängt an allen Adressen der Synology (Entscheidung 183): Heimnetz und Tailscale.
-# Nicht ins Internet freigeben: Es gibt keine Anmeldung.
+# ValarRP on the Synology (decisions 175, 188 and 259). Values in a file .env beside it, see README.
+# CI builds the image after every merge (ghcr.io/noledge5/valarrp). Watchtower fetches new versions by itself
+# (every 5 minutes) and restarts ValarRP with them; the data in ./daten stay.
+# The port hangs on all of the Synology's addresses (decision 183): home network and Tailscale.
+# Do not open it to the internet: there is no sign-in.
 services:
   valarrp:
     image: ghcr.io/noledge5/valarrp:latest

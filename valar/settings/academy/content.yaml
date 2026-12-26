@@ -338,6 +338,82 @@ locations:
     parent_id: hohenbrueck
     indoors: true
 # decision 345: painted maps in static/karten (1200 x 897), smallest first; where each place lies on the picture
+  # decision 364: the great places beyond Rauhenau
+  erststein:
+    location_id: erststein
+    name: Erststein
+    description: "The church's holy city on a high pass: grey houses and endless stairs around a split black rock as high as a tower, candle smoke, bells, and pilgrims on their knees."
+    x: -10000
+    y: 140000
+    wiki: erststein
+    law:
+      watch: the wardens of Erststein
+      cell: erststein_cells
+  erststein_cells:
+    location_id: erststein_cells
+    name: Penitents' Cells
+    description: "Under the see: a row of whitewashed cells with a plank, a psalm painted over each door and a warden's sandals passing on the hour."
+    x: -10050
+    y: 140050
+    parent_id: erststein
+    indoors: true
+  silberjoch:
+    location_id: silberjoch
+    name: Silberjoch
+    description: "A free miners' town hung on a slope too steep for carts: dark log houses under snow, smelters smoking day and night, lantern light at the mine mouth."
+    x: 6000
+    y: 155000
+    wiki: silberjoch
+  meerwacht:
+    location_id: meerwacht
+    name: Meerwacht
+    description: "The League's first city on the western sea: brick gables along canals, a hundred masts, counting houses over a fish hall, and salt pans white behind the dykes."
+    x: -235000
+    y: -45000
+    wiki: meerwacht
+    law:
+      watch: the League's harbour watch
+      cell: meerwacht_watch
+  meerwacht_watch:
+    location_id: meerwacht_watch
+    name: Harbour Watch
+    description: "A brick guardhouse on the quay with a barred room behind it, where the harbour watch keeps thieves, brawlers and debtors until the council's clerk has time."
+    x: -235050
+    y: -45050
+    parent_id: meerwacht
+    indoors: true
+  grauwerder:
+    location_id: grauwerder
+    name: Grauwerder
+    description: "A bleak island of slipways, timber and tar, and in the tide flats behind it old hulls without masts, full of prisoners."
+    x: -249000
+    y: -39000
+    wiki: grauwerder
+  reichenfurt:
+    location_id: reichenfurt
+    name: Reichenfurt
+    description: "The city of the Diet in the wheat plain: long walls, many towers, a broad slow river, the old hall with its empty chair, and Princess Adela's new palace beside it."
+    x: 215000
+    y: -40000
+    wiki: reichenfurt
+    law:
+      watch: the princess's guard of Reichenfurt
+      cell: reichenfurt_gaol
+  reichenfurt_gaol:
+    location_id: reichenfurt_gaol
+    name: Reichenfurt Gaol
+    description: "Vaulted cells under the old council house, dry and clean, with a clerk at a desk who writes everything down."
+    x: 215060
+    y: -40060
+    parent_id: reichenfurt
+    indoors: true
+  altenglas:
+    location_id: altenglas
+    name: Altenglas
+    description: "A ruined city whose walls ran like wax and set as dark green glass, sand in the streets, thorn between the towers, and echoes that come late."
+    x: 30000
+    y: -235000
+    wiki: altenglas
 maps:
 - title: Inside Sturmfels
   picture: burg
@@ -389,6 +465,38 @@ maps:
     dornwacht: [305, 770]
     hohenbrueck: [1090, 480]
 routes:
+# decision 364: the long roads of the realm
+- a: kesselhaven
+  b: erststein
+  danger: "rockfall and closed passes; pilgrims' thieves; from late autumn to spring, snow and avalanches"
+- a: erststein
+  b: silberjoch
+  kind: path
+  danger: "ice, avalanches and toll-takers without a lord"
+- a: sturmhagen
+  b: meerwacht
+  danger: "robbers on the Salt Road, who let the League's own wagons pass"
+- a: meerwacht
+  b: grauwerder
+  minutes: 240
+  fare_pennies: 12
+  danger: "tides, fog, and guards who count the passengers"
+- a: hohenbrueck
+  b: reichenfurt
+  danger: "estate riders looking for runaways, unpaid soldiers"
+- a: moorstetten
+  b: altenglas
+  kind: path
+  danger: "thirst, ash storms, and clans at feud over a well"
+- a: meerwacht
+  b: meerwacht_watch
+  minutes: 5
+- a: reichenfurt
+  b: reichenfurt_gaol
+  minutes: 5
+- a: erststein
+  b: erststein_cells
+  minutes: 5
 - a: ferry_landing
   b: lake_shore
   kind: path
@@ -570,10 +678,37 @@ hearing:
   outside: kesselhaven
   gate: ferry_landing
 # decision 342: what everyday things cost at an inn or a stall, in Pfennig
+# decision 364: what the powers do of their own accord, by season of the first year; play may change it
+realm:
+  autumn: "The League buys up the corn of the Kornmark and ships it abroad; bread grows dearer everywhere, and nobody has proof who ordered it"
+  winter: "Hunger in Rauhenau. Count Albrecht cannot pay his mercenaries, and they pay themselves in the villages"
+  spring: "The Diet meets in Reichenfurt. The church moves to put the college under its care, and Princess Adela reaches for the Empty Chair"
+  summer: "Count Albrecht and Margrave Konrad go to open war over the Glasgrund; both send for war-mages, and the roads fill with people fleeing"
 prices:
-- {what: a mug of beer, pennies: 3}
+# Examples the game master judges everything else by (decision 360), 100 Pfennig to the Gulden. `bound` marks the two
+# touchstones of the code: a day's work buys at least the one, an hour's work never brings more than the other.
+- {what: a mug of beer, pennies: 3, bound: day_least}
+- {what: a loaf of bread, pennies: 2}
 - {what: a plain meal, pennies: 6}
+- {what: straw in a common room for the night, pennies: 3}
 - {what: "a room for the night, breakfast included", pennies: 30, bed_at: [kesselhaven_inn]}
+- {what: a linen shirt, pennies: 25}
+- {what: a pair of leather boots, pennies: 40}
+- {what: a steel knife, pennies: 12}
+- {what: a healer's visit, pennies: 10}
+- {what: a crystal shard of guild purity, pennies: 20}
+- {what: a goat, pennies: 60}
+- {what: a long sword, pennies: 300}
+- {what: a riding horse, pennies: 1200}
+- {what: the newest flying broom, pennies: 9000, bound: hour_most}
+wages:  # Pfennig a day
+- {what: a hired hand in field or harbour, pennies: 10}
+- {what: "a barmaid, with board and bed", pennies: 5}
+- {what: a town watchman, pennies: 9}
+- {what: a pit hand at the Glasgrund, pennies: 14}
+- {what: a trained carpenter or smith, pennies: 17}
+- {what: a guide through storm country, pennies: 20}
+- {what: "a drawer of storm charge with a finished schooling, for a day's service", pennies: 100}
 start_player:
   player_id: test_student
   name: Test Student

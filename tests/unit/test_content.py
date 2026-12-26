@@ -41,7 +41,7 @@ def test_content_gives_every_action_a_positive_duration():
     assert CONTENT.action_minutes[action_type] > 0
 
 
-# --- Orte und Verbindungen ---
+# --- places and connections ---
 
 
 def content_with(**changes) -> Content:
@@ -80,8 +80,8 @@ B = LocationDef(location_id="b", name="B", description="b", x=100, y=0)
         {"routes": (Route(a=BOOMTOWN, b="nowhere", minutes=5),)},
         {"routes": (Route(a=BOOMTOWN, b=BOOMTOWN, minutes=5),)},
         {"routes": CONTENT.routes + (Route(a=GUILD_HALL, b=BOOMTOWN, minutes=7),)},  # doppelt, umgedreht
-        {"routes": tuple(r for r in CONTENT.routes if r.b != TAVERN)},  # Unterort ohne Weg zu seinem Ort
-        {"locations": CONTENT.locations | {"x": A}},  # Schlüssel passt nicht
+        {"routes": tuple(r for r in CONTENT.routes if r.b != TAVERN)},  # a place within another without a way to it
+        {"locations": CONTENT.locations | {"x": A}},  # the key does not fit
         {"locations": CONTENT.locations | {"a": A.model_copy(update={"parent_id": "nowhere"})}},
         {
             "locations": CONTENT.locations
@@ -105,7 +105,7 @@ def test_routes_need_a_positive_duration(minutes):
         Route(a="a", b="b", minutes=minutes)
 
 
-# --- Koordinaten und Reisezeit ---
+# --- coordinates and travel time ---
 
 
 def test_route_time_is_calculated_or_fixed():

@@ -8,6 +8,7 @@ valar:
   wealth: 2
   ruled_by: fuersten
   aliases: [the village]
+  landscapes: [lake-and-shore, settlement]
 ---
 A crooked harbour of tarred boats, a sweet shop that sells honey drops and fizzing storm-candy, a post office with
 messenger ravens, and the Drowned Bell, an inn where old students drink and fishermen tell stories about the lake.

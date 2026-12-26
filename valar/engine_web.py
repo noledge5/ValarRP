@@ -29,7 +29,7 @@ DATA_STATES = {
     "reset": "Back to built-in after a restart; your earlier version is still in use until then.",
     "problem": "Your version could not be used at this start, so the built-in one runs. Why:",
 }
-# the longer paragraphs, as keys of the German table (decision 307)
+# the longer paragraphs
 INTRO = ("Everything the code tells the model, everything it says in its own words, and the numbers and switches it decides"
          " by.\nChange any of it here: your version is kept in the data folder, stays through updates, and <i>Back to"
          " built-in</i> undoes\nit. Or leave a note for Claude on any of it: open notes are what Claude reads and works on"
@@ -62,9 +62,9 @@ def _mine(yes: bool) -> str:
 
 
 def _shown(key: str, value: str) -> str:
-    """A rule's value as shown: only a switch (on, off) and a language are translated, never a word list or a number."""
+    """A rule's value as shown: only a switch (on, off) goes through `u`, never a word list or a number."""
     knob = engine.KNOBS.get(key)
-    return u(value) if knob is not None and knob.kind in ("bool", "language") else value
+    return u(value) if knob is not None and knob.kind == "bool" else value
 
 
 def _count(notes: list[dict], key: str) -> str:
@@ -218,10 +218,6 @@ def rules_page(room: engine.Room, *, notice: str | None = None, error: str | Non
         if knob.kind == "bool":
             field = (f'<select name="wert" id="{field_id}"><option value="an"{" selected" if value else ""}>{u("on")}</option>'
                      f'<option value="aus"{"" if value else " selected"}>{u("off")}</option></select>')
-        elif knob.kind == "language":  # decision 305
-            field = (f'<select name="wert" id="{field_id}">' + "".join(
-                f'<option value="{name}"{" selected" if value == name else ""}>{u(name)}</option>' for name in setting.LANGUAGES)
-                + '</select>')
         elif knob.kind == "words":
             field = f'<textarea name="wert" id="{field_id}" rows="3" spellcheck="false">{e(raw)}</textarea>'
         else:

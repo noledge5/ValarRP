@@ -1,0 +1,50 @@
+# German names of places and people, as the game had them while it was played in German (decisions 339 and 340). Saves,
+# notes and stories from then still have them: at the start people get their English names back, and what a model reads
+# has the English ones (decision 359). ids: place or person -> the German name. phrases: German -> English.
+ids:
+  ferry_landing: Fähranleger
+  sturmfels: Torhof
+  storm_hall: Sturmhalle
+  library: Bibliothek
+  sealed_stacks: Versiegeltes Archiv
+  lecture_hall: Hörsaal
+  formulae_room: Formelsaal
+  practice_hall: Übungshalle
+  brewing_cellar: Braukeller
+  infirmary: Krankenflügel
+  storm_tower: Sturmturm
+  crystal_vault: Kristallgewölbe
+  old_wing: Alter Flügel
+  beast_yard: Tierhof
+  ironwind_room: Gemeinschaftsraum von Ironwind
+  emberhold_room: Gemeinschaftsraum von Emberhold
+  wardstone_room: Gemeinschaftsraum von Wardstone
+  wellspring_room: Gemeinschaftsraum von Wellspring
+  farsight_room: Gemeinschaftsraum von Farsight
+  lake_shore: Kiesufer
+  crystal_shoals: Kristallbänke
+  blackpine_wood: Schwarzkiefernwald
+  watchtower: Alter Wachturm
+  kesselhaven_inn: Versunkene Glocke
+  kesselhaven_watch: Wachhaus von Kesselhaven
+  guild_house: Gildenhaus
+  sturmhagen_alehouse: Bretterschänke
+  sturmhagen_tower: Torturm von Sturmhagen
+  glasgrund: Glasgrund
+  dornwacht_dungeon: Kerker von Dornwacht
+  hohenbrueck_gaol: Gefängnis von Hohenbrück
+  raabe: Rektorin Mechthild Raabe
+  hartig: Bruder Anselm Hartig
+  holm: Mutter Wiebke Holm
+phrases:
+  Hundert Stufen: Hundred Steps
+  Bruder Anselm: Brother Anselm
+  Bruder Hartig: Brother Hartig
+  Mutter Wiebke: Mother Wiebke
+  Mutter Holm: Mother Holm
+  Schwester Benedikta: Sister Benedikta
+  Graf Albrecht: Count Albrecht
+  Graf von Dornhagen: Count von Dornhagen
+  Graf Dornhagen: Count Dornhagen
+  Markgraf Konrad: Margrave Konrad
+  Rektorin: Rector
