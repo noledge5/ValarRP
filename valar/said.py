@@ -420,7 +420,7 @@ NOT_WAITING = _rx(r"\b(?:nicht|wenn|falls|ob|soll|sollen|während)\b")
 
 _WALK = _rx(r"\b(?:gehe?|gehen|laufe?|laufen|eile?|renne?|rennen|schlendere?|spaziere?|steige?|schleiche?|kehre?|begebe|wandere|stapfe|flüchte|mache?\s+(?:mich|uns)"
             r"|bringe?|führe?|ziehe?|nehme?|verschwinde|reite|fahre?|reise?|treffe|will|möchte"
-            r"|miete|übernachte|schlafe|nächtige|esse|trinke)\b")  # done only there (353)
+            r"|miete|übernachte|schlafe|nächtige|esse|trinke|verbringe|lerne|lese|arbeite|studiere|sitze)\b")  # done only there (353)
 _LATER = _rx(r"\b(?:nicht|morgen|später|nachher|irgendwann|übermorgen|falls|wenn|ob|bevor|statt)\b")
 _WHEN = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor)\b")
 _IF = _rx(r"\b(?:wenn|falls|sobald|nachdem|bevor|morgen|übermorgen)\b")
@@ -466,8 +466,40 @@ def to_own_room(plain: str) -> bool:
 
 # someone is spoken to or touched by name: "Ich frage Casimir", "Ich sage zu Ida", "Ich küsse Lene" (decision 336)
 _ADDRESS = _rx(r"\b(?:frage?|bitte|erzähle?|sage?|verrate|gestehe|zeige?|gebe?|schenke?|küsse?|umarme?|begrüße?|fordere?|beleidige?|danke?"
-               r"|bestehle?|stehle?|entschuldige\s+mich|rede|spreche|setze\s+mich)\s+(?:(?:zu|mit|bei|neben|jetzt|dann|noch\s*mal|leise|heimlich"
+               r"|bestehle?|stehle?|entschuldige\s+mich|rede|spreche|setze\s+mich"
+               # measured: cards with Konrad, who sat elsewhere (354)
+               r"|spiele?|würfele?|wette?|tanze?|trinke?|esse|streite(?:\s+mich)?|kämpfe?|prügele?\s+mich|beschuldige?|verspotte|provoziere?"
+               r"|verspreche?|belüge?|bedrohe?|helfe?|warne?|tröste?|folge?)\s+(?:(?:zu|mit|bei|neben|jetzt|dann|noch\s*mal|leise|heimlich"
                r"|dem|der|den|die|das|magister|magistra|bruder|mutter|rektorin)\s+){0,3}$")
+
+
+_BORROWS_FROM = _rx(r"\b(?:leihe?|borge?)\s+(?:mir|uns)\s+(?:\w+\s+){0,4}(?:von|bei)\s+(?:(?:dem|der)\s+)?$")
+
+# "Ich schleiche nachts zum Alten Flügel": the hour is part of the deed (measured: told at midnight, played at supper, 354)
+_AT_NIGHT = _rx(r"\b(?:nachts|(?:heute|mitten\s+in\s+der|spät\s+in\s+der|in\s+der)\s+nacht|nach\s+(?:der\s+)?sperrstunde)\b")
+_AT_MIDNIGHT = _rx(r"\bum\s+mitternacht\b")
+_GOES = _rx(r"\bich\b[^.!?;]*\b(?:gehe?|schleiche?|laufe?|steige?|klettere?|breche?|renne?|stehle?)\b"
+            r"|\b(?:gehe?|schleiche?|laufe?|steige?|klettere?|breche?|renne?|stehle?)\s+(?:ich|mich)\b")
+
+
+def by_night(plain: str) -> str | None:
+    """"night" or "midnight" when the character sets out at that hour in these very words, not as a plan or a habit."""
+    if "?" in plain or not_now(plain):
+        return None
+    for part in clauses(plain):
+        if _GOES.search(part) and not SLEEP.search(part) and not re.search(r"\bjede\s+nacht\b", part, re.IGNORECASE):
+            if _AT_MIDNIGHT.search(part):
+                return "midnight"
+            if _AT_NIGHT.search(part):
+                return "night"
+    return None
+
+
+WITH_WHOM = _rx(r"\bmit\s+(ihr|ihm|(?:(?:magister|magistra|bruder)\s+)?\w{3,})\b")
+AFTER_CLASS = _rx(r"\bnach\s+(?:dem|der|meine[mr]|diese[mr])\s+(?:unterricht|(?:unterrichts)?stunde|vorlesung|lektion)\b")
+# strength of the arm, where a model reads the magic called Kraft (354)
+HEAVES = _rx(r"\b(?:werfe?\b[^.!?;]*\bum|kippe?|stemme|hebe?|drücke?|schiebe?|trete?|breche?|reiße?|rüttele?|zerre)\b")
+PLAYS_CARDS = _rx(r"\b(?:karten|kartenspiel\w*|würfeln?|würfele?|würfelspiel\w*)\b")
 
 
 def addresses(name: str, plain: str) -> bool:
@@ -477,7 +509,7 @@ def addresses(name: str, plain: str) -> bool:
         clause, start = plain[start:end], end
         found = re.search(rf"\b{re.escape(name)}\b", clause, re.IGNORECASE)
         # "Ich frage Lene, ob sie morgen mitkommt" asks now: tomorrow counts only beside the asking
-        if found and _ADDRESS.search(clause[:found.start()]) and not _WHEN.search(plain) and not _LATER.search(clause):
+        if found and (_ADDRESS.search(lead := clause[:found.start()]) or _BORROWS_FROM.search(lead)) and not _WHEN.search(plain) and not _LATER.search(clause):
             return True
     return False
 

@@ -142,6 +142,7 @@ SLEEP_WORDS = re.compile(r"\b(?:sleep|asleep|bed|turn in|lie down|nap)\b", re.IG
 MORNING_WORDS = re.compile(r"\b(?:tomorrow|in the morning|next morning|the next day|next day|after breakfast)\b",
                            re.IGNORECASE)
 APPOINTMENT_MINUTES = 12 * 60  # decision 258: a lesson or meal the player names is waited for up to this far ahead
+NEXT_CLASS = 90  # minutes: a lesson that near is the one meant by "nach der Stunde" before it began (354)
 ENDING_BELL = 5  # "after the lesson" stops this long before its end, while the teacher is still in the room
 APPOINTMENT_LEAD = 15  # set off this long before it begins, so the walk ends at the start
 # words of a lesson's name too common to stand for it alone ("the storm", "my crystal")
@@ -239,6 +240,7 @@ def _says(english: re.Pattern[str], german: str, text: str | None) -> bool:
 WORD_SKILLS = ("Persuasion", "Deception", "Intimidation")  # words meant to change a mind
 CONFESSION_SKILLS = (*WORD_SKILLS, "Insight")  # only talk wins a secret (decision 239)
 BODY_SKILL = "Athletics"
+CARDS_SKILL = "Insight"
 NIMBLE_SKILLS = ("Acrobatics", "Stealth", "Perception")  # what else a climb or a jump may be rolled on
 HANDS_POINTS = 20  # laying hands on someone before those in charge, when they take nothing themselves
 NAME_FILLERS = {"bruder", "schwester", "mutter", "vater", "meister", "rector", "von", "van", "der", "the", "magister", "magistra", "mother", "father", "master", "brother", "sister"}
@@ -348,6 +350,9 @@ REPLIES = ('The player\'s words speak to someone. First decide in "answer" who a
            ' end before the answer.')
 HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
              " sentence or two and play the arrival there; someone they want along may refuse or come later.")
+# measured: she had slapped him and run off, and a turn later stood beside him at the lake, where the game had her not (354)
+WALKS_WITH = (" {who} is asked along and thinks of the character: {attitude}. {who} decides as they are: whoever comes gets a joins"
+              " change; whoever does not stays behind and is not at {place}.")
 THERE = (" There when they arrive: {who}. Of the others with a name nobody is there but who walks along from here: they may be"
          " spoken of or missed, but they do not stand, speak or act there.")
 NOBODY_THERE = " Nobody with a name is there when they arrive, but who walks along from here."
@@ -383,6 +388,7 @@ FARE_ROUTE = r"(?:fährmann|fährfrau|ferryman|boatman|kutscher)"
 CLOSE_BY = 15  # minutes: so near one goes over to speak to someone without saying so (336)
 WAIT_UNTIL = re.compile(r"\bwait\b[^.!?;]*?\buntil\s+(\d{1,2})(?::(\d\d))?\s*(?:o'clock|pm|am|h\b|(?=[ .,;!?]|$))", re.IGNORECASE)
 MIDNIGHT = re.compile(r"\bwait\b[^.!?;]*?\b(?:until|till|for)\s+midnight\b", re.IGNORECASE)
+NIGHT_AFTER = 60  # "nachts": this long after the curfew began
 LAST_MINUTE = schedule.DAY_MINUTES - 1  # as far as waiting goes: the day after begins with sleep (254)
 NO_FARE = ("The way to {place} costs {fare} (ferry or toll) and the character has {money}: the code does not let them across, so"
            " they do not arrive. Tell it up to the landing or the toll, where it is asked for; propose no move there.")
@@ -512,6 +518,9 @@ def _announcement(turn: TurnResult) -> str:
 class Storyteller(GameMaster):
     """The game master with one call per turn. Same entry points as GameMaster: play, roll, opening."""
 
+    _lacks = False  # the words give away or sell what is not in the pack (351, 353)
+    _sits_through: ScheduleEntry | None = None  # the lesson to come that the words wait for the end of (354)
+
     def __init__(
         self,
         conn: sqlite3.Connection,
@@ -538,7 +547,7 @@ class Storyteller(GameMaster):
 
         if self._status().open_roll is not None and self.content.timetable:
             raise RollFirst(t("roll_first"))  # the school's web page shows the die; text would only be refused (254)
-        self._sought = self._at_hand = self._absent = self._door = self._unpaid = self._waits_at = self._past = None  # what the words of this turn mean (_heads_for)
+        self._sought = self._at_hand = self._absent = self._door = self._unpaid = self._waits_at = self._past = self._sits_through = None  # what the words of this turn mean (_heads_for)
         waited = self._wait_until(request_id, text)
         session = self._session(request_id, text)  # a hearing, or the wish for one (343)
         memory = self._memory()
@@ -618,6 +627,7 @@ class Storyteller(GameMaster):
         if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
             lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name)
                          + self._there(goal)
+                         + self._walks_with(text, goal)
                          + (SOUGHT.format(who=self._sought, place=self.content.locations[goal].name) if self._sought else "")
                          + (AT_THE_DOOR.format(place=self.content.locations[self._door].name) if self._door else ""))
         if goal is not None and self._sought is not None and unwanted_act(text):
@@ -1293,7 +1303,12 @@ class Storyteller(GameMaster):
                                              (self.campaign_id, self.player_id, to)).fetchone()[0]
                     if owed == 0:  # quits: "are we even now?" pays nothing again (measured, 335)
                         return None, ""
-                return GiveMoney(pennies=change.amount, npc_id=to, reason=_clean(change.reason)[:120]), ""
+                amount = change.amount
+                if to is not None and amount > self._status().money_pennies and _says(PAYS_BACK, "PAYS_BACK", SPEECH.sub(" ", said)):
+                    # "her three Groschen back", when she had only two to lend: what is owed (measured, 354)
+                    owed = sum(debt.owed for debt in self._status().debts if debt.npc_id == to)
+                    amount = owed if 0 < owed <= self._status().money_pennies else amount
+                return GiveMoney(pennies=amount, npc_id=to, reason=_clean(change.reason)[:120]), ""
             case Buy():  # decision 335
                 if failed:
                     return None, t("failed_gives", who=change.seller or change.item)
@@ -1604,9 +1619,17 @@ class Storyteller(GameMaster):
         plain = SPEECH.sub(" ", said)
         found = (said_in.WAIT_UNTIL.search(plain) if said_in.GERMAN else None) or WAIT_UNTIL.search(plain)
         late = None if found else (said_in.MIDNIGHT.search(plain) if said_in.GERMAN else None) or MIDNIGHT.search(plain)
+        now = schedule.minute_of(status.clock.time)
+        hour = said_in.by_night(plain) if said_in.GERMAN and not (found or late) and self.content.curfew else None
+        if hour is not None:  # "Ich schleiche nachts …" (measured: told at midnight, rolled at supper, 354)
+            until = LAST_MINUTE if hour == "midnight" else schedule.minute_of(self.content.curfew[0]) + NIGHT_AFTER
+            if not rules.WAKE_MINUTE_OF_DAY <= now < until <= LAST_MINUTE:
+                return None
+            action = PassTime(minutes=until - now)
+            result = self._submit_step(request_id, "w", action, status.revision, None)
+            return (action, result) if result.status == "accepted" else None
         if not (found or late) or _says(NOT_WAITING, "NOT_WAITING", plain):
             return None
-        now = schedule.minute_of(status.clock.time)
         if late:  # past midnight already: there is nothing to wait for
             then = LAST_MINUTE if rules.WAKE_MINUTE_OF_DAY <= now < LAST_MINUTE else None
         else:
@@ -1732,6 +1755,30 @@ class Storyteller(GameMaster):
         row = self.conn.execute("SELECT player_input FROM exchange WHERE campaign_id = ? AND player_id = ?"
                                 " ORDER BY exchange_id DESC LIMIT 1", (self.campaign_id, self.player_id)).fetchone()
         return SPEECH.sub(" ", row[0]) if row else ""
+
+    def _walks_with(self, said: str, goal: str) -> str:
+        """Whom the words take along ("mit Fenna", "mit ihr"), and how they feel about it (354)."""
+        found = said_in.WITH_WHOM.search(SPEECH.sub(" ", said)) if said_in.GERMAN else None
+        here = self._here()[0] if found else {}
+        if not here:
+            return ""
+        word = found[1].casefold()
+        if word in ("ihr", "ihm"):  # the last of them the character had to do with
+            wanted = "she" if word == "ihr" else "he"
+            pronouns = {member.npc_id: member.pronouns for member in self.content.cast}
+            last = [row[0] for row in self.conn.execute(
+                "SELECT npc_id FROM npc_memory WHERE campaign_id = ? AND player_id = ? ORDER BY memory_id DESC LIMIT 5",
+                (self.campaign_id, self.player_id)) if row[0] in here and pronouns.get(row[0]) in (wanted, None)]
+            npc_id = last[0] if last else None
+        else:
+            npc_id = next((key for key, name in here.items() if _named_in(name, found[1])), None)
+        if npc_id is None:
+            return ""
+        row = self.conn.execute("SELECT follows FROM npc WHERE campaign_id = ? AND npc_id = ?", (self.campaign_id, npc_id)).fetchone()
+        if row["follows"] == self.player_id:
+            return ""
+        return WALKS_WITH.format(who=here[npc_id], attitude=rules.ATTITUDE_NAMES[self._here()[1].get(npc_id, 0)],
+                                 place=self.content.locations[goal].name)
 
     def _inn_meant(self, said: str) -> str | None:
         """The inn elsewhere that the player's words want to sleep at (measured: a room rented from the street, the
@@ -1990,6 +2037,14 @@ class Storyteller(GameMaster):
             for entry in schedule.on_day(self.content, status.clock.day):
                 if entry.kind == "class" and schedule.minute_of(entry.end) > minute and entry.location_id in self.content.locations:
                     return entry, max(0, schedule.minute_of(entry.start) - minute)
+        if said_in.GERMAN and said_in.AFTER_CLASS.search(plain) and said_in.ends(set(), plain) and any(
+                e.kind == "meal" and e.location_id == status.location_id
+                for e in schedule.active(self.content, status.clock.day, minute)):
+            for entry in schedule.on_day(self.content, status.clock.day):  # they sit through the next one first (354)
+                start = schedule.minute_of(entry.start)
+                if entry.kind == "class" and 0 <= start - minute <= NEXT_CLASS and entry.location_id in self.content.locations:
+                    self._sits_through = entry
+                    return entry, start - minute
         if _says(MORNING_WORDS, "MORNING", plain):  # "In the morning I go to Formulae", said the evening before (measured, 258)
             for entry in schedule.on_day(self.content, status.clock.day + 1):
                 start = schedule.minute_of(entry.start)
@@ -2016,7 +2071,9 @@ class Storyteller(GameMaster):
                       if (said_in.attends(said_in.lesson_words(name), plain) if said_in.GERMAN else
                           re.search(rf"\b{re.escape(name)}\b", plain, re.IGNORECASE))), None)
         if named is None:
-            if not (said_in.GERMAN and said_in.to_class(plain)):
+            idle = not any(e.kind == "class" for e in schedule.on_day(self.content, status.clock.day))
+            if not (said_in.GERMAN and (said_in.to_class(plain) or idle and said_in.AFTER_CLASS.search(plain)
+                                        and said_in.ends(set(), plain))):
                 return None
             # "Ich gehe in den Unterricht" after the last one (measured: a full lecture hall at supper time, 353)
             named = next((e.what for ahead in range(1, 8) for e in schedule.on_day(self.content, status.clock.day + ahead)
@@ -2045,6 +2102,8 @@ class Storyteller(GameMaster):
         for entry in schedule.active(self.content, status.clock.day, schedule.minute_of(status.clock.time)):
             if entry.location_id != status.location_id or entry.kind == "event":
                 continue
+            if entry.kind == "meal" and said_in.GERMAN and said_in.AFTER_CLASS.search(plain):
+                continue  # at breakfast "nach der Stunde" means the lesson to come (354)
             name = entry.what.split(":")[0].strip().lower()
             if said_in.GERMAN and said_in.ends(said_in.lesson_words(entry.what), plain):
                 return entry
@@ -2063,6 +2122,10 @@ class Storyteller(GameMaster):
 
     def _appointment_text(self, entry: ScheduleEntry, wait: int) -> str:
         place = self.content.locations[entry.location_id].name
+        if self._sits_through is entry:
+            return (f"Timetable: the player's words wait for the end of {entry.what} ({place}, {entry.start}–{entry.end}), which has"
+                    " not begun yet. The code takes the character there and lets the lesson pass: tell the way and the lesson in"
+                    " two or three sentences, then play there what comes after it; propose no move and no time.")
         here = self._status().location_id == entry.location_id
         if self._sleeps_first(wait):
             return (f"Timetable: the player's words name {entry.what} tomorrow ({place}, {entry.start}–{entry.end}). The"
@@ -2128,6 +2191,10 @@ class Storyteller(GameMaster):
         rest = start - schedule.minute_of(self._status().clock.time)
         if 0 < rest <= APPOINTMENT_LEAD * 4:
             step("u", PassTime(minutes=rest))
+        if self._sits_through is entry and self._status().location_id == entry.location_id:
+            rest = schedule.minute_of(entry.end) - ENDING_BELL - schedule.minute_of(self._status().clock.time)
+            if rest > 0:
+                step("v", PassTime(minutes=rest))
         return manifest
 
     def _lock_instead(self, request_id: str, said: str, reason: str) -> TurnResult | None:
@@ -2242,6 +2309,13 @@ class Storyteller(GameMaster):
         if said_in.GERMAN and said_in.BODILY.search(SPEECH.sub(" ", said)) and not rules.effect_skill(skill_id) and skill_id not in {
                 _skill_named(n) for n in (BODY_SKILL, *NIMBLE_SKILLS)}:
             skill_id = _skill_named(BODY_SKILL) or skill_id  # measured: down the wall of a tower on crystal lore (353)
+        if said_in.GERMAN and formula_id is None and rules.effect_skill(skill_id) and not self._status().duel and not uses_magic(said):
+            # "Kraft" is the magic of Force: a table is thrown over with the arms, cards are read in faces (measured, 354)
+            plain = SPEECH.sub(" ", said)
+            if said_in.PLAYS_CARDS.search(plain):
+                skill_id = _skill_named(CARDS_SKILL) or skill_id
+            elif said_in.HEAVES.search(plain):
+                skill_id = _skill_named(BODY_SKILL) or skill_id
         here, _ = self._here()
         gain = None
         words = f"{said} {proposal.reason}"

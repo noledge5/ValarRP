@@ -162,3 +162,99 @@ def test_the_words_of_the_player_come_last(conn):
     fake = FakeTransport(story("Du setzt dich hin und zählst dein Geld."))
     teller(conn, fake).play("t1", "Ich setze mich hin und zähle mein Geld.")
     assert fake.requests[0]["body"]["messages"][-1]["content"].rstrip().endswith("Ich setze mich hin und zähle mein Geld.")
+
+
+@pytest.mark.parametrize("words", [
+    "Ich leihe mir von Konrad drei Groschen.", "Ich spiele mit Konrad Karten um einen Groschen.", "Ich beschuldige Konrad, falsch zu spielen.",
+])
+def test_who_is_dealt_with_is_gone_to(conn, words):
+    """Measured at the landing: cards with Konrad in the hall, told there, and nothing of it counted (354)."""
+    put(conn, "ferry_landing")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (25 * 60,))
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'asmus'")
+    teller(conn, FakeTransport(story("Du gehst hinauf in die Halle, wo Konrad Asmus sitzt."))).play("t1", words)
+    assert conn.execute("SELECT location_id FROM player").fetchone()[0] == "storm_hall"
+
+
+def test_talk_about_someone_goes_nowhere():
+    assert not said.addresses("Konrad", "Ich erzähle Lene von Konrad.")
+    assert not said.addresses("Konrad", "Ich spiele Karten und denke an Konrad.")
+
+
+@pytest.mark.parametrize("words, hour", [
+    ("Ich schleiche nachts zum Alten Flügel.", "night"), ("Heute Nacht gehe ich in die Bibliothek.", "night"),
+    ("Ich schleiche um Mitternacht zum See.", "midnight"), ("Ich frage ihn, was er nachts macht.", None),
+    ("Ich gehe jede Nacht spazieren.", None), ("Morgen schleiche ich nachts zum See.", None), ("Ich gehe ins Bett und schlafe die Nacht durch.", None),
+    ("Ich erzähle ihr von der Nacht am See.", None), ("Soll ich nachts zum See gehen?", None),
+])
+def test_when_the_deed_is_done_by_night(words, hour):
+    assert said.by_night(words) == hour
+
+
+def test_the_night_has_come_before_the_deed(conn):
+    put(conn, "storm_hall")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (24 * 60 + 30,))
+    teller(conn, FakeTransport(story("Du schleichst durch den dunklen Torhof hinunter."))).play("t1", "Ich schleiche nachts in die Bibliothek.")
+    assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).clock.time >= "22:30"
+
+
+def test_after_the_lesson_at_breakfast_is_after_the_next_one(conn):
+    """Measured: told at the teacher's desk, played at the breakfast table (354)."""
+    put(conn, "storm_hall")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (13 * 60 + 10 + 24 * 60 * 3,))
+    fake = FakeTransport(story("Nach der Stunde bleibst du am Pult stehen und fragst nach dem Alten Flügel."))
+    teller(conn, fake).play("t1", "Nach der Stunde frage ich den Lehrer nach dem Alten Flügel.")
+    after = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
+    assert "has not begun yet" in str(fake.requests[0]["body"]).replace("which has\\n", "")
+    assert after.location_id != "storm_hall" and after.clock.time > "08:45"
+
+
+def shove(skill, reason):
+    return climb(skill) | {"reason": reason}
+
+
+@pytest.mark.parametrize("words, named, rolled", [
+    ("Ich werfe den Tisch um.", "Kraft", "Athletik"), ("Ich spiele Karten um einen Groschen.", "Glut", "Menschenkenntnis"),
+    ("Ich stoße den Tisch mit roher Magie um.", "Kraft", "Kraft"),
+])
+def test_arms_and_cards_are_no_magic(conn, words, named, rolled):
+    from valar import rules
+    put(conn, "practice_hall")
+    teller(conn, FakeTransport(story("Du holst tief Luft und legst los, alle sehen her.", roll=shove(named, words)))).play("t1", words)
+    assert rules.SKILLS[conn.execute("SELECT skill_id FROM open_roll").fetchone()[0]].name == rolled
+
+
+def test_what_is_owed_is_paid_back_when_the_words_say_more(conn):
+    put(conn, "storm_hall")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (25 * 60,))
+    conn.execute("UPDATE npc SET location_id = 'storm_hall', money_pennies = 20 WHERE npc_id = 'lorch'")
+    conn.execute("UPDATE player SET money_pennies = 6")
+    teller(conn, FakeTransport(story("Fenna zählt dir die Münzen in die Hand.", [
+        {"type": "borrow", "lender": "Fenna Lorch", "amount": "3 Groschen", "owed": "3 Groschen", "due": "tomorrow", "terms": "morgen"}]))
+           ).play("t1", "Ich leihe mir von Fenna drei Groschen.")
+    assert conn.execute("SELECT owed FROM debt").fetchone()[0] == 20
+    teller(conn, FakeTransport(story("Fenna nimmt die Münzen und nickt.", [
+        {"type": "pay", "amount": "3 Groschen", "to": "Fenna Lorch", "reason": "Schulden"}]))).play("t2", "Ich gebe Fenna ihre drei Groschen zurück.")
+    assert conn.execute("SELECT money_pennies FROM player").fetchone()[0] == 6
+    assert not queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).debts
+
+
+@pytest.mark.parametrize("words", ["Ich gehe mit Lene an den See.", "Ich gehe mit ihr an den See."])
+def test_whoever_is_asked_along_decides(conn, words):
+    put(conn, "storm_hall")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (25 * 60,))
+    conn.execute("UPDATE npc SET location_id = 'storm_hall' WHERE npc_id = 'achterberg'")
+    teller(conn, FakeTransport(story("Lene gibt dir eine Ohrfeige und geht.", [
+        {"type": "bond", "who": "Lene Achterberg", "memory": "Er hat mich vor allen geküsst.", "attitude": "worse"}]))
+           ).play("t1", "Ich sage Lene, dass ich sie mag.")
+    fake = FakeTransport(story("Du gehst allein hinunter an den See, der Wind ist kalt."))
+    teller(conn, fake).play("t2", words)
+    assert "Lene Achterberg is asked along and thinks of the character: " in str(fake.requests[0]["body"])
+
+
+def test_no_lesson_on_a_free_day(conn):
+    put(conn, "storm_hall")
+    conn.execute("UPDATE campaign SET game_minutes = ?", (13 * 60 + 10 + 24 * 60 * 5,))  # day 7, a Sunday
+    fake = FakeTransport(story("Heute ist kein Unterricht, die Halle leert sich langsam."))
+    teller(conn, fake).play("t1", "Nach der Stunde frage ich den Lehrer nach den Stürmen.")
+    assert "is not on now; next" in str(fake.requests[0]["body"])

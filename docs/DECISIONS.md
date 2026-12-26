@@ -1496,3 +1496,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - "In den Unterricht" after the last lesson: there is none, and the storyteller knows when the next one is.
      - Climbing, swimming and jumping are rolled on the body, not on crystal lore; what is sold must be in the pack; the
        sentence "Jetzt entscheidet der Wurf" stands once.
+
+354. **Where the story went and the game did not.** Four plays on free quota, each fault with a test:
+     - Playing cards with, borrowing from, accusing, helping or dancing with someone who sits elsewhere takes the character
+       to them, as asking them does (completes 336).
+     - "Ich schleiche nachts …" and "um Mitternacht" let the hours pass first (curfew and an hour), as "bis 22 Uhr" does.
+       Not for plans, habits, questions or sleep. "Abends" stays with the storyteller.
+     - "Nach der Stunde" said at breakfast sits through the next lesson and plays there; on a day without lessons the
+       storyteller knows there is none.
+     - Whoever is asked along ("mit ihr") decides by how they think of the character, and is told to the storyteller with it.
+     - A table is thrown over with the arms (Athletik), not with the magic of Force that is called Kraft in German; cards are
+       read in faces (Menschenkenntnis).
+     - "Ihre drei Groschen zurück", when only two were lent: what is owed is paid.
