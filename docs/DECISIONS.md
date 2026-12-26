@@ -1675,6 +1675,6 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        college's hall, where the timetable had dinner).
      - The opening is an ordinary moment, no longer a threat or a demand. The world text lost its eerie rumours.
      - Measured on the free Gemini models, few runs each and with the fallback model stepping in: the supper went from about
-       74 to 92 words a turn down to 50 to 65, the evening by the fire from 56 to 91 down to 39 to 55 (one weaker run 67).
+       74 to 92 words a turn down to 50 to 71, the evening by the fire from 56 to 91 down to 39 to 67.
        A blow, an insult and mockery still have the same consequences. The smallest model still slips a look or a hand in now
        and then. Not measured: the author's own model.
