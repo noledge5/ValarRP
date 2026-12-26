@@ -273,7 +273,7 @@ def test_a_missing_migration_stops_with_a_reason(db_path, monkeypatch):
     conn = _game_at_current_version(db_path)
     monkeypatch.setattr(db, "SCHEMA_VERSION", db.SCHEMA_VERSION + 1)
     monkeypatch.setattr(db, "MIGRATIONS", {})
-    with pytest.raises(RuntimeError, match="Keine Migration"):
+    with pytest.raises(RuntimeError, match="No migration"):
         db.init_schema(conn)
     conn.close()
 

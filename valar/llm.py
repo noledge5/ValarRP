@@ -129,7 +129,7 @@ class BudgetSettings(BaseModel):
     @model_validator(mode="after")
     def _order(self) -> "BudgetSettings":
         if self.warn_eur > self.stop_eur:
-            raise ValueError("Die Warnung muss vor dem Stopp kommen")
+            raise ValueError("The warning must come before the stop")
         return self
 
 
@@ -236,7 +236,7 @@ class UrllibTransport:
             with response:
                 while size < MAX_RESPONSE_BYTES:
                     if time.monotonic() > deadline:
-                        raise TransportError("Gesamtzeit überschritten")
+                        raise TransportError("time limit exceeded")
                     try:
                         line = response.readline(65_536)
                     except (TimeoutError, OSError) as error:
@@ -268,7 +268,7 @@ def _read_until(response, deadline: float) -> bytes:
     size = 0
     while size < MAX_RESPONSE_BYTES:
         if time.monotonic() > deadline:
-            raise TimeoutError("Gesamtzeit überschritten")
+            raise TimeoutError("time limit exceeded")
         chunk = response.read1(min(65_536, MAX_RESPONSE_BYTES - size))
         if not chunk:
             break
@@ -799,12 +799,12 @@ def ping(
     def done(ok: bool, text: str, status: int | None) -> PingResult:
         return PingResult(ok, _redact(text, key), status, round((time.monotonic() - started) * 1000))
 
-    # 1. Modellliste
+    # 1. list of models
     try:
         response = transport.get(f"{provider.base_url}/models", {"Authorization": f"Bearer {key}"}, PING_TIMEOUT_S)
     except TransportError as problem:
         text = f"not reachable ({problem})"
-        log("ping", started, False, None, text, f"keine Antwort ({problem})")
+        log("ping", started, False, None, text, f"no answer ({problem})")
         return done(False, text, None)
     listed, text = _list_text(provider, response)
     log("ping", started, listed is not False, response.status, text, None if response.status == 200 else _error_body(response))
@@ -825,7 +825,7 @@ def ping(
         answer = transport.post(f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), PING_CALL_TIMEOUT_S)
     except TransportError as problem:
         text = f"the model does not answer within {PING_CALL_TIMEOUT_S} s ({problem}), probably overloaded"
-        log("ping-aufruf", began, False, None, text, f"keine Antwort ({problem})", messages=messages)
+        log("ping-aufruf", began, False, None, text, f"no answer ({problem})", messages=messages)
         if ledger is not None:
             ledger.record(month=month, provider=provider, input_tokens=0, output_tokens=0, outcome="error")
         return done(False, text, None)
@@ -903,7 +903,7 @@ def provider_schema(schema: dict) -> dict:
         if "$ref" in node:
             name = node["$ref"].rsplit("/", 1)[-1]
             if name in seen or name not in defs:
-                raise ValueError(f"Schema mit Kreis oder unbekanntem Verweis: {name}")
+                raise ValueError(f"Schema with a circle or an unknown reference: {name}")
             return walk(defs[name], seen + (name,))
         flat: dict = {}
         for key, value in node.items():

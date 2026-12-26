@@ -112,13 +112,13 @@ class NpcTemplate(BaseModel):
     def _check_spans(self) -> "NpcTemplate":
         for name, (low, high) in self.attributes.items():
             if not 1 <= low <= high <= 20:
-                raise ValueError(f"Attribut {name}: Spanne 1 bis 20, von ≤ bis")
+                raise ValueError(f"Attribute {name}: range 1 to 20, from ≤ to")
         for name, (low, high) in self.skills.items():
             if not 0 <= low <= high <= 100:
-                raise ValueError(f"Skill {name}: Spanne 0 bis 100, von ≤ bis")
+                raise ValueError(f"Skill {name}: range 0 to 100, from ≤ to")
         low, high = self.money_pennies
         if not 0 <= low <= high:
-            raise ValueError("Geld: von ≤ bis, nicht negativ")
+            raise ValueError("Money: from ≤ to, not negative")
         return self
 
 
@@ -200,7 +200,7 @@ class Wiki:
     def check_content(self, content: Content) -> list[Problem]:
         """The content's references to the wiki: places to a page of type Ort, `pages` to an existing page."""
         problems = [
-            Problem(f"Inhalt, Seite für {item_id}", f"Wiki-Seite {page_id!r} fehlt")
+            Problem(f"Content, page for {item_id}", f"Wiki page {page_id!r} is missing")
             for item_id, page_id in content.pages.items()
             if page_id not in self.pages
         ]
@@ -208,11 +208,11 @@ class Wiki:
             if location.wiki is None:
                 continue
             page = self.pages.get(location.wiki)
-            where = f"Inhalt, Ort {location.location_id}"
+            where = f"Content, place {location.location_id}"
             if page is None:
-                problems.append(Problem(where, f"Wiki-Seite {location.wiki!r} fehlt"))
+                problems.append(Problem(where, f"Wiki page {location.wiki!r} is missing"))
             elif page.type != "Ort":
-                problems.append(Problem(where, f"Wiki-Seite {location.wiki!r} ist kein Ort, sondern {page.type}"))
+                problems.append(Problem(where, f"Wiki page {location.wiki!r} is no Ort but {page.type}"))
         return problems
 
     def surroundings(self, content: Content, location_id: str) -> Surroundings:
@@ -301,54 +301,54 @@ def _parse_page(path: Path, rel: str, report: Report) -> Page | None:
         report.errors.append(Problem(rel, message))
 
     if path.stat().st_size > MAX_PAGE_BYTES:
-        return error(f"größer als {MAX_PAGE_BYTES // 1000} kB")
+        return error(f"larger than {MAX_PAGE_BYTES // 1000} kB")
     try:
         parts = split_frontmatter(path.read_text(encoding="utf-8"))
     except UnicodeDecodeError:
-        return error("kein UTF-8")
+        return error("not UTF-8")
     if parts is None:
-        return error("keine Felder: die Seite muss mit --- beginnen und den Block mit --- schließen")
+        return error("no fields: the page must begin with --- and close the block with ---")
     try:
         meta = yaml.safe_load(parts[0])
     except yaml.YAMLError as exc:
-        return error(f"Felder nicht lesbar: {str(exc).splitlines()[0]}")
+        return error(f"Fields cannot be read: {str(exc).splitlines()[0]}")
     if not isinstance(meta, dict):
-        return error("Felder müssen Schlüssel und Werte sein")
+        return error("Fields must be keys and values")
 
     page_id = path.stem
     if not re.match(PAGE_ID, page_id):
-        return error("Dateiname nur aus a-z, 0-9 und Bindestrichen (Umlaute als ae, oe, ue, ss)")
+        return error("File name only of a-z, 0-9 and hyphens (umlauts as ae, oe, ue, ss)")
     type_ = meta.get("type")
     if not isinstance(type_, str) or not type_.strip():
-        return error("Feld type fehlt")
+        return error("Field type is missing")
     for key in ("title", "description"):
         if key in meta and not isinstance(meta[key], str):
-            return error(f"Feld {key} muss Text sein")
+            return error(f"Field {key} must be text")
     status = meta.get("status", "stable")
     if status not in STATUSES:
-        report.warnings.append(Problem(rel, f"status {status!r} unbekannt, gilt als stable"))
+        report.warnings.append(Problem(rel, f"status {status!r} unknown, counts as stable"))
         status = "stable"
 
     raw = meta.get("valar")
     if type_ not in TYPES:
         if raw is not None:
-            return error(f"Typ {type_!r} ist dem Code unbekannt, Block valar nicht erlaubt")
-        report.warnings.append(Problem(rel, f"Typ {type_!r} unbekannt, gilt als allgemeine Seite"))
+            return error(f"Type {type_!r} is unknown to the code, block valar not allowed")
+        report.warnings.append(Problem(rel, f"Type {type_!r} unknown, counts as a general page"))
     if raw is None:
         game = GameFields()
     elif not isinstance(raw, dict):
-        return error("Block valar muss Schlüssel und Werte haben")
+        return error("Block valar must have keys and values")
     else:
         try:
             game = GameFields.model_validate(raw)
         except ValidationError as exc:
             first = exc.errors()[0]
             where = ".".join(str(x) for x in first["loc"])
-            return error(f"valar.{where}: {first['msg']} ({len(exc.errors())} Fehler)")
+            return error(f"valar.{where}: {first['msg']} ({len(exc.errors())} errors)")
         allowed = TYPES[type_] | {"knowledge", "aliases"}
         extra = sorted(game.model_fields_set - allowed)
         if extra:
-            return error(f"Typ {type_} erlaubt im Block valar nicht: {', '.join(extra)}")
+            return error(f"Type {type_} does not allow in the block valar: {', '.join(extra)}")
 
     return Page(
         page_id=page_id,
@@ -369,9 +369,9 @@ def _check_references(report: Report) -> None:
     def need(page: Page, target: str, types: tuple[str, ...], what: str) -> None:
         other = pages.get(target)
         if other is None:
-            report.errors.append(Problem(page.path, f"{what}: Seite {target!r} fehlt"))
+            report.errors.append(Problem(page.path, f"{what}: page {target!r} is missing"))
         elif other.type not in types:
-            report.errors.append(Problem(page.path, f"{what}: {target!r} ist {other.type}, erwartet {'/'.join(types)}"))
+            report.errors.append(Problem(page.path, f"{what}: {target!r} is {other.type}, expected {'/'.join(types)}"))
 
     for page in pages.values():
         g = page.game
@@ -387,24 +387,24 @@ def _check_references(report: Report) -> None:
         for occurrence in g.occurs:
             need(page, occurrence.where, PLACE_TYPES, "valar.occurs")
             if occurrence.where in seen:
-                report.errors.append(Problem(page.path, f"valar.occurs: {occurrence.where!r} doppelt"))
+                report.errors.append(Problem(page.path, f"valar.occurs: {occurrence.where!r} twice"))
             seen.add(occurrence.where)
         skills = [s.skill for s in g.knowledge] + ([g.item.gather_skill] if g.item and g.item.gather_skill else [])
         if g.template is not None:
             skills += list(g.template.skills)
             for attribute in g.template.attributes:
                 if attribute not in rules.ATTRIBUTES:
-                    report.errors.append(Problem(page.path, f"Attribut {attribute!r} unbekannt"))
+                    report.errors.append(Problem(page.path, f"Attribute {attribute!r} unknown"))
         for skill in skills:
             if skill not in rules.SKILLS:
-                report.errors.append(Problem(page.path, f"Skill {skill!r} unbekannt"))
+                report.errors.append(Problem(page.path, f"Skill {skill!r} unknown"))
 
     for page in pages.values():
         seen = {page.page_id}
         parent = page.game.parent
         while parent in pages and pages[parent].type == "Region":
             if parent in seen:
-                report.errors.append(Problem(page.path, "Kreis bei den Oberregionen"))
+                report.errors.append(Problem(page.path, "Circle in the regions above"))
                 break
             seen.add(parent)
             parent = pages[parent].game.parent
@@ -424,11 +424,11 @@ def _check_sections(report: Report) -> None:
         if missing and _OTHER_HEADINGS.get(page.type) and not other:  # decision 305: a German game reads English pages
             missing = []
         if missing:
-            report.warnings.append(Problem(page.path, "Überschriften fehlen: " + ", ".join(f"## {h}" for h in missing)))
+            report.warnings.append(Problem(page.path, "Headings missing: " + ", ".join(f"## {h}" for h in missing)))
         if page.type == "Ort":
             fields = [name for name in ("wealth", "ruled_by") if getattr(page.game, name) is None]
             if fields:
-                report.warnings.append(Problem(page.path, "Felder fehlen: " + ", ".join(f"valar.{f}" for f in fields)))
+                report.warnings.append(Problem(page.path, "Fields missing: " + ", ".join(f"valar.{f}" for f in fields)))
 
 
 def _check_links(root: Path, report: Report) -> None:
@@ -440,7 +440,7 @@ def _check_links(root: Path, report: Report) -> None:
     base = root.resolve()
     for page in report.pages.values():
         for target in _WIKILINK.findall(page.body):
-            report.warnings.append(Problem(page.path, f"Wikilink [[{target}]]: bitte als Markdown-Link schreiben"))
+            report.warnings.append(Problem(page.path, f"Wikilink [[{target}]]: please write it as a Markdown link"))
         for target in _LINK.findall(page.body):
             if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) or target.startswith("#"):
                 continue
@@ -454,9 +454,9 @@ def _check_links(root: Path, report: Report) -> None:
                 candidates = [here / target, base / target]
             resolved = [c.resolve() for c in candidates]
             if not all(r.is_relative_to(base) for r in resolved):
-                report.warnings.append(Problem(page.path, f"Link {target} zeigt aus dem Wiki hinaus"))
+                report.warnings.append(Problem(page.path, f"Link {target} points out of the wiki"))
             elif not any(r.exists() for r in resolved):
-                report.warnings.append(Problem(page.path, f"Link {target} führt ins Leere"))
+                report.warnings.append(Problem(page.path, f"Link {target} leads nowhere"))
 
 
 def _walk(root: Path, report: Report) -> tuple[list[tuple[Path, str]], dict[str, list[str]]]:
@@ -473,7 +473,7 @@ def _walk(root: Path, report: Report) -> tuple[list[tuple[Path, str]], dict[str,
             if not name.endswith(".md"):
                 continue
             if path.is_symlink():
-                report.warnings.append(Problem(rel, "Verknüpfung übersprungen"))
+                report.warnings.append(Problem(rel, "link skipped"))
                 continue
             files.append((path, rel))
     return files, subdirs
@@ -483,7 +483,7 @@ def scan(root: Path) -> Report:
     """Reads and checks the whole wiki. Gives pages, errors and hints."""
     report = Report()
     if not root.is_dir():
-        report.errors.append(Problem(str(root), "Ordner fehlt"))
+        report.errors.append(Problem(str(root), "Folder is missing"))
         return report
     files, _ = _walk(root, report)
     for path, rel in files:
@@ -495,7 +495,7 @@ def scan(root: Path) -> Report:
         if page is None:
             continue
         if page.page_id in report.pages:
-            report.errors.append(Problem(rel, f"ID {page.page_id!r} gibt es schon in {report.pages[page.page_id].path}"))
+            report.errors.append(Problem(rel, f"ID {page.page_id!r} exists already in {report.pages[page.page_id].path}"))
             continue
         report.pages[page.page_id] = page
     _check_references(report)
@@ -514,7 +514,7 @@ def scan(root: Path) -> Report:
 def _check_log(path: Path, rel: str, report: Report) -> None:
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("## ") and not re.fullmatch(r"## \d{4}-\d{2}-\d{2}", line.strip()):
-            report.warnings.append(Problem(rel, f"Überschrift {line.strip()!r} ist kein Datum JJJJ-MM-TT"))
+            report.warnings.append(Problem(rel, f"Heading {line.strip()!r} is no date YYYY-MM-DD"))
 
 
 def load(root: Path = DEFAULT_ROOT) -> Wiki:
@@ -591,7 +591,7 @@ def split_handoff(text: str, root: Path) -> dict[Path, str]:
     text = text.replace("\r\n", "\n")
     marks = list(_MARKER.finditer(text))
     if not marks:
-        raise ValueError("keine Seite gefunden: jede Seite beginnt mit einer Zeile === pfad.md ===")
+        raise ValueError("no page found: every page begins with a line === path.md ===")
     base = root.resolve()
     result: dict[Path, str] = {}
     for i, mark in enumerate(marks):
@@ -602,10 +602,10 @@ def split_handoff(text: str, root: Path) -> dict[Path, str]:
             or parts[-1] in RESERVED
             or not all(re.match(PAGE_ID, p) for p in [*parts[:-1], parts[-1][:-3]])
         ):
-            raise ValueError(f"Pfad {mark.group(1)!r} nicht erlaubt")
+            raise ValueError(f"Path {mark.group(1)!r} not allowed")
         target = (base / name).resolve()
         if not target.is_relative_to(base) or target in result:
-            raise ValueError(f"Pfad {mark.group(1)!r} nicht erlaubt")
+            raise ValueError(f"Path {mark.group(1)!r} not allowed")
         end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
         lines = text[mark.end() : end].strip("\n").splitlines()
         while lines and (not lines[0].strip() or _FENCE.match(lines[0])):
@@ -622,7 +622,7 @@ def import_handoff(text: str, root: Path) -> list[str]:
     existing = [p for p in files if p.exists()]
     if existing:
         names = ", ".join(p.relative_to(root.resolve()).as_posix() for p in existing)
-        raise ValueError(f"gibt es schon: {names}")
+        raise ValueError(f"exists already: {names}")
     for path, content in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
@@ -668,13 +668,13 @@ def export_campaign(db_path: Path, campaign_id: str) -> str:
 
 def _print_report(report: Report) -> int:
     for problem in report.errors:
-        print(f"Fehler  {problem}")
+        print(f"Error   {problem}")
     for problem in report.warnings:
-        print(f"Hinweis {problem}")
+        print(f"Hint    {problem}")
     drafts = sum(1 for p in report.pages.values() if p.status == "draft")
     print(
-        f"{len(report.pages)} Seiten, davon {drafts} Entwurf; "
-        f"{len(report.errors)} Fehler, {len(report.warnings)} Hinweise."
+        f"{len(report.pages)} pages, {drafts} of them drafts; "
+        f"{len(report.errors)} errors, {len(report.warnings)} hints."
     )
     return 1 if report.errors else 0
 
@@ -686,22 +686,22 @@ def main(argv: list[str]) -> int:
         case ["index"] | ["index", _]:
             root = Path(argv[1]) if len(argv) > 1 else DEFAULT_ROOT
             changed = write_indexes(root)
-            print("\n".join(f"geschrieben: {c}" for c in changed) or "Alle index.md aktuell.")
+            print("\n".join(f"written: {c}" for c in changed) or "Every index.md is current.")
             return _print_report(scan(root))
         case ["import", source] | ["import", source, _]:
             root = Path(argv[2]) if len(argv) > 2 else DEFAULT_ROOT
             try:
                 written = import_handoff(Path(source).read_text(encoding="utf-8"), root)
             except ValueError as exc:
-                print(f"Nichts geschrieben: {exc}")
+                print(f"Nothing written: {exc}")
                 return 1
-            print("\n".join(f"angelegt: {w}" for w in written))
+            print("\n".join(f"created: {w}" for w in written))
             write_indexes(root)
             return _print_report(scan(root))
         case ["export", database] | ["export", database, _]:
             campaign_id = argv[2] if len(argv) > 2 else "kampagne-1"
             text = export_campaign(Path(database), campaign_id)
-            print(text or f"Keine Kampagnen-Seiten in {campaign_id}.", end="" if text else "\n")
+            print(text or f"No campaign pages in {campaign_id}.", end="" if text else "\n")
             return 0
         case _:
             print(__doc__, file=sys.stderr)

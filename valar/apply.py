@@ -473,12 +473,12 @@ def apply_effects(
                     (effect.points, effect.ticks, campaign_id, player_id, effect.formula_id),
                 )
                 if cursor.rowcount != 1:
-                    raise ApplyError(f"Formel {effect.formula_id!r} ist nicht gelernt")
+                    raise ApplyError(f"Formula {effect.formula_id!r} is not learned")
             case SetCircle():
                 conn.execute("UPDATE player SET circle = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.circle_id, campaign_id, player_id))
             case _:
-                raise TypeError(f"Kein Anwender für Effekt {type(effect).__name__}")
+                raise TypeError(f"Nothing applies the effect {type(effect).__name__}")
 
 
 def bump_revision(conn: sqlite3.Connection, campaign_id: str) -> int:
@@ -488,7 +488,7 @@ def bump_revision(conn: sqlite3.Connection, campaign_id: str) -> int:
         (campaign_id,),
     ).fetchone()
     if row is None:
-        raise ApplyError(f"Kampagne {campaign_id!r} existiert nicht")
+        raise ApplyError(f"Campaign {campaign_id!r} does not exist")
     return row["revision"]
 
 
@@ -535,7 +535,7 @@ def _remove_items(
         (effect.quantity, campaign_id, player_id, effect.item_id, effect.quantity),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Zu wenige {effect.item_id!r} zum Entfernen")
+        raise ApplyError(f"Too few {effect.item_id!r} to remove")
 
 
 def _add_items(
@@ -567,7 +567,7 @@ def _pay_money(conn: sqlite3.Connection, campaign_id: str, player_id: str, effec
         (effect.pennies, campaign_id, player_id, effect.pennies),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Spielfigur {player_id!r} fehlt oder hat zu wenig Geld")
+        raise ApplyError(f"Character {player_id!r} is missing or has too little money")
     if effect.npc_id is not None:
         conn.execute(
             "UPDATE npc SET money_pennies = money_pennies + ? WHERE campaign_id = ? AND npc_id = ?",
@@ -581,7 +581,7 @@ def _take_from_npc(conn: sqlite3.Connection, campaign_id: str, effect: TakeFromN
         (effect.pennies, campaign_id, effect.npc_id, effect.pennies),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"NPC {effect.npc_id!r} fehlt oder hat zu wenig")
+        raise ApplyError(f"NPC {effect.npc_id!r} is missing or has too little")
 
 
 def _game_minutes_now(conn: sqlite3.Connection, campaign_id: str) -> int:
@@ -607,7 +607,7 @@ def _set_secret(conn: sqlite3.Connection, campaign_id: str, effect: SetSecret) -
         (effect.text, campaign_id, effect.npc_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"NPC {effect.npc_id!r} fehlt oder hat schon ein Geheimnis")
+        raise ApplyError(f"NPC {effect.npc_id!r} is missing or has a secret already")
 
 
 def _add_place_memory(conn: sqlite3.Connection, campaign_id: str, effect: AddPlaceMemory) -> None:
@@ -633,7 +633,7 @@ def _advance_time(conn: sqlite3.Connection, campaign_id: str, effect: AdvanceTim
         (effect.minutes, campaign_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Kampagne {campaign_id!r} existiert nicht")
+        raise ApplyError(f"Campaign {campaign_id!r} does not exist")
 
 
 def _enter_location(
@@ -680,7 +680,7 @@ def _clear_open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str)
         "DELETE FROM open_roll WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Keine offene Probe von {player_id!r}")
+        raise ApplyError(f"No open roll of {player_id!r}")
 
 
 def _adjust_skill(
@@ -772,7 +772,7 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
 def _npc_update(conn: sqlite3.Connection, campaign_id: str, npc_id: str, column: str, value: str | None) -> None:
     """Companions (decision 252): who an NPC follows, and where it is."""
     if column not in ("follows", "location_id"):
-        raise ApplyError(f"Spalte {column!r} wird so nicht geschrieben")
+        raise ApplyError(f"Column {column!r} is not written like this")
     cursor = conn.execute(f"UPDATE npc SET {column} = ? WHERE campaign_id = ? AND npc_id = ?", (value, campaign_id, npc_id))
     if cursor.rowcount != 1:
         raise ApplyError(f"NPC {npc_id!r} existiert nicht")
@@ -889,7 +889,7 @@ def _adjust_attribute(conn: sqlite3.Connection, campaign_id: str, player_id: str
         (effect.points, campaign_id, player_id, effect.attribute, effect.points, MAX_ATTRIBUTE),
     )
     if points.rowcount != 1 or value.rowcount != 1:
-        raise ApplyError(f"Attribut {effect.attribute} lässt sich nicht um {effect.points} heben")
+        raise ApplyError(f"Attribute {effect.attribute} cannot be raised by {effect.points}")
 
 
 def record_model_call(
@@ -967,7 +967,7 @@ def add_corrections(conn: sqlite3.Connection, *, campaign_id: str, request_id: s
         (text, text, campaign_id, request_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Wechsel {request_id!r} fehlt")
+        raise ApplyError(f"Exchange {request_id!r} fehlt")
 
 
 def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, note: str) -> None:
@@ -980,7 +980,7 @@ def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: s
         (max(0, 2000 - len(suffix)), suffix, campaign_id, request_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Wechsel {request_id!r} hat keine Erzählung")
+        raise ApplyError(f"Exchange {request_id!r} has no narration")
 
 
 def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, narration: str) -> None:
@@ -990,7 +990,7 @@ def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str
         (narration, campaign_id, request_id),
     )
     if cursor.rowcount != 1:
-        raise ApplyError(f"Wechsel {request_id!r} hat schon eine Erzählung oder fehlt")
+        raise ApplyError(f"Exchange {request_id!r} has a narration already or is missing")
 
 
 # --- the vault (decision 291): the author's edits between sessions, checked by vault.py ---

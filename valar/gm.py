@@ -178,7 +178,7 @@ class Narrate(BaseModel):
     @model_validator(mode="after")
     def _new_person_named(self) -> "Narrate":
         if self.speaks_with == "neu" and not self.npcs:
-            raise ValueError("speaks_with neu verlangt die neue Person in npcs (Vorlage, Name, ein Satz, will, fürchtet)")
+            raise ValueError("speaks_with neu demands the new person in npcs (template, name, a sentence, wants, fears)")
         return self
 
 
@@ -201,45 +201,45 @@ SECRET_FROM = 2  # after this many turns with the character an NPC gets their se
 # Call A: description and form of each action. `record_fact` is missing, notes come with the narration.
 ACTION_HELP: dict[str, tuple[str, str]] = {
     "narrate": (
-        "nur erzählen, ohne Regelwirkung (Gespräch, Umsehen, Stimmung); speaks_with: mit wem die Figur spricht oder"
-        " handelt, eine NPC-ID von hier, neu (eine Person, die nicht unter „Leute“ steht: dann in npcs anlegen) oder"
-        " niemand; zahlt die Figur dabei, in paid der Betrag in Pfennig, sonst 0",
+        "only narrate, no effect on the rules (talk, looking around, mood); speaks_with: whom the character speaks to or"
+        " deals with, an NPC ID from here, neu (a person who does not stand under “People”: then make them in npcs) or"
+        " niemand (nobody); if the character pays, the amount in Pfennig in paid, else 0",
         '{"type": "narrate", "speaks_with": "niemand", "text": "…", "paid": 0, "notes": [], "npcs": [], "bonds": [],'
         ' "place": null, "ideas": []}',
     ),
-    "move": ("zu einem verbundenen Ort gehen", '{"type": "move", "destination_id": "…"}'),
-    "examine": ("etwas hier genauer untersuchen, mit Probe", '{"type": "examine", "page_id": "…"}'),
-    "gather": ("etwas sammeln, das hier vorkommt, mit Probe", '{"type": "gather", "page_id": "…"}'),
+    "move": ("go to a connected place", '{"type": "move", "destination_id": "…"}'),
+    "examine": ("examine something here more closely, with a roll", '{"type": "examine", "page_id": "…"}'),
+    "gather": ("gather something that occurs here, with a roll", '{"type": "gather", "page_id": "…"}'),
     "meet_npc": (
-        "einen neuen NPC ansprechen; seine Werte würfelt der Code",
-        '{"type": "meet_npc", "template_id": "…", "name": "Vorname Nachname", "description": "kurz",'
-        ' "wants": "ein Satz", "fears": "ein Satz"}',
+        "speak to a new NPC; the code rolls their values",
+        '{"type": "meet_npc", "template_id": "…", "name": "First Last", "description": "short",'
+        ' "wants": "a sentence", "fears": "a sentence"}',
     ),
-    "talk": ("mit einem NPC hier reden", '{"type": "talk", "npc_id": "…"}'),
+    "talk": ("talk to an NPC here", '{"type": "talk", "npc_id": "…"}'),
     "contest": (
-        "Vergleichsprobe gegen einen NPC hier",
-        '{"type": "contest", "skill_id": "…", "npc_id": "…", "duration": "…", "reason": "kurz", "gain": {…}, "loss": false}',
+        "contest against an NPC here",
+        '{"type": "contest", "skill_id": "…", "npc_id": "…", "duration": "…", "reason": "short", "gain": {…}, "loss": false}',
     ),
     "attempt": (
-        "freier Versuch mit Probe",
-        '{"type": "attempt", "skill_id": "…", "difficulty": "…", "duration": "…", "reason": "kurz", "gain": {…},'
+        "free attempt with a roll",
+        '{"type": "attempt", "skill_id": "…", "difficulty": "…", "duration": "…", "reason": "short", "gain": {…},'
         ' "loss": false}',
     ),
-    "submit_quest_items": ("einen Auftrag abgeben", '{"type": "submit_quest_items", "quest_id": "…"}'),
+    "submit_quest_items": ("hand in a quest", '{"type": "submit_quest_items", "quest_id": "…"}'),
     "give_money": (
-        "Geld geben oder bezahlen, Betrag in Pfennig (1 Groschen = 10, 1 Gulden = 100); npc_id nur für einen NPC hier",
-        '{"type": "give_money", "pennies": 10, "npc_id": "…" oder null, "reason": "kurz"}',
+        "give money or pay, amount in Pfennig (1 Groschen = 10, 1 Gulden = 100); npc_id only for an NPC here",
+        '{"type": "give_money", "pennies": 10, "npc_id": "…" or null, "reason": "short"}',
     ),
-    "sleep": ("schlafen bis zum Morgen", '{"type": "sleep"}'),
-    "raise_attribute": ("Attributspunkte verteilen", '{"type": "raise_attribute", "attribute": "STR", "points": 1}'),
+    "sleep": ("sleep until the morning", '{"type": "sleep"}'),
+    "raise_attribute": ("spend attribute points", '{"type": "raise_attribute", "attribute": "STR", "points": 1}'),
 }
 NARRATION_FORMAT = (
-    '{"text": "…", "notes": [{"kind": "fact" oder "rumor", "text": "ein Satz", "subject": "Thema" oder null,'
-    ' "source_npc_id": "NPC-ID oder Name einer neuen Person" oder null}],'
-    ' "npcs": [{"template_id": "…", "name": "Vorname Nachname", "description": "ein Satz", "wants": "ein Satz",'
-    ' "fears": "ein Satz"}], "bonds": [{"npc_id": "NPC-ID oder Name", "memory": "ein Satz",'
-    ' "attitude": "besser" oder "schlechter" oder "gleich"}], "place": "ein Satz" oder null,'
-    ' "ideas": [{"kind": "handlung" oder "rede", "text": "kurz"}]}'
+    '{"text": "…", "notes": [{"kind": "fact" or "rumor", "text": "a sentence", "subject": "subject" or null,'
+    ' "source_npc_id": "NPC ID or name of a new person" or null}],'
+    ' "npcs": [{"template_id": "…", "name": "First Last", "description": "a sentence", "wants": "a sentence",'
+    ' "fears": "a sentence"}], "bonds": [{"npc_id": "NPC ID or name", "memory": "a sentence",'
+    ' "attitude": "besser" or "schlechter" or "gleich"}], "place": "a sentence" or null,'
+    ' "ideas": [{"kind": "handlung" or "rede", "text": "short"}]}'
 )
 HEARING_TEXT = {"note_offence": "what the character did is known to the school", "plead": "the character's defence at the hearing",
                 "ask_return": "ask for a new hearing"}
@@ -252,7 +252,7 @@ VERDICTS = {  # decision 343: what the Rector decided, for the story
 FAILED = {"near_miss", "failure", "fumble"}
 OPENING_INPUT = "(Einstieg)"  # stands in the exchange as input; the page does not show it as a player's line
 OPENING_SEEDS = ("Ereignis", "NPC-Typ", "Brauch")  # what an opening is made of (decision 218)
-DIFFICULTY_WORDS = ("sehr leicht", "leicht", "durchschnitt", "schwer", "sehr schwer", "extrem", "legendär")
+DIFFICULTY_WORDS = ("very easy", "easy", "average", "hard", "very hard", "extreme", "legendary")
 OUTCOME_TEXT = {
     "critical_success": "critical success",
     "success": "success",
@@ -338,7 +338,7 @@ class GameMaster:
     def content(self, value: Content) -> None:
         self._content = value
 
-    # --- Einstieg ---
+    # --- opening ---
 
     # decision 311: what the player need not wait for (the own questline, a secret, the day summary, the night, new
     # vectors). None: done before the reply returns, as before. A list: the jobs are left in it for `catch_up`, which
@@ -499,10 +499,10 @@ class GameMaster:
                 self._record(request_id, text, None, narration, None)
                 paid = ()
                 if choice.paid:  # as a further step `/b`, so that a repeat and the history know it
-                    payment = GiveMoney(pennies=choice.paid, reason="laut Erzählung")
+                    payment = GiveMoney(pennies=choice.paid, reason="as narrated")
                     paid = (self._submit_step(request_id, FOLLOW_UPS[0], payment, self._status().revision, None),)
                     if paid[0].status == "rejected":  # decision 251: the story must not claim a payment that failed
-                        narration = self._amend(request_id, f"(Nicht bezahlt: {paid[0].message})")
+                        narration = self._amend(request_id, f"(Not paid: {paid[0].message})")
                 npcs, names = self._submit_npcs(request_id, choice.npcs)
                 notes = self._submit_notes(request_id, choice.notes, names)
                 bonds = self._submit_bonds(request_id, choice.bonds, [], names)
@@ -610,7 +610,7 @@ class GameMaster:
             place=place, ideas=_ideas(reply.value.ideas),
         )
 
-    # --- Einstieg ---
+    # --- opening ---
 
     def opening(self, request_id: str, rng: random.Random | None = None) -> GmResult:
         """Opening for a new character (decision 218): a scene from what occurs here that demands a
@@ -621,16 +621,16 @@ class GameMaster:
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         rng = rng or random.Random()
         seeds = [t.title for t in seen.things if t.type in OPENING_SEEDS]
-        seed = ", dazu ".join(rng.sample(seeds, min(2, len(seeds)))) or seen.name
+        seed = ", and ".join(rng.sample(seeds, min(2, len(seeds)))) or seen.name
         built = self._context(OPENING_INPUT, "")
         task = [
-            "# Aufgabe Einstieg",
-            f"Die Figur ist gerade angekommen; das Spiel beginnt. Die Szene spielt genau hier: {seen.name}"
-            f"{' (drinnen)' if self.content.locations[seen.location_id].indoors else ''}, nicht davor und nicht"
-            f" anderswo. Eröffne rund um: {seed}.",
-            "Bring die Figur sofort in eine Lage, die jetzt eine Entscheidung verlangt: jemand bittet, droht, bietet an"
-            " oder etwas geschieht vor ihren Augen. Nenne keine Möglichkeiten; ende mit der offenen Lage.",
-            "Antworte mit " + NARRATION_FORMAT,
+            "# Task: opening",
+            f"The character has just arrived; the game begins. The scene is set exactly here: {seen.name}"
+            f"{' (indoors)' if self.content.locations[seen.location_id].indoors else ''}, not outside it and not"
+            f" elsewhere. Open around: {seed}.",
+            "Put the character at once into a situation that demands a decision now: someone asks, threatens, offers"
+            " or something happens before their eyes. Name no options; end with the situation open.",
+            "Answer with " + NARRATION_FORMAT,
             *self._npc_lines(built),
         ]
         reply = self.client.request(self._messages(built, _Memory(), OPENING_INPUT, task), NARRATION, schema_name="einstieg")
@@ -901,25 +901,25 @@ class GameMaster:
         # Playtest: if the history told the character outside already, “go” was only narrated (decision 222).
         here = self._status().location_name
         task = [
-            "# Aufgabe A",
-            f"Die Figur ist laut Code jetzt hier: {here}. Was die Erzählung bisher sagt, gilt nur, wenn es zum Code"
-            " passt. Will sie an einen anderen Ort, wähle move.",
-            "Wähle genau eine Aktion. Antworte mit {\"action\": …}, das Innere in der Form aus „Aktionen“.",
+            "# Task A",
+            f"By the code the character is here now: {here}. What the narration says so far counts only if it fits the"
+            " code. If they want to go to another place, choose move.",
+            "Choose exactly one action. Answer with {\"action\": …}, the inside in the form given under “Actions”.",
         ]
         if choices.follow_ups:
             task.append(
-                f"Hat die Eingabe mehrere Schritte (erst gehen, dann reden), stehen die weiteren in \"then\", höchstens"
-                f" {len(FOLLOW_UPS)}, in ihrer Reihenfolge und in derselben Form; sonst \"then\": []."
+                f"If the input has several steps (first go, then talk), the further ones stand in \"then\", at most"
+                f" {len(FOLLOW_UPS)}, in their order and in the same form; else \"then\": []."
             )
-        return self._messages(built, memory, text, ["# Aktionen", *choices.lines, "", *task])
+        return self._messages(built, memory, text, ["# Actions", *choices.lines, "", *task])
 
     def _messages_b(self, built: context.TurnContext, memory: _Memory, text: str, result: list[str]) -> list[dict[str, str]]:
         task = [
-            "# Aufgabe B",
-            "Erzähle das Ergebnis. Antworte mit " + NARRATION_FORMAT,
+            "# Task B",
+            "Tell the result. Answer with " + NARRATION_FORMAT,
             *self._npc_lines(built),
         ]
-        return self._messages(built, memory, text, ["# Ergebnis des Codes", *result, "", *task])
+        return self._messages(built, memory, text, ["# The code's result", *result, "", *task])
 
     def _npc_lines(self, built: context.TurnContext) -> list[str]:
         """NPCs known here and the templates for new people (decision 217)."""
@@ -928,8 +928,8 @@ class GameMaster:
         templates = [
             f"{p.page_id} = {p.title}" for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"
         ]
-        lines = ["NPC-IDs hier: " + ", ".join(npcs)] if npcs else []
-        return lines + ["Vorlagen für npcs: " + ", ".join(templates)]
+        lines = ["NPC IDs here: " + ", ".join(npcs)] if npcs else []
+        return lines + ["Templates for npcs: " + ", ".join(templates)]
 
     def _messages(self, built: context.TurnContext, memory: _Memory, text: str, tail: list[str]) -> list[dict[str, str]]:
         parts = []
@@ -1005,14 +1005,14 @@ class GameMaster:
         used = {m.model_fields["type"].default for m in models}
         if used & {"attempt", "contest"}:
             lines += [
-                "Werte:", "  duration: moment (Augenblick), hour (Stunde), half_day (halber Tag)",
-                '  gain: was Erfolg bringt, {"kind": "nichts", "geld" oder "ware", "source": "NPC-ID hier" oder "fund"'
-                ' (herrenlos), "item": null oder "Ware", "pennies": 0}. Den Betrag bestimmt der Code nach Stufe und'
-                " Quelle; pennies ist nur eine Obergrenze. loss: true, wenn ein Fehlschlag Geld kostet.",
+                "Values:", "  duration: moment, hour, half_day",
+                '  gain: what success brings, {"kind": "nichts", "geld" or "ware", "source": "NPC ID here" or "fund"'
+                ' (ownerless), "item": null or "ware", "pennies": 0}. The code sets the amount by tier and'
+                " source; pennies is only an upper limit. loss: true if a failure costs money.",
             ]
         if "attempt" in used:
             lines.append("  difficulty: " + ", ".join(
-                f"{key} {word} (SG {d.dc})" for (key, d), word in zip(rules.DIFFICULTIES.items(), DIFFICULTY_WORDS)
+                f"{key} {word} (DC {d.dc})" for (key, d), word in zip(rules.DIFFICULTIES.items(), DIFFICULTY_WORDS)
             ))
         union = models[0] if len(models) == 1 else Annotated[Union[tuple(models)], Field(discriminator="type")]
         # Further steps (decision 225): the same actions without narrate; going may name any place of the content,
@@ -1031,7 +1031,7 @@ class GameMaster:
         decision = create_model("Entscheidung", __config__=_STRICT, **fields)
         return _Choices(TypeAdapter(decision), tuple(lines), follow_ups=bool(later))
 
-    # --- Ergebnis in Worten ---
+    # --- the result in words ---
 
     def describe(
         self,

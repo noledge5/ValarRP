@@ -61,7 +61,8 @@ def select_calls(conn: sqlite3.Connection, call_ids: Sequence[int], reported: bo
 def player_input(messages: list[dict]) -> str:
     """The player's input from the message, as the game master built it."""
     text = messages[-1].get("content", "") if messages else ""
-    _, _, rest = text.partition("# Eingabe des Spielers\n")
+    head = next((h for h in ("# Player input\n", "# Eingabe des Spielers\n") if h in text), None)  # the older logs' heading
+    rest = text.partition(head)[2] if head else ""
     return rest.split("\n\n", 1)[0].strip() or "?"
 
 
@@ -70,16 +71,16 @@ def summarize(text: str | None) -> str:
     try:
         data = json.loads(llm._strip_fences(text or ""))  # as in the client: a code block around the JSON is tolerated
     except ValueError:
-        return "kein JSON"
+        return "no JSON"
     if not isinstance(data, dict):
-        return "kein Objekt"
+        return "no object"
     action = data.get("action")
     if isinstance(action, dict):
         target = next((action[k] for k in ("destination_id", "npc_id", "page_id", "skill_id") if action.get(k)), None)
         return f"{action.get('type', '?')}{f' {target}' if target else ''}"
     if "text" in data:
-        return f"erzählt, {len(data.get('notes') or [])} Notizen, {len(data.get('npcs') or [])} Personen"
-    return "unbekannte Form"
+        return f"narrated, {len(data.get('notes') or [])} notes, {len(data.get('npcs') or [])} people"
+    return "unknown form"
 
 
 def replay_calls(
@@ -98,7 +99,7 @@ def replay_calls(
     env = keys.KeyStore(data_dir).environ(environ)
     providers = [p for p in settings.provider if env.get(p.key_env) and provider_name in (None, p.name)]
     if not providers:
-        raise SystemExit("Kein Anbieter mit Schlüssel" + (f" namens {provider_name}" if provider_name else "") + ".")
+        raise SystemExit("No provider with a key" + (f" called {provider_name}" if provider_name else "") + ".")
     provider, key = providers[0], env[providers[0].key_env]
     transport = transport or llm.UrllibTransport()
     variants = {str(p): p.read_text(encoding="utf-8").strip() for p in prompts} or {"spielleiter.md": gm.load_prompt()}
@@ -114,7 +115,7 @@ def replay_calls(
                 counts[name] = Counter()
                 for _ in range(rounds):
                     if ledger.spent_micro_eur(month) >= settings.budget.stop_eur * 1_000_000:
-                        counts[name]["Budget-Stopp"] += 1
+                        counts[name]["budget stop"] += 1
                         continue
                     counts[name][_ask(provider, key, transport, ledger, month, [{"role": "system", "content": prompt}, *messages[1:]])] += 1
             results.append(Replayed(row["call_id"], row["purpose"], player_input(messages), counts))
@@ -130,7 +131,7 @@ def _ask(provider: llm.ProviderSettings, key: str, transport: llm.Transport, led
         answer = transport.post(f"{provider.base_url}/chat/completions", headers, json.dumps(body).encode(), REPLAY_TIMEOUT_S)
     except llm.TransportError:
         ledger.record(month=month, provider=provider, input_tokens=0, output_tokens=0, outcome="error")
-        return "keine Antwort"
+        return "no answer"
     if answer.status != 200:
         ledger.record(month=month, provider=provider, input_tokens=0, output_tokens=0, outcome="error")
         return f"HTTP {answer.status}"
@@ -149,21 +150,21 @@ def _ask(provider: llm.ProviderSettings, key: str, transport: llm.Transport, led
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m valar.replay", description=__doc__.splitlines()[0])
-    parser.add_argument("--daten", default="daten", type=Path, help="Datenordner mit protokoll.db, spiel.db, modelle.toml")
-    parser.add_argument("--aufruf", type=int, nargs="*", default=[], help="IDs aus dem Protokoll (call_id)")
-    parser.add_argument("--gemeldet", action="store_true", help="alle Aufrufe zu gemeldeten Zügen")
-    parser.add_argument("--prompt", type=Path, action="append", default=[], help="Rahmen-Prompt als Datei; mehrmals für alt gegen neu")
-    parser.add_argument("--runden", type=int, default=3, help="Wiederholungen je Aufruf und Prompt (Standard 3)")
-    parser.add_argument("--anbieter", help="Name aus modelle.toml; sonst der erste mit Schlüssel")
+    parser.add_argument("--daten", default="daten", type=Path, help="data folder with protokoll.db, spiel.db, modelle.toml")
+    parser.add_argument("--aufruf", type=int, nargs="*", default=[], help="IDs from the log (call_id)")
+    parser.add_argument("--gemeldet", action="store_true", help="all calls for reported turns")
+    parser.add_argument("--prompt", type=Path, action="append", default=[], help="frame prompt as a file; several times for old against new")
+    parser.add_argument("--runden", type=int, default=3, help="repeats per call and prompt (default 3)")
+    parser.add_argument("--anbieter", help="name from modelle.toml; else the first with a key")
     args = parser.parse_args(argv)
     results = replay_calls(
         args.daten, call_ids=args.aufruf, reported=args.gemeldet, prompts=args.prompt, rounds=args.runden,
         provider_name=args.anbieter,
     )
     if not results:
-        print("Keine passenden Aufrufe im Protokoll.")
+        print("No fitting calls in the log.")
     for result in results:
-        print(f"Aufruf {result.call_id} ({result.purpose}): {result.player_input}")
+        print(f"Call {result.call_id} ({result.purpose}): {result.player_input}")
         for name, counts in result.counts.items():
             print(f"  {name}: " + ", ".join(f"{what} ×{n}" for what, n in counts.most_common()))
     return 0

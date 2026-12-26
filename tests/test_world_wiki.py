@@ -41,13 +41,13 @@ def test_1_the_test_wiki_loads_without_problems(root):
 @pytest.mark.parametrize(
     "text, reason",
     [
-        ("Nur Text.\n", "keine Felder"),
-        ("---\ntype: Pflanze\nText ohne Ende.\n", "keine Felder"),
-        ("---\ntitle: Ohne Typ\n---\nText.\n", "Feld type fehlt"),
-        ("---\ntype: ''\n---\nText.\n", "Feld type fehlt"),
-        ("---\ntype: [Pflanze\n---\nText.\n", "Felder nicht lesbar"),
-        ("---\n- eine Liste\n---\nText.\n", "Schlüssel und Werte"),
-        ("---\ntype: Pflanze\ntitle: [kein, text]\n---\nText.\n", "title muss Text sein"),
+        ("Nur Text.\n", "no fields"),
+        ("---\ntype: Pflanze\nText ohne Ende.\n", "no fields"),
+        ("---\ntitle: Ohne Typ\n---\nText.\n", "Field type is missing"),
+        ("---\ntype: ''\n---\nText.\n", "Field type is missing"),
+        ("---\ntype: [Pflanze\n---\nText.\n", "Fields cannot be read"),
+        ("---\n- eine Liste\n---\nText.\n", "keys and values"),
+        ("---\ntype: Pflanze\ntitle: [kein, text]\n---\nText.\n", "title must be text"),
     ],
 )
 def test_1_a_page_without_readable_fields_or_type_fails(root, text, reason):
@@ -62,7 +62,7 @@ def test_1_a_page_without_readable_fields_or_type_fails(root, text, reason):
 
 def test_1_yaml_cannot_run_code(root):
     write_wiki(root, {"wissen/boese.md": "---\ntype: !!python/object/apply:os.system ['echo x']\n---\nText.\n"})
-    assert any("wissen/boese.md: Felder nicht lesbar" in e for e in errors(root))
+    assert any("wissen/boese.md: Fields cannot be read" in e for e in errors(root))
 
 
 def test_1_free_okf_fields_are_kept(root):
@@ -84,11 +84,11 @@ def test_1_free_okf_fields_are_kept(root):
         ("item: {value_pennies: -1}", "valar.item.value_pennies"),
         ("item: {value_pennies: 1, gather_skill: Naturkunde}", "valar.item.gather_skill"),
         ("knowledge:\n  - {skill: SKILL-408, difficulty: DIFF-09, text: Giftig}", "valar.knowledge.0.difficulty"),
-        ("region: testland", "erlaubt im Block valar nicht: region"),
-        ("occurs:\n  - {where: sumpfland, frequency: common}", "Seite 'sumpfland' fehlt"),
-        ("occurs:\n  - {where: wolf, frequency: common}", "'wolf' ist Tier"),
-        ("occurs:\n  - {where: moor, frequency: common}\n  - {where: moor, frequency: rare}", "'moor' doppelt"),
-        ("item: {value_pennies: 1, gather_skill: SKILL-999}", "Skill 'SKILL-999' unbekannt"),
+        ("region: testland", "does not allow in the block valar: region"),
+        ("occurs:\n  - {where: sumpfland, frequency: common}", "page 'sumpfland' is missing"),
+        ("occurs:\n  - {where: wolf, frequency: common}", "'wolf' is Tier"),
+        ("occurs:\n  - {where: moor, frequency: common}\n  - {where: moor, frequency: rare}", "'moor' twice"),
+        ("item: {value_pennies: 1, gather_skill: SKILL-999}", "Skill 'SKILL-999' unknown"),
     ],
 )
 def test_1_the_valar_block_is_checked_strictly(root, valar, reason):
@@ -101,10 +101,10 @@ def test_1_the_valar_block_is_checked_strictly(root, valar, reason):
 
 def test_1_an_unknown_type_is_a_general_page_but_takes_no_valar_block(root):
     write_wiki(root, {"wissen/lied.md": page("Lied")})
-    assert errors(root) == [] and any("Typ 'Lied' unbekannt" in w for w in warnings(root))
+    assert errors(root) == [] and any("Type 'Lied' unknown" in w for w in warnings(root))
 
     write_wiki(root, {"wissen/lied.md": page("Lied", "occurs:\n  - {where: moor, frequency: common}")})
-    assert any("Block valar nicht erlaubt" in e for e in errors(root))
+    assert any("block valar not allowed" in e for e in errors(root))
 
 
 # --- 2: links and index.md ---
@@ -118,12 +118,12 @@ def test_2_a_link_to_a_missing_page_is_reported_not_fatal(root):
     report = wiki.scan(root)
 
     assert report.errors == []
-    assert [str(w) for w in report.warnings] == ["tiere/fuchs.md: Link /tiere/baer.md führt ins Leere"]
+    assert [str(w) for w in report.warnings] == ["tiere/fuchs.md: Link /tiere/baer.md leads nowhere"]
 
 
 def test_2_a_link_out_of_the_wiki_is_reported(root):
     write_wiki(root, {"tiere/fuchs.md": page("Tier", body="[raus](../../geheim.md)")})
-    assert any("zeigt aus dem Wiki hinaus" in w for w in warnings(root))
+    assert any("points out of the wiki" in w for w in warnings(root))
 
 
 def test_2_index_files_list_the_pages_and_are_kept_current(root):
@@ -149,9 +149,9 @@ def test_3_content_locations_point_to_location_pages(root):
     assert loaded.check_content(content_pointing_to(boomtown="testdorf").model_copy(update={"pages": {}})) == []
     # The test content points crystal_shard to the page kristallsplitter, which the test wiki does not have.
     assert [str(p) for p in loaded.check_content(content_pointing_to(boomtown="nirgendwo", village="wolf"))] == [
-        "Inhalt, Seite für crystal_shard: Wiki-Seite 'kristallsplitter' fehlt",
-        "Inhalt, Ort boomtown: Wiki-Seite 'nirgendwo' fehlt",
-        "Inhalt, Ort village: Wiki-Seite 'wolf' ist kein Ort, sondern Tier",
+        "Content, page for crystal_shard: Wiki page 'kristallsplitter' is missing",
+        "Content, place boomtown: Wiki page 'nirgendwo' is missing",
+        "Content, place village: Wiki page 'wolf' is no Ort but Tier",
     ]
 
 
@@ -198,7 +198,7 @@ def test_5_the_world_wiki_loads_cleanly_and_fits_the_content():
     report = wiki.scan(WORLD)
 
     assert report.errors == [], "\n".join(map(str, report.errors))
-    assert report.warnings == [], "Hinweise beheben, index.md mit python -m valar.wiki index"
+    assert report.warnings == [], "fix the hints, index.md with python -m valar.wiki index"
     assert wiki.Wiki(report.pages).check_content(CONTENT) == []
 
 
@@ -226,11 +226,11 @@ def test_2_obsidian_links_from_the_wiki_root_are_found(root):
     write_wiki(root, {"tiere/fuchs.md": page("Tier", body=body)})
     wiki.write_indexes(root)
 
-    assert warnings(root) == ["tiere/fuchs.md: Link tiere/baer.md führt ins Leere"]
+    assert warnings(root) == ["tiere/fuchs.md: Link tiere/baer.md leads nowhere"]
 
 
 def test_2_wikilinks_are_reported(root):
     write_wiki(root, {"tiere/fuchs.md": page("Tier", body="Wie der [[wolf]].")})
     wiki.write_indexes(root)
 
-    assert warnings(root) == ["tiere/fuchs.md: Wikilink [[wolf]]: bitte als Markdown-Link schreiben"]
+    assert warnings(root) == ["tiere/fuchs.md: Wikilink [[wolf]]: please write it as a Markdown link"]

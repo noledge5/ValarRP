@@ -77,7 +77,7 @@ def from_geojson(data: dict[str, Any], content: Content = CONTENT) -> Content:
     The result is checked like any content. Errors: ValueError.
     """
     if data.get("type") != "FeatureCollection":
-        raise ValueError("Erwartet eine FeatureCollection")
+        raise ValueError("Expected a FeatureCollection")
     locations = dict(content.locations)
     routes = {frozenset((r.a, r.b)): r for r in content.routes}
     for feature in data.get("features", []):
@@ -87,7 +87,7 @@ def from_geojson(data: dict[str, Any], content: Content = CONTENT) -> Content:
             case "location", "Point":
                 location_id = properties.get("location_id")
                 if location_id not in locations:
-                    raise ValueError(f"Unbekannter Ort {location_id!r}")
+                    raise ValueError(f"Unknown place {location_id!r}")
                 x, y = to_xy(geometry["coordinates"])
                 # model_validate instead of model_copy: the new point is checked too.
                 locations[location_id] = LocationDef.model_validate(
@@ -96,13 +96,13 @@ def from_geojson(data: dict[str, Any], content: Content = CONTENT) -> Content:
             case "route", "LineString":
                 key = frozenset((properties.get("a"), properties.get("b")))
                 if key not in routes:
-                    raise ValueError(f"Unbekannte Verbindung {properties.get('a')!r} – {properties.get('b')!r}")
+                    raise ValueError(f"Unknown connection {properties.get('a')!r} – {properties.get('b')!r}")
                 points = [to_xy(p) for p in geometry["coordinates"]]
                 if len(points) < 2:
-                    raise ValueError("Eine Verbindung braucht mindestens zwei Punkte")
+                    raise ValueError("A connection needs at least two points")
                 old = routes[key]
                 if properties.get("a") != old.a:
-                    points.reverse()  # Linie in Gegenrichtung gezeichnet
+                    points.reverse()  # line drawn the other way round
                 routes[key] = Route(
                     a=old.a,
                     b=old.b,
@@ -111,7 +111,7 @@ def from_geojson(data: dict[str, Any], content: Content = CONTENT) -> Content:
                     minutes=properties.get("fixed_minutes"),
                 )
             case _:
-                raise ValueError(f"Unbekanntes Element: {properties.get('feature')!r} als {geometry.get('type')!r}")
+                raise ValueError(f"Unknown element: {properties.get('feature')!r} as {geometry.get('type')!r}")
     # Through the constructor, so that the content is checked.
     updated = dict(content) | {"locations": locations, "routes": tuple(routes[frozenset((r.a, r.b))] for r in content.routes)}
     return Content(**updated)

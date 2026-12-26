@@ -815,10 +815,10 @@ def init_schema(conn: sqlite3.Connection) -> None:
         _script(conn, f"BEGIN;{SCHEMA}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;")
         return
     if not FIRST_MIGRATABLE <= version <= SCHEMA_VERSION:
-        raise RuntimeError(f"Unbekannte Schema-Version {version}, erwartet {SCHEMA_VERSION}")
+        raise RuntimeError(f"Unknown schema version {version}, expected {SCHEMA_VERSION}")
     for step in range(version, SCHEMA_VERSION):
         if step not in MIGRATIONS:
-            raise RuntimeError(f"Keine Migration von Schema {step} nach {step + 1}")
+            raise RuntimeError(f"No migration from schema {step} to {step + 1}")
         _script(conn, f"BEGIN;{MIGRATIONS[step]};PRAGMA user_version = {step + 1};COMMIT;")
 
 

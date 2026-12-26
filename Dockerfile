@@ -1,12 +1,12 @@
-# ValarRP im Browser (Schritt 3, Entscheidungen 2, 175 und 188). Daten liegen außerhalb des Abbilds in /daten.
-# Die CI baut das Abbild nach jedem Merge und legt es nach ghcr.io/noledge5/valarrp; die Synology holt es dort.
+# ValarRP in the browser (step 3, decisions 2, 175 and 188). Data lie outside the image in /daten.
+# CI builds the image after every merge and puts it at ghcr.io/noledge5/valarrp; the Synology fetches it there.
 FROM python:3.13-slim
 LABEL org.opencontainers.image.source=https://github.com/noledge5/ValarRP
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # decision 301: the engine room keeps the author's own data files in /daten/werkstatt/data; the setting reads them
 ENV VALAR_DATEN=/daten
-# Version für die Einstellungen (Entscheidung 211): Die CI setzt Commit und Bauzeit; ohne sie steht „Entwicklung“ da.
+# Version for the settings (decision 211): CI sets commit and build time; without them it says “development”.
 ARG VALAR_VERSION=""
 ARG VALAR_BUILT=""
 ENV VALAR_VERSION=$VALAR_VERSION VALAR_BUILT=$VALAR_BUILT

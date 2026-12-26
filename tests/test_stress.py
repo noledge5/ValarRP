@@ -71,8 +71,8 @@ def test_roll_step_is_skipped_without_open_roll(tmp_path):
         narrate("Du findest keine Sturmkappe."),
     )
     assert [r.skipped for r in results] == [False, True, False, True, False, True]
-    assert results[0].check_error == "keine Probe offen"
-    assert "übersprungen" in stress.transcript("probe", results)
+    assert results[0].check_error == "no roll open"
+    assert "skipped" in stress.transcript("probe", results)
 
 
 def test_invalid_reply_counts_even_when_the_retry_saves_it(tmp_path):
@@ -93,7 +93,7 @@ def test_model_error_leaves_state_and_is_reported(tmp_path):
         narrate(), narrate(), narrate(),
     )
     assert results[0].model_error.startswith("invalid_reply") and results[0].action is None
-    assert results[1].action == "narrate" and results[1].check_error.startswith("Geld 30 statt 130 Pfennig")
+    assert results[1].action == "narrate" and results[1].check_error.startswith("money 30 instead of 130 Pfennig")
     assert stress.summarize("probe", results).model_errors == 1
 
 
@@ -103,7 +103,7 @@ def test_results_are_saved_after_every_scene(tmp_path):
     stress.run_model(PROVIDER, (scene,), 1, tmp_path, stress.Budget(1.0), transport=transport, environ={"PROBE_KEY": KEY})
     saved = json.loads((tmp_path / "ergebnis-probe.json").read_text(encoding="utf-8"))
     assert [r["action"] for r in saved] == ["narrate"] * 4
-    assert (tmp_path / "verlauf-probe.md").read_text(encoding="utf-8").startswith("# Verlauf: probe")
+    assert (tmp_path / "verlauf-probe.md").read_text(encoding="utf-8").startswith("# Transcript: probe")
 
 
 def test_hanging_call_ends_after_total_timeout():
@@ -111,9 +111,9 @@ def test_hanging_call_ends_after_total_timeout():
         time.sleep(5)
 
     transport = stress.MeasuringTransport(type("Hang", (), {"post": staticmethod(hang)})())
-    with pytest.raises(llm.TransportError, match="Gesamtzeit"):
+    with pytest.raises(llm.TransportError, match="time limit"):
         transport.post("https://x.example/v1/chat/completions", {}, b"{}", 0.1)
-    assert transport.calls[0].status == 0 and transport.calls[0].error == "Gesamtzeit überschritten"
+    assert transport.calls[0].status == 0 and transport.calls[0].error == "time limit exceeded"
 
 
 def story(text: str, changes=(), roll=None, cost: float = 0.001):
@@ -138,5 +138,5 @@ def test_the_one_call_pipeline_is_measured_by_its_changes(tmp_path):
     assert [r.action_ok for r in results] == [True, False, True, True]
     assert [r.check_ok for r in results] == [True, True, True, True]
     assert results[1].corrections and results[1].corrections[0].startswith("Did not happen: ")
-    assert "- Korrekturen: Did not happen: " in stress.transcript("probe", results)
+    assert "- Corrections: Did not happen: " in stress.transcript("probe", results)
     assert len(transport.requests) == 4

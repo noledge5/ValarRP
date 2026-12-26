@@ -100,8 +100,8 @@ def test_1_one_turn_action_resolution_narration(conn, scene, test_wiki):
     assert (result.turn.request_id, result.turn.status) == ("r1/a", "accepted")
     assert location(conn) == BOOMTOWN
     assert len(transport.requests) == 2
-    assert "# Aufgabe A" in user_message(transport, 0) and "# Aufgabe B" in user_message(transport, 1)
-    assert "Die Figur ist laut Code jetzt hier: Zunfthaus." in user_message(transport, 0)  # decision 222
+    assert "# Task A" in user_message(transport, 0) and "# Task B" in user_message(transport, 1)
+    assert "By the code the character is here now: Zunfthaus." in user_message(transport, 0)  # decision 222
     assert "Chosen action: go to Sturmhagen\nArrived: Sturmhagen\nTook 5 min." in user_message(transport, 1)
     row = exchange(conn, "r1")
     assert (row["player_input"], row["turn_request_id"], row["narration"], row["chronicle"]) == (
@@ -116,7 +116,7 @@ def test_1_every_call_starts_with_the_frame_prompt(conn, scene, test_wiki):
     prompt = gm.load_prompt()
     assert context.estimate_tokens(prompt) <= gm.PROMPT_BUDGET
     assert all(r["body"]["messages"][0] == {"role": "system", "content": prompt} for r in transport.requests)
-    assert "Gewalt" in prompt and "Sex deutest du nur an" in prompt
+    assert "violence" in prompt and "Sex you only hint at" in prompt
 
 
 def test_1_narrate_needs_one_call_and_its_notes_become_turns(conn, scene, test_wiki):
@@ -270,7 +270,7 @@ def test_2_targets_are_fixed_lists_from_the_state(conn, scene, test_wiki):
     assert "SKILL-201" in allowed("contest", "skill_id") and "SKILL-202" not in allowed("contest", "skill_id")
     assert "record_fact" not in variants and "submit_roll" not in variants
     assert "  npc_id: hanne-russ = Hanne Ruß" in user_message(transport, 2)
-    assert "NPC-IDs hier: hanne-russ" in user_message(transport, 3)
+    assert "NPC IDs here: hanne-russ" in user_message(transport, 3)
 
 
 def test_2_control_characters_from_the_model_are_removed(conn, scene, test_wiki):
@@ -304,7 +304,7 @@ def test_3_npc_values_stay_hidden(conn, scene, test_wiki):
 
     master(conn, test_wiki, transport).play("r1", "Ich spreche die Köhlerin an.")
 
-    result = user_message(transport, 1).split("# Ergebnis des Codes\n")[1].split("\n\n")[0]
+    result = user_message(transport, 1).split("# The code's result\n")[1].split("\n\n")[0]
     assert result.splitlines() == [
         "Chosen action: speak to a new NPC: Hanne Ruß",
         "New: Hanne Ruß (Köhler), Rußige Hände",
@@ -350,7 +350,7 @@ def test_4_after_a_crash_between_turn_and_exchange_the_action_stands(conn, scene
 
     result = master(conn, test_wiki, transport).play("r1", "Ich gehe.")
 
-    assert len(transport.requests) == 1 and "# Aufgabe B" in user_message(transport, 0)
+    assert len(transport.requests) == 1 and "# Task B" in user_message(transport, 0)
     assert result.turn.replayed and turn_count(conn) == 1
 
 
@@ -464,7 +464,7 @@ def test_a_person_with_an_unknown_template_falls_away_alone(conn, scene, test_wi
     result = master(conn, test_wiki, transport).play("r1", "Ich gehe hinaus.")
 
     assert (result.narration, result.npcs, location(conn)) == ("Ein Drache?", (), BOOMTOWN)
-    assert "Vorlagen für npcs: koehler = Köhler" in user_message(transport, 1)
+    assert "Templates for npcs: koehler = Köhler" in user_message(transport, 1)
 
 
 def test_no_notes_after_a_failed_check(conn, scene, test_wiki):
@@ -491,8 +491,8 @@ def test_the_opening_tells_a_scene_from_what_occurs_here(conn, test_wiki):
 
     assert (result.narration, result.turn) == ("Eine Köhlerin packt dich am Ärmel: „Hilf mir!“", None)
     assert [n.request_id for n in result.npcs] == ["e1/p1"]
-    assert "# Aufgabe Einstieg" in user_message(transport, 0) and "rund um: Köhler" in user_message(transport, 0)
-    assert "Die Szene spielt genau hier: Glasgrund, nicht davor" in user_message(transport, 0)
+    assert "# Task: opening" in user_message(transport, 0) and "Open around: Köhler" in user_message(transport, 0)
+    assert "The scene is set exactly here: Glasgrund, not outside it" in user_message(transport, 0)
     assert exchange(conn, "e1")["player_input"] == gm.OPENING_INPUT
     assert game_minutes(conn) == 0 and game_state(conn)["npc"] != before["npc"]
     assert master(conn, test_wiki, FakeTransport()).opening("e1").replayed
@@ -508,7 +508,7 @@ def test_a_payment_is_a_turn_and_the_narration_hears_the_amount(conn, scene, tes
 
     assert money(conn) == before - 10
     assert "Paid: 1 Groschen" in user_message(transport, 1)
-    assert "- give_money: Geld geben oder bezahlen" in user_message(transport, 0)
+    assert "- give_money: give money or pay" in user_message(transport, 0)
 
 
 # --- several steps per turn (decision 225) ---
@@ -552,7 +552,7 @@ def test_a_rejected_step_ends_the_steps_without_a_clock_line(conn, scene, test_w
     result = master(conn, test_wiki, transport).play("r1", "Ich gehe zum Glasgrund und dann in die Schenke.")
 
     assert [t.status for t in result.more] == ["accepted", "rejected"] and location(conn) == "crystal_field"
-    result_part = user_message(transport, 1).split("# Ergebnis des Codes")[1]
+    result_part = user_message(transport, 1).split("# The code's result")[1]
     assert "Then: go to Glasgrund\nArrived: Glasgrund\nThen: go to Schenke\nRejected:" in result_part
     assert "Now: Day" not in result_part
 
@@ -600,7 +600,7 @@ def test_naming_a_new_person_without_her_is_corrected_once(conn, scene, test_wik
 
     master(conn, test_wiki, transport).play("r1", "Ich spreche die Köhlerin an.")
 
-    assert len(transport.requests) == 2 and "speaks_with neu verlangt" in user_message_last(transport)
+    assert len(transport.requests) == 2 and "speaks_with neu demands" in user_message_last(transport)
     assert conn.execute("SELECT name FROM npc").fetchone()[0] == KOEHLER["name"]
     enum = json.dumps(action_schema(transport, 0))
     assert '"niemand"' in enum and '"neu"' in enum
@@ -760,7 +760,7 @@ def test_a_refused_payment_in_a_narration_is_corrected_in_the_story(conn, scene,
     result = master(conn, test_wiki, FakeTransport(decide(beer))).play("r1", "Ich bestelle ein Bier.")
 
     assert money(conn) == 1 and result.more[0].status == "rejected"
-    assert result.narration.startswith("Du legst zwei Pfennig") and "(Nicht bezahlt: " in result.narration
+    assert result.narration.startswith("Du legst zwei Pfennig") and "(Not paid: " in result.narration
     stored = conn.execute("SELECT narration FROM exchange WHERE request_id = 'r1'").fetchone()[0]
     assert stored == result.narration
     again = master(conn, test_wiki, FakeTransport()).play("r1", "Ich bestelle ein Bier.")

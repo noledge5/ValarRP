@@ -132,7 +132,7 @@ SKILL_UPS_PER_LEVEL = 10
 def ticks_per_point(target_value: int) -> int:
     """Ticks to reach the skill value `target_value`. The target value's band counts."""
     if not 1 <= target_value <= MAX_SKILL:
-        raise ValueError(f"Skillwert außerhalb 1..{MAX_SKILL}: {target_value}")
+        raise ValueError(f"Skill value outside 1..{MAX_SKILL}: {target_value}")
     return next(cost for upper, cost in PROGRESS_BANDS if target_value <= upper)
 
 

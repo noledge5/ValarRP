@@ -103,7 +103,7 @@ STATIC = {
 FONT_CACHE = "public, max-age=604800"
 JSON_TYPE = "application/json; charset=utf-8"
 CREATION_STEPS = {"name": "Name", "attribute": "Attributes", "skills": "Skills", "ausruestung": "Starting kit", "herkunft": "Origin"}
-# Help texts with values, as keys for the German table (decision 307)
+# Help texts with values
 ATTRIBUTES_HELP = (
     "All start at {start}. Spend exactly {points} points, none above\n{most}. On the right is the modifier that counts on"
     " every check."
@@ -121,7 +121,7 @@ CHAIN_HELP = (
 LOCAL_HELP = (
     "NVIDIA's small model on your own computer: free and private. tools/dory.sh fetches the full weights (8.2 GB) and starts"
     " it there; docs/DORY.md explains the steps. Enter the computer's address here, then choose dory in the rotation below."
-    " It was trained mainly for English, so its German is unproven. An empty address removes it."
+    " An empty address removes it."
 )
 LOG_HELP = (
     "For each model call the prompt, answer, duration and errors, never a key; also your reports and errors from the\n"

@@ -195,7 +195,7 @@ class Journal:
                     conn.execute("ROLLBACK")
                     raise
         except (sqlite3.Error, OSError) as error:
-            print(f"Protokoll: Sitzung nicht vermerkt ({type(error).__name__}: {error})", file=sys.stderr)
+            print(f"Log: session not noted ({type(error).__name__}: {error})", file=sys.stderr)
             return None
         return number
 
@@ -273,7 +273,7 @@ class Journal:
                 ),
             )
         except (sqlite3.Error, OSError) as error:
-            print(f"Protokoll: Modellaufruf nicht gespeichert ({type(error).__name__}: {error})", file=sys.stderr)
+            print(f"Log: model call not stored ({type(error).__name__}: {error})", file=sys.stderr)
 
     # --- Meldungen ---
 

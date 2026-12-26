@@ -378,54 +378,54 @@ class Content(BaseModel):
     def _check_references(self) -> "Content":
         for key, location in self.locations.items():
             if key != location.location_id:
-                raise ValueError(f"Schlüssel {key!r} passt nicht zu {location.location_id!r}")
+                raise ValueError(f"Key {key!r} does not fit {location.location_id!r}")
             seen = {key}
             parent = location.parent_id
             while parent is not None:
                 if parent not in self.locations:
-                    raise ValueError(f"Unbekannter Ort {parent!r} über {key!r}")
+                    raise ValueError(f"Unknown place {parent!r} above {key!r}")
                 if parent in seen:
-                    raise ValueError(f"Kreis bei den Unterorten von {key!r}")
+                    raise ValueError(f"Circle in the places within {key!r}")
                 seen.add(parent)
                 parent = self.locations[parent].parent_id
 
         pairs: set[frozenset[str]] = set()
         for route in self.routes:
             if route.a == route.b:
-                raise ValueError(f"Verbindung von {route.a!r} zu sich selbst")
+                raise ValueError(f"Connection of {route.a!r} to itself")
             for end in (route.a, route.b):
                 if end not in self.locations:
-                    raise ValueError(f"Verbindung zu unbekanntem Ort {end!r}")
+                    raise ValueError(f"Connection to an unknown place {end!r}")
             pair = frozenset((route.a, route.b))
             if pair in pairs:
-                raise ValueError(f"Doppelte Verbindung {route.a!r} – {route.b!r}")
+                raise ValueError(f"Double connection {route.a!r} – {route.b!r}")
             pairs.add(pair)
 
         for location in self.locations.values():
             if location.parent_id and frozenset((location.location_id, location.parent_id)) not in pairs:
-                raise ValueError(f"Unterort {location.location_id!r} ohne Verbindung zu seinem Ort")
+                raise ValueError(f"Place {location.location_id!r} has no connection to the place it lies in")
 
         for key, quest in self.quests.items():
             if key != quest.quest_id:
-                raise ValueError(f"Schlüssel {key!r} passt nicht zu {quest.quest_id!r}")
+                raise ValueError(f"Key {key!r} does not fit {quest.quest_id!r}")
             if quest.turn_in_location_id not in self.locations:
-                raise ValueError(f"Auftrag {key!r} an unbekanntem Ort {quest.turn_in_location_id!r}")
+                raise ValueError(f"Quest {key!r} at an unknown place {quest.turn_in_location_id!r}")
 
         start = self.start_player
         if start.location_id not in self.locations:
-            raise ValueError(f"Testfigur an unbekanntem Ort {start.location_id!r}")
+            raise ValueError(f"Test character at an unknown place {start.location_id!r}")
         unknown = set(start.active_quests) - set(self.quests)
         if unknown:
-            raise ValueError(f"Testfigur mit unbekannten Aufträgen {sorted(unknown)}")
+            raise ValueError(f"Test character with unknown quests {sorted(unknown)}")
         if any(quantity <= 0 for quantity in start.items.values()):
-            raise ValueError("Testfigur mit Menge ≤ 0")
+            raise ValueError("Test character with a quantity ≤ 0")
 
         if self.start_location_id is not None and self.start_location_id not in self.locations:
-            raise ValueError(f"Startort {self.start_location_id!r} unbekannt")
+            raise ValueError(f"Starting place {self.start_location_id!r} unknown")
         self._check_school()
         for key, kit in self.start_kits.items():
             if key != kit.kit_id:
-                raise ValueError(f"Schlüssel {key!r} passt nicht zu {kit.kit_id!r}")
+                raise ValueError(f"Key {key!r} does not fit {kit.kit_id!r}")
         return self
 
     def _check_school(self) -> None:

@@ -29,7 +29,7 @@ DATA_STATES = {
     "reset": "Back to built-in after a restart; your earlier version is still in use until then.",
     "problem": "Your version could not be used at this start, so the built-in one runs. Why:",
 }
-# the longer paragraphs, as keys of the German table (decision 307)
+# the longer paragraphs
 INTRO = ("Everything the code tells the model, everything it says in its own words, and the numbers and switches it decides"
          " by.\nChange any of it here: your version is kept in the data folder, stays through updates, and <i>Back to"
          " built-in</i> undoes\nit. Or leave a note for Claude on any of it: open notes are what Claude reads and works on"

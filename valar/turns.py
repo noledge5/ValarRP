@@ -49,7 +49,7 @@ def submit_turn(
       The request_id stays free for a new attempt.
     """
     if not request_id:
-        raise ValueError("request_id darf nicht leer sein")
+        raise ValueError("request_id must not be empty")
     action_json = action.model_dump_json()
 
     conn.execute("BEGIN IMMEDIATE")

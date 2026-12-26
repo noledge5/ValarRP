@@ -120,7 +120,7 @@ def test_1_the_schema_is_flattened_for_every_provider():
 
 def test_1_a_reference_cycle_is_refused():
     looped = {"$defs": {"A": {"type": "object", "properties": {"a": {"$ref": "#/$defs/A"}}}}, "$ref": "#/$defs/A"}
-    with pytest.raises(ValueError, match="Kreis"):
+    with pytest.raises(ValueError, match="circle"):
         llm.provider_schema(looped)
 
 

@@ -1,28 +1,28 @@
-# Namensvorrat
+# Store of names
 
-Nicht gewählte Vorschläge zu Entscheidung 85, frei für spätere Orte, Figuren und Gruppen in Valar.
-Hinweise in Klammern nennen, was vor einer Verwendung zu beachten ist.
+Proposals not chosen for decision 85, free for later places, characters and groups in Valar.
+Notes in brackets say what to mind before a name is used.
 
-## Orte
+## Places
 
-- Sturmbruch, Kristenried (Regionen oder Landstriche)
-- Neuenhag (Siedlung)
-- Hagenschlag, Sturmhart (Fluren, Gemarkungen)
-- Eichenried, Bruchlingen, Nebelingen, Hohenwacht, Falkenried (Dörfer; Falkenried nicht neben Burg Falkenstein)
-- Dornhagen (Dorf oder Stammland des Grafen von Dornhagen)
-- Nebelried, Moorgrund (Moore)
-- Dunkelrode, Eberhain (Wälder; Eberhain als fürstliches Jagdgebiet)
+- Sturmbruch, Kristenried (regions or stretches of country)
+- Neuenhag (settlement)
+- Hagenschlag, Sturmhart (fields, commons)
+- Eichenried, Bruchlingen, Nebelingen, Hohenwacht, Falkenried (villages; Falkenried not beside Falkenstein Castle)
+- Dornhagen (village or ancestral land of the Count of Dornhagen)
+- Nebelried, Moorgrund (moors)
+- Dunkelrode, Eberhain (forests; Eberhain as a princely hunting ground)
 
-## Gruppen
+## Groups
 
-- Kirche der Ewigen Böe (Wetterherren, Wetterfrauen); Orden des Heiligen Donners (Donnerpriester).
-  Etwa als Sekte, Orden oder Strömung innerhalb der Kirche des Ersten Sturms.
-- Große Zunft vom Blauen Stein (nur ohne „blauen Kristalltyp“; es gibt eine Sorte Kristall, Entscheidung 19)
-- Zunft der Sturmgläser
-- Bund der Sieben Kaufmannsstädte
-- Niederdeutsche Kaufmannswehr (nicht verwenden: „deutsch“ ist ein Wort der echten Welt)
+- Church of the Everlasting Gale (storm lords, storm ladies); Order of the Holy Thunder (thunder priests).
+  Perhaps as a sect, an order or a current within the Church of the First Storm.
+- Great Guild of the Blue Stone (only without a “blue kind of crystal”; there is one kind of crystal, decision 19)
+- Guild of the Storm Glasses
+- League of the Seven Merchant Towns
+- Lower German Merchants' Guard (not to be used: “German” is a word of the real world)
 
-## Wörter für die Stürme
+## Words for the storms
 
-- Himmelsbruch (Volk); Heilige Offenbarung, Wirken des Ersten Sturms (Kirche)
-- Sturmbrand (nicht für Stürme: schon der Zustand nach zu viel Ziehen, Entscheidung 20)
+- Skybreak (the people); Holy Revelation, Working of the First Storm (the church)
+- Stormburn (not for storms: it is already the state after drawing too much, decision 20)

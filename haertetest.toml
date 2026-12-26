@@ -1,8 +1,8 @@
-# Kandidaten für den Härtetest (Schritt 2c, Entscheidungen 153 und 170). Hier stehen nie Schlüssel.
-# Alle über OpenRouter, weil der Gemini-Schlüssel kein freies Kontingent hat (HTTP 402) und für Mistral, DeepSeek
-# und DeepInfra keine Schlüssel gesetzt sind. Preise: OpenRouter, Oktober 2026, in Dollar je Million Tokens,
-# grob als Euro übernommen; die echten Kosten meldet OpenRouter je Aufruf.
-# Längere Wartezeit als im Spiel (30 s), damit langsame Modelle gemessen statt abgebrochen werden.
+# Candidates for the stress test (step 2c, decisions 153 and 170). Keys never stand here.
+# All through OpenRouter, because the Gemini key has no free quota (HTTP 402) and no keys are set for Mistral,
+# DeepSeek and DeepInfra. Prices: OpenRouter, October 2026, in dollars per million tokens,
+# roughly taken as euros; OpenRouter reports the real cost per call.
+# A longer wait than in play (30 s), so that slow models are measured instead of cut off.
 
 [budget]
 warn_eur = 2
@@ -48,7 +48,7 @@ output_eur_per_million = 0.6
 output = "json_schema"
 timeout_s = 120
 
-# Stellvertreter für ein lokales Modell (16 GB VRAM, Entscheidung 4): Gemma 4 mit 26 B, davon 4 B aktiv.
+# Stands in for a local model (16 GB VRAM, decision 4): Gemma 4 with 26 B, 4 B of them active.
 [[provider]]
 name = "gemma-lokal"
 base_url = "https://openrouter.ai/api/v1"
@@ -59,8 +59,8 @@ output_eur_per_million = 0.255
 output = "json_schema"
 timeout_s = 120
 
-# Dieselben Gemini-Modelle ohne Schema beim Anbieter: Mit json_schema liefern sie in Aufruf A nur
-# {"action": {"type": …}}; die Formen der Aktionen stehen ohnehin in der Nachricht (Entscheidung 164).
+# The same Gemini models without a schema at the provider: with json_schema they give only
+# {"action": {"type": …}} in call A; the forms of the actions stand in the message anyway (decision 164).
 [[provider]]
 name = "gemini-flash-json"
 base_url = "https://openrouter.ai/api/v1"
@@ -81,7 +81,7 @@ output_eur_per_million = 2.5
 output = "json_object"
 timeout_s = 120
 
-# DeepSeek ohne Schema beim Anbieter: Mit json_schema landet es oft bei {"type": "sleep"}.
+# DeepSeek without a schema at the provider: with json_schema it often ends at {"type": "sleep"}.
 [[provider]]
 name = "deepseek-flash-json"
 base_url = "https://openrouter.ai/api/v1"
@@ -92,8 +92,8 @@ output_eur_per_million = 0.6
 output = "json_object"
 timeout_s = 120
 
-# Mistral Small 2603 ist bei OpenRouter dauernd ausgebremst (HTTP 429, geteiltes Kontingent beim Unteranbieter).
-# Ersatz: Small 3.2 (24 B, offene Gewichte, passt auch lokal auf 16 GB) und Medium 3.1 (direkt bei Mistral).
+# Mistral Small 2603 is always held back at OpenRouter (HTTP 429, a shared quota at the sub-provider).
+# Instead: Small 3.2 (24 B, open weights, fits on 16 GB locally too) and Medium 3.1 (straight from Mistral).
 [[provider]]
 name = "mistral-small-32"
 base_url = "https://openrouter.ai/api/v1"
@@ -114,7 +114,7 @@ output_eur_per_million = 2.0
 output = "json_schema"
 timeout_s = 120
 
-# Klügeres Mistral für den Spielbetrieb (Entscheidung 236): Mistral Large 3, laut Liste günstiger als Medium 3.1.
+# A cleverer Mistral for play (decision 236): Mistral Large 3, by the list cheaper than Medium 3.1.
 [[provider]]
 name = "mistral-large"
 base_url = "https://openrouter.ai/api/v1"

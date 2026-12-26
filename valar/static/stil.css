@@ -1,7 +1,7 @@
 /* Hallmark · redesign: restyle · shape: app screen · scope: app · genre: editorial · theme: brand (Pergament, decision 185) · signature: the red Fraktur initial on the story */
 /* Critique: the parchment carries the game; the chrome was shouting in tracked capitals and the phone controls were under a thumb. Quiet labels, 44px targets, the roll card and the drawer fitted to a phone. */
-/* ValarRP, Richtung „Pergament“ (Entscheidung 185): Pergament auf dunklem Holz, Tinte, rote Auszeichnung wie in
-   Handschriften, Fraktur nur für Überschriften. Schriften aus dem Repo (SIL Open Font License, valar/static/schrift). */
+/* ValarRP, direction “Pergament” (decision 185): parchment on dark wood, ink, red marks as in
+      manuscripts, Fraktur only for headings. Fonts from the repo (SIL Open Font License, valar/static/schrift). */
 
 @font-face{font-family:"Alegreya";src:url(/schrift/alegreya-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:"Alegreya";src:url(/schrift/alegreya-latin-400-italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:swap}
@@ -34,18 +34,18 @@ h1{font-size:1.9rem}h2{font-size:1.6rem}h3{font-size:1.25rem;margin-top:1.2rem}
 .kopf a:focus-visible{outline-color:var(--papier-hell)}
 html:not(.js) .nur-js{display:none!important}
 
-/* Papier */
+/* paper */
 .blatt,.chat,.seite{background:radial-gradient(ellipse at 30% 0%,var(--papier-glanz),var(--papier) 50%,var(--papier-dunkel)) var(--papier);
   box-shadow:0 2px 0 var(--papier-kante) inset,0 10px 30px color-mix(in srgb,var(--schwarz) 60%,transparent);border-radius:2px}
 .blatt{padding:1.4rem var(--rand) 2rem}
 .schmal{max-width:46rem;margin:.6rem auto 2rem}
 
-/* Kopf */
+/* head */
 .kopf{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding:.5rem 16px;font-family:var(--sans);font-size:.95rem}
 .kopf a{color:var(--holz-hell);text-decoration:none;white-space:nowrap}.kopf a:hover{color:var(--papier-hell)}
 .kopf .marke{font-family:var(--fraktur);font-size:1.7rem;color:var(--papier);margin-right:auto;line-height:1}
 
-/* Formularteile */
+/* parts of forms */
 input,textarea{font:inherit;color:var(--tinte);background:var(--papier-hell);border:1px solid var(--linie);
   border-bottom:2px solid var(--tinte);border-radius:0;padding:.5rem .7rem;max-width:100%}
 textarea{width:100%;display:block;resize:vertical}
@@ -68,7 +68,7 @@ button.klein{padding:.2rem .6rem;font-size:.75rem}
 .zeile input[type=password]{flex:1 1 12rem}
 .zeile label{font-family:var(--sans);font-weight:500}.zeile label input{display:block;width:8rem;margin-top:.2rem}
 
-/* Figuren und Einstellungen */
+/* characters and settings */
 .figuren{list-style:none;padding:0;margin:1rem 0 1.5rem;display:grid;gap:.6rem}
 .figur-karte{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.2rem 1rem;padding:.8rem 1rem;
   border:1px solid var(--linie);background:color-mix(in srgb,var(--papier-hell) 22%,transparent);text-decoration:none;color:var(--blass);font-family:var(--sans)}
@@ -93,9 +93,9 @@ button.gefahr{background:var(--rot);color:var(--papier);border-color:var(--rot)}
 .anbieter{border-top:1px solid var(--linie);padding:.7rem 0}.anbieter h3{margin:0;font:700 1.1rem var(--sans);color:var(--tinte)}.anbieter p{margin:.2rem 0}
 .schluessel-missing{color:var(--rot);font-weight:700}
 
-/* Spielen: Chat links, Seitenleiste rechts */
-/* Der Spielbereich füllt genau den sichtbaren Bildschirm; die eine Zeile darf nie höher werden als er (Safari). Ohne
-   dvh (ältere Safari zählen die Leiste unten mit) fließt die Seite stattdessen normal. */
+/* playing: chat on the left, side bar on the right */
+/* The play area fills exactly the visible screen; its one row must never grow taller than it (Safari). Without
+   dvh (older Safari counts the bar at the bottom too) the page flows normally instead. */
 @supports (height:100dvh){body.seite-spiel{height:100dvh;display:flex;flex-direction:column;overflow:hidden}}
 .buehne{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 21rem;grid-template-rows:minmax(0,1fr);gap:16px;padding:0 16px 16px;
   max-width:88rem;width:100%;margin:0 auto}
@@ -107,7 +107,7 @@ button.gefahr{background:var(--rot);color:var(--papier);border-color:var(--rot)}
 .chips .warn{color:var(--rot);font-weight:700}
 .seite-auf{display:none;font:700 .95rem var(--sans)}
 .seite-auf.hat-neues::after{content:" •"}
-/* Spaltenumkehr: Der Verlauf beginnt unten, auch ohne Skript. */
+/* Columns reversed: the history begins at the bottom, without the script too. */
 .verlauf{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column-reverse;overscroll-behavior:contain}
 .verlauf-innen{max-width:var(--spalte);width:100%;margin:0 auto;padding:1.4rem var(--rand) .6rem}
 .wechsel{margin:0 0 2rem}
@@ -164,7 +164,7 @@ button.gefahr{background:var(--rot);color:var(--papier);border-color:var(--rot)}
 .eingabe button{height:2.9rem}
 .wartend .eingabe textarea,.wartend .wurf button{opacity:.6}
 
-/* Melde-Knopf an jedem Zug (Entscheidung 206): leise, rechts unter dem Zug; offen ein kleines Formular. */
+/* Report button at every turn (decision 206): quiet, at the right below the turn; a small form when open. */
 .werkzeug{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:0 1.2rem}
 .werkzeug .melden[open]{flex-basis:100%}
 .melden{margin:.35rem 0 0;font:500 .82rem/1.4 var(--sans)}
@@ -190,12 +190,12 @@ button.gefahr{background:var(--rot);color:var(--papier);border-color:var(--rot)}
 .melde-satz button{padding:.3rem .8rem;font-size:.75rem}
 .melde-fehler{margin:.4rem 0 0;color:var(--rot);font-weight:700}
 
-/* Einstellungen: Ergebnis der Prüfung je Anbieter (Entscheidung 212) */
+/* Settings: result of each provider's check (decision 212) */
 .pruefung{font:500 .9rem/1.4 var(--sans);margin:.2rem 0 .8rem;padding:.3rem .6rem;border:1px solid;border-radius:var(--ecke)}
 .pruefung.gut{color:var(--gruen);border-color:var(--gruen);background:color-mix(in srgb,var(--gruen) 7%,transparent)}
 .pruefung.schlecht{color:var(--rot);border-color:var(--rot);background:color-mix(in srgb,var(--rot) 6%,transparent)}
 
-/* Seitenleiste */
+/* side bar */
 .seite{overflow-y:auto;padding:1rem 16px 1.5rem;position:relative;font-size:.95rem}
 .reiter{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 1rem}
 .reiter a{position:relative;text-align:center;padding:.35rem .1rem;white-space:nowrap;text-decoration:none;color:var(--blass);
@@ -218,22 +218,22 @@ p>.etikett{margin:0}
 .notizen{list-style:none;padding:0}.notizen li{padding:.4rem 0;border-bottom:1px solid var(--linie)}
 .hilfe{white-space:pre-wrap;font:.8rem/1.5 var(--mono);background:color-mix(in srgb,var(--papier-hell) 25%,transparent);padding:.6rem;border:1px solid var(--linie)}
 
-/* Verlauf: Kapitel und ältere Züge */
+/* history: chapters and older turns */
 .kapitel{display:flex;align-items:center;gap:.8rem;margin:0 0 2rem;font-size:1.35rem;color:var(--rot);text-align:center}
 .kapitel::before,.kapitel::after{content:"";flex:1;border-top:1px solid var(--rot);opacity:.5}
 .aelter{text-align:center;margin:0 0 1.5rem;font:500 .9rem var(--sans)}
 
-/* Vorschläge über dem Eingabefeld */
+/* suggestions above the input field */
 .vorschlaege{display:flex;gap:.35rem;overflow-x:auto;padding:0 0 .5rem;margin-bottom:.1rem;scrollbar-width:thin}
 .vorschlag{flex:none;padding:.3rem .7rem;font:500 .85rem var(--sans);letter-spacing:0;text-transform:none;
   background:var(--papier-hell);color:var(--rot-dunkel);border:1px solid var(--linie);border-radius:1.2rem}
 .vorschlag:hover{background:color-mix(in srgb,var(--rot) 8%,transparent);border-color:var(--rot)}
 
-/* Änderungen nach einem Zug */
+/* changes after a turn */
 .geaendert{animation:aufleuchten 3s ease-out}
 @keyframes aufleuchten{0%,30%{background:color-mix(in srgb,var(--rot) 22%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--rot) 22%,transparent)}100%{background:transparent;box-shadow:none}}
 
-/* Karte und Personen */
+/* map and people */
 .karte{display:block;width:100%;height:auto;margin:.4rem 0;background:color-mix(in srgb,var(--papier-hell) 25%,transparent);border:1px solid var(--linie)}
 .karte .weg{fill:none;stroke:var(--blass);stroke-linecap:round;stroke-linejoin:round}
 .karte .weg-path{stroke-dasharray:4 3;vector-effect:non-scaling-stroke;stroke-width:2px}
@@ -248,7 +248,7 @@ p>.etikett{margin:0}
 .karte .karte-ziel:hover circle,.karte .karte-ziel:focus circle{fill:color-mix(in srgb,var(--rot) 25%,transparent)}
 .personen{list-style:none;padding:0}.personen>li{padding:.5rem 0;border-bottom:1px solid var(--linie)}
 
-/* Erschaffung */
+/* creation */
 .erschaffen{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:16px;max-width:76rem;margin:.5rem auto 2rem;padding:0 16px;align-items:start}
 .schritte{display:flex;gap:.3rem;list-style:none;padding:0;margin:.4rem 0 1.4rem;counter-reset:schritt}
 .schritte li{flex:1;counter-increment:schritt}
@@ -297,14 +297,14 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 .zaehler b{font-weight:700}.zaehler.gross b{font-size:2.2rem;line-height:1;color:var(--rot)}
 .zaehler b.gut{color:var(--gruen)}.zaehler b.schlecht{color:var(--rot)}
 
-/* Schmal: Handy */
+/* narrow: phone */
 @media (max-width:860px){
   :root{--rand:16px}
   body{font-size:18px}
   .kopf{padding:.45rem 16px;column-gap:.6rem;font-size:.82rem}
   .kopf .marke{font-size:1.4rem}
-  /* Am Handy fließt die Seite wie jede Webseite (Entscheidung 192): kein festgehaltener Bildschirm, keine innere
-     Scrollleiste. Kopf und Eingabe kleben oben und unten am Rand; das kann jeder Browser, auch altes Safari. */
+  /* On the phone the page flows like any web page (decision 192): no fixed screen, no inner
+        scroll bar. Head and input stick to the top and the bottom; every browser can do that, old Safari too. */
   body.seite-spiel{height:auto;overflow:visible;display:block}
   .buehne{display:block;padding:0}
   .chat{border-radius:0;overflow:visible;min-height:calc(100vh - 2.6rem)}
@@ -321,9 +321,9 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .wuerfel{grid-template-columns:repeat(5,1fr)}
   .unten{position:sticky;bottom:0;z-index:4;background:var(--papier-dunkel);
     padding:.5rem var(--rand) calc(.7rem + env(safe-area-inset-bottom))}
-  /* Ohne Skript steht die Seitenleiste unter dem Chat. */
+  /* Without the script the side bar stands below the chat. */
   html:not(.js) .seite{border-radius:0;box-shadow:none;border-top:2px solid var(--tinte)}
-  /* Mit Skript ist sie eine Schublade von rechts. */
+  /* With the script it is a drawer from the right. */
   .js .seite{position:fixed;top:0;right:0;bottom:0;width:min(25rem,90vw);z-index:10;transform:translateX(105%);
     transition:transform .2s ease-out;border-radius:0;box-shadow:0 0 0 100vmax transparent}
   .js .seite.offen{transform:none;box-shadow:0 0 0 100vmax color-mix(in srgb,var(--schwarz) 55%,transparent)}
@@ -342,7 +342,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .attr{grid-template-columns:1fr auto 2.2rem;gap:.3rem .6rem}
   .skills{grid-template-columns:1fr}
   .schmal{margin:0;border-radius:0}
-  /* Daumen (decision 257): every control on the phone is at least 44px to hit */
+  /* thumb (decision 257): every control on the phone is at least 44px to hit */
   button,.knopf,.vorschlag,.art span,.reiter a{min-height:var(--tipp)}
   .knopf{display:inline-flex;align-items:center}
   .lage .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding-bottom:.15rem}

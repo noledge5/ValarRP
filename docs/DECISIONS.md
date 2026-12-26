@@ -1569,3 +1569,6 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The search in older moments weighs words and meaning as measured in English (288).
      - `valar1`, the setting the engine tests run on, is played in English; its world data are German until they are replaced.
      - The German tests were carried over sentence by sentence. Not measured with a model: the storyteller's prompt is unchanged.
+     - Comments, messages, the old game master's prompt, the stress test's scenes and the docs are English too. German stay
+       the archive of Valar 1 (`docs/archive`), the transcripts of German runs (`docs/haertetest`), the old world `welt/`
+       and the wiki's type names ("Ort", "Pflanze" ...), which the author's own notes use as keys.
