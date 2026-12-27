@@ -17,7 +17,7 @@ PER_PAGE = 8
 ACTIONS: dict[str, tuple[str, ...]] = {
     "move": ("move", "sneak_move", "open_place"), "joins": ("join_npc",), "leaves": ("leave_npc",), "pay": ("give_money",),
     "receive": ("receive_gift", "pick_up", "earn_wage"), "hand_over": ("give_item",), "sleep": ("sleep",), "new_person": ("introduce_npc", "meet_npc"),
-    "bond": ("remember_npc", "keep_secret"), "note": ("record_fact",), "time": ("pass_time", "sleep"), "circle": ("join_circle",),
+    "bond": ("remember_npc", "keep_secret", "deepen_npc"), "note": ("record_fact",), "time": ("pass_time", "sleep"), "circle": ("join_circle",),
     "learn": ("learn_formula",), "points": ("give_points",), "appointment": ("appoint",), "thread": ("change_thread",),
     "gone": ("lose_npc",), "found": ("find_npc",), "duel": ("duel",), "place": ("note_place",), "lore": ("keep_lore",),
     "new_place": ("open_place",), "story": ("keep_story",),

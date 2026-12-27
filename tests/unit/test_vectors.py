@@ -112,7 +112,7 @@ def test_an_older_save_loses_its_vectors_and_nothing_else(world):  # decision 33
     from valar import db
     world.executescript("DROP TABLE recall_vec; CREATE TABLE recall_vec (record INTEGER NOT NULL, campaign_id TEXT NOT NULL,"
                         " model TEXT NOT NULL, crc INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY (record, model)) STRICT;"
-                        " PRAGMA user_version = 36;")
+                        " ALTER TABLE npc DROP COLUMN origin; PRAGMA user_version = 36;")
     notes = world.execute("SELECT COUNT(*) FROM recall").fetchone()[0]
     db.init_schema(world)
     assert world.execute("SELECT COUNT(*) FROM recall").fetchone()[0] == notes

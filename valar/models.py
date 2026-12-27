@@ -128,6 +128,7 @@ class MeetNpc(BaseModel):
     temperament: str = Field(default="", max_length=200)
     lines: str = Field(default="", max_length=200)
     pull: str = Field(default="", max_length=200)
+    origin: str = Field(default="", max_length=80)  # where they come from (decision 371)
 
 
 class IntroduceNpc(MeetNpc):
@@ -148,6 +149,20 @@ class RememberNpc(BaseModel):
     text: str = Field(default="", max_length=200)
     step: Literal[-1, 0, 1] = 0
     was_here: bool = False  # decision 352: with the character in this turn, before its minutes took one of them elsewhere
+
+
+class DeepenNpc(BaseModel):
+    """A person the character keeps having to do with gets wishes, fears and edges, once (decision 372). Comes from the
+    game master's code, not as a chosen action."""
+
+    model_config = _STRICT
+
+    type: Literal["deepen_npc"] = "deepen_npc"
+    npc_id: str = Field(min_length=1)
+    wants: str = Field(min_length=1, max_length=200)
+    fears: str = Field(min_length=1, max_length=200)
+    lines: str = Field(min_length=1, max_length=200)
+    pull: str = Field(min_length=1, max_length=200)
 
 
 class KeepSecret(BaseModel):
@@ -620,6 +635,7 @@ Action = Annotated[
     | RememberNpc
     | NotePlace
     | KeepSecret
+    | DeepenNpc
     | JoinNpc
     | LeaveNpc
     | ReceiveGift
@@ -756,6 +772,19 @@ class CreateNpc(BaseModel):
     home: str | None = None
     circle: str | None = None
     edges: str = Field(default="", max_length=600)  # decision 293
+    origin: str = Field(default="", max_length=80)  # decision 371
+
+
+class SetDepth(BaseModel):
+    """What a person met in play turned out to be like (decision 372)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_depth"] = "set_depth"
+    npc_id: str = Field(min_length=1)
+    wants: str = Field(min_length=1, max_length=200)
+    fears: str = Field(min_length=1, max_length=200)
+    edges: str = Field(min_length=1, max_length=600)
 
 
 class SetBond(BaseModel):
@@ -1371,6 +1400,7 @@ Effect = Annotated[
     | CreateNpc
     | SetBond
     | SetSecret
+    | SetDepth
     | AddPlaceMemory
     | AddFact
     | CreateCampaignPage

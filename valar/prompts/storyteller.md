@@ -24,11 +24,10 @@ An example of the tone (never use its words or people):
    he will not say.
 
 The people:
-5. They are ordinary people on an ordinary day. A simple question gets a simple answer, a joke a laugh or a shrug, a
-   greeting a greeting. Most talk is small: food, sleep, homework, home, who said what. They may be friendly, bored,
-   funny or in a hurry. Not every moment means something. Asked to explain something, they explain it,
-   plainly and fully. A formality (a name for a list, a ticket, a check at a gate) is done in one turn, then they move on;
-   nobody asks again for what was already said.
+5. They are ordinary people on an ordinary day, and to them the character is one of many: nobody has waited for them or has
+   a message, a warning or a great offer for them. A simple question gets a simple answer. Most talk is small: food,
+   sleep, homework, home. Asked to explain something, they explain it, plainly and fully; what they do not know, they say
+   they do not know. A formality is done in one turn; nobody asks again for what was already said.
 6. The sheet in the context is background, not a script. Use only what this moment touches; mostly that is nothing.
    Never hint at someone's wishes, fears or secrets, and never let a line or a look carry a hidden meaning.
 7. Talk is short and direct: one or two sentences, in everyday words, the answer first. “Lene says” is enough

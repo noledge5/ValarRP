@@ -631,24 +631,31 @@ def test_better_needs_a_success_or_a_gift_worse_always_works(conn, scene, test_w
     assert "Attitude toward the character: neutral. So far between them:" in master(conn, test_wiki, FakeTransport())._context("", "").render()
 
 
-def test_from_the_second_encounter_a_npc_gets_one_secret_only_the_master_sees(conn, scene, test_wiki):
-    """Decision 239: from the second turn with the character a small call of its own, fixed afterwards."""
-    meet_hanne(conn, test_wiki)  # first meeting: no secret yet
-    assert conn.execute("SELECT secret FROM npc").fetchone()[0] == ""
+def thin(conn):
+    conn.execute("UPDATE npc SET wants = '', fears = '', edges = 'Gender: woman.'")  # as a stranger of the one-call turn
 
+
+DEPTH = {"wants": "A dry winter.", "fears": "Fire in the wood.", "lines": "Throws liars out", "pull": "Likes the plain-spoken"}
+
+
+def test_a_stranger_gets_depth_once_after_repeated_contact(conn, scene, test_wiki):
+    """Decision 372: strangers are thin; who one keeps having to do with becomes someone. Never a secret (373)."""
+    meet_hanne(conn, test_wiki)
+    thin(conn)
     talk = {"type": "talk", "npc_id": "hanne-russ"}
-    secret = chat(json.dumps({"secret": "Sie hat ihren Mann im Meiler verbrannt."}))
-    transport = FakeTransport(decide(talk), tell("Hanne nickt."), secret)
-    master(conn, test_wiki, transport).play("r1", "Ich frage Hanne nach ihrer Kohle.")
-
-    assert transport.requests[2]["body"]["response_format"]["json_schema"]["name"] == "geheimnis"
-    assert "Wants: " in user_message(transport, 2) and "Invent their secret" in user_message(transport, 2)
-    assert conn.execute("SELECT secret FROM npc").fetchone()[0] == "Sie hat ihren Mann im Meiler verbrannt."
-    told = master(conn, test_wiki, FakeTransport())._context("", "").render()
-    assert "Keeps a secret; you do not know what it is." in told and "Meiler" not in told  # else they confessed
-
-    again = FakeTransport(decide(talk), tell("Hanne schweigt."))  # only two answers: no new call
-    master(conn, test_wiki, again).play("r2", "Ich frage weiter.")
+    for n in range(gm.DEPTH_FROM - 2):  # the meeting was the first
+        few = FakeTransport(decide(talk), tell("Hanne nickt."))  # only two answers: no further call
+        master(conn, test_wiki, few).play(f"again{n}", "Ich frage Hanne nach ihrer Kohle.")
+        assert len(few.requests) == 2
+    transport = FakeTransport(decide(talk), tell("Hanne nickt."), chat(json.dumps(DEPTH)))
+    master(conn, test_wiki, transport).play("known", "Ich frage weiter.")
+    assert transport.requests[2]["body"]["response_format"]["json_schema"]["name"] == "depth"
+    assert "Hanne Ruß" in user_message(transport, 2) and "No secret" in user_message(transport, 2)
+    row = conn.execute("SELECT wants, fears, edges, secret FROM npc").fetchone()
+    assert (row["wants"], row["fears"], row["secret"]) == ("A dry winter.", "Fire in the wood.", "")
+    assert row["edges"].startswith("Gender: woman.") and "Lines: Throws liars out." in row["edges"]
+    again = FakeTransport(decide(talk), tell("Hanne schweigt."))
+    master(conn, test_wiki, again).play("later", "Ich frage weiter.")
     assert len(again.requests) == 2
 
 
@@ -668,26 +675,25 @@ def test_a_won_contest_makes_the_npc_confess_his_secret(conn, scene, test_wiki):
 
 
 
-def test_a_failing_secret_call_leaves_the_turn_standing(conn, scene, test_wiki):
+def test_a_failing_depth_call_leaves_the_turn_standing(conn, scene, test_wiki, monkeypatch):
     meet_hanne(conn, test_wiki)
+    thin(conn)
+    monkeypatch.setattr(gm, "DEPTH_FROM", 1)
     talk = {"type": "talk", "npc_id": "hanne-russ"}
     result = master(conn, test_wiki, FakeTransport(decide(talk), tell("Hanne nickt."), llm.HttpResponse(500, b""))).play(
         "r1", "Ich frage Hanne nach ihrer Kohle.")
-
-    assert result.narration == "Hanne nickt." and conn.execute("SELECT secret FROM npc").fetchone()[0] == ""
-
+    assert result.narration == "Hanne nickt." and conn.execute("SELECT wants FROM npc").fetchone()[0] == ""
 
 
-def test_no_secret_call_after_a_failed_narration(conn, scene, test_wiki):
-    """Decision 251: a turn whose narration failed does not also wait for a secret."""
+def test_no_depth_call_after_a_failed_narration(conn, scene, test_wiki, monkeypatch):
+    """Decision 251: a turn whose narration failed does not also wait for a further call."""
     meet_hanne(conn, test_wiki)
+    thin(conn)
+    monkeypatch.setattr(gm, "DEPTH_FROM", 1)
     talk = {"type": "talk", "npc_id": "hanne-russ"}
     transport = FakeTransport(decide(talk), llm.HttpResponse(500, b""))
-
     result = master(conn, test_wiki, transport).play("r1", "Ich frage Hanne nach ihrer Kohle.")
-
     assert result.narration is None and len(transport.requests) == 2
-    assert conn.execute("SELECT secret FROM npc").fetchone()[0] == ""
 
 
 def test_a_place_only_remembers_what_a_result_changed(conn, scene, test_wiki):

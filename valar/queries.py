@@ -74,6 +74,7 @@ class NpcView(BaseModel):
     attitude: int = 0  # attitude to the character who asks, -2 to 2; 0 without a character too
     memories: list[str] = []  # what happened between the two, oldest first, at most MAX_NPC_MEMORY_SHOWN
     secret: str = ""  # only for the game master, never for the page (decision 239)
+    origin: str = ""  # where they come from (decision 371)
     follows: bool = False  # accompanies the asking character (decision 252)
     gone: str | None = None  # "dead" or "vanished" (decision 282)
     edges: str = ""  # temperament, lines, pull: only for the storyteller (decision 293)
@@ -445,7 +446,7 @@ def look(
             if not page.game.seasons or season in page.game.seasons
         ]
         npcs = conn.execute(
-            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, edges, state, state_at,"
+            "SELECT npc_id, name, template_id, description, location_id, wants, fears, secret, edges, origin, state, state_at,"
             " follows = ? AS follows FROM npc WHERE campaign_id = ? AND location_id = ?"
             " ORDER BY name, npc_id",
             (player_id, campaign_id, location_id),
@@ -579,6 +580,7 @@ def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {}))
         follows=bool(row["follows"]) if "follows" in row.keys() else False,
         gone=row["gone"] if "gone" in row.keys() else None,
         edges=row["edges"] if "edges" in row.keys() else "",
+        origin=row["origin"] if "origin" in row.keys() else "",
         state=row["state"] if "state" in row.keys() else "",
         state_at=row["state_at"] if "state_at" in row.keys() else None,
         attitude=attitudes.get(row["npc_id"], 0),

@@ -1760,3 +1760,21 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The college gets true floor plans with storeys. Travel times are reckoned from distance; hand-set times that do not
        fit it go, save where something other than distance decides (the ferry).
      - Last, if at all: a detailed physical landscape picture beneath the drawing, made to fit the coordinates.
+
+376. **A journey takes what it takes** (the author, seventh answer of the interview: "A"). Changes the ten hours at walking
+     pace of 361:
+     - A day's travel, as starting values to be tuned in the engine room: on foot 30 km, a cart 30 km with its load, a horse
+       50 km, the mail coach with changed horses 80 km, a boat or ship 80 to 150 km where there is water.
+     - A broom is for short ways: about 20 km, it costs strength, and storm or cold make it dangerous. No other magic
+       shortens a long journey.
+     - Flying a broom is a skill of its own (the author). It decides how far one gets, up to those 20 km, and how one fares in
+       bad weather; who never learned it manages a short hop.
+
+377. **Whether the die is asked for is settled before the story is told** (the author: the game master needs clear management
+     and must recognise when to roll and when not). Sharpens 296, 299 and 336:
+     - A roll is asked for when three things hold: the outcome is open, failure would cost something, and it is the character
+       who tries. Someone who resists makes the outcome open.
+     - No roll for talk, walking, looking, everyday handiwork, what the character plainly can do, or what cannot succeed.
+     - The code settles what is plain either way by the player's words and the situation. Only what is left goes to the
+       storyteller as a question with these three points, and its answer is kept with the turn.
+     - Measured on a fixed set of sentences with the right answer, in the tests and against the free models.

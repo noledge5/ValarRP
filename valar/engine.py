@@ -208,9 +208,6 @@ def _texts() -> dict[str, Text]:
         Text("prompt.night", "The night", "Prompts",
              "The system prompt of the night: what the world does while the character sleeps (word that travels, what"
              " people decide, who is summoned).", "295, 298", *_attribute("valar.night", "PROMPT"), check=_not_empty),
-        Text("prompt.own_story", "The character's own story", "Prompts",
-             "The system prompt that writes one hidden questline for the character from their sheet and background.",
-             "285", *_attribute("valar.own_story", "PROMPT"), check=_not_empty),
         Text("prompt.days", "The diary", "Prompts",
              "The system prompt that sums up a finished day for the memory of later turns.", "280",
              *_attribute("valar.days", "PROMPT"), check=_not_empty),

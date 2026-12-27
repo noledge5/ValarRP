@@ -36,19 +36,17 @@ def test_a_game_begun_before_the_edges_takes_them_from_the_cast(conn):
     assert "Temperament: Friendly because he is scared" in seen(conn)
 
 
-def test_a_person_grown_in_play_is_born_with_edges(conn):
+def test_a_stranger_is_thin_and_comes_from_somewhere(conn):  # decision 372
     person = {"type": "new_person", "template": "castle-staff", "name": "Edda Lutz", "description": "A kitchen maid.",
-              "wants": "a better post", "fears": "the cook", "circle": None, "gender": "woman",
-              "temperament": "Sullen and quick to take offence", "lines": "Spits in the soup of the rude",
-              "pull": "Drawn to anyone who treats her as a person"}
+              "origin": "Moorstetten", "wants": "a better post", "fears": "the cook", "circle": None, "gender": "woman",
+              "temperament": "Sullen and quick to take offence", "lines": "Spits in the soup of the rude"}
     alone_with(conn)
     teller(conn, FakeTransport(story("A maid looks up from the hearth.", [person]))).play("t1", "I look around.")
-    edges = conn.execute("SELECT edges FROM npc WHERE name = 'Edda Lutz'").fetchone()[0]
-    assert edges == ("Gender: woman. Temperament: Sullen and quick to take offence. Lines: Spits in the soup of the"
-                     " rude. Pull: Drawn to anyone who treats her as a person.")
-    assert "Gender: woman." in seen(conn) and "Spits in the soup" not in seen(conn)  # with others here: not in sight (366)
-    alone_with(conn, conn.execute("SELECT npc_id FROM npc WHERE name = 'Edda Lutz'").fetchone()[0])
-    assert "Spits in the soup" in seen(conn)
+    row = conn.execute("SELECT npc_id, edges, origin, wants, fears, secret FROM npc WHERE name = 'Edda Lutz'").fetchone()
+    assert row["edges"] == "Gender: woman. Temperament: Sullen and quick to take offence."  # not pleasant by default (293)
+    assert (row["origin"], row["wants"], row["fears"], row["secret"]) == ("Moorstetten", "", "", "")
+    alone_with(conn, row["npc_id"])
+    assert "A kitchen maid. From Moorstetten." in seen(conn).replace("..", ".")
 
 
 def test_the_characters_gender_is_a_fact_for_the_storyteller(conn):

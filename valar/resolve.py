@@ -6,12 +6,8 @@ import sqlite3
 from dataclasses import dataclass
 
 from valar import climate, hearing, places, rules, schedule
-from valar.content import CastMember, Content, ThreadDef, edges_text
+from valar.content import CastMember, Content, edges_text
 
-def own_key(player_id: str) -> str:
-    """The note subject of a character's own questline (decision 285), one per character: in a shared game the
-    outcome of one character's story must not touch another's (decision 287)."""
-    return f"own-{player_id}"
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
@@ -125,7 +121,9 @@ from valar.models import (
     Talk,
     FUND,
     Gain,
+    DeepenNpc,
     KeepSecret,
+    SetDepth,
     SetSecret,
     Stake,
     TakeFromNpc,
@@ -300,10 +298,8 @@ TALK_POINTS = 20  # a gain or loss of this many Circle points at once is talked 
 
 
 def threads_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> dict:
-    """The school's questlines and the character's own (decision 285), by note subject."""
-    row = conn.execute("SELECT data FROM own_thread WHERE campaign_id = ? AND player_id = ? AND data IS NOT NULL",
-                       (campaign_id, player_id)).fetchone()
-    return dict(content.threads) | ({own_key(player_id): ThreadDef.model_validate_json(row[0])} if row else {})
+    """The school's questlines, by note subject. The character has none of their own any more (decision 373)."""
+    return dict(content.threads)
 
 
 def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: ChangeThread,
@@ -646,6 +642,8 @@ def _resolve(
             return _resolve_give_item(conn, campaign_id, player_id, action)
         case KeepSecret():
             return _resolve_keep_secret(conn, campaign_id, action)
+        case DeepenNpc():  # decision 372
+            return _resolve_deepen_npc(conn, campaign_id, action)
         case OpenPlace():  # decision 289
             return _resolve_open_place(conn, campaign_id, player_id, action, content)
         case KeepLore():  # decision 289
@@ -1396,6 +1394,7 @@ def _resolve_meet_npc(
                 home=home if role else None,
                 circle=circle,
                 edges=edges_text(action.gender, action.temperament, action.lines, action.pull),
+                origin=" ".join(action.origin.split()),
             ),
             # Whoever appears only in the narration (introduce_npc) costs no time of their own.
             *([AdvanceTime(minutes=content.action_minutes["talk"])] if action.type == "meet_npc" else []),
@@ -1934,6 +1933,19 @@ def _resolve_keep_secret(conn: sqlite3.Connection, campaign_id: str, action: Kee
     if npc["secret"]:
         return Rejected("nothing_to_learn", "This NPC already has a secret.")
     return Accepted([SetSecret(npc_id=action.npc_id, text=action.text.strip())])
+
+
+def _resolve_deepen_npc(conn: sqlite3.Connection, campaign_id: str, action: DeepenNpc) -> Resolution:
+    """Wishes, fears, lines and pull for a person who was a stranger until now, once (decision 372). Gender and temper
+    stay as they were met. No roll, no time."""
+    npc = conn.execute("SELECT wants, fears, edges, gone FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                       (campaign_id, action.npc_id)).fetchone()
+    if npc is None or npc["gone"] is not None:
+        return Rejected("unknown_npc", "There is no such NPC.")
+    if npc["wants"] or npc["fears"]:
+        return Rejected("nothing_to_learn", "This NPC is known better already.")
+    edges = " ".join(part for part in (npc["edges"], edges_text(lines=action.lines, pull=action.pull)) if part)
+    return Accepted([SetDepth(npc_id=action.npc_id, wants=action.wants.strip(), fears=action.fears.strip(), edges=edges[:600])])
 
 
 def encounters(conn: sqlite3.Connection, campaign_id: str, npc_id: str) -> int:

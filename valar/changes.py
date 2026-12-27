@@ -182,14 +182,11 @@ class NewPerson(BaseModel):
     template: str = Field(min_length=1)
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(min_length=1, max_length=300)
-    wants: str = Field(min_length=1, max_length=200)
-    fears: str = Field(min_length=1, max_length=200)
     circle: str | None = Field(default=None, max_length=40)  # a student's Circle, if the story names it (284)
-    # decision 293: edges, so nobody grown in play is pleasant by default
+    # decision 372: a stranger is thin; what they want, fear and will not stand for comes with contact (gm._deepen)
+    origin: Annotated[str, _cut(80)] = ""
     gender: Annotated[str, _cut(20)] = ""
     temperament: Annotated[str, _cut(200)] = ""
-    lines: Annotated[str, _cut(200)] = ""
-    pull: Annotated[str, _cut(200)] = ""
 
 
 class BondChange(BaseModel):

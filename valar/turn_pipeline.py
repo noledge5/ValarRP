@@ -299,11 +299,10 @@ CHANGE_FORMS = (
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
     ' null}: how long the turn takes when nothing else takes time; until_next = to the end of the lesson or meal going on'
     ' here, else up to the next thing on the timetable; until = to the clock time "at" today ("in the evening": 19:30)',
-    '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one sentence",'
-    ' "wants": "one sentence", "fears": "one sentence", "circle": a student\'s Circle if the story says it, else null,'
-    ' "gender": "woman" or "man", "temperament": "how they meet what is done to them", "lines": "what they will not'
-    ' stand for, and what they do anyway", "pull": "what draws them to someone and what puts them off"}: nobody is'
-    ' pleasant by default',
+    '- {"type": "new_person", "template": "…", "name": "First Last", "description": "one plain sentence: their trade and'
+    ' what one sees", "origin": "the town or land they come from", "circle": a student\'s Circle if the story says it, else'
+    ' null, "gender": "woman" or "man", "temperament": "two or three words"}: an ordinary person with a trade and a day of'
+    ' their own, not a mystery',
     '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}: for each'
     ' person the character\'s act touched; hurt, insulted, robbed, mocked or frightened is "worse"',
     '- {"type": "note", "kind": "fact" or "rumor", "text": "one sentence", "subject": "topic" or null,'
@@ -915,7 +914,6 @@ class Storyteller(GameMaster):
         stored = self._stored(request_id, OPENING_INPUT)
         if stored is not None and stored.narration is not None:
             return self._replay_story(request_id, stored)
-        self._aside("_own_story")  # decision 285; decision 311: beside the opening, not before it
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         rng = rng or random.Random()
         seeds = [t.title for t in seen.things if t.type in OPENING_SEEDS]
@@ -957,10 +955,9 @@ class Storyteller(GameMaster):
         people = [c for c in changes if isinstance(c, NewPerson) and match(c.name, cast) is None]  # no doubles (254)
         for number, person in enumerate(people[:MAX_NPCS], start=1):
             action = IntroduceNpc(template_id=person.template, name=_clean(person.name)[:60],
-                                  description=_clean(person.description)[:300], wants=_clean(person.wants)[:200],
-                                  fears=_clean(person.fears)[:200], circle=person.circle,
-                                  gender=_clean(person.gender)[:20], temperament=_clean(person.temperament)[:200],
-                                  lines=_clean(person.lines)[:200], pull=_clean(person.pull)[:200])
+                                  description=_clean(person.description)[:300], circle=person.circle,
+                                  origin=_clean(person.origin)[:80], gender=_clean(person.gender)[:20],
+                                  temperament=_clean(person.temperament)[:200])
             out.npcs += self._soft(f"{request_id}/{letter}p{number}", action)
 
         if appointment is not None:  # decision 258: the code goes there and waits, not the model

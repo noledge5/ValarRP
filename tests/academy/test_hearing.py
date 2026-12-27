@@ -221,7 +221,7 @@ def test_a_save_of_schema_37_keeps_its_appointments(tmp_path):
     old.executescript("DROP TABLE charge; DROP TABLE standing; DROP TABLE appointment;"
                       + db.MIGRATIONS[37].split("ALTER TABLE appointment RENAME")[1].split(";", 1)[1].split("INSERT INTO")[0]
                       .replace(", 'hearing'", "")
-                      + "PRAGMA foreign_keys = OFF; INSERT INTO appointment (campaign_id, player_id, location_id, day, start, what)"
+                      + "ALTER TABLE npc DROP COLUMN origin; PRAGMA foreign_keys = OFF; INSERT INTO appointment (campaign_id, player_id, location_id, day, start, what)"
                         " VALUES ('c', 'p', 'library', 3, 600, 'lesen'); PRAGMA user_version = 37;")
     db.init_schema(old)
     assert old.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION

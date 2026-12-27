@@ -27,5 +27,4 @@ League and from farms; older students who rule the corridors; the caretaker; the
 ## Conflicts
 
 Every power on the [board](/maechte/board-of-sturmfels.md) wants the best graduates. Old families look down on the
-storm-born. The [Circles](/wissen/the-five-circles.md) compete for points and the Storm Cup. Something in the Old
-Wing is waking.
+storm-born. The [Circles](/wissen/the-five-circles.md) compete for points and the Storm Cup.

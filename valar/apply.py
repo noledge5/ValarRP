@@ -69,6 +69,7 @@ from valar.models import (
     OpenRoll,
     PayMoney,
     SetSecret,
+    SetDepth,
     TakeFromNpc,
     SetBond,
     RemoveItems,
@@ -226,15 +227,6 @@ def delete_character(conn: sqlite3.Connection, campaign_id: str, player_id: str)
     return not others
 
 
-def keep_own_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, data: str | None) -> None:
-    """The character's own questline (decision 285), or one more failed attempt to write it."""
-    with conn:
-        conn.execute(
-            "INSERT INTO own_thread (campaign_id, player_id, data, attempts) VALUES (?, ?, ?, 1)"
-            " ON CONFLICT (campaign_id, player_id) DO UPDATE SET data = coalesce(excluded.data, data),"
-            " attempts = attempts + 1", (campaign_id, player_id, data))
-
-
 MAX_NARRATION = 2000  # as the CHECK on exchange.narration
 
 
@@ -336,6 +328,8 @@ def apply_effects(
                 _set_bond(conn, campaign_id, player_id, effect)
             case SetSecret():
                 _set_secret(conn, campaign_id, effect)
+            case SetDepth():
+                _set_depth(conn, campaign_id, effect)
             case AddPlaceMemory():
                 _add_place_memory(conn, campaign_id, effect)
             case AddFact():
@@ -626,6 +620,15 @@ def _set_secret(conn: sqlite3.Connection, campaign_id: str, effect: SetSecret) -
         raise ApplyError(f"NPC {effect.npc_id!r} is missing or has a secret already")
 
 
+def _set_depth(conn: sqlite3.Connection, campaign_id: str, effect: SetDepth) -> None:
+    """Decision 372: only a person still thin gets depth; what is there already stays."""
+    cursor = conn.execute(
+        "UPDATE npc SET wants = ?, fears = ?, edges = ? WHERE campaign_id = ? AND npc_id = ? AND wants = '' AND fears = ''",
+        (effect.wants, effect.fears, effect.edges, campaign_id, effect.npc_id))
+    if cursor.rowcount != 1:
+        raise ApplyError(f"NPC {effect.npc_id!r} is missing or known better already")
+
+
 def _add_place_memory(conn: sqlite3.Connection, campaign_id: str, effect: AddPlaceMemory) -> None:
     conn.execute(
         "INSERT INTO place_memory (campaign_id, location_id, text, game_minutes) VALUES (?, ?, ?, ?)",
@@ -757,7 +760,7 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
     values = dict.fromkeys(ATTRIBUTES, DEFAULT_ATTRIBUTE) | effect.attributes
     conn.execute(
         "INSERT INTO npc (campaign_id, npc_id, template_id, name, description, location_id, wants, fears,"
-        " money_pennies, role, home, circle, edges) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " money_pennies, role, home, circle, edges, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             campaign_id,
             effect.npc_id,
@@ -772,6 +775,7 @@ def _create_npc(conn: sqlite3.Connection, campaign_id: str, effect: CreateNpc) -
             effect.home,
             effect.circle,
             effect.edges,
+            effect.origin,
         ),
     )
     conn.executemany(
@@ -1088,8 +1092,3 @@ def vault_lore(conn: sqlite3.Connection, campaign_id: str, keep: dict[int, tuple
                     (campaign_id, about, text, now)) for about, text in new]
     if statements:
         _vault_write(conn, statements)
-
-
-def vault_own_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, data: str) -> None:
-    _vault_write(conn, [("UPDATE own_thread SET data = ? WHERE campaign_id = ? AND player_id = ?",
-                         (data, campaign_id, player_id))])

@@ -162,13 +162,10 @@ def test_hours_as_they_are_said_and_too_many_changes_keep_the_ones_that_count():
     assert len(kept) == MAX_CHANGES and kept[-1] == {"type": "sentence"} and kept[0] == many[0]
 
 
-def test_a_long_secret_or_story_is_cut_not_failed():
-    from valar.gm import SECRET
-    from valar.own_story import ADAPTER
-    assert len(SECRET.validate_python({"secret": "x" * 300}).secret) == 200
-    written = ADAPTER.validate_python({"title": "t", "title_note": "n", "truth": "y" * 900, "traces": ["a", "b"],
-                                       "stakes": "s" * 20})
-    assert len(written.truth) == 700
+def test_what_a_person_is_like_is_cut_not_failed():
+    from valar.gm import DEPTH
+    depth = DEPTH.validate_python({"wants": "x" * 300, "fears": "f", "lines": "l", "pull": "p", "secret": "none asked for"})
+    assert len(depth.wants) == 200 and not hasattr(depth, "secret")
 
 
 def test_a_crowded_night_is_cut_not_failed():

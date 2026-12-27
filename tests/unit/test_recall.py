@@ -129,6 +129,7 @@ def test_an_older_save_gets_its_index(db_path):
     conn.executescript("DROP TABLE body_condition; DROP TABLE deed;")
     note(conn, "The lantern of the north gate is cracked.")
     exchange(conn, "r1", "I ask about the gate.", "The north gate stays shut after dark.")
+    conn.execute("ALTER TABLE npc DROP COLUMN origin")
     conn.execute("PRAGMA user_version = 24")
     conn.commit()
     db.init_schema(conn)

@@ -18,16 +18,19 @@ from valar import climate, places, queries, rules
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
-from valar.resolve import MARCH, THREAD_TRUTH_AFTER, campaign_wiki, threads_of
+from valar.resolve import MARCH, THREAD_TRUTH_AFTER, campaign_wiki
 from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # tokens for world knowledge per turn (decision 138, proposal)
 MAX_OCCURRING = 6  # things at the place, common ones first
 MAX_FACTS = 8  # notes are the memory of the story (decision 158)
 SUMMARY_CHARS = 240  # stands in when a page has no `description`
-# Hidden threads (decision 262): one scene in HINT_EVERY may show a trace unasked; the truth after TRUTH_AFTER traces;
-# public events are talked about for RECENT_DAYS days.
-HINT_EVERY = 5
+# Hidden threads sleep until the character looks into things (decision 373); the truth after TRUTH_AFTER traces; public
+# events are talked about for RECENT_DAYS days.
+DIGS = re.compile(
+    r"\b(?:search|examin|inspect|investigat|explor|snoop|spy|eavesdrop|shadow|sneak|rummag)\w*\b"
+    r"|\blook(?:ing|s)?\s+(?:around|into|for|under|behind|inside|through|closer|closely)\b"
+    r"|\b(?:listen|follow|watch)(?:ing|s)?\b|\bhid(?:e|es|ing|den)\b", re.IGNORECASE)
 TRUTH_AFTER = THREAD_TRUTH_AFTER
 RECENT_DAYS = 7
 CATCH_UP_MINUTES = 12 * 60  # apart this long: the storyteller tells how a person moved on (decision 294)
@@ -233,8 +236,8 @@ def build_context(
     said = spoken.casefold()
     close = set(present) if len(present) <= CROWD else {
         npc.npc_id for npc in seen.npcs if _name_said(npc.name, spoken)}
-    threads = threads_of(conn, campaign_id, player_id, content)  # the school's and the character's own (285)
-    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn, said, threads)
+    candidates += _threads(campaign_id, content, status, seen.location_id, close, notes, conn, said, content.threads,
+                           digs=DIGS.search(player_input) is not None)
     for npc in seen.npcs:
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description and npc.npc_id not in cast else ""
@@ -244,8 +247,6 @@ def build_context(
         # Measured: with the content here, the NPC confessed to mere urging (decision 239).
         if any(note.text == npc.secret for note in notes):
             secret = f" Secret the character knows: {npc.secret}"
-        elif npc.secret:
-            secret = " Keeps a secret; you do not know what it is. Confesses nothing and evades."
         else:
             secret = ""
         member = cast.get(npc.npc_id)
@@ -285,7 +286,8 @@ def build_context(
         heard = [row[2] for row in words if row[0] in holders and row[1] != npc.npc_id][:MAX_HEARD]
         if heard:
             witnessed += " Has heard said of the character: " + " ".join(_sentence(line) for line in reversed(heard))
-        line = f"{npc.name} ({role}): {npc.description}.{extra}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{beneath}"
+        origin = f" From {npc.origin}." if npc.origin else ""  # decision 371
+        line = f"{npc.name} ({role}): {npc.description}.{origin}{extra}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{beneath}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
     # decision 361: the game master's own storylines, those of this place and of the words first, then the latest
@@ -389,11 +391,12 @@ def build_context(
 
 def _threads(campaign_id: str, content: Content, status: queries.StatusResult, location_id: str, present: set[str],
              notes: list, conn: sqlite3.Connection | None = None, said: str = "", threads: dict | None = None,
-             ) -> list[tuple[str, str, list[tuple[Level, str]]]]:
-    """The questlines in this scene (decisions 262 and 282): only those whose places or people are here or whose words
-    are spoken, a trace in passing only when the code's hint falls, the truth only after the character has noted enough
-    traces, the stakes once the character is on it. No timeline: what has changed, the character changed."""
-    day, minute = status.clock.day, schedule.minute_of(status.clock.time)
+             digs: bool = False) -> list[tuple[str, str, list[tuple[Level, str]]]]:
+    """The questlines in this scene. They sleep (decision 373): one wakes when its words are spoken, or when the character
+    looks into things (`digs`) or is on it already where its places or people are. No trace is ever shown in passing. The
+    truth comes only after the character has noted enough traces, the stakes once they are on it. No timeline: what has
+    changed, the character changed."""
+    day = status.clock.day
     school_year = schedule.year_of(content, day)[0]
     outcomes = queries.thread_changes(conn, campaign_id) if conn else {}
     deeds = [f"Day {row[0]}: {row[1]}" for row in conn.execute(  # decision 267
@@ -406,16 +409,14 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
     remembered = year_remembered(content, day, outcomes, threads)
     if remembered:
         out.append(("gerede", "jahr", [("full", remembered)]))
-    hinted = False
     for key, thread in threads.items():
         if thread.year > school_year:  # a secret of a later year does not exist yet (decision 282)
             continue
         spoken = any(_said(word, said) for word in thread.words)
-        if location_id not in thread.places and not present & set(thread.people) and not spoken:
-            continue
         found = sum(1 for note in notes if note.subject == key)
-        hint = not hinted and not spoken and hint_falls(campaign_id, key, day, minute)
-        hinted = hinted or hint
+        near = location_id in thread.places or bool(present & set(thread.people))
+        if not spoken and not (near and (digs or found)):
+            continue
         parts = [f'{thread.title} (note subject "{key}"). Traces, for when the character looks, asks, follows or'
                  f" waits (use these, invent no others): {' '.join(thread.traces)}"]
         if found >= 1 and thread.stakes:
@@ -433,8 +434,7 @@ def _threads(campaign_id: str, content: Content, status: queries.StatusResult, l
         if changed is not None:
             parts.append(f"The character changed this on day {changed[0]}: {changed[1]} What follows comes from that.")
         parts.append(f'A trace the character finds becomes a note with subject "{key}".')
-        parts.append("This scene may show one trace in passing, in the background, with nobody pointing at it."
-                     if hint else "Do not bring it up unless the character does.")
+        parts.append("Do not bring it up unless the character does.")
         out.append(("faeden", f"faden:{key}", [("full", " ".join(parts))]))
     return out
 
@@ -475,11 +475,6 @@ def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, s
         return None
     return ("Tonight is the end-of-year feast. What the character changed this year, known as far as others saw it,"
             " for the speeches and the talk at the tables: " + " ".join(lines))
-
-
-def hint_falls(campaign_id: str, key: str, day: int, minute: int) -> bool:
-    """Whether a thread may show a trace unasked in this half hour: fixed by the state, one in HINT_EVERY."""
-    return zlib.crc32(f"{campaign_id}:{key}:{day}:{minute // 30}".encode()) % HINT_EVERY == 0
 
 
 def _cast_note(member, content: Content, year: int = 1) -> str:

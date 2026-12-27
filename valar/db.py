@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 40
+SCHEMA_VERSION = 41
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decision 365).
@@ -352,6 +352,7 @@ CREATE TABLE IF NOT EXISTS npc (
     edges         TEXT NOT NULL DEFAULT '' CHECK (length(edges) <= 600),  -- temperament, lines, pull (decision 293)
     state         TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200),  -- where they stand now (decision 294)
     state_at      INTEGER,  -- game minute of the state
+    origin        TEXT NOT NULL DEFAULT '' CHECK (length(origin) <= 80),  -- where they come from (decision 371)
     PRIMARY KEY (campaign_id, npc_id)
 ) STRICT;
 
@@ -740,6 +741,7 @@ CREATE TABLE IF NOT EXISTS storyline (
 SCHEMA += OPEN_WORLD
 MIGRATIONS[38] = OPEN_WORLD
 MIGRATIONS[39] = "SELECT 1"  # decision 365: only marks the fresh start
+MIGRATIONS[40] = "ALTER TABLE npc ADD COLUMN origin TEXT NOT NULL DEFAULT '' CHECK (length(origin) <= 80)"  # decision 371
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

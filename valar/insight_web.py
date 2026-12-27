@@ -28,7 +28,7 @@ STEPS = {  # an action the engine took on its own
     "move": "Walk", "sneak_move": "Sneak", "open_place": "New place", "pass_time": "Time passes", "sleep": "Sleep",
     "give_money": "Pay", "receive_gift": "Receive", "buy_item": "Buy", "pick_up": "Pick up", "earn_wage": "Wage", "submit_roll": "Your die", "attempt": "Roll",
     "contest": "Roll", "plead": "Your defence", "note_offence": "Offence noted", "appoint": "Appointment",
-    "remember_npc": "Remembers", "keep_secret": "Tells a secret", "note_condition": "Injury or state", "note_deed": "Deed others talk about",
+    "remember_npc": "Remembers", "keep_secret": "Tells a secret", "deepen_npc": "Better known", "note_condition": "Injury or state", "note_deed": "Deed others talk about",
     "note_state": "Where someone stands", "learn_formula": "Learn a formula", "give_points": "Circle points",
     "ask_return": "Asks for a new hearing", "meet_npc": "New person", "introduce_npc": "New person", "record_fact": "Note",
     "keep_lore": "Truth of the world", "keep_story": "Story under way", "note_place": "The place changes", "duel": "Duel", "talk": "Talk",

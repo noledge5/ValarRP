@@ -13,7 +13,7 @@
       Games/<Character>/Lore.md       lore, one line each       (editable; delete a line to forget it)
       Games/<Character>/Bonds.md      who thinks what of the character (written by the game)
       Games/<Character>/Journal.md    the day summaries          (written by the game)
-      Secrets/...                     thread truths, people's secrets, the character's own story; tagged spoiler
+      Secrets/...                     thread truths and people's secrets; tagged spoiler
 
 The written world lives in the vault from the first start: the repo's content seeds it, and a note the author has not
 touched follows the repo when the repo changes it. The game reads the vault (World and Secrets) whenever it changes
@@ -65,7 +65,7 @@ The world of the game as notes. The game writes them and reads your edits back a
   a new place (property `near`: a link to the written place it lies off). Lore.md holds one line per truth: change a
   line, delete it, or add one as `- **Subject**: one sentence`. Bonds.md and Journal.md are written by the game.
 - Text below the line "The game writes below this line" is the game's; your edits there are replaced.
-- **Secrets/**: thread truths, people's secrets and your character's own story. They are tagged `spoiler` and link to
+- **Secrets/**: thread truths and people's secrets. They are tagged `spoiler` and link to
   nothing. To keep them out of sight: Settings, Files and links, Excluded files, add `Secrets`.
 - **_Problems.md** appears when an edit could not be taken, and says why. Your note stays as you wrote it.
 
@@ -555,25 +555,11 @@ class Vault:
                 else:
                     new.append((about, text))
             apply.vault_lore(conn, campaign_id, keep, new)
-        # secrets of people met, and the character's own story
+        # secrets of people met
         secret_folder = self.root / "Secrets" / "Games" / folder.name
         for key, (path, meta, body) in self._notes(secret_folder / "People").items():
             if key in rows and key not in cast and self._edited(path):
                 apply.vault_npc(conn, campaign_id, key, secret=_one_line(body)[:200])
-        own = secret_folder / "Own story.md"
-        if own.exists() and self._edited(own):
-            row = conn.execute("SELECT data FROM own_thread WHERE campaign_id = ? AND player_id = ?",
-                               (campaign_id, player)).fetchone()
-            if row is not None and row["data"]:
-                try:
-                    meta, body = parse(own.read_text(encoding="utf-8"))
-                    cast_names = _both_names(
-                        {m.name.casefold(): m.npc_id for m in content.cast} | {m.npc_id: m.npc_id for m in content.cast})
-                    thread = read_thread(meta, body, ThreadDef.model_validate_json(row["data"]),
-                                         lambda v: written.get((unlink(v) or "").casefold()), cast_names)
-                    apply.vault_own_thread(conn, campaign_id, player, thread.model_dump_json())
-                except ValueError as error:
-                    problems.add(self._rel(own), str(error))
 
     def _turn(self, conn, campaign_id, player_id, request_id, action, content):
         revision = conn.execute("SELECT revision FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()[0]
@@ -632,12 +618,6 @@ class Vault:
                 for row in conn.execute("SELECT day, text, lasting FROM day_summary WHERE campaign_id = ? AND player_id = ?"
                                         " ORDER BY upto", (campaign_id, player["player_id"]))]
         self._write(folder / "Journal.md", note({"type": "journal"}, "", "\n\n".join(days) or "No day has ended yet."))
-        own = conn.execute("SELECT data FROM own_thread WHERE campaign_id = ? AND player_id = ?",
-                           (campaign_id, player["player_id"])).fetchone()
-        if own is not None and own["data"]:
-            thread = ThreadDef.model_validate_json(own["data"])
-            cast_names = {member.npc_id: member.name for member in content.cast}
-            self._export_one(secret_folder / "Own story.md", thread_note("own", thread, names, cast_names), problems)
 
     def _export_one(self, path: Path, text: str, problems: Problems) -> None:
         """Writes a note of the game from the save, unless the author's edit of it could not be taken: then it stays

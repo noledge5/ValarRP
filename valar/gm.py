@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, night, own_story, places, queries, recall, rules, schedule, speech, vectors
+from valar import apply, context, days, night, places, queries, recall, rules, schedule, speech, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -53,7 +53,7 @@ from valar.models import (
     JoinNpc,
     LeaveNpc,
     ReceiveGift,
-    KeepSecret,
+    DeepenNpc,
     MarkScarcity,
     NotePlace,
     RememberNpc,
@@ -185,18 +185,24 @@ class Narrate(BaseModel):
 NARRATION = TypeAdapter(Narration)
 
 
-class Secret(BaseModel):
-    """Answer to the call for the secret (decision 239)."""
-
-    model_config = _STRICT
-
-    # decision 298: cut, not failed (measured: a secret of more than 200 characters lost the turn's secret twice)
-    secret: Annotated[str, BeforeValidator(lambda v: v.strip()[:200] if isinstance(v, str) else v)] = Field(
-        min_length=1, max_length=200)
+def _within(limit: int):
+    """Cut, not failed (decision 298: a line too long lost the whole call twice)."""
+    return BeforeValidator(lambda v: v.strip()[:limit] if isinstance(v, str) else v)
 
 
-SECRET = TypeAdapter(Secret)
-SECRET_FROM = 2  # after this many turns with the character an NPC gets their secret
+class Depth(BaseModel):
+    """Answer to the call for what a person is like (decision 372)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    wants: Annotated[str, _within(200)] = Field(min_length=1, max_length=200)
+    fears: Annotated[str, _within(200)] = Field(min_length=1, max_length=200)
+    lines: Annotated[str, _within(200)] = Field(min_length=1, max_length=200)
+    pull: Annotated[str, _within(200)] = Field(min_length=1, max_length=200)
+
+
+DEPTH = TypeAdapter(Depth)
+DEPTH_FROM = 4  # after this many turns with the character a stranger becomes someone in particular (decision 372)
 
 # Call A: description and form of each action. `record_fact` is missing, notes come with the narration.
 ACTION_HELP: dict[str, tuple[str, str]] = {
@@ -340,7 +346,7 @@ class GameMaster:
 
     # --- opening ---
 
-    # decision 311: what the player need not wait for (the own questline, a secret, the day summary, the night, new
+    # decision 311: what the player need not wait for (what a person is like, the day summary, the night, new
     # vectors). None: done before the reply returns, as before. A list: the jobs are left in it for `catch_up`, which
     # the web server runs beside the player's reading, before the next turn may begin.
     later: list[tuple[str, tuple]] | None = None  # (method, its arguments): another game master may do them
@@ -374,7 +380,6 @@ class GameMaster:
 
     def play(self, request_id: str, player_input: str) -> GmResult:
         """A free turn. Errors in call A (ModelError) change nothing; if B fails, the action stands."""
-        self._aside("_own_story")
         day = self._status().clock.day
         result = self._play(request_id, player_input)
         self._after_turn(request_id, day, result)
@@ -384,7 +389,7 @@ class GameMaster:
         if result.replayed:
             return
         if result.narration is not None:  # decision 251: not after a failed narration
-            self._aside("_give_secret", request_id)
+            self._aside("_deepen", request_id)
         self._aside("_end_of_day", day)
 
     def _end_of_day(self, day: int) -> None:
@@ -438,12 +443,6 @@ class GameMaster:
             self._embedder = vectors.embedder_for(self.client)
         return self._embedder
 
-    def _own_story(self) -> None:
-        """Decision 285: the character's own questline, written once; if the model fails, play goes on without it."""
-        day = self._status().clock.day
-        year = schedule.year_of(self.content, day)[0] if self.content.year is not None else 1
-        own_story.ensure(self.conn, self.client, self.campaign_id, self.player_id, self.content, year)
-
     def roll(self, request_id: str, value: int) -> GmResult:
         """The player enters their d20; without call A. A rejected roll is not narrated."""
         day = self._status().clock.day
@@ -451,25 +450,32 @@ class GameMaster:
         self._after_turn(request_id, day, result)
         return result
 
-    def _give_secret(self, request_id: str) -> None:
-        """From the second meeting on an NPC here gets their secret once, in a small call of its own, as the
-        turn `<id>/g1` (decision 239). At most one per turn; if the call fails, the next one tries."""
+    def _deepen(self, request_id: str) -> None:
+        """Whoever the character keeps having to do with stops being a stranger (decision 372): wishes, fears, lines and
+        pull in a small call of its own, from what they are and what happened between them, as the turn `<id>/g1`. At most
+        one person per turn; if the call fails, the next turn tries."""
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
-        npc = next((n for n in seen.npcs if not n.secret and encounters(self.conn, self.campaign_id, n.npc_id) >= SECRET_FROM), None)
+        npc = next((n for n in seen.npcs if not n.wants and not n.fears
+                    and encounters(self.conn, self.campaign_id, n.npc_id) >= DEPTH_FROM), None)
         if npc is None:
             return
-        # decision 292: in English like every instruction (in German, the secret came back in German into an English game)
         past = f" So far between them and the character: {' '.join(npc.memories)}" if npc.memories else ""
+        origin = f" From {npc.origin}." if npc.origin else ""
         task = (
-            f"# Task secret\n{npc.name} ({npc.template_title}) in {seen.name}: {npc.description}. Wants: {npc.wants}"
-            f" Fears: {npc.fears}{past}\nInvent their secret: one sentence, in English, that they tell nobody, fitting"
-            " what they want and fear and the world; no new places. Answer with {\"secret\": \"one sentence\"}"
+            f"# Task depth\n{npc.name} ({npc.template_title}) in {seen.name}: {npc.description}.{origin} {npc.edges}{past}\n"
+            "The character has met this person a few times. Say in plain words what this ordinary person is like, fitting"
+            " their trade, where they come from and what happened. Everyday things: money, family, work, rest, being taken"
+            " seriously. No secret, no destiny, nothing that is about the character unless it grew from what happened."
+            ' Answer with {"wants": "one short sentence", "fears": "one short sentence", "lines": "what they will not stand'
+            ' for, and what they do then", "pull": "what they like in people and what puts them off"}'
         )
         try:  # the turn stands already; an error here must never break it
             reply = self.client.request([{"role": "system", "content": self.prompt}, {"role": "user", "content": task}],
-                                        SECRET, schema_name="geheimnis")
-            self._submit(f"{request_id}/g1", KeepSecret(npc_id=npc.npc_id, text=_clean(reply.value.secret)[:200]),
-                         self._status().revision, None)
+                                        DEPTH, schema_name="depth")
+            depth = reply.value
+            self._submit(f"{request_id}/g1", DeepenNpc(
+                npc_id=npc.npc_id, wants=_clean(depth.wants)[:200], fears=_clean(depth.fears)[:200],
+                lines=_clean(depth.lines)[:200], pull=_clean(depth.pull)[:200]), self._status().revision, None)
         except ModelError:
             return
         except Exception:  # ponytail: only to the server's output; an entry in the log of its own, should it happen more often
