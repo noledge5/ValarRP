@@ -47,7 +47,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, atlas, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
+from valar import apply, atlas, backup, character, cli, db, drift, drift_web, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.icons import icon
 from valar.setting import SETTING
@@ -1303,6 +1303,46 @@ class App:
                 body = insight_web.page(session, turns, more, players=players, cost=cost)
         return Response("200 OK", page(u("Turns · Engine room"), body))
 
+    def _realms(self, conn: sqlite3.Connection, asked: str) -> tuple[dict[str, str], str, cli.Session, drift.World]:
+        """The game whose realms are asked for: that of the character named, else of the last one played."""
+        players = self.players(conn)
+        player_id = asked or insight.last_played(conn) or next(iter(players), "")
+        if player_id not in players:
+            raise HttpError("404 Not Found", u("There is no such character."))
+        session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
+        world = drift.load(conn, session.campaign_id)
+        if not world.rulers:
+            raise HttpError("404 Not Found", u("This world has no realms."))
+        return players, player_id, session, world
+
+    def realms_page(self, query: Form) -> Response:
+        """How the realms stand in a game, with the author's sliders (decisions 374 and 386)."""
+        with closing(self._connect()) as conn:
+            players, player_id, session, world = self._realms(conn, query.get("figur"))
+            day = queries.status(conn, campaign_id=session.campaign_id, player_id=player_id).clock.day
+        body = drift_web.page(world, day, player_id, players, opened=query.get("reich"),
+                              notice=u({"gesetzt": "Saved.", "woche": "A week has passed for the realms."}.get(query.get("ok"), "")))
+        return Response("200 OK", page(u("Realms · Engine room"), body))
+
+    def move_realms(self, form: Form) -> Response:
+        with self.lock, closing(self._connect()) as conn:
+            _, player_id, session, world = self._realms(conn, form.get("figur"))
+            realm, back = form.get("reich"), f"/werkstatt/reiche?figur={quote(player_id)}"
+            day = queries.status(conn, campaign_id=session.campaign_id, player_id=player_id).clock.day
+            year_days = drift.season_of(session.content, day)[1]
+            if form.get("aktion") == "woche":
+                moved = drift.step(world, session.content, random.getrandbits(32), day)
+                apply.set_world(conn, session.campaign_id, drift.effect(world, moved))
+                return redirect(f"{back}&ok=woche")
+            values = drift_web.wanted(world, realm, form) if realm in world.rulers else None
+            if values is None or form.get("aktion") != "setzen":
+                raise HttpError("400 Bad Request", u("Invalid value."))
+            moved = world.copy()
+            moved.values |= values
+            drift.settle(moved, day, year_days, random.Random())
+            apply.set_world(conn, session.campaign_id, drift.effect(world, moved))
+        return redirect(f"{back}&reich={quote(realm)}&ok=gesetzt#{quote(realm)}")
+
     def engine_room(self, path: str, method: str, query: Form, form: Form) -> Response:
         room = self.room
         notice = engine_web.NOTICES.get(query.get("ok"))
@@ -1314,6 +1354,8 @@ class App:
             return Response("200 OK", page(u("Rules · Engine room"), engine_web.rules_page(room, notice=notice)))
         if path == "/werkstatt/zuege" and method == "GET":  # decision 347
             return self.turns_page(query)
+        if path == "/werkstatt/reiche":  # decision 386
+            return self.realms_page(query) if method == "GET" else self.move_realms(form)
         if path == "/werkstatt/bilder" and method == "GET":  # decision 302
             body = engine_web.pictures_page(self.painter, notice=notice, reach=_comfy_answers())
             return Response("200 OK", page(u("Pictures · Engine room"), body))

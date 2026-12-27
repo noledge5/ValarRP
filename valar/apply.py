@@ -71,6 +71,7 @@ from valar.models import (
     SetSecret,
     SetDepth,
     TakeFromNpc,
+    WorldDrift,
     SetBond,
     RemoveItems,
     Rest,
@@ -846,6 +847,27 @@ def _reduce_debt(conn: sqlite3.Connection, campaign_id: str, player_id: str, eff
             break
 
 
+def _world(conn: sqlite3.Connection, campaign_id: str, moved: WorldDrift) -> None:
+    """How the realms stand after a step of the drift (decision 386)."""
+    conn.executemany("INSERT OR REPLACE INTO world_condition (campaign_id, what, value) VALUES (?, ?, ?)",
+                     [(campaign_id, what, value) for what, value in moved.values.items()])
+    conn.executemany("INSERT OR REPLACE INTO world_ruler (campaign_id, realm, name, age, since) VALUES (?, ?, ?, ?, ?)",
+                     [(campaign_id, realm, ruler.name, ruler.age, ruler.since) for realm, ruler in moved.rulers.items()])
+    conn.executemany("INSERT OR REPLACE INTO world_happening (campaign_id, kind, realm, other, day, ended, who) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     [(campaign_id, h.kind, h.realm, h.other, h.day, h.ended, h.who) for h in moved.happenings])
+
+
+def set_world(conn: sqlite3.Connection, campaign_id: str, moved: WorldDrift) -> None:
+    """The author moves the realms in the engine room (374), in one transaction."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        _world(conn, campaign_id, moved)
+        conn.execute("COMMIT")
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+
+
 def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -> None:
     if effect.cup_year is not None:  # decision 266: the year's Cup is awarded, the new year starts at nothing
         if effect.cup_winner is not None:
@@ -854,6 +876,8 @@ def _day_change(conn: sqlite3.Connection, campaign_id: str, effect: DayChange) -
             conn.execute("INSERT OR REPLACE INTO cup_winner (campaign_id, year, circle_id, points) VALUES (?, ?, ?, ?)",
                          (campaign_id, effect.cup_year, effect.cup_winner, points[0] if points else 0))
         conn.execute("UPDATE circle_points SET points = 0 WHERE campaign_id = ?", (campaign_id,))
+    if effect.world is not None:
+        _world(conn, campaign_id, effect.world)
     for npc_id, pennies in effect.purses.items():  # decision 321
         conn.execute("UPDATE npc SET money_pennies = MAX(money_pennies, ?) WHERE campaign_id = ? AND npc_id = ?",
                      (pennies, campaign_id, npc_id))

@@ -140,7 +140,7 @@ python -m valar.geo export > docs/testgebiet.geojson
 PYTHONUTF8=1 .venv/Scripts/python -m pytest -q
 ```
 
-About 2,350 tests; the engine suite runs on the setting valar1, tests/academy runs in its own process with
+About 2,360 tests; the engine suite runs on the setting valar1, tests/academy runs in its own process with
 VALAR_SETTING=academy. On Windows 3 fail by design (file mode 0600 twice, `Wolf.md` on a case-insensitive file system);
 they pass on Linux and in CI.
 
@@ -163,6 +163,7 @@ valar/
   queries.py     reads without a turn: look around, status
   context.py     what the model gets each turn, within a budget
   librarian.py   which sleeping entries of the world the player's words wake (decision 385); knowing.py: who knows them
+  drift.py       how the realms change week by week (decision 386), from settings/academy/drift.yaml; drift_web.py: the author's sliders
   search.py      full-text search (FTS5) over wiki sections
   wiki.py        world wiki: load, check, index, handovers
   geo.py         map as GeoJSON

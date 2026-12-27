@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Literal
 
-from valar import climate, continent, knowing, librarian, places, queries, rules, travel
+from valar import climate, continent, drift, knowing, librarian, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
@@ -169,6 +169,7 @@ def build_context(
                                                                               f" {location.description}")]))
     elif location is not None:
         candidates.append(("ort", f"place:{location.location_id}", [("full", f"{location.name}: {location.description}")]))
+    realms = drift.load(conn, campaign_id)  # decision 386: how the realms stand today
     # 1. Place: its whole page, with what the character knows about it.
     place = _place_page(world, content, seen.location_id)
     if place is not None:
@@ -181,7 +182,8 @@ def build_context(
         candidates += [("ort", page.page_id, _levels(page, known(page))) for page in around.landscapes]
         realm = world.pages.get(content.locations[content.top(seen.location_id)].realm or "")  # decision 382
         if realm is not None:
-            candidates.append(("ort", realm.page_id, _levels(realm, known(realm), full=True)))
+            today = drift.now(realms, realm.page_id, status.clock.day)
+            candidates.append(("ort", realm.page_id, [(level, f"{text} {today}".strip()) for level, text in _levels(realm, known(realm), full=True)]))
     now_here = climate.here(content, world, seen.location_id, status.clock.day)
     if now_here is not None:
         candidates.append(("ort", "season", [("full", f"Season: {climate.season_name(content, status.clock.day)}."
@@ -300,7 +302,7 @@ def build_context(
     # decision 361: the game master's own storylines, those of this place and of the words first, then the latest
     stories = _stories(conn, campaign_id, {seen.location_id, content.anchor(seen.location_id), content.top(seen.location_id)},
                        said, status.clock.game_minutes)
-    if tidings := _realm(content, status.clock.day):
+    if tidings := _tidings(realms, content, seen.location_id, status.clock.day):
         stories = [tidings, *stories]
     if stories:
         candidates.append(("geschichten", "stories", [("full", "\n".join(stories))]))
@@ -354,6 +356,7 @@ def build_context(
     # decision 382: a land that is named wakes, and so does a town, with whose it is
     round_here = {page.page_id for page in around.regions} if around is not None else set()
     lands = [page for page in mentioned(world, f"{player_input}\n{narration}", lands=True) if page.page_id not in round_here]
+    lands += [world.pages[key] for key in drift.named(realms, player_input) if key in world.pages]
     earth = continent.of(content)
     if earth is not None and location is not None:
         for key in earth.named(player_input, near=location.point)[:MAX_TOWNS_NAMED]:
@@ -380,9 +383,11 @@ def build_context(
             what = flat_text(page.description or "")
             levels[0] = ("full", levels[0][1].replace(f"{page.title}: ", f"{page.title}: {what} " if what else f"{page.title}: ", 1)
                          + _at_home(world, page, content) + _living(world, page))
-        candidates.append(("genannt", page.page_id, [(level, f"{text} {who}".strip()) for level, text in levels]))
+        today = drift.now(realms, page.page_id, status.clock.day)
+        candidates.append(("genannt", page.page_id, [(level, " ".join(filter(None, (text, today, who)))) for level, text in levels]))
     candidates += [("genannt", page.page_id, _levels(page, known(page), full=True)) for page in named if page.game.template is not None]
-    missing = librarian.missing(world, player_input, persons | {npc.name for npc in seen.npcs} | _names(content, world))
+    missing = librarian.missing(world, player_input, persons | {npc.name for npc in seen.npcs} | _names(content, world)
+                                | drift.names(realms))
     if missing:
         candidates.append(("genannt", "missing", [("full", missing)]))
 
@@ -517,14 +522,15 @@ def _cast_note(member, content: Content, year: int = 1) -> str:
     return "; ".join(part for part in (member.pronouns, title, circle) if part)
 
 
-def _realm(content: Content, day: int) -> str:
-    """What the powers of the realm are doing of their own accord (decision 364): the first year's course, and after it
-    only what play made of it."""
-    now = climate.season(content, day)
-    if now not in content.realm or schedule.year_of(content, day)[0] > 1:
-        return ""
-    return (f"The realm this {now} (far from most scenes; people hear of it as news and rumour; what the character or a story"
-            f" here has changed goes first): {_sentence(content.realm[now])}")
+# decisions 364 and 386: the heading over what people speak of; it must not pull a scene toward politics
+TIDINGS = ("Of the realms (far from most scenes; people hear of it as news and rumour, nobody brings it up without a reason; what the"
+           " character or a story here has changed goes first): {news}")
+
+
+def _tidings(realms: drift.World, content: Content, location_id: str, day: int) -> str:
+    """What people here speak of the realms (374): how it stands with them, and news from elsewhere."""
+    news = drift.news(realms, content, location_id, day)
+    return TIDINGS.replace("{news}", " ".join(news)) if news else ""
 
 
 def _stories(conn: sqlite3.Connection, campaign_id: str, here: set[str], said: str, now: int) -> list[str]:

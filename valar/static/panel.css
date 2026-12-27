@@ -134,3 +134,22 @@ a.bewegt video.da{opacity:1}
 .fluss-zahlen p{margin:0;color:var(--leise)}
 .fluss-zahlen b{display:block;font-size:1.5rem;line-height:1.2;color:var(--schrift)}
 @media (max-width:860px){.fluss-liste li{grid-template-columns:1fr}.fluss-zahlen{display:grid;grid-template-columns:1fr 1fr}}
+
+/* Decision 386: the realms and their sliders */
+.reich{border-top:1px solid var(--kante)}
+.reich:last-child{border-bottom:1px solid var(--kante)}
+.reich summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .7rem;min-height:var(--tipp);padding:.6rem 0;cursor:pointer;list-style:none}
+.reich summary::-webkit-details-marker{display:none}
+.reich summary::before{content:"";flex:none;width:.45rem;height:.45rem;border:solid var(--leise);border-width:0 2px 2px 0;transform:rotate(-45deg) translateY(-.1rem)}
+.reich[open] summary::before{transform:rotate(45deg) translateY(-.15rem)}
+.reich-lage{margin-left:auto;color:var(--warn);font-size:.9375rem;font-weight:600}
+.reich form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem 2.5rem;padding:.2rem 0 1.4rem 1.15rem}
+.reich h3,.reich form>.klein,.reich form>.zeile{grid-column:1/-1;margin:.6rem 0 0}
+.regler{display:grid;grid-template-columns:1fr auto;gap:0 .8rem;margin:0}
+.regler label{font-weight:600}.regler output{font-weight:600;font-variant-numeric:tabular-nums}
+.regler input,.regler .klein{grid-column:1/-1}
+.regler input{width:100%;min-height:var(--tipp);margin:0;padding:0;background:none;border:0;accent-color:var(--akzent);outline-offset:-3px}
+.reich-liste .klein{white-space:nowrap}
+.reich-liste{margin:.4rem 0;padding:0;list-style:none;max-width:65ch}.reich-liste li{padding:.3rem 0}
+@media (max-width:860px){.reich form{grid-template-columns:1fr;padding-left:0}
+  .reich summary{display:grid;grid-template-columns:auto 1fr}.reich summary>*{grid-column:2;margin:0}}

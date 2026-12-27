@@ -343,6 +343,18 @@ class Continent:
         names = [(self.sites[key].name if key in self.sites else content.locations[key].name, far) for _, far, key in sorted(spaced, key=lambda s: s[1])]
         return names, regions
 
+    def crossed(self, content: Content, origin: str, routes: list[Route]) -> list[str]:
+        """The realms a way leads through, in order."""
+        here, found = origin, []
+        for route in routes:
+            line = content.route_points(route)
+            for x, y in line if route.a == here else line[::-1]:
+                ground = self.at(x, y)
+                if ground is not None and ground.realm and (not found or found[-1] != ground.realm):
+                    found.append(ground.realm)
+            here = route.b if route.a == here else route.a
+        return found
+
 
 OPEN_LANDS = {"inner-sea", "grass-sea", "salt-coast", "skerry-coast", "lantern-coast"}  # one lives on them, not in them
 COST = {  # what a metre costs, for choosing the way

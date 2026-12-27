@@ -999,6 +999,35 @@ class PlayerDay(BaseModel):
     allowance: int = Field(default=0, ge=0)  # money from home at the start of the week (decision 297)
 
 
+class RulerNow(BaseModel):
+    model_config = _STRICT
+
+    name: str = Field(min_length=1, max_length=80)
+    age: int = Field(ge=0)
+    since: int = Field(ge=1)
+
+
+class HappeningNow(BaseModel):
+    model_config = _STRICT
+
+    kind: str = Field(min_length=1)
+    realm: str = Field(min_length=1)
+    other: str = ""
+    day: int = Field(ge=1)
+    ended: int | None = None
+    who: str = ""
+
+
+class WorldDrift(BaseModel):
+    """A step of the drifting world (decision 386): what of it changed."""
+
+    model_config = _STRICT
+
+    values: dict[str, int] = {}
+    rulers: dict[str, RulerNow] = {}
+    happenings: tuple[HappeningNow, ...] = ()
+
+
 class DayChange(BaseModel):
     """Midnight (decisions 57 and 101): a new day, its weather, ration or hunger for every character."""
 
@@ -1013,6 +1042,7 @@ class DayChange(BaseModel):
     points: dict[str, int] = {}  # Circle points the other students won that day (decision 256)
     cup_year: int | None = None  # a new school year begins: the Cup of this year is awarded and reset (decision 266)
     cup_winner: str | None = None
+    world: WorldDrift | None = None  # once a game week the realms move (decision 386)
 
 
 class Rest(BaseModel):

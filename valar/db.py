@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 42
+SCHEMA_VERSION = 43
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
@@ -743,6 +743,24 @@ MIGRATIONS[38] = OPEN_WORLD
 MIGRATIONS[39] = "SELECT 1"  # decision 365: only marks the fresh start
 MIGRATIONS[40] = "ALTER TABLE npc ADD COLUMN origin TEXT NOT NULL DEFAULT '' CHECK (length(origin) <= 80)"  # decision 371
 MIGRATIONS[41] = "SELECT 1"  # decision 383: only marks the fresh start with the continent
+# decision 386: how the realms stand; empty until the world has moved for the first time
+DRIFT = """
+CREATE TABLE IF NOT EXISTS world_condition (
+    campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id), what TEXT NOT NULL,
+    value INTEGER NOT NULL CHECK (value BETWEEN 0 AND 100), PRIMARY KEY (campaign_id, what)
+) STRICT;
+CREATE TABLE IF NOT EXISTS world_ruler (
+    campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id), realm TEXT NOT NULL,
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80), age INTEGER NOT NULL CHECK (age >= 0), since INTEGER NOT NULL,
+    PRIMARY KEY (campaign_id, realm)
+) STRICT;
+CREATE TABLE IF NOT EXISTS world_happening (
+    campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id), kind TEXT NOT NULL, realm TEXT NOT NULL, other TEXT NOT NULL,
+    day INTEGER NOT NULL, ended INTEGER, who TEXT NOT NULL DEFAULT '', PRIMARY KEY (campaign_id, kind, realm, other, day)
+) STRICT;
+"""
+SCHEMA += DRIFT
+MIGRATIONS[42] = DRIFT
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

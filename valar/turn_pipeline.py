@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, continent, dice, hearing, queries, resolve, rules, schedule, speech, travel
+from valar import apply, continent, dice, drift, hearing, queries, resolve, rules, schedule, speech, travel
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -488,6 +488,7 @@ PAYS_NOW = re.compile(r"\byou\s+(?:\w+\s+){0,2}?(?:pay|hand|give|count|put|slide
 OUTSIDE = re.compile(r"\b(?:outside|outdoors|under\s+the\s+(?:open\s+)?(?:sky|stars)|stables?|barn|hayloft|shore|beach)\b", re.IGNORECASE)
 PRICES = ("What things usually cost here, as examples: {prices}. Judge everything else in proportion to them, and by place,"
           " season, need and who is asking. Sellers name about that, unless they have a reason of their own.")
+DEAR = " (food is dear here now, after a bad harvest)"
 WAGES = ("What a day's work usually brings, as examples: {wages}. You judge what this work is worth: how long, how hard, how"
          " dangerous, how skilled, and who pays; a master's hour or a great risk may be worth many days, a clumsy hand"
          " less, and some pay in food, a bed or a promise. When it is done and paid, propose receive with money and the sum"
@@ -1646,7 +1647,17 @@ class Storyteller(GameMaster):
         way, here = travel.said(SPEECH.sub(" ", words)), self._status().location_id
         if way != "broom" and not self.content.away(destination) and not self.content.away(here):
             return "foot"
+        if way == "coach" and not self._roads(here, destination, way)[1]:  # no mail coach through a war or on closed roads (386)
+            way = "cart"
         return way if travel.plan(self.content, here, destination, way) is not None else "foot"
+
+    def _roads(self, here: str, goal: str, way: str = "foot") -> tuple[list[str], bool]:
+        """What of the state of the realms lies on a way (386): what a traveller meets, and whether the mail coach runs."""
+        earth = continent.of(self._content)
+        found = travel.road(self.content, here, goal, way) or travel.road(self.content, here, goal)
+        if earth is None or found is None or not self.content.away(goal) and not self.content.away(here):
+            return [], True
+        return drift.on_the_way(drift.load(self.conn, self.campaign_id), earth.crossed(self.content, here, found[1]))
 
     def _journey(self, text: str) -> str:
         """The player's words set out for a place too far for one turn's walk: distance, times and dangers for the
@@ -1662,8 +1673,11 @@ class Storyteller(GameMaster):
             if not told:
                 continue
             dangers = "; ".join(dict.fromkeys(r.danger for r in self.content.path(here, key) or () if r.danger))
+            state, coach = self._roads(here, key, travel.said(plain))
             told += (f". {place.name} is {aims[key]}" if key in aims else "") + self._passes(here, key, travel.said(plain)) + (
-                f". Dangers of the way: {dangers}" if dangers else "")
+                f". Dangers of the way: {dangers}" if dangers else "") + (
+                f". How things stand there now: {' '.join(state)}" if state else "") + (
+                " The mail coach does not go that way until it is over" if not coach else "")
             return JOURNEY.replace("{place}", place.name).replace("{told}", told)
         return ""
 
@@ -2209,8 +2223,13 @@ class Storyteller(GameMaster):
         works, sells = said_in.WORKS.search(plain) is not None, said_in.SELLS.search(plain) is not None
         if not (spends or works or sells or _says(MONEY_WORDS, said)):
             return ""
-        prices, wages = (", ".join(f"{p.what} {rules.format_money(p.pennies)}" for p in listed)
-                         for listed in (self.content.prices, self.content.wages))
+        status = self._status()
+        realms = drift.load(self.conn, self.campaign_id)
+        dear = drift.food_percent(realms, drift.realm_at(self.content, status.location_id))  # decision 386
+        prices, wages = (", ".join(f"{p.what} {rules.format_money(p.pennies * dear // 100 if getattr(p, 'food', False) else p.pennies)}"
+                                   for p in listed) for listed in (self.content.prices, self.content.wages))
+        if dear > 100:
+            prices += DEAR
         here, _ = self._here()
         purses = [f"{here[row['npc_id']]} {rules.format_money(row['money_pennies'])}" for row in self.conn.execute(
             "SELECT npc_id, money_pennies FROM npc WHERE campaign_id = ?", (self.campaign_id,)) if row["npc_id"] in here]

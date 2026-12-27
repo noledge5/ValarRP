@@ -1919,3 +1919,34 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        learning has never heard of it.
      - What was played keeps its own index (283, 288): it belongs to one game, the world to all. Both are handed over
        before the story. Its figure (41 of 60) is not better yet; it can only be measured on a longer real game.
+
+386. **The drift** (374 built, replaces the scripted year of 364):
+     - `valar/drift.py` keeps four conditions for each of the 26 realms (harvest, order on the roads, treasury, the ruler's hold),
+       from 0 (bad) to 100 (good), and one for each of the 36 pairs of neighbours, from war to friendship. How they stand at the
+       start is written in `settings/academy/drift.yaml`; every new game begins up to nine points away from it, so no two begin
+       alike. The college itself does not drift: it eats Hohenbrück's bread.
+     - Every seven game days, with the change of day, each moves by up to six points. The way is chance, weighted by season, by
+       where the condition stands and by the others: a bad harvest pulls order down, poverty breeds war, war empties the
+       treasuries and ends where the money does, an ally is drawn in. The same game always goes the same way.
+     - What happens, from 24 down: dear bread, robbers, empty treasuries, unrest; from 11 down famine and closed roads. War from 15
+       down until 34 is reached again. Rulers age and die; the heir written down follows, or, where nobody holds the realm firmly, a
+       quarrel over the rule. A ruler without any hold is driven out, half the time by a new power.
+     - What it does: food on the price list costs twice as much where bread is dear and four times in a famine. The mail coach does
+       not run on closed roads and through a war; the way there says what a traveller meets, and nobody is forbidden to try (378).
+     - What is told: what lasts where the character is, and news from elsewhere once it has had time to arrive (40 km a day), for
+       four weeks, three lines at most. The heading says that nobody brings it up without a reason. An entry of a realm carries how
+       it stands today and who rules now. A quiet world adds nothing to the state.
+     - The engine room: "How the realms stand" shows what goes on, with a slider for each condition, and lets a week pass for the
+       realms without the calendar moving. Ten numbers and the heading can be changed there. The player sees none of it in play.
+     - Schema 43 with three tables, written only by `apply.py`; a running game goes on and begins to drift with its next week. The
+       field `realm` of an author's own content.yaml still loads but is no longer told.
+     - Measured over 60 games of six years: a war begins about 0.8 times a year somewhere on the continent, bread grows dear 3 times,
+       a ruler dies once, famine comes every third year. Dornhagen and Hohenbrück go to war within the first year in a quarter of the
+       games.
+     - The story, with a free model: with a war, dear bread and closed roads going on, none of nine ordinary scenes (a meal,
+       homework, "how was your day") brought them up; asked about home, the baker, the coach and the border the people told what
+       stood in the state. The off-the-rails bench is still owed: the free quota of the day ended it after 2 of 14 scenes (5 of 5
+       checks, the published version 4 of 5). The author decided to publish without it. Over 48 openings of a game the state
+       differs from the version before only in the paragraph of the realms.
+     - Not built: that the storyteller itself moves a condition when the character changes the fate of a realm. The author can do it with
+       the sliders; a proposal of the model for it would need a form, a bound and a measurement of its own.

@@ -240,6 +240,7 @@ class PriceDef(BaseModel):
 
     what: str = Field(min_length=1)
     pennies: int = Field(gt=0)
+    food: bool = False  # grows dear after a bad harvest (386)
     bed_at: tuple[str, ...] = ()  # the places where this is a bed for the night (344)
     # decision 360: what no pay may pass: a day's work buys at least this, an hour's work never earns more than that
     bound: Literal["day_least", "hour_most"] | None = None
@@ -375,7 +376,7 @@ class Content(BaseModel):
     wages: tuple[PriceDef, ...] = ()  # decision 360: what a day's work brings, as examples for the game master
     # decision 298: the written places that are the college; a night spent outside them is a night away
     grounds: tuple[str, ...] = ()
-    realm: dict[Season, Annotated[str, Field(max_length=300)]] = {}  # decision 364: what the powers do in each season
+    realm: dict[Season, Annotated[str, Field(max_length=300)]] = {}  # decision 364; no longer told since the world drifts (386), kept so that an older file of the author's still loads
 
     def page_id(self, item_id: str) -> str:
         """The page ID under which the wiki describes an ID of the content."""

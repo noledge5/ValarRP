@@ -635,17 +635,12 @@ hearing:
   gate: ferry_landing
 # decision 342: what everyday things cost at an inn or a stall, in Pfennig
 # decision 364: what the powers do of their own accord, by season of the first year; play may change it
-realm:
-  autumn: "The League buys up the corn of the Kornmark and ships it abroad; bread grows dearer everywhere, and nobody has proof who ordered it"
-  winter: "Hunger in Rauhenau. Count Albrecht cannot pay his mercenaries, and they pay themselves in the villages"
-  spring: "The Diet meets in Reichenfurt. The church moves to put the college under its care, and Princess Adela reaches for the Empty Chair"
-  summer: "Count Albrecht and Margrave Konrad go to open war over the Glasgrund; both send for war-mages, and the roads fill with people fleeing"
 prices:
 # Examples the game master judges everything else by (decision 360), 100 Pfennig to the Gulden. `bound` marks the two
 # touchstones of the code: a day's work buys at least the one, an hour's work never brings more than the other.
-- {what: a mug of beer, pennies: 3, bound: day_least}
-- {what: a loaf of bread, pennies: 2}
-- {what: a plain meal, pennies: 6}
+- {what: a mug of beer, pennies: 3, food: true, bound: day_least}
+- {what: a loaf of bread, pennies: 2, food: true}
+- {what: a plain meal, pennies: 6, food: true}
 - {what: straw in a common room for the night, pennies: 3}
 - {what: "a room for the night, breakfast included", pennies: 30, bed_at: [kesselhaven_inn]}
 - {what: a linen shirt, pennies: 25}

@@ -228,6 +228,7 @@ WORDS_FILE = "words.yaml"
 WAKES_FILE = "wakes.yaml"
 KNOWING_FILE = "knowing.yaml"
 ORDINARY_FILE = "ordinary.yaml"
+DRIFT_FILE = "drift.yaml"
 OLDER_NAMES: dict[str, tuple[str, str]] = {}  # id of a place or person -> (its name now, its German name)
 
 
@@ -258,6 +259,13 @@ def ordinary() -> tuple[str, ...]:
 def knowing() -> dict:
     """Who knows what by common knowledge, by living at the college and by learning (decision 371)."""
     path = SETTINGS_DIR / SETTING.name / KNOWING_FILE
+    return _read(path) or {} if path.is_file() else {}
+
+
+@cache
+def drift() -> dict:
+    """How the realms stand at the start, who comes after whom, and how people speak of it (decision 386)."""
+    path = SETTINGS_DIR / SETTING.name / DRIFT_FILE
     return _read(path) or {} if path.is_file() else {}
 
 
