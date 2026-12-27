@@ -1788,3 +1788,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        that against the map: from half the usual time to four times as long (or two days more) it stands, beyond that it is held to the nearest
        bound, and the storyteller is told.
      - Broom flying stays a skill of the character; flying in bad weather is a matter for the die (377).
+
+379. **The character sheet** (the author: skills, powers, the sheet and the inventory were too hard to see, and should be nicer).
+     - One page over the story, opened by the button Character beside the name, on the phone as well: attributes, condition,
+       charge, formulas, money and belongings, every skill with what it adds to the d20 and how far it has grown, origin.
+     - A tap on a formula or a thing puts it into the player's words; nothing is used by the tap itself.
+     - What a turn changed on the sheet shows as a dot on the button.
+     - The Status tab keeps the day: money, condition, timetable, grades, the Circle Cup. The rest moved to the sheet.
+     - It is the first page in the look the author chose (the Stage); the others follow with the package Look.

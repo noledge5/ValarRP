@@ -7,7 +7,7 @@ pushed to the work branch by itself; nothing is published before the author has 
 2. **When the die is asked for** (377): a clear yes or no before the story is told, measured on a fixed set of sentences.
 3. **Travel** (375, 376, 378): the storyteller tells the journeys, from the world page Travelling and the distances of the
    map; the code only checks the time.
-4. **The character sheet** (the author: skills, powers, belongings are too hard to see): one page with skills, charge and
+4. **The character sheet** (379; the author: skills, powers, belongings are too hard to see): one page with skills, charge and
    formulas, attributes, condition, money and belongings, one tap away from the story.
 5. **The continent** (369): coasts, climate, lands, realms, towns and roads worked out once and kept as data; every entry
    tied to the others.
