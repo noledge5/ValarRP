@@ -1796,3 +1796,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - What a turn changed on the sheet shows as a dot on the button.
      - The Status tab keeps the day: money, condition, timetable, grades, the Circle Cup. The rest moved to the sheet.
      - It is the first page in the look the author chose (the Stage); the others follow with the package Look.
+
+380. **The new look everywhere** (the author: text more readable, everything much better, on every screen). The whole app takes the
+     look chosen with 379, and replaces the parchment of 185:
+     - One strong thing: the picture of the place where the character is, with its name, the hour and the weather, beside the
+       story; it changes as they move. On the phone it is the head of the page. A place without a picture shows the place it
+       lies in, else its land. The list of characters shows each where they stand.
+     - Everything else is quiet: story on dark ink, left-aligned, about 65 characters a line, in Literata, a typeface made for
+       long reading on screens. Grenze Gotisch only for names and titles.
+     - The reader sets the text size (five steps, side panel, Status); it is kept in the browser.
+     - A turn longer than the screen opens at its beginning, not at its end.
+     - A speaker's name has the colour of their Circle; a bare "Name says:" before their words is left out, the name stands there.
+     - On the phone every page of the side panel is one tap from the head.

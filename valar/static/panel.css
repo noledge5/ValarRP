@@ -1,119 +1,94 @@
 /* Decision 296 and 299: the roll as a sheet at the bottom of the screen with twenty numbers to tap; no keyboard and no
    native modal (measured on an iPhone: the number pad has no return key, and the centred dialog hid behind it). */
-.wurf-dialog{margin:0 0 .8rem}
-.wurf-dialog .wurf{display:block;margin:0;padding:1rem 1.1rem}
-.wurf-dialog.schwebt{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0 auto;max-width:34rem;max-height:85vh;
-  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--papier,#fbf8f1);
-  border:1px solid currentColor;border-bottom:0;border-radius:.8rem .8rem 0 0;
-  box-shadow:0 0 0 100vmax rgba(20,16,10,.45),0 -.4rem 1.6rem rgba(0,0,0,.3);padding-bottom:env(safe-area-inset-bottom)}
+.wurf-dialog{margin:0 0 .9rem}
+.wurf{padding:1.2rem 1.4rem 1.3rem;background:var(--feld);border-radius:var(--ecke)}
+.wurf p{margin:.35rem 0}
+.wurf .probe-titel{margin:0 0 .5rem;color:var(--leise)}
+.wurf .probe-titel strong{display:block;font-family:var(--titel);font-weight:500;font-size:2rem;line-height:1.1;color:var(--schrift)}
+.wurf .einsatz{color:var(--leise)}
+.wurf .wurf-feld{margin:1rem 0 .6rem;font-weight:600}
+.wurf-dialog.schwebt{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0 auto;max-width:36rem;max-height:88vh;
+  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--feld);
+  border-radius:.6rem .6rem 0 0;box-shadow:0 0 0 100vmax rgba(5,8,11,.72);padding-bottom:env(safe-area-inset-bottom)}
 html.wurf-offen,html.wurf-offen body{overflow:hidden}
-.wurf-dialog .wurf-feld{display:block;margin:.8rem 0 0;font-family:var(--sans,system-ui)}
-.wuerfel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.4rem;margin:.5rem 0 0}
-.wuerfel button{min-height:2.9rem;padding:0;font-size:1.15rem;font-variant-numeric:tabular-nums;touch-action:manipulation}
-.wurf-dialog .wurf-spaeter{display:block;margin-top:.7rem;font-size:.9rem;background:none;border:0;text-decoration:underline;padding:.3rem 0;cursor:pointer;color:inherit;min-height:0}
+.wuerfel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45rem}
+.wuerfel button{min-height:3rem;padding:0;font-size:1.25rem;font-variant-numeric:tabular-nums;touch-action:manipulation;
+  background:var(--nacht);color:var(--schrift);border-color:var(--kante)}
+.wuerfel button:hover,.wuerfel button:active{background:var(--licht);border-color:var(--licht);color:var(--nacht)}
+@media (min-width:600px){.wuerfel{grid-template-columns:repeat(10,minmax(0,1fr))}}
+.wurf-dialog .wurf-spaeter{display:inline-flex;margin-top:.8rem;background:none;border:0;padding:0;font-weight:400;color:var(--licht);text-decoration:underline;text-underline-offset:.2em}
 .wurf-dialog:not(.schwebt) .wurf-spaeter{display:none}
 /* Decision 300: what is expected is a bell in the head with a count; a tap opens the list. Red when something is
    due now somewhere else. */
-.glocke{position:relative;align-self:center;font-family:var(--sans,system-ui)}
-.glocke>summary{list-style:none;display:inline-flex;align-items:center;gap:.2rem;cursor:pointer;color:var(--tinte);
-  padding:.25rem .35rem;border-radius:var(--ecke,.3rem)}
+.glocke{position:relative}
+.glocke>summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;gap:.3rem;min-width:var(--tipp);min-height:var(--tipp);color:var(--schrift)}
 .glocke>summary::-webkit-details-marker{display:none}
-.glocke .zahl{min-width:1.2rem;height:1.2rem;padding:0 .3rem;border-radius:.6rem;font-size:.75rem;line-height:1.2rem;
-  text-align:center;background:var(--tinte);color:var(--papier-hell,#fff)}
-.glocke.jetzt>summary{color:var(--rot)}
-.glocke.jetzt .zahl{background:var(--rot)}
-.glocke[open]>summary{background:color-mix(in srgb,var(--tinte) 10%,transparent)}
-.erwartet{position:absolute;z-index:20;right:0;top:calc(100% + .3rem);width:min(24rem,calc(100vw - 2rem));
-  padding:.6rem .7rem;background:var(--papier-hell,#fbf8f1);border:1px solid var(--linie,#ccc);border-radius:.5rem;
-  box-shadow:0 .5rem 1.5rem rgba(0,0,0,.25);font-size:.92rem;font-weight:400}
-.erwartet>p{margin:0 0 .4rem}
-.erwartet ul{list-style:none;margin:0;padding:0;display:grid;gap:.3rem}
-.erwartet li{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.35rem .6rem;
-  border-left:3px solid currentColor;background:rgba(127,127,127,.08);border-radius:.25rem}
-.erwartet li.jetzt{border-left-color:var(--rot,#a33)}
-.erwartet li small{opacity:.75}
+.glocke .zahl{font-weight:600;font-variant-numeric:tabular-nums}
+.glocke.jetzt>summary{color:var(--eigen)}
+.erwartet{position:absolute;z-index:20;right:0;top:calc(100% + .3rem);width:min(27rem,calc(100vw - 2rem));padding:1.1rem 1.3rem;
+  background:var(--feld);border-radius:var(--ecke);box-shadow:0 .8rem 2.5rem rgba(0,0,0,.6)}
+.erwartet>p{margin:0 0 .6rem}
+.erwartet ul{list-style:none;margin:0;padding:0;display:grid;gap:.8rem}
+.erwartet li{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.erwartet li.jetzt b{color:var(--eigen)}
 .erwartet form{margin:0}
-.erwartet button{font-size:.85rem;padding:.2rem .6rem;white-space:nowrap}
-@media (min-width:861px){.lage{position:relative}}
+.erwartet button{padding:.3rem .9rem;white-space:nowrap}
 @media (max-width:860px){
-  /* the head: name, bell, Status; the list opens under the head, across it */
-  .lage{grid-template-columns:minmax(0,1fr) auto auto}
   .lage .glocke{grid-row:1;grid-column:2;position:static}
-  .lage .glocke>summary{min-height:var(--tipp,44px);min-width:var(--tipp,44px);justify-content:center}
-  .lage .seite-auf{grid-column:3}
   .lage .erwartet{left:var(--rand);right:var(--rand);width:auto;top:100%}
-  /* the input: kind of input and Take back share one row, the field and Send the next */
-  .unten{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.5rem}
-  .unten>*{grid-column:1/-1;width:100%}
-  .unten>.eingabe{display:contents}
-  .eingabe>.art{grid-column:1;order:1;margin-bottom:.4rem}
-  .unten>.zurueck{grid-column:2;order:2;position:relative;align-self:center;margin:0 0 .4rem;width:auto}
-  .eingabe>textarea{grid-column:1;order:3}
-  .eingabe>button{grid-column:2;order:3}
-  .unten>.zurueck>summary{padding:.3rem .2rem;font-size:.85rem}
-  .unten>.zurueck[open]>form{position:absolute;right:0;bottom:calc(100% + .3rem);z-index:6;width:min(20rem,calc(100vw - 2rem));
-    padding:.7rem;background:var(--papier-hell,#fbf8f1);border:1px solid var(--linie,#ccc);border-radius:.5rem;
-    box-shadow:0 .5rem 1.5rem rgba(0,0,0,.25)}
 }
 
 /* Decision 301: the engine room */
-.werkstatt{max-width:60rem;margin:.6rem auto 2rem}
+.werkstatt{max-width:66rem;margin:0 auto}
 .werkstatt section{margin-top:1.6rem}
-.werk-sprung{display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-family:var(--sans,system-ui);font-weight:500}
+.werk-sprung{display:flex;flex-wrap:wrap;gap:0 1.5rem}.werk-sprung a{display:inline-flex;align-items:center;min-height:var(--tipp)}
+.werkstatt>p,.werkstatt section>p{max-width:65ch}
 .werk-liste{list-style:none;margin:.4rem 0;padding:0;display:grid;gap:.5rem}
-.werk-liste li{padding:.45rem .7rem;border-left:3px solid var(--linie,#ccc);background:rgba(127,127,127,.06);border-radius:.25rem}
+.werk-liste li{padding:.5rem 0}
 .werk-liste li p{margin:.15rem 0 0}
-.werk-liste a{font-family:var(--sans,system-ui);font-weight:600}
-.werk-eigen,.werk-zahl{display:inline-block;margin-left:.4rem;padding:0 .45rem;border-radius:.6rem;font:600 .72rem/1.5 var(--sans,system-ui);
-  vertical-align:middle;background:var(--rot,#a33);color:var(--papier-hell,#fff)}
-.werk-zahl{background:var(--tinte,#222)}
-.werk-text{width:100%;box-sizing:border-box;font:.85rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+.werk-liste a{font-family:var(--text);font-weight:600}
+.werk-eigen,.werk-zahl{display:inline-block;margin-left:.4rem;padding:0 .45rem;border-radius:.6rem;font:600 .875rem/1.6 var(--text);
+  vertical-align:middle;background:var(--eigen);color:var(--nacht)}
+.werk-zahl{background:var(--feld);color:var(--schrift)}
+.werk-text{width:100%;box-sizing:border-box;font:.9375rem/1.55 var(--mono);
   tab-size:2;white-space:pre-wrap;resize:vertical;min-height:8rem}
-.werk-pre{max-height:24rem;overflow:auto;white-space:pre-wrap;font:.8rem/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  padding:.6rem;background:rgba(127,127,127,.08);border-radius:.3rem}
-.werk-regel{padding:.6rem 0;border-bottom:1px solid var(--linie,#ccc)}
-.werk-regel label{font-family:var(--sans,system-ui)}
+.werk-pre{max-height:24rem;overflow:auto;white-space:pre-wrap;font:.875rem/1.5 var(--mono);
+  padding:.6rem;background:var(--tafel);border-radius:var(--ecke)}
+.werk-regel{padding:.6rem 0;border-bottom:1px solid var(--kante)}
+.werk-regel label{font-family:var(--text)}
 .werk-regel p{margin:.15rem 0}
 .werk-regel .zeile{margin:.3rem 0 0;align-items:center}
 .werk-regel input{width:10rem}
-.werk-regel textarea{flex:1 1 100%;width:100%;box-sizing:border-box;font:.85rem/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.werk-notiz-neu label{display:block;font-family:var(--sans,system-ui);font-weight:500;margin-top:.4rem}
+.werk-regel textarea{flex:1 1 100%;width:100%;box-sizing:border-box;font:.9375rem/1.5 var(--mono)}
+.werk-notiz-neu label{display:block;font-family:var(--text);font-weight:500;margin-top:.4rem}
 .werk-notiz-neu textarea,.werk-notiz-neu select{display:block;width:100%;box-sizing:border-box;margin-top:.2rem}
 .werk-notizen{list-style:none;margin:.6rem 0;padding:0;display:grid;gap:.4rem}
-.werk-notiz{padding:.45rem .7rem;border-left:3px solid var(--rot,#a33);background:rgba(127,127,127,.06);border-radius:.25rem}
-.werk-notiz.done{border-left-color:var(--linie,#ccc);opacity:.75}
+.werk-notiz{padding:.8rem 1rem;background:var(--feld);border-radius:var(--ecke)}
+.werk-notiz.done{background:none;color:var(--leise)}
 .werk-notiz p{margin:.2rem 0;white-space:pre-wrap}
 .werk-notiz .zeile{margin:.2rem 0 0}
-@media (max-width:860px){.werkstatt{margin:0;border-radius:0}.werk-regel input{width:100%}}
+@media (max-width:860px){.werk-regel input{width:100%}}
 
 /* Decision 302: pictures from ComfyUI */
-.ort-bild{display:block;width:100%;height:auto;aspect-ratio:7/4;object-fit:cover;border-radius:.3rem;margin:.2rem 0 .6rem}
+.ort-bild{display:block;width:100%;height:auto;aspect-ratio:7/4;object-fit:cover;border-radius:var(--ecke);margin:.2rem 0 .6rem}
 .werk-bilder{list-style:none;padding:0;margin:.5rem 0;display:grid;gap:.7rem;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
-.werk-bild{display:flex;gap:.6rem;align-items:flex-start;padding:.5rem;background:rgba(127,127,127,.06);border-radius:.3rem}
-.werk-bild img{width:6rem;height:6rem;object-fit:cover;border-radius:.25rem;flex:none}
+.werk-bild{display:flex;gap:.6rem;align-items:flex-start;padding:.5rem;background:var(--tafel);border-radius:var(--ecke)}
+.werk-bild img{width:6rem;height:6rem;object-fit:cover;border-radius:var(--ecke);flex:none}
 .werk-bild.orte img{width:8rem;height:auto;aspect-ratio:7/4}
 .werk-bild p{margin:.2rem 0}
 
 /* decision 304: a place's photograph under the chapter line when the character arrives */
-.kapitel-bild { display: block; width: 100%; max-width: 640px; height: auto; margin: 0 auto 1.2em; border-radius: 4px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.kapitel-bild{display:block;width:100%;height:auto;margin:0 0 1.4rem;border-radius:var(--ecke)}
 
-/* decision 306: a short speech tag inside the box, quieter than the spoken words */
-.spricht .tag { font-size: .88em; opacity: .7; }
-
-/* Decision 309: smaller portraits beside the words; a click shows any picture large. */
-.erzaehlung .bild{width:3.5rem;height:3.5rem}
-@media (max-width:600px){.erzaehlung .bild{width:3rem;height:3rem}}
+/* Decision 309: a click shows any picture large. */
 a.gross{display:block;flex:none;line-height:0;cursor:zoom-in}
-.erzaehlung .rede a.gross{align-self:flex-start}
 dialog.bild-gross{padding:0;border:0;background:transparent;max-width:94vw;max-height:94vh;overflow:visible;cursor:zoom-out}
-dialog.bild-gross::backdrop{background:rgba(0,0,0,.8)}
-dialog.bild-gross img{display:block;width:min(94vw,48rem);max-height:94vh;height:auto;object-fit:contain;border-radius:.4rem;box-shadow:0 .5rem 2rem rgba(0,0,0,.5)}
+dialog.bild-gross::backdrop,dialog.karte-gross::backdrop{background:rgba(5,8,11,.86)}
+dialog.bild-gross img{display:block;width:min(94vw,64rem);max-height:94vh;height:auto;object-fit:contain;border-radius:var(--ecke)}
 
 /* Decision 345: painted maps with the places on them; places that move */
-.karten-blatt{margin:.4rem 0;border:1px solid var(--linie);border-radius:.4rem;overflow:hidden}
-.karten-blatt>summary{cursor:pointer;padding:.5rem .7rem;font:700 1rem/1.3 var(--sans)}
-.karten-blatt[open]>summary{border-bottom:1px solid var(--linie)}
+.karten-blatt{margin:.6rem 0;overflow:hidden}
+.karten-blatt>summary{min-height:var(--tipp);padding:.5rem 0;font-weight:600}
 .karten-rahmen{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .karte.gemalt{min-width:40rem;margin:0;border:0;background:#e9dcc0}
 .karte.gemalt circle{fill:#f6ecd6;stroke:#2b2119;stroke-width:2.2px}
@@ -128,57 +103,54 @@ dialog.bild-gross img{display:block;width:min(94vw,48rem);max-height:94vh;height
 .karte.gemalt .geht:focus{outline:none;opacity:1}
 .karte.gemalt .pfad{fill:none;stroke:#f6ecd6;stroke-width:4.5px;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.75}
 .karte.gemalt .pfad.innen{stroke:#5a4632;stroke-width:2px;stroke-dasharray:5 5;opacity:1}
-a.bewegt{position:relative;max-width:640px;margin:0 auto 1.2em}
+a.bewegt{position:relative;margin:0 0 1.4rem}
 a.bewegt .kapitel-bild{margin:0}
-a.bewegt video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:4px;opacity:0;transition:opacity .6s}
+a.bewegt video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:var(--ecke);opacity:0;transition:opacity .6s}
 a.bewegt video.da{opacity:1}
-.karten-blatt>button{display:block;margin:.4rem .6rem .5rem auto}
+.karten-blatt>button{margin:.7rem 0 .4rem}
 dialog.karte-gross{padding:0;border:0;max-width:none;max-height:none;width:min(96vw,calc(94dvh*1.338));background:transparent;margin:auto}
-dialog.karte-gross::backdrop{background:rgba(0,0,0,.8)}
-dialog.karte-gross .karten-rahmen{border-radius:.4rem;max-height:94dvh;overflow:auto}
+dialog.karte-gross .karten-rahmen{border-radius:var(--ecke);max-height:94dvh;overflow:auto}
 @media (max-width:860px){dialog.karte-gross{width:100vw}
   dialog.karte-gross .karte.gemalt{width:auto;min-width:0;height:82dvh}}
 /* the faces of decision 345 are photographed from further away: closer in the small round picture */
-.gesicht{border-radius:50%;overflow:hidden;border:1px solid var(--linie)}
-.erzaehlung .gesicht .bild{border:0;transform:scale(1.35);transform-origin:50% 22%}
+.gesicht{border-radius:50%;overflow:hidden}
+.erzaehlung .gesicht .bild{transform:scale(1.35);transform-origin:50% 22%}
 .szene{margin:.5rem 0 .8rem}
-.szene form{display:flex;justify-content:flex-end}
-.szene form button{border:0;background:none;color:var(--blass);font:500 .82rem/1.4 var(--sans);padding:.4rem}
-.szene form button:hover{color:var(--rot)}
-.szene[data-wartet] p{padding:1.6rem 1rem;text-align:center;border:1px dashed var(--linie);border-radius:.4rem}
+.szene form button{border:0;background:none;font-size:.9375rem;padding:0}
+.szene form button:hover{color:var(--licht)}
+.szene[data-wartet] p{padding:1.6rem 1rem;text-align:center;border:1px dashed var(--kante);border-radius:var(--ecke)}
 /* decision 347: how a turn went, as a line of stations */
-.werk-zuege{padding:.6rem .8rem;border:1px solid var(--linie);border-radius:.3rem}
-.werk-zuege a{font-weight:700}
-.fluss{margin:1.4rem 0;padding-top:.8rem;border-top:1px solid var(--linie);font-family:var(--sans)}
+.werk-zuege a{font-weight:600}
+.fluss{margin:1.4rem 0;padding-top:.8rem;border-top:1px solid var(--kante);font-family:var(--text)}
 .fluss ol,.fluss ul{list-style:none;margin:0;padding:0}
 .station{position:relative;padding:0 0 1rem 1.7rem}
 .station::before{content:"";position:absolute;left:.4rem;top:.42rem;width:.75rem;height:.75rem;border-radius:50%;
-  background:var(--papier-hell);border:2px solid var(--blass);z-index:1}
-.station::after{content:"";position:absolute;left:calc(.4rem + 6px);top:.6rem;bottom:-.5rem;width:2px;background:var(--linie)}
+  background:var(--feld);border:2px solid var(--leise);z-index:1}
+.station::after{content:"";position:absolute;left:calc(.4rem + 6px);top:.6rem;bottom:-.5rem;width:2px;background:var(--kante)}
 .station:last-child::after{display:none}
-.station.st-du::before{background:var(--rot);border-color:var(--rot)}
-.station.st-prueft::before,.station.st-selbst::before{border-radius:2px;background:var(--tinte);border-color:var(--tinte)}
-.station.st-schlecht::before{border-color:var(--rot)}
-.fluss h3{margin:0;font:700 1rem/1.5 var(--sans)}
-.fluss h3 small{font-weight:500;color:var(--blass)}
-.fluss h4{margin:.8rem 0 .2rem;font:600 .85rem/1.4 var(--sans)}
+.station.st-du::before{background:var(--licht);border-color:var(--licht)}
+.station.st-prueft::before,.station.st-selbst::before{border-radius:2px;background:var(--schrift);border-color:var(--schrift)}
+.station.st-schlecht::before{border-color:var(--warn)}
+.fluss h3{margin:0;font:700 1rem/1.5 var(--text)}
+.fluss h3 small{font-weight:500;color:var(--leise)}
+.fluss h4{margin:.8rem 0 .2rem;font:600 .85rem/1.4 var(--text)}
 .station>p{margin:.1rem 0}
 .station details{margin:.15rem 0;font-size:.9rem}
-.station summary{cursor:pointer;color:var(--rot);padding:.2rem 0}
-.fluss-liste li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.2rem 1.2rem;padding:.4rem 0;border-top:1px solid var(--linie)}
+.station summary{cursor:pointer;color:var(--licht);padding:.2rem 0}
+.fluss-liste li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.2rem 1.2rem;padding:.4rem 0;border-top:1px solid var(--kante)}
 .fluss-liste li:first-child{border-top:0}
-.fluss-urteil span:not(.fluss-zeichen),.st-selbst li span{display:block;color:var(--blass);font-size:.9rem}
+.fluss-urteil span:not(.fluss-zeichen),.st-selbst li span{display:block;color:var(--leise);font-size:.9rem}
 .fluss-urteil .fluss-zeichen{display:inline-block;width:1.2em;font-weight:700}
-.f-taken .fluss-zeichen{color:var(--gruen)}.f-refused .fluss-zeichen{color:var(--rot)}
-.f-nothing .fluss-urteil b{font-weight:500;color:var(--blass)}
+.f-taken .fluss-zeichen{color:var(--gut)}.f-refused .fluss-zeichen{color:var(--warn)}
+.f-nothing .fluss-urteil b{font-weight:500;color:var(--leise)}
 .st-selbst li,.st-schlecht ul li{padding:.25rem 0}
 .fluss-balken{border-collapse:collapse;width:100%;max-width:34rem;margin:.3rem 0}
 .fluss-balken th{font-weight:500;text-align:left;padding:.15rem .6rem .15rem 0;width:42%}
 .fluss-balken td{padding:.15rem 0}
 .fluss-balken td:last-child{width:3.4rem;text-align:right;font-variant-numeric:tabular-nums}
 .fluss-balken svg{display:block;width:100%;height:.6rem}
-.fluss-balken rect{fill:var(--blass)}
-.fluss-zahlen{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin:1rem 0;font-family:var(--sans)}
-.fluss-zahlen p{margin:0;color:var(--blass)}
-.fluss-zahlen b{display:block;font-size:1.5rem;line-height:1.2;color:var(--tinte)}
+.fluss-balken rect{fill:var(--leise)}
+.fluss-zahlen{display:flex;flex-wrap:wrap;gap:.6rem 2rem;margin:1rem 0;font-family:var(--text)}
+.fluss-zahlen p{margin:0;color:var(--leise)}
+.fluss-zahlen b{display:block;font-size:1.5rem;line-height:1.2;color:var(--schrift)}
 @media (max-width:860px){.fluss-liste li{grid-template-columns:1fr}.fluss-zahlen{display:grid;grid-template-columns:1fr 1fr}}

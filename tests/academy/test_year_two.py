@@ -69,4 +69,4 @@ def test_the_people_tab_shows_the_dead_apart(conn):
                  (CAMPAIGN, PLAYER))
     s = cli.Session(conn, io.StringIO(), player_id=PLAYER, campaign_id=CAMPAIGN, content=CONTENT)
     page = webview.render_people(s, queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER))
-    assert "Dead or vanished" in page and "dead · " in page
+    assert "Dead or vanished" in page and "dead, " in page

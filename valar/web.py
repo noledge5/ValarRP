@@ -46,7 +46,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, queries, rewind, rules, scene, sheet, speech, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, sheet, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -95,6 +95,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 STATIC = {
     "/stil.css": ("stil.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/lesen.js": ("lesen.js", "text/javascript; charset=utf-8"),  # decision 380
     "/panel.css": ("panel.css", "text/css; charset=utf-8"),  # decision 296
     "/bogen.css": ("bogen.css", "text/css; charset=utf-8"),  # decision 379
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
@@ -487,8 +488,10 @@ class App:
                     cards.append(f'<li><div class="figur-karte"><span class="figur-name">{e(name)}</span>'
                                  f'<span>{u("This game cannot be read.")}</span></div>{tools}</li>')
                     continue
+                where = webview.scene_picture(places.grown(conn, self._campaign(conn, player_id), self.content), status.location_id)
+                picture = f'<img src="{e(where)}" alt="">' if where else ""  # decision 380: they stand where they stand
                 cards.append(
-                    f'<li><a class="figur-karte" href="{e(play_url(player_id))}"><span class="figur-name">{e(name)}</span>'
+                    f'<li><a class="figur-karte" href="{e(play_url(player_id))}">{picture}<span class="figur-name">{e(name)}</span>'
                     "<span>" + e(u("{place}, day {day}, {time}", place=status.location_name, day=status.clock.day, time=status.clock.time))
                     + (f'</span><span class="offen">{e(u("Roll pending"))}' if status.open_roll else "") + "</span></a>"
                     + f"{tools}</li>"
@@ -907,7 +910,7 @@ class App:
             parts, title = self.play_parts(conn, player_id, **kwargs)
         if as_json:
             return Response("200 OK", json.dumps({"titel": title, "teile": parts}, ensure_ascii=False), JSON_TYPE)
-        body = f"""<div class="buehne"><main class="chat">
+        body = f"""<div class="buehne"><div class="kulisse" data-teil="ort">{parts["ort"]}</div><main class="chat">
 <header class="lage" id="lage" data-teil="lage">{parts["lage"]}</header>
 <div class="verlauf" id="verlauf"><div class="verlauf-innen" data-teil="verlauf">{parts["verlauf"]}</div></div>
 <div class="unten" id="unten" data-teil="unten">{parts["unten"]}</div>
@@ -997,8 +1000,10 @@ class App:
 <textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="{u("Input")}" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
 <button>{u("Send")}</button>
 </form>{take_back}"""
+        picture = webview.scene_picture(session.content, status.location_id)
         parts = {
-            "lage": webview.render_situation(status, url, bell),
+            "lage": webview.render_situation(status, url, bell, picture),
+            "ort": webview.render_place(status, picture),
             "verlauf": story,
             "unten": unten,
             "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
@@ -1817,12 +1822,12 @@ def _with_ok(url: str, ok: str) -> str:
 def page(title: str, body: str, kind: str = "seite-blatt") -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light"><meta name="theme-color" content="#1d1712">
+<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0f161c">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/symbol-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><script src="/app.js" defer></script></head>
+<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><script src="/lesen.js"></script><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
 {body}</body></html>"""
 

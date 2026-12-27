@@ -114,7 +114,7 @@ function initPlay() {
   function markTabs() {
     for (const link of $$("[data-reiter]", side)) link.classList.toggle("hat-neues", fresh.has(link.dataset.reiter));
     for (const link of $$("[data-bogen-auf]")) link.classList.toggle("hat-neues", fresh.has("bogen"));
-    $("[data-seite-auf]", parts.lage)?.classList.toggle("hat-neues", [...fresh].some((name) => name !== "bogen"));
+    for (const link of $$("[data-seite-auf]", parts.lage)) link.classList.toggle("hat-neues", fresh.has(link.dataset.seiteAuf));
   }
 
   function showTab(name) {
@@ -207,6 +207,16 @@ function initPlay() {
     if (last) last.scrollIntoView({ block: "end", behavior });
   }
 
+  // Decision 380: a turn longer than the screen is shown from its beginning, where reading starts, not from its end.
+  function toNewest() {
+    const last = $$(".wechsel", parts.verlauf).pop();
+    const head = narrow.matches ? parts.lage.offsetHeight : 0;
+    const room = narrow.matches ? window.innerHeight - head - parts.unten.offsetHeight : $("#verlauf").clientHeight;
+    if (!last || last.offsetHeight < room - 16) return toBottom();
+    last.style.scrollMarginTop = `${head + 12}px`;
+    last.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
+  }
+
   function setBusy(on) {
     busy = on;
     parts.unten.classList.toggle("wartend", on);
@@ -263,7 +273,7 @@ function initPlay() {
       element.textContent = p.trim();
       return element;
     }));
-    toBottom();
+    toNewest();
   }
 
   async function readTurn(response, article) {
@@ -365,7 +375,7 @@ function initPlay() {
     setMode(mode);
     showTab(tab);
     revealNewest();
-    toBottom();
+    toNewest();
     openRoll();
     if ($("[data-wurf]", parts.unten)) {
       // the sheet floats over the story; nothing to focus
@@ -636,8 +646,11 @@ function initPlay() {
       parts.bogen.close();
       return;
     }
-    if (target.closest("[data-seite-auf]")) {
+    const way = target.closest("[data-seite-auf]");
+    if (way) {
       event.preventDefault();
+      showTab(way.dataset.seiteAuf);
+      side.scrollTop = 0;
       openSide(true);
       return;
     }

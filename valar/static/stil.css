@@ -1,382 +1,360 @@
-/* Hallmark · redesign: restyle · shape: app screen · scope: app · genre: editorial · theme: brand (Pergament, decision 185) · signature: the red Fraktur initial on the story */
-/* Critique: the parchment carries the game; the chrome was shouting in tracked capitals and the phone controls were under a thumb. Quiet labels, 44px targets, the roll card and the drawer fitted to a phone. */
-/* ValarRP, direction “Pergament” (decision 185): parchment on dark wood, ink, red marks as in
-      manuscripts, Fraktur only for headings. Fonts from the repo (SIL Open Font License, valar/static/schrift). */
+/* ValarRP, the Stage (decisions 185, 379, 380): the place one is in, as a picture, and beside it the story on night ink. One bold
+   thing, the place with its name; everything else is quiet and made to be read for hours. Literata is a typeface drawn for
+   long reading on screens; Grenze Gotisch speaks only names and titles. Fonts from the repo (SIL Open Font License).
+   Everything is in rem: the reader's text size (lesen.js) scales the whole page. */
 
-@font-face{font-family:"Alegreya";src:url(/schrift/alegreya-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Alegreya";src:url(/schrift/alegreya-latin-400-italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:swap}
-@font-face{font-family:"Alegreya";src:url(/schrift/alegreya-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
-@font-face{font-family:"Alegreya Sans";src:url(/schrift/alegreya-sans-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:swap}
-@font-face{font-family:"Alegreya Sans";src:url(/schrift/alegreya-sans-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
-@font-face{font-family:"UnifrakturMaguntia";src:url(/schrift/unifrakturmaguntia-latin-400-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Literata";src:url(/schrift/literata-latin-wght-normal.woff2) format("woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:"Literata";src:url(/schrift/literata-latin-wght-italic.woff2) format("woff2");font-weight:200 900;font-style:italic;font-display:swap}
+@font-face{font-family:"Grenze Gotisch";src:url(/schrift/grenze-gotisch-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:swap}
 
 :root{
-  --holz:#1d1712;--holz-hell:#cdbb98;
-  --papier:#e8dcc2;--papier-dunkel:#ddcfb1;--papier-hell:#f4ecd9;
-  --tinte:#2a2018;--blass:#65543f;--linie:#c2b08e;
-  --rot:#8e2318;--rot-dunkel:#6d1b12;--gruen:#3d5a2a;
-  --serif:"Alegreya",Georgia,"Times New Roman",serif;--sans:"Alegreya Sans",system-ui,sans-serif;--fraktur:"UnifrakturMaguntia",var(--serif);
-  --holz-2:#201912;--holz-3:#1a1410;--papier-glanz:#efe5cd;--papier-kante:#b9a581;--schwarz:#000;
-  --mono:ui-monospace,Menlo,Consolas,monospace;
-  --rand:24px;--spalte:44rem;--ecke:4px;--tipp:2.75rem;
+  --nacht:#0f161c;--tafel:#141d24;--feld:#1c2830;--kante:#364751;
+  --schrift:#eceae2;--leise:#a9b5b8;
+  --licht:#a9def2;--eigen:#f2cb86;--warn:#ffab94;--gut:#a5d3a0;
+  --text:"Literata",Georgia,"Times New Roman",serif;--titel:"Grenze Gotisch","Literata",Georgia,serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --rand:2.5rem;--spalte:40rem;--ecke:3px;--tipp:2.75rem;
 }
+html{font-size:100%;overflow-wrap:anywhere;-webkit-text-size-adjust:100%;color-scheme:dark;background:var(--nacht);scrollbar-color:var(--kante) transparent}
+html[data-schrift="1"]{font-size:90%}html[data-schrift="3"]{font-size:112.5%}html[data-schrift="4"]{font-size:125%}html[data-schrift="5"]{font-size:140%}
 *{box-sizing:border-box}
-html{overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
 html,body{overflow-x:clip}
-body{margin:0;min-height:100vh;color:var(--tinte);font:19px/1.6 var(--serif);
-  background:repeating-linear-gradient(90deg,var(--holz) 0 3px,var(--holz-2) 3px 7px,var(--holz-3) 7px 9px),var(--holz)}
-a{color:var(--rot)}
-h1,h2,h3{text-wrap:balance;font-family:var(--fraktur);font-weight:400;color:var(--rot);line-height:1.2;margin:.2rem 0 .5rem}
-h1{font-size:1.9rem}h2{font-size:1.6rem}h3{font-size:1.25rem;margin-top:1.2rem}
-.klein,small{color:var(--blass)}.klein{font-size:.9rem}p.klein{max-width:60ch}
+body{margin:0;min-height:100vh;color:var(--schrift);background:var(--nacht);font:400 1.0625rem/1.6 var(--text)}
+a{color:var(--licht);text-underline-offset:.2em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+h1,h2,h3{font-family:var(--titel);font-weight:500;line-height:1.1;text-wrap:balance;margin:0 0 .6rem;color:var(--schrift)}
+h1{font-size:clamp(2.4rem,1.8rem + 2.4vw,3.4rem)}h2{font-size:2rem}h3{font-size:1.5rem;margin-top:1.8rem}
+b,strong{font-weight:650}
+small,.klein{font-size:.9375rem;line-height:1.5}.klein,small{color:var(--leise)}p.klein{max-width:62ch}
 [hidden]{display:none!important}
-:focus-visible{outline:2px solid var(--tinte);outline-offset:2px}
-.kopf a:focus-visible{outline-color:var(--papier-hell)}
+:focus-visible{outline:2px solid var(--licht);outline-offset:3px}
 html:not(.js) .nur-js{display:none!important}
+summary{cursor:pointer}
 
-/* paper */
-.blatt,.chat,.seite{background:radial-gradient(ellipse at 30% 0%,var(--papier-glanz),var(--papier) 50%,var(--papier-dunkel)) var(--papier);
-  box-shadow:0 2px 0 var(--papier-kante) inset,0 10px 30px color-mix(in srgb,var(--schwarz) 60%,transparent);border-radius:2px}
-.blatt{padding:1.4rem var(--rand) 2rem}
-.schmal{max-width:46rem;margin:.6rem auto 2rem}
+/* pages that are not the game: one column on the ink */
+.blatt{padding:1.5rem var(--rand) 3rem}
+.schmal{max-width:52rem;margin:0 auto}
 
 /* head */
-.kopf{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding:.5rem 16px;font-family:var(--sans);font-size:.95rem}
-.kopf a{color:var(--holz-hell);text-decoration:none;white-space:nowrap}.kopf a:hover{color:var(--papier-hell)}
-.kopf .marke{font-family:var(--fraktur);font-size:1.7rem;color:var(--papier);margin-right:auto;line-height:1}
+.kopf{display:flex;flex-wrap:wrap;align-items:center;gap:0 .4rem;max-width:84rem;margin:0 auto;padding:.5rem var(--rand)}
+.kopf a{display:inline-flex;align-items:center;min-height:var(--tipp);padding:0 .7rem;color:var(--schrift);text-decoration:none;white-space:nowrap}
+.kopf a:hover{color:var(--licht)}
+.kopf .marke{font-family:var(--titel);font-size:1.75rem;margin-right:auto;padding-left:0;line-height:1}
 
 /* parts of forms */
-input,textarea{font:inherit;color:var(--tinte);background:var(--papier-hell);border:1px solid var(--linie);
-  border-bottom:2px solid var(--tinte);border-radius:0;padding:.5rem .7rem;max-width:100%}
+input,textarea,select{font:inherit;color:var(--schrift);background:var(--feld);border:1px solid var(--kante);border-radius:var(--ecke);
+  padding:.55rem .8rem;max-width:100%;min-height:var(--tipp)}
+input[type=checkbox],input[type=radio]{min-height:0;accent-color:var(--licht);width:1.15rem;height:1.15rem;vertical-align:-.15rem}
+input:hover,textarea:hover,select:hover{border-color:var(--leise)}
+::placeholder{color:var(--leise);opacity:1}
 textarea{width:100%;display:block;resize:vertical}
-select{font:inherit;color:var(--tinte);background:var(--papier-hell);border:1px solid var(--linie);border-bottom:2px solid var(--tinte);
-  border-radius:var(--ecke);padding:.5rem .6rem;min-height:var(--tipp);max-width:100%}
-button,.knopf{display:inline-block;font:700 1rem var(--sans);text-decoration:none;
-  color:var(--papier-hell);background:var(--rot);border:1px solid var(--rot);border-radius:var(--ecke);padding:.6rem 1.2rem;cursor:pointer;
-  transition:background-color .15s ease-out,color .15s ease-out}
+button,.knopf{display:inline-flex;align-items:center;justify-content:center;min-height:var(--tipp);font:600 1rem/1.2 var(--text);text-decoration:none;text-align:center;
+  color:var(--nacht);background:var(--schrift);border:1px solid var(--schrift);border-radius:var(--ecke);padding:.4rem 1.25rem;cursor:pointer}
+button:hover,.knopf:hover{background:#fff;border-color:#fff}
 button:active,.knopf:active{transform:translateY(1px)}
-button:hover,.knopf:hover{background:var(--rot-dunkel)}
-button:disabled{background:var(--papier-dunkel);border-color:var(--linie);color:var(--blass);cursor:not-allowed}
-button.leise{background:transparent;color:var(--rot);border-color:var(--linie)}
-button.leise:hover{background:color-mix(in srgb,var(--rot) 7%,transparent)}
-button.klein{padding:.2rem .6rem;font-size:.75rem}
-.feld{display:block;margin:.8rem 0;font-family:var(--sans);font-weight:500}
-.feld input,.feld textarea{display:block;width:100%;margin-top:.3rem;font-family:var(--serif);font-weight:400}
-.hinweis{border:1px solid var(--rot);border-radius:var(--ecke);background:color-mix(in srgb,var(--rot) 6%,transparent);padding:.4rem .8rem;margin:0 0 .6rem;font-family:var(--sans)}
-.fehler{color:var(--papier-hell);background:var(--rot);padding:.5rem .8rem;font-family:var(--sans);font-weight:700}
-.zeile{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;margin:.6rem 0}
+button:disabled{background:var(--feld);border-color:var(--kante);color:var(--leise);cursor:default}
+button.leise{background:none;color:var(--licht);border-color:var(--kante)}
+button.leise:hover{border-color:var(--licht);background:var(--feld)}
+button.klein{padding:.2rem .8rem;font-size:.9375rem}
+button.gefahr{background:none;color:var(--warn);border-color:var(--warn)}
+button.gefahr:hover{background:var(--warn);color:var(--nacht)}
+.feld{display:block;margin:1.2rem 0;font-weight:600}
+.feld input,.feld textarea{display:block;width:100%;margin-top:.4rem;font-weight:400}
+.hinweis{background:var(--feld);border-radius:var(--ecke);padding:.7rem 1rem;margin:0 0 .9rem}
+.fehler{background:var(--warn);color:var(--nacht);border-radius:var(--ecke);padding:.7rem 1rem;font-weight:600}
+.zeile{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin:.8rem 0}
 .zeile input[type=password]{flex:1 1 12rem}
-.zeile label{font-family:var(--sans);font-weight:500}.zeile label input{display:block;width:8rem;margin-top:.2rem}
+.zeile label{font-weight:600}.zeile label input{display:block;width:8rem;margin-top:.3rem}
 
-/* characters and settings */
-.figuren{list-style:none;padding:0;margin:1rem 0 1.5rem;display:grid;gap:.6rem}
-.figur-karte{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.2rem 1rem;padding:.8rem 1rem;
-  border:1px solid var(--linie);background:color-mix(in srgb,var(--papier-hell) 22%,transparent);text-decoration:none;color:var(--blass);font-family:var(--sans)}
-.figur-karte:hover{border-color:var(--rot);background:color-mix(in srgb,var(--rot) 5%,transparent)}
-.figur-name{font-family:var(--fraktur);font-size:1.5rem;color:var(--tinte)}
-.figur-karte .offen{color:var(--rot);font-weight:700}
-.haltung{margin:1rem 0 .3rem;font:700 .8rem var(--sans);color:var(--blass)}
-.spur{margin:.2rem 0 .6rem}.spur summary{font-family:var(--sans);cursor:pointer}
-.familien{border:0;padding:0;margin:.6rem 0;display:grid;gap:.4rem}
-.familien legend{font-weight:700;margin-bottom:.3rem}
-.familie{display:flex;gap:.5rem;align-items:flex-start;font-family:var(--sans)}
-.familie span{line-height:1.35}
-.figuren li{display:grid;gap:.25rem}
-.figur-mehr summary{font-family:var(--sans);font-size:.85rem;color:var(--tinte-hell,inherit);cursor:pointer;min-height:var(--tipp);display:inline-flex;align-items:center}
-.figur-werkzeug{display:grid;gap:.6rem;padding:.4rem 0 .6rem;font-family:var(--sans)}
-.figur-werkzeug .loeschen{display:grid;gap:.4rem}
-.figur-werkzeug .knoepfe{display:flex;flex-wrap:wrap;gap:.5rem}
-button.gefahr{background:var(--rot);color:var(--papier);border-color:var(--rot)}
-.vorlagen{margin:.2rem 0 1rem;font-family:var(--sans)}
-.vorlagen ul{list-style:none;padding:0;margin:.4rem 0;display:grid;gap:.3rem}
-.vorlagen li{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem}
-.anbieter{border-top:1px solid var(--linie);padding:.7rem 0}.anbieter h3{margin:0;font:700 1.1rem var(--sans);color:var(--tinte)}.anbieter p{margin:.2rem 0}
-.schluessel-missing{color:var(--rot);font-weight:700}
+/* the characters: each stands where they stand now */
+.figuren{list-style:none;padding:0;margin:1.5rem 0 2rem;display:grid;gap:1.4rem}
+.figur-karte{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;gap:.15rem;min-height:15rem;padding:1.4rem 1.6rem;
+  color:var(--schrift);text-decoration:none;background:var(--tafel);border-radius:var(--ecke);overflow:hidden}
+.figur-karte img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;transition:transform .5s ease-out}
+.figur-karte::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(9,14,18,.92),rgba(9,14,18,.55) 45%,rgba(9,14,18,0) 80%)}
+.figur-karte:not(:has(img)){min-height:0}.figur-karte:not(:has(img))::before{display:none}
+a.figur-karte:hover img{transform:scale(1.03)}
+.figur-name{font-family:var(--titel);font-size:clamp(2rem,1.5rem + 2vw,2.9rem);line-height:1.05}
+.figur-karte .offen{color:var(--licht);font-weight:600}
+.figuren li{display:grid}
+.figur-mehr summary{color:var(--leise);min-height:var(--tipp);display:inline-flex;align-items:center}
+.figur-mehr summary:hover{color:var(--licht)}
+.figur-werkzeug{display:grid;gap:.9rem;padding:.4rem 0 1rem}
+.figur-werkzeug .loeschen{display:grid;gap:.7rem}
+.figur-werkzeug .knoepfe{display:flex;flex-wrap:wrap;gap:.6rem}
+.vorlagen{margin:.4rem 0 1.4rem}
+.vorlagen ul{list-style:none;padding:0;margin:.5rem 0;display:grid;gap:.5rem}
+.vorlagen li{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem}
+.familien{border:0;padding:0;margin:1rem 0;display:grid;gap:.7rem}
+.familien legend{font-weight:600;margin-bottom:.6rem}
+.familie{display:flex;gap:.8rem;align-items:flex-start;padding:.3rem 0}
+.familie input{flex:none;margin-top:.25rem}
+.haltung{margin:1.6rem 0 .4rem}
+.spur{margin:.3rem 0 .9rem}
 
-/* playing: chat on the left, side bar on the right */
-/* The play area fills exactly the visible screen; its one row must never grow taller than it (Safari). Without
-   dvh (older Safari counts the bar at the bottom too) the page flows normally instead. */
-@supports (height:100dvh){body.seite-spiel{height:100dvh;display:flex;flex-direction:column;overflow:hidden}}
-.buehne{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 21rem;grid-template-rows:minmax(0,1fr);gap:16px;padding:0 16px 16px;
-  max-width:88rem;width:100%;margin:0 auto}
-.chat{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.lage{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem;margin:0 var(--rand);padding:.8rem 0 .5rem;border-bottom:2px solid var(--tinte)}
-.lage h1{font-size:1.6rem;margin:0;color:var(--tinte);margin-right:auto}
-.chips{display:flex;flex-wrap:wrap;gap:.1rem .5rem;margin:0;font:500 .92rem var(--sans)}
-.chips span+span{padding-left:.5rem;border-left:1px solid var(--linie)}
-.chips .warn{color:var(--rot);font-weight:700}
-.seite-auf{display:none;font:700 .95rem var(--sans)}
-.seite-auf.hat-neues::after{content:" •"}
+/* settings */
+.anbieter{border-top:1px solid var(--kante);padding:1.2rem 0}.anbieter h3{margin:0;font:600 1.15rem/1.4 var(--text)}.anbieter p{margin:.3rem 0}
+.schluessel-missing{color:var(--warn);font-weight:600}
+.pruefung{margin:.4rem 0 1rem}
+.pruefung.gut{color:var(--gut)}.pruefung.schlecht{color:var(--warn)}
+.kette{display:grid;gap:.8rem;max-width:100%}.kette label{display:grid;gap:.3rem}.kette select{max-width:100%}
+
+/* --- the game: the story on the left, the place and what belongs to it on the right --- */
+/* The play area fills exactly the visible screen; its rows must never grow taller than it (Safari). Without dvh (older
+   Safari counts the bar at the bottom too) the page flows normally instead. */
+@supports (height:100dvh){body.seite-spiel{height:100dvh;overflow:hidden}.buehne{height:100dvh}}
+.buehne{display:grid;grid-template-columns:minmax(0,1fr) clamp(23rem,37vw,42rem);grid-template-rows:clamp(13rem,44vh,34rem) minmax(0,1fr)}
+.seite-spiel .kopf{position:absolute;z-index:3;top:0;right:0;margin:0;padding:.4rem 1rem}
+.seite-spiel .kopf .marke{display:none}
+.seite-spiel .kopf a{text-shadow:0 1px 6px #0a0f13,0 0 2px #0a0f13}
+.kulisse{grid-column:2;grid-row:1;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:1rem 2rem 1.1rem}
+.kulisse img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.kulisse::after{content:"";position:absolute;inset:0;background:
+  linear-gradient(0deg,var(--nacht) 0,rgba(15,22,28,.72) 24%,rgba(15,22,28,0) 58%),linear-gradient(90deg,var(--nacht) 0,rgba(15,22,28,0) 26%),linear-gradient(180deg,rgba(9,14,18,.6),rgba(9,14,18,0) 26%)}
+.kulisse p{position:relative;z-index:1;margin:0;text-shadow:0 1px 10px #0a0f13}
+.kulisse .ort{font-family:var(--titel);font-size:clamp(2.6rem,1.4rem + 3vw,4.4rem);line-height:.98;text-wrap:balance;margin-bottom:.45rem}
+.chat{grid-column:1;grid-row:1/-1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+
+.lage{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1rem;padding:1.1rem var(--rand) .7rem;max-width:calc(var(--spalte) + 2*var(--rand));width:100%;margin:0 auto}
+.lage h1{font-size:2.1rem;margin:0 auto 0 0}
+.lage-bild,.lage .hier{display:none}
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:.1rem 1.3rem;margin:0;color:var(--leise);font-size:.9375rem}
+.chips .warn{color:var(--warn);font-weight:600}
+.chips svg{width:.6rem;height:1rem;margin-right:.35rem;vertical-align:-.15rem;fill:var(--licht)}
+.wege{display:flex;gap:.2rem 1.2rem}
+.wege a{position:relative;display:inline-flex;align-items:center;min-height:var(--tipp);color:var(--licht);text-decoration:none;white-space:nowrap}
+.wege a:hover{text-decoration:underline}
+.wege .hat-neues::after,.reiter .hat-neues::after{content:"";width:.45rem;height:.45rem;margin-left:.35rem;border-radius:50%;background:var(--eigen)}
+.wege .seite-auf{display:none}
+
 /* Columns reversed: the history begins at the bottom, without the script too. */
-.verlauf{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column-reverse;overscroll-behavior:contain}
-.verlauf-innen{max-width:var(--spalte);width:100%;margin:0 auto;padding:1.4rem var(--rand) .6rem}
-.wechsel{margin:0 0 2rem}
-.du{font:500 .97rem/1.45 var(--sans);color:var(--rot-dunkel);text-align:right;margin:0 0 .6rem 15%;white-space:pre-wrap}
-.du::before{content:"— "}
-.erzaehlung p{margin:0 0 .75rem;text-align:justify;hyphens:auto}
-.erzaehlung .rede{display:flex;gap:1rem;align-items:flex-start;margin:.3rem 0 1rem;padding:.55rem .8rem .6rem .6rem;border-left:3px solid var(--rot);border-radius:0 var(--ecke) var(--ecke) 0;background:color-mix(in srgb,var(--rot) 4%,transparent)}
-.erzaehlung .rede .worte{flex:1;min-width:0}
-.erzaehlung .rede .wer{display:block;font:600 .82rem/1.3 var(--sans);color:var(--rot-dunkel);margin:.1rem 0 .2rem}
-.erzaehlung .rede p{margin:0;text-align:left}
-.seite-fuss{display:flex;gap:1.5rem;margin:1.5rem 0 0;padding-top:.6rem;border-top:1px solid var(--linie);font-family:var(--sans)}
-.seite-fuss a{min-height:var(--tipp);display:inline-flex;align-items:center}
-.erzaehlung .bild{flex:none;width:6rem;height:6rem;object-fit:cover;border-radius:50%;border:1px solid var(--linie)}
-.erzaehlung .bild.leer{display:block;background:var(--papier-hell);border-style:dashed}
-.erzaehlung > p:first-child::first-letter{font-family:var(--fraktur);font-size:3.1em;float:left;line-height:.8;margin:.06em .08em 0 0;color:var(--rot)}
-.folgen{list-style:none;margin:.8rem 0 0;padding:.45rem .8rem;display:flex;flex-wrap:wrap;gap:.2rem 1rem;
-  border:1px solid var(--linie);border-radius:var(--ecke);background:color-mix(in srgb,var(--rot) 5%,transparent);font:500 .86rem/1.45 var(--sans)}
-.folgen b{color:var(--rot);font-size:.86rem;margin-right:.25rem}
-.folgen .schlecht{color:var(--rot);font-weight:700}
-.ausgabe{white-space:pre-wrap;font:500 .9rem/1.5 var(--sans);border:1px solid var(--linie);border-radius:var(--ecke);
-  background:color-mix(in srgb,var(--papier-hell) 20%,transparent);padding:.6rem .8rem}
-.leer{text-align:center;font-style:italic;color:var(--blass);margin:3rem 0}
-.wartet .denkt{font:italic 500 .95rem var(--sans);color:var(--blass)}
+.verlauf{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column-reverse;overscroll-behavior:contain;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 1.5rem);mask-image:linear-gradient(180deg,transparent 0,#000 1.5rem)}
+.verlauf-innen{max-width:calc(var(--spalte) + 2*var(--rand));width:100%;margin:0 auto;padding:1.2rem var(--rand) 1rem}
+.wechsel{margin:0 0 2.6rem}
+.erzaehlung,.du{font-size:1.1875rem;line-height:1.65}
+.erzaehlung p{margin:0 0 1.1rem}
+.du{color:var(--eigen);margin:0 0 1.1rem;white-space:pre-wrap}
+.du.rede{font-style:italic}
+.du.notiz{color:var(--leise);font-size:1rem}.du.notiz small{display:block}
+.erzaehlung .rede{display:grid;grid-template-columns:3.25rem minmax(0,1fr);gap:0 1rem;align-items:start;margin:0 0 1.2rem}
+.erzaehlung .rede .wer{display:block;font-family:var(--titel);font-weight:500;font-size:1.5rem;line-height:1.1;color:var(--licht);margin:0 0 .15rem}
+.worte[data-circle=wardstone] .wer{color:#a9c7ea}.worte[data-circle=emberhold] .wer{color:#f0ad72}.worte[data-circle=ironwind] .wer{color:#dfe3e4}
+.worte[data-circle=farsight] .wer{color:#c9b3ee}.worte[data-circle=wellspring] .wer{color:#a5d3a0}
+.erzaehlung .rede p{margin:0}
+.erzaehlung .bild{display:block;width:3.25rem;height:3.25rem;object-fit:cover;border-radius:50%}
+.erzaehlung .bild.leer{background:var(--feld)}
+.spricht .tag{color:var(--leise)}
+.folgen{list-style:none;margin:.2rem 0 0;padding:0;display:grid;gap:.25rem;color:var(--leise);font-size:1rem;line-height:1.5}
+.folgen b{color:var(--licht);font-weight:600;margin-right:.3rem}
+.folgen .schlecht,.folgen .schlecht b{color:var(--warn)}
+.ausgabe{white-space:pre-wrap;margin:0;font-size:1rem;color:var(--leise);font-family:var(--text)}
+.leer{color:var(--leise);margin:3rem 0;font-size:1.1875rem}
+.wartet .denkt{color:var(--leise)}
 .denkt::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:punkte 1.4s steps(4,end) infinite}
 @keyframes punkte{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
-.neu .erzaehlung{animation:auftauchen .5s ease-out}
-@keyframes auftauchen{from{opacity:0;transform:translateY(.3rem)}to{opacity:1;transform:none}}
-.unten{padding:.6rem var(--rand) 1rem;border-top:1px solid var(--linie);background:linear-gradient(transparent,var(--papier-dunkel) 40%)}
-.unten>*{max-width:calc(var(--spalte) - 2*var(--rand));margin-left:auto;margin-right:auto}
-.wurf{display:grid;grid-template-columns:1fr auto;gap:.4rem 1rem;align-items:center;padding:.7rem 1rem;margin-bottom:.8rem;
-  background:var(--papier-hell);border:2px solid var(--rot);outline:1px solid var(--rot);outline-offset:3px}
-.wurf p{margin:0}.probe-titel{font-family:var(--sans);font-weight:500}.probe-titel strong{color:var(--rot)}
-.grund{color:var(--blass)}
-.einsatz{font-family:var(--sans);font-weight:500}
-.wurf-feld{display:flex;gap:.5rem;align-items:center}
-.wurf-feld label{font-family:var(--sans);font-weight:500;white-space:nowrap}
-.wurf-feld input{width:4.6rem;text-align:center;font-size:1.2rem;margin-left:.3rem}
-.wuerfel{grid-column:1/-1;display:grid;grid-template-columns:repeat(10,1fr);gap:.3rem;border:0;padding:0;margin:0}
-.wuerfel legend{font-family:var(--sans);font-weight:500;padding:0 0 .3rem}
-.wuerfel button{font-family:var(--sans);font-size:1.05rem;padding:.45rem 0;min-width:0}
-.nachholen{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;margin-bottom:.8rem;font-family:var(--sans)}
-.nachholen p{margin:0;flex:1}
-.eingabe{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem .5rem;align-items:end;margin:0 auto}
-.eingabe textarea{resize:none;min-height:2.9rem;max-height:40vh;line-height:1.45}
-.art{grid-column:1/-1;display:flex;gap:0}
-.art label{position:relative;cursor:pointer}
-.art input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
-.art span{display:block;white-space:nowrap;padding:.2rem .7rem;font:500 .85rem var(--sans);border:1px solid var(--tinte);color:var(--tinte);background:var(--papier-hell)}
-.art label+label span{border-left:0}
-.art input:checked+span{background:var(--tinte);color:var(--papier-hell)}
-.art input:focus-visible+span{outline:2px solid var(--rot);outline-offset:2px}
+.kapitel{font-size:clamp(2.2rem,1.7rem + 1.6vw,3rem);margin:3.4rem 0 1rem}
+.aelter{margin:0 0 1.5rem}.aelter a{display:inline-flex;align-items:center;min-height:var(--tipp)}
+.bisher{color:var(--leise);margin:0 0 2.4rem}.bisher p{margin:.4rem 0 0}
+.tagebuch{margin:0 0 1.1rem}
+
+/* quiet tools under a turn */
+.werkzeug{display:flex;flex-wrap:wrap;gap:0 1.4rem;margin-top:.3rem}
+.werkzeug .melden[open]{flex-basis:100%}
+.melden{font-size:.9375rem;line-height:1.5}
+.melden summary,.szene form button{list-style:none;display:inline-flex;align-items:center;min-height:var(--tipp);color:var(--leise);font-weight:400}
+.melden summary::-webkit-details-marker{display:none}
+.melden summary:hover,.melden[open] summary{color:var(--licht)}
+.melden summary.gemeldet{color:var(--gut)}
+.melden form{padding:.9rem 1rem 1rem;background:var(--feld);border-radius:var(--ecke)}
+.aendern textarea{font-size:1.0625rem;line-height:1.6;background:var(--nacht)}
+.melde-art{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}
+.melde-art legend{padding:0;margin-bottom:.5rem;color:var(--leise)}
+.melde-art label{position:relative;cursor:pointer}
+.melde-art input,.art input,.wahl input,.kit input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;margin:0}
+.melde-art span{display:flex;align-items:center;min-height:var(--tipp);padding:0 1rem;border:1px solid var(--kante);border-radius:var(--ecke)}
+.melde-art input:checked+span{background:var(--licht);color:var(--nacht);border-color:var(--licht)}
+.melde-art input:focus-visible+span,.art input:focus-visible+span,.wahl input:focus-visible+span,.kit input:focus-visible+.kit-karte{outline:2px solid var(--licht);outline-offset:3px}
+.melde-satz{display:flex;gap:.6rem;margin-top:.7rem}
+.melde-satz input{flex:1;min-width:0;background:var(--nacht)}
+.melde-fehler{margin:.6rem 0 0;color:var(--warn);font-weight:600}
+
+/* the input: one line of the player's own */
+.unten{width:100%;max-width:calc(var(--spalte) + 2*var(--rand));margin:0 auto;padding:.3rem var(--rand) 1.2rem;position:relative}
+.eingabe{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .8rem;align-items:end}
+.eingabe textarea{resize:none;min-height:3.2rem;max-height:40vh;font-size:1.1875rem;line-height:1.5;padding:.7rem 0;background:none;border:0;
+  border-bottom:2px solid var(--schrift);border-radius:0;color:var(--eigen)}
+.eingabe textarea:focus{outline:0;border-color:var(--licht);box-shadow:0 1px 0 var(--licht)}
+.eingabe button{min-height:3.2rem;min-width:5.5rem}
 .eingabe:has(input[value=rede]:checked) textarea{font-style:italic}
-.du.rede{font-style:italic}
-.eingabe button{height:2.9rem}
+.art{grid-column:1/-1;display:flex;gap:1.6rem}
+.art label{position:relative;cursor:pointer}
+.art span{display:flex;align-items:center;min-height:var(--tipp);color:var(--leise)}
+.art label:hover span{color:var(--schrift)}
+.art input:checked+span{color:var(--licht);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.45em}
+.unten>.zurueck{position:absolute;right:var(--rand);top:.3rem;z-index:6}
+.unten>.zurueck[open]>form{position:absolute;right:0;bottom:calc(100% + .3rem);width:min(24rem,calc(100vw - 2rem));box-shadow:0 .8rem 2.5rem rgba(0,0,0,.6)}
+.unten:has(>.hinweis)>.zurueck,.unten:has(>.nachholen)>.zurueck,.unten:has(.wurf)>.zurueck{position:static}
+.nachholen{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.2rem;margin-bottom:.9rem}
+.nachholen p{margin:0;flex:1}
 .wartend .eingabe textarea,.wartend .wurf button{opacity:.6}
 
-/* Report button at every turn (decision 206): quiet, at the right below the turn; a small form when open. */
-.werkzeug{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:0 1.2rem}
-.werkzeug .melden[open]{flex-basis:100%}
-.melden{margin:.35rem 0 0;font:500 .82rem/1.4 var(--sans)}
-.aendern textarea{width:100%;font:inherit;font-family:var(--serif,inherit);font-size:.95rem;line-height:1.5}
-.zurueck{margin-top:.4rem}
-.du.notiz{font-style:normal;color:var(--blass)}
-.du.notiz small{display:block;font-size:.75rem}
-.melden summary{list-style:none;cursor:pointer;color:var(--blass);text-align:right;width:max-content;margin-left:auto;
-  padding:.35rem .4rem}
-.melden summary::-webkit-details-marker{display:none}
-.melden summary:hover,.melden[open] summary{color:var(--rot)}
-.melden summary.gemeldet{color:var(--gruen);font-weight:700}
-.melden form{margin-top:.3rem;padding:.5rem .7rem;border:1px solid var(--linie);background:color-mix(in srgb,var(--papier-hell) 25%,transparent)}
-.melde-art{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.3rem}
-.melde-art legend{padding:0;margin-bottom:.3rem;color:var(--blass)}
-.melde-art label{position:relative;cursor:pointer}
-.melde-art input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
-.melde-art span{display:block;padding:.15rem .7rem;border:1px solid var(--linie);background:var(--papier-hell)}
-.melde-art input:checked+span{background:var(--tinte);color:var(--papier-hell);border-color:var(--tinte)}
-.melde-art input:focus-visible+span{outline:2px solid var(--rot);outline-offset:2px}
-.melde-satz{display:flex;gap:.4rem;margin-top:.45rem}
-.melde-satz input{flex:1;min-width:0;padding:.3rem .5rem;font:inherit}
-.melde-satz button{padding:.3rem .8rem;font-size:.75rem}
-.melde-fehler{margin:.4rem 0 0;color:var(--rot);font-weight:700}
-
-/* Settings: result of each provider's check (decision 212) */
-.pruefung{font:500 .9rem/1.4 var(--sans);margin:.2rem 0 .8rem;padding:.3rem .6rem;border:1px solid;border-radius:var(--ecke)}
-.pruefung.gut{color:var(--gruen);border-color:var(--gruen);background:color-mix(in srgb,var(--gruen) 7%,transparent)}
-.pruefung.schlecht{color:var(--rot);border-color:var(--rot);background:color-mix(in srgb,var(--rot) 6%,transparent)}
-
-/* side bar */
-.seite{overflow-y:auto;padding:1rem 16px 1.5rem;position:relative;font-size:.95rem}
-.reiter{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 1rem}
-.reiter a{position:relative;text-align:center;padding:.35rem .1rem;white-space:nowrap;text-decoration:none;color:var(--blass);
-  font:500 .9rem var(--sans);border-bottom:2px solid var(--linie)}
-.reiter a.aktiv{color:var(--rot);border-color:var(--rot)}
-.reiter a.hat-neues::after{content:"";position:absolute;top:.35rem;right:.5rem;width:.45rem;height:.45rem;border-radius:50%;background:var(--rot)}
+/* what belongs to the place and the character */
+.seite{grid-column:2;grid-row:2;min-height:0;overflow-y:auto;padding:0 2rem 2rem;position:relative}
+.reiter{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:0 1.5rem;margin:0 0 1rem;background:var(--nacht)}
+.reiter a{display:inline-flex;align-items:center;min-height:var(--tipp);white-space:nowrap;text-decoration:none;color:var(--leise)}
+.reiter a:hover{color:var(--schrift)}
+.reiter a.aktiv{color:var(--licht);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.45em}
 .schliessen{display:none}
-.tafel h2{font-size:1.5rem;margin-bottom:0}
-.werte{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin:.7rem 0 1rem}
-.werte div{border:1px solid var(--linie);background:color-mix(in srgb,var(--papier-hell) 25%,transparent);text-align:center;padding:.3rem 0;line-height:1.25}
-.werte span{display:block;font:500 .8rem var(--sans);color:var(--blass)}
-.werte b{display:block;font-size:1.3rem}
-.felder{display:grid;grid-template-columns:auto 1fr;gap:.15rem .8rem;margin:0 0 .5rem;font-family:var(--sans)}
-.felder dt{color:var(--blass)}.felder dd{margin:0;text-align:right;font-weight:500}
-.liste{list-style:none;padding:0;margin:.2rem 0 .8rem}
-.liste li{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.25rem 0;border-bottom:1px solid var(--linie)}
-.etikett{font:700 .9rem var(--sans);color:var(--rot);margin:1rem 0 .2rem}
+.tafel{max-width:36rem}
+.tafel h2{margin-bottom:.3rem}
+.felder{display:grid;grid-template-columns:minmax(7rem,auto) minmax(0,1fr);gap:.4rem 1.4rem;margin:.9rem 0}
+.felder dt{color:var(--leise)}.felder dd{margin:0}
+.liste,.personen,.notizen{list-style:none;padding:0;margin:.4rem 0 1rem}
+.liste li{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.35rem 0}
+.etikett{font-weight:600;color:var(--schrift);margin:1.2rem 0 .3rem}
 p>.etikett{margin:0}
-.punkte{margin:.2rem 0 .8rem;padding-left:1.1rem}
-.notizen{list-style:none;padding:0}.notizen li{padding:.4rem 0;border-bottom:1px solid var(--linie)}
-.hilfe{white-space:pre-wrap;font:.8rem/1.5 var(--mono);background:color-mix(in srgb,var(--papier-hell) 25%,transparent);padding:.6rem;border:1px solid var(--linie)}
-
-/* history: chapters and older turns */
-.kapitel{display:flex;align-items:center;gap:.8rem;margin:0 0 2rem;font-size:1.35rem;color:var(--rot);text-align:center}
-.kapitel::before,.kapitel::after{content:"";flex:1;border-top:1px solid var(--rot);opacity:.5}
-.aelter{text-align:center;margin:0 0 1.5rem;font:500 .9rem var(--sans)}
-
-/* suggestions above the input field */
-.vorschlaege{display:flex;gap:.35rem;overflow-x:auto;padding:0 0 .5rem;margin-bottom:.1rem;scrollbar-width:thin}
-.vorschlag{flex:none;padding:.3rem .7rem;font:500 .85rem var(--sans);letter-spacing:0;text-transform:none;
-  background:var(--papier-hell);color:var(--rot-dunkel);border:1px solid var(--linie);border-radius:1.2rem}
-.vorschlag:hover{background:color-mix(in srgb,var(--rot) 8%,transparent);border-color:var(--rot)}
-
-/* changes after a turn */
+.punkte{margin:.3rem 0 1rem;padding-left:1.2rem}.punkte li{margin:.25rem 0}
+.punkte ::marker{color:var(--leise)}
+.personen>li,.notizen li{padding:.7rem 0}
+.personen b{font-family:var(--titel);font-weight:500;font-size:1.4rem;line-height:1.2}
+.hilfe{white-space:pre-wrap;font:.9375rem/1.6 var(--text);margin:0}
+.seite-fuss{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1.5rem;margin:2.4rem 0 0}
+.seite-fuss a{min-height:var(--tipp);display:inline-flex;align-items:center}
+.schriftgrad{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:2rem 0 0}
+.schriftgrad button{min-width:var(--tipp);padding:.2rem .8rem}
+.agenda.tag{list-style:none;padding:0}
+.agenda.tag li.vorbei{color:var(--leise)}
+.agenda.tag li.jetzt{color:var(--licht);font-weight:600}
+.agenda.tag li.termin{color:var(--eigen)}
 .geaendert{animation:aufleuchten 3s ease-out}
-@keyframes aufleuchten{0%,30%{background:color-mix(in srgb,var(--rot) 22%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--rot) 22%,transparent)}100%{background:transparent;box-shadow:none}}
+@keyframes aufleuchten{0%,40%{color:var(--eigen)}}
 
-/* map and people */
-.karte{display:block;width:100%;height:auto;margin:.4rem 0;background:color-mix(in srgb,var(--papier-hell) 25%,transparent);border:1px solid var(--linie)}
-.karte .weg{fill:none;stroke:var(--blass);stroke-linecap:round;stroke-linejoin:round}
+/* the map drawn from the content */
+.karte{display:block;width:100%;height:auto;margin:.6rem 0;background:var(--tafel);border-radius:var(--ecke)}
+.karte .weg{fill:none;stroke:var(--leise);stroke-linecap:round;stroke-linejoin:round}
 .karte .weg-path{stroke-dasharray:4 3;vector-effect:non-scaling-stroke;stroke-width:2px}
 .karte .weg-road{vector-effect:non-scaling-stroke;stroke-width:3px}
 .karte .weg-terrain{stroke-dasharray:1 4;vector-effect:non-scaling-stroke;stroke-width:2px}
-.karte circle{fill:var(--papier-hell);stroke:var(--tinte);stroke-width:2px;vector-effect:non-scaling-stroke}
-.karte text{font-family:var(--sans);font-weight:700;text-anchor:middle;fill:var(--tinte);paint-order:stroke;stroke:var(--papier-hell);
+.karte circle{fill:var(--feld);stroke:var(--schrift);stroke-width:2px;vector-effect:non-scaling-stroke}
+.karte text{font-family:var(--text);font-weight:600;text-anchor:middle;fill:var(--schrift);paint-order:stroke;stroke:var(--nacht);
   stroke-width:3px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.karte .karte-hier circle{fill:var(--rot);stroke:var(--rot-dunkel)}
-.karte .karte-hier text{fill:var(--rot)}
-.karte .karte-ziel{cursor:pointer}.karte .karte-ziel circle{stroke:var(--rot);stroke-width:3px}
-.karte .karte-ziel:hover circle,.karte .karte-ziel:focus circle{fill:color-mix(in srgb,var(--rot) 25%,transparent)}
-.personen{list-style:none;padding:0}.personen>li{padding:.5rem 0;border-bottom:1px solid var(--linie)}
+.karte .karte-hier circle{fill:var(--eigen);stroke:var(--nacht)}
+.karte .karte-hier text{fill:var(--eigen)}
+.karte .karte-ziel{cursor:pointer}.karte .karte-ziel circle{stroke:var(--licht);stroke-width:3px}
+.karte .karte-ziel:hover circle,.karte .karte-ziel:focus circle{fill:var(--licht)}
+.vorschlaege{display:flex;flex-wrap:wrap;gap:.5rem;margin:.3rem 0 .8rem}
+.vorschlag{font-weight:400;background:none;color:var(--licht);border-color:var(--kante)}
+.vorschlag:hover{background:var(--feld);border-color:var(--licht)}
 
 /* creation */
-.erschaffen{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:16px;max-width:76rem;margin:.5rem auto 2rem;padding:0 16px;align-items:start}
-.schritte{display:flex;gap:.3rem;list-style:none;padding:0;margin:.4rem 0 1.4rem;counter-reset:schritt}
-.schritte li{flex:1;counter-increment:schritt}
-.schritte a{display:block;padding:.4rem .2rem;border-bottom:3px solid var(--linie);color:var(--blass);text-decoration:none;font:500 .9rem var(--sans)}
-.schritte a::before{content:counter(schritt) " "}
-.schritte a.aktiv{border-color:var(--rot);color:var(--rot)}.schritte a.erledigt{border-color:var(--tinte);color:var(--tinte)}
-.schritt{margin-bottom:2rem}
-.schrittweise .schritt{display:none;margin-bottom:1rem}.schrittweise .schritt.aktiv{display:block}
-.attr{display:grid;grid-template-columns:1fr auto 2.6rem;gap:.4rem 1rem;align-items:center;padding:.45rem .2rem;border-bottom:1px solid var(--linie)}
+.erschaffen{display:grid;grid-template-columns:minmax(0,1fr) 18rem;gap:3rem;max-width:84rem;margin:0 auto;padding:0 var(--rand) 3rem;align-items:start}
+.erschaffen .blatt{padding:1rem 0}
+.schritte{display:flex;flex-wrap:wrap;gap:0 1.8rem;list-style:none;padding:0;margin:1rem 0 1.8rem;counter-reset:schritt}
+.schritte li{counter-increment:schritt}
+.schritte a{display:flex;align-items:center;gap:.4rem;min-height:var(--tipp);color:var(--leise);text-decoration:none}
+.schritte a::before{content:counter(schritt)}
+.schritte a.erledigt{color:var(--schrift)}
+.schritte a.aktiv{color:var(--licht);font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.45em}
+.schritt{margin-bottom:2.4rem}
+.schrittweise .schritt{display:none;margin-bottom:1.4rem}.schrittweise .schritt.aktiv{display:block}
+.attr{display:grid;grid-template-columns:minmax(0,1fr) auto 3rem;gap:.4rem 1.2rem;align-items:center;padding:.5rem 0;max-width:34rem}
 .attr label{cursor:pointer}
-.stepper{display:flex;align-items:center;gap:.3rem}
-.stepper button{width:2.4rem;height:2.4rem;padding:0;font-size:1.2rem;background:transparent;color:var(--rot);border:1px solid var(--rot)}
-.stepper button:hover{background:color-mix(in srgb,var(--rot) 8%,transparent)}
-.stepper input{width:3.6rem;text-align:center;font-weight:700;font-size:1.15rem;-moz-appearance:textfield;appearance:textfield}
+.stepper{display:flex;align-items:center;gap:.4rem}
+.stepper button{width:var(--tipp);height:var(--tipp);padding:0;font-size:1.3rem;background:none;color:var(--licht);border-color:var(--kante)}
+.stepper button:hover{background:var(--feld);border-color:var(--licht)}
+.stepper input{width:3.8rem;text-align:center;font-weight:600;font-size:1.2rem;padding:.3rem;-moz-appearance:textfield;appearance:textfield}
 .stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-.mod{text-align:right;font:700 1rem var(--sans);color:var(--rot)}
-.gruppe{border:0;padding:0;margin:0 0 1.1rem}
-.gruppe legend{font-family:var(--fraktur);font-size:1.25rem;color:var(--rot);padding:0;margin-bottom:.3rem}
-.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.4rem}
-.skill{display:flex;align-items:center;gap:.5rem;padding:.35rem .5rem;border:1px solid var(--linie);background:color-mix(in srgb,var(--papier-hell) 20%,transparent)}
-.skill.gewaehlt{border-color:var(--rot);background:color-mix(in srgb,var(--rot) 6%,transparent)}
-.skill .name{flex:1;line-height:1.3}.skill small{font-family:var(--sans);font-size:.75rem;white-space:nowrap}
-.bonus{font:700 .85rem var(--sans);color:var(--rot)}
-.wahl{display:flex;gap:.25rem}
+.mod{text-align:right;font-weight:600;color:var(--licht);font-variant-numeric:tabular-nums}
+.gruppe{border:0;padding:0;margin:0 0 1.8rem}
+.gruppe legend{font-family:var(--titel);font-size:1.5rem;padding:0;margin-bottom:.4rem}
+.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(19rem,1fr));gap:.3rem 2.5rem}
+.skill{display:flex;align-items:center;gap:.7rem;padding:.3rem 0}
+.skill.gewaehlt .name{color:var(--licht);font-weight:600}
+.skill .name{flex:1;line-height:1.35}.skill small{white-space:nowrap}
+.bonus{font-weight:600;color:var(--licht)}
+.wahl{display:flex;gap:.3rem}
 .wahl label,.kit{position:relative;cursor:pointer}
-.wahl input,.kit input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
-.wahl span{display:block;padding:.15rem .5rem;border:1px solid var(--linie);font:500 .78rem var(--sans);color:var(--blass);background:var(--papier-hell)}
-.wahl input:checked+span{background:var(--rot);border-color:var(--rot);color:var(--papier-hell)}
-.wahl input:focus-visible+span,.kit input:focus-visible+.kit-karte{outline:2px solid var(--rot);outline-offset:2px}
-.wahl input:disabled+span{color:var(--linie);background:transparent;border-style:dashed;cursor:not-allowed}
-.kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.6rem}
-.kit-karte{display:flex;flex-direction:column;gap:.3rem;height:100%;padding:.8rem .9rem;border:1px solid var(--linie);background:color-mix(in srgb,var(--papier-hell) 20%,transparent);font-size:.95rem}
-.kit-kopf{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem}
-.kit-kopf b{font-family:var(--fraktur);font-weight:400;font-size:1.35rem;color:var(--tinte)}
-.geld{font:700 .85rem var(--sans);color:var(--rot);white-space:nowrap}
-.kit-karte ul{margin:.2rem 0 0;padding-left:1rem;font-size:.88rem;color:var(--blass)}.kit-karte ul b{color:var(--tinte)}
-.kit input:checked+.kit-karte{border:2px solid var(--rot);background:color-mix(in srgb,var(--rot) 6%,transparent);padding:calc(.8rem - 1px) calc(.9rem - 1px)}
-.schritt-nav{display:flex;gap:.5rem;align-items:center;border-top:1px solid var(--linie);padding-top:1rem}
+.wahl span{display:flex;align-items:center;min-height:2.4rem;padding:0 .8rem;border:1px solid var(--kante);border-radius:var(--ecke);color:var(--leise);font-size:.9375rem}
+.wahl label:hover span{border-color:var(--licht)}
+.wahl input:checked+span{background:var(--licht);border-color:var(--licht);color:var(--nacht);font-weight:600}
+.wahl input:disabled+span{opacity:.45;cursor:default}
+.kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem}
+.kit-karte{display:flex;flex-direction:column;gap:.4rem;height:100%;padding:1rem 1.2rem;border:1px solid var(--kante);border-radius:var(--ecke)}
+.kit:hover .kit-karte{border-color:var(--leise)}
+.kit-kopf{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem}
+.kit-kopf b{font-family:var(--titel);font-weight:500;font-size:1.5rem;line-height:1.1}
+.geld{color:var(--eigen);white-space:nowrap}
+.kit-karte ul{margin:.2rem 0 0;padding-left:1.1rem;color:var(--leise)}.kit-karte ul b{color:var(--schrift)}
+.kit input:checked+.kit-karte{border-color:var(--licht);box-shadow:inset 0 0 0 1px var(--licht);background:var(--tafel)}
+.schritt-nav{display:flex;gap:.7rem;align-items:center;padding-top:.6rem}
 .schritt-nav [data-zurueck]{margin-right:auto}
 html:not(.js) .schritt-nav{justify-content:flex-end}
 .schrittweise.erster [data-zurueck]{visibility:hidden}
 .schrittweise:not(.letzter) .abschicken,.schrittweise.letzter [data-weiter]{display:none}
-.zusammen{position:sticky;top:1rem;padding:1rem 1.2rem}
-.zusammen h2{font-size:1.5rem}
-.zaehler{display:flex;justify-content:space-between;align-items:baseline;margin:.3rem 0;font-family:var(--sans)}
-.zaehler b{font-weight:700}.zaehler.gross b{font-size:2.2rem;line-height:1;color:var(--rot)}
-.zaehler b.gut{color:var(--gruen)}.zaehler b.schlecht{color:var(--rot)}
+.zusammen{position:sticky;top:1rem}
+.zaehler{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;margin:.5rem 0}
+.zaehler b{text-align:right}.zaehler.gross b{font-family:var(--titel);font-weight:500;font-size:3rem;line-height:1;color:var(--licht)}
+.zaehler b.gut{color:var(--gut)}.zaehler b.schlecht{color:var(--warn)}
 
-/* narrow: phone */
+/* a large screen has room for larger words */
+@media (min-width:1500px){.erzaehlung,.du,.eingabe textarea{font-size:1.25rem}:root{--spalte:43rem}}
+
+@media (max-width:1150px) and (min-width:861px){.felder{grid-template-columns:minmax(0,1fr);gap:0}.felder dd{margin-bottom:.55rem}.kulisse,.seite{padding-left:1.4rem;padding-right:1.4rem}
+  .reiter{gap:0 1.2rem}}
+
+/* a tablet or a small window: the page becomes one column, as on the phone */
 @media (max-width:860px){
-  :root{--rand:16px}
-  body{font-size:18px}
-  .kopf{padding:.45rem 16px;column-gap:.6rem;font-size:.82rem}
-  .kopf .marke{font-size:1.4rem}
-  /* On the phone the page flows like any web page (decision 192): no fixed screen, no inner
-        scroll bar. Head and input stick to the top and the bottom; every browser can do that, old Safari too. */
-  body.seite-spiel{height:auto;overflow:visible;display:block}
-  .buehne{display:block;padding:0}
-  .chat{border-radius:0;overflow:visible;min-height:calc(100vh - 2.6rem)}
-  .verlauf{overflow:visible;display:block;min-height:0}
-  .lage{position:sticky;top:0;z-index:4;margin:0;padding:.55rem var(--rand) .4rem;background:var(--papier);
-    display:grid;grid-template-columns:1fr auto;align-items:center;gap:.1rem .8rem}
-  .lage h1{font-size:1.35rem}
-  .chips{grid-column:1/-1;font-size:.85rem}
-  .seite-auf{display:inline-block;grid-row:1;grid-column:2;border:1px solid var(--rot);padding:.1rem .6rem;text-decoration:none}
-  .du{margin-left:8%}
-  .erzaehlung p{text-align:left}
-  .wurf{grid-template-columns:1fr;padding:.6rem .8rem}
-  .wurf-feld{justify-content:space-between}
-  .wuerfel{grid-template-columns:repeat(5,1fr)}
-  .unten{position:sticky;bottom:0;z-index:4;background:var(--papier-dunkel);
-    padding:.5rem var(--rand) calc(.7rem + env(safe-area-inset-bottom))}
-  /* Without the script the side bar stands below the chat. */
-  html:not(.js) .seite{border-radius:0;box-shadow:none;border-top:2px solid var(--tinte)}
-  /* With the script it is a drawer from the right. */
-  .js .seite{position:fixed;top:0;right:0;bottom:0;width:min(25rem,90vw);z-index:10;transform:translateX(105%);
-    transition:transform .2s ease-out;border-radius:0;box-shadow:0 0 0 100vmax transparent}
-  .js .seite.offen{transform:none;box-shadow:0 0 0 100vmax color-mix(in srgb,var(--schwarz) 55%,transparent)}
-  .js .schliessen{display:block;position:absolute;top:.5rem;right:.6rem;width:2.2rem;height:2.2rem;padding:0;font-size:1.4rem;
-    background:transparent;color:var(--rot);border:0}
-  .js .seite .reiter{margin-right:2.4rem}
-  .erschaffen{grid-template-columns:1fr;padding:0;gap:0;margin-top:0}
-  .erschaffen .blatt{border-radius:0;padding:1rem var(--rand) 1.5rem}
-  .zusammen{position:sticky;top:0;z-index:5;order:-1;display:grid;grid-template-columns:1fr 1fr 1fr;gap:0 .8rem;padding:.5rem var(--rand);
-    border-radius:0;box-shadow:0 2px 0 var(--tinte),0 6px 12px color-mix(in srgb,var(--schwarz) 25%,transparent)}
+  :root{--rand:1.25rem}
+  .kopf{padding:.3rem var(--rand);gap:0 1rem}.kopf a{padding:0;font-size:1rem}.kopf .marke{font-size:1.5rem}
+  /* On the phone the page flows like any web page (decision 192): no fixed screen, no inner scroll bar. Head and input
+     stick to the top and the bottom; every browser can do that, old Safari too. */
+  body.seite-spiel{height:auto;overflow:visible}
+  .seite-spiel .kopf,.kulisse{display:none}
+  .buehne{display:block;height:auto}
+  .chat{overflow:visible;min-height:100vh;min-height:100dvh}
+  .verlauf{overflow:visible;display:block;min-height:0;-webkit-mask-image:none;mask-image:none}
+  .verlauf-innen,.unten,.lage{max-width:44rem}
+  /* the head: the place on its own picture, and the ways to everything else */
+  .lage{position:sticky;top:0;z-index:4;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 .8rem;padding:1.1rem 0 .55rem;background:var(--nacht);max-width:none}
+  .lage-bild{display:block;position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover}
+  .lage::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(0deg,var(--nacht) 0,rgba(15,22,28,.8) 45%,rgba(15,22,28,.28))}
+  .lage>*{margin-left:var(--rand)}.lage>.glocke{margin:0 var(--rand) 0 0}.lage>.lage-bild{margin:0}
+  .lage h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .lage .hier{display:block;grid-column:1;margin-top:0;margin-bottom:0;font-family:var(--titel);font-size:2.1rem;line-height:1.05;text-shadow:0 1px 8px #0a0f13;text-wrap:balance}
+  .chips{grid-column:1/-1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap;gap:1.1rem;padding:.25rem var(--rand) 0 0;color:var(--schrift)}
+  .chips::-webkit-scrollbar,.wege::-webkit-scrollbar,.reiter::-webkit-scrollbar{display:none}
+  .wege{grid-column:1/-1;overflow-x:auto;scrollbar-width:none;gap:1.4rem;padding-right:var(--rand)}
+  .wege .seite-auf{display:inline-flex}
+  /* while writing, the keyboard takes half the screen: the story gets the rest */
+  @media (hover:none){.seite-spiel:has(.eingabe textarea:focus) .lage :is(.wege,.chips){display:none}}
+  .wechsel{margin-bottom:2.2rem}
+  .erzaehlung,.du{line-height:1.6}
+  .unten{position:sticky;bottom:0;z-index:4;max-width:none;background:var(--nacht);padding-bottom:calc(.8rem + env(safe-area-inset-bottom));box-shadow:0 -1.2rem 1.2rem -.4rem var(--nacht)}
+  .unten>*{max-width:41.5rem;margin-left:auto;margin-right:auto}
+  .eingabe textarea,.eingabe button{min-height:3rem}.eingabe textarea::placeholder{font-size:1.0625rem}.eingabe button{min-width:0;padding:.4rem 1.1rem}
+  /* Without the script the panel stands below the chat; with it, it covers the page. */
+  html:not(.js) .seite{border-top:1px solid var(--kante);padding:1rem var(--rand) 2rem}
+  .js .seite{position:fixed;inset:0;z-index:10;background:var(--nacht);transform:translateX(102%);visibility:hidden;
+    transition:transform .22s ease-out,visibility 0s .22s;padding:0 var(--rand) calc(1.5rem + env(safe-area-inset-bottom));overscroll-behavior:contain}
+  .js .seite.offen{transform:none;visibility:visible;transition:transform .22s ease-out}
+  .js .schliessen{display:inline-flex;position:fixed;z-index:3;top:.4rem;right:.6rem;width:var(--tipp);padding:0;font-size:1.7rem;font-weight:400;background:var(--nacht);color:var(--schrift);border-color:transparent}
+  .js .seite .reiter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:1.4rem;padding:.4rem 3rem .4rem 0}
+  .tafel{max-width:41.5rem;margin:0 auto}
+  .erschaffen{grid-template-columns:minmax(0,1fr);gap:0;padding-top:0}
+  .zusammen.blatt{position:sticky;top:0;z-index:5;order:-1;display:flex;justify-content:space-between;gap:1rem;margin:0 calc(-1*var(--rand));padding:.5rem var(--rand);background:var(--tafel)}
   .zusammen h2,.zusammen [data-zaehler=offen],.zusammen .zaehler:nth-of-type(4){display:none}
-  .zaehler{flex-direction:column;align-items:flex-start;margin:0;font-size:.8rem}
-  .zaehler.gross b,.zaehler b{font-size:1.3rem}
-  .schritte a{font-size:.8rem}
-  .js .schritte a:not(.aktiv) span{display:none}
-  .attr{grid-template-columns:1fr auto 2.2rem;gap:.3rem .6rem}
-  .skills{grid-template-columns:1fr}
-  .schmal{margin:0;border-radius:0}
-  /* thumb (decision 257): every control on the phone is at least 44px to hit */
-  button,.knopf,.vorschlag,.art span,.reiter a{min-height:var(--tipp)}
-  .knopf{display:inline-flex;align-items:center}
-  .lage .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding-bottom:.15rem}
-  .lage .chips::-webkit-scrollbar{display:none}
-  .seite-auf{min-height:2.5rem;display:inline-flex;align-items:center;border-radius:var(--ecke);padding:0 .9rem}
-  .vorschlag{display:inline-flex;align-items:center;padding:0 .9rem;font-size:.95rem;border-radius:1.375rem}
-  .art span{display:flex;align-items:center;padding:0 clamp(.6rem,3.6vw,1.1rem);font-size:.95rem}
-  .art label:first-child span{border-radius:var(--ecke) 0 0 var(--ecke)}.art label:last-child span{border-radius:0 var(--ecke) var(--ecke) 0}
-  .eingabe{grid-template-columns:minmax(0,1fr) auto}
-  .eingabe button{height:auto;min-height:2.9rem;align-self:stretch}
-  /* the roll card: the story above it stays in view, the die is what the thumb needs */
-  .unten:has(.wurf) .vorschlaege{display:none}
-  .wurf{gap:.3rem;padding:.6rem .7rem;margin-bottom:.6rem;outline-offset:2px}
-  .wurf .grund,.wurf .einsatz{font-size:.92rem;line-height:1.35}
-  .wuerfel{gap:.3rem}
-  .wuerfel button{padding:0;font-size:1.1rem}
-  .melden summary{padding:.6rem .4rem}
-  .figur-karte{padding:1rem}
+  .zaehler{flex-direction:column;gap:0;margin:0;font-size:.9375rem}
+  .zaehler.gross b,.zaehler b{font:600 1.2rem/1.2 var(--text);text-align:left}
+  .schritte{gap:0 1.2rem}
+  .js .schritte a:not(.aktiv){min-width:1.6rem;justify-content:center}.js .schritte a:not(.aktiv) span{display:none}
+  .attr{grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.3rem .7rem}
+  .skills{grid-template-columns:minmax(0,1fr)}
+  .wahl span{min-height:var(--tipp)}
+  .figur-karte{min-height:12rem;padding:1.1rem 1.2rem}
 }
-/* the drawer fills a phone: a sliver of story beside it could not be tapped anyway */
-@media (max-width:600px){.erzaehlung .bild{width:4.75rem;height:4.75rem}.erzaehlung .rede{gap:.75rem}}
-@media (max-width:600px){
-  .js .seite{left:0;width:auto;padding:.6rem 16px calc(1.5rem + env(safe-area-inset-bottom))}
-  .reiter a{display:flex;align-items:center;justify-content:center;font-size:1rem}
-  .js .schliessen{width:var(--tipp);height:var(--tipp);top:.6rem;right:.4rem}
-  .js .seite .reiter{margin-right:3rem}
-}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (max-width:359px){.eingabe textarea::placeholder{font-size:.9375rem}}
+/* a phone held sideways: every line of height counts */
+@media (max-width:950px) and (max-height:480px){.lage{position:relative}.unten{padding-bottom:.5rem}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @supports not (height:100dvh){@media (min-width:861px){.verlauf{max-height:65vh}}}
-.kette{display:grid;gap:.5rem;max-width:100%}.kette label{display:grid;gap:.2rem}.kette select{max-width:100%}
-/* the day's timetable (decision 261): over is pale, now is marked */
-.agenda.tag li.vorbei{color:var(--blass)}
-.agenda.tag li.jetzt{color:var(--rot-dunkel);font-weight:600}
-.bisher{border-left:2px solid var(--linie);padding:.2rem 0 .2rem .9rem;margin:0 0 1.4rem;color:var(--blass)}
-.bisher p{margin:.3rem 0 0}
-.tagebuch{margin:0 0 .9rem}
-.agenda.tag li.termin{border-top:1px dotted var(--linie);padding-top:.2rem}

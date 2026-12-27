@@ -90,19 +90,16 @@ BELL = ('<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focu
         ' 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>')
 
 
-def render_situation(status: queries.StatusResult, url: str, bell: str = "") -> str:
+def render_situation(status: queries.StatusResult, url: str, bell: str = "", picture: str = "") -> str:
     """Head of the chat: name and the hard values that can change with every turn."""
     c = status.condition
-    chips = [
-        (None, u("Day {day}, {time}", day=status.clock.day, time=e(status.clock.time))),
-        ("ort", e(status.location_name)),
-        ("geld", e(rules.format_money(status.money_pennies))),
-        ("wetter", e(c.weather)),
-    ]
+    # what changes soonest comes first: on a phone the row runs out of the screen (decision 380)
+    chips = [(None, u("Day {day}, {time}", day=status.clock.day, time=e(status.clock.time)))]
+    if status.magic is not None:  # decision 255
+        chips.append(("charge", sheet.CRYSTAL.format(cls="") + u("Charge {charge}/{cap}", charge=status.magic.charge, cap=status.magic.cap)))
+    chips += [("geld", e(rules.format_money(status.money_pennies))), ("wetter", e(c.weather))]
     if status.circle:  # the academy (decision 254)
         chips.append(("circle", u("Circle: {circle}", circle=e(status.circle))))
-    if status.magic is not None:  # decision 255
-        chips.append(("charge", u("Charge {charge}/{cap}", charge=status.magic.charge, cap=status.magic.cap)))
     own = next((p for name, p in status.cup if name == status.circle), None)
     if own is not None:  # decision 256
         chips.append(("cup", u("{circle} {points} pts", circle=e(status.circle), points=own)))
@@ -119,10 +116,31 @@ def render_situation(status: queries.StatusResult, url: str, bell: str = "") -> 
         warn.append(("probe", u("Roll pending")))
     spans = "".join(f"<span{key_attr(k)}>{text}</span>" for k, text in chips)
     spans += "".join(f'<span class="warn"{key_attr(k)}>{text}</span>' for k, text in warn)
-    return (
-        f'<h1>{e(status.name)}</h1><p class="chips">{spans}</p>{bell}{sheet_link(url)}'
-        f'<a class="seite-auf" href="{e(url)}?zeige=status#seite" data-seite-auf>{u("Status")}</a>'
-    )
+    ways = "".join(f'<a class="seite-auf" href="{e(url)}?zeige={key}#seite" data-seite-auf="{key}">{u(label)}</a>'
+                   for key, label in TABS.items())  # on a phone, where the side panel is not beside the story
+    small = f'<img class="lage-bild" src="{e(picture)}" alt="">' if picture else ""
+    return (f'{small}<h1>{e(status.name)}</h1><p class="hier"{key_attr("ort")}>{e(status.location_name)}</p>{bell}'
+            f'<nav class="wege" aria-label="{u("Pages")}">{sheet_link(url)}{ways}</nav><p class="chips">{spans}</p>')
+
+
+def scene_picture(content, location_id: str) -> str:
+    """The address of the picture of where the character is: of the place itself, of what it lies in, or of its land."""
+    current, seen = content.locations.get(location_id), set()
+    land = current.land if current else ()
+    while current is not None and current.location_id not in seen:
+        seen.add(current.location_id)
+        if (path := place_picture(current.location_id)) is not None:
+            return picture_url(path, f"/bild/ort/{current.location_id}")
+        current = content.locations.get(current.parent_id) if current.parent_id else None
+    best = [page_id for page_id in land if page_id != "farmland"] or list(land)
+    return world_picture(LAND_STANDS_IN.get(best[0], best[0])) if best else ""
+
+
+def render_place(status: queries.StatusResult, picture: str) -> str:
+    """The place beside the story (decision 380): its picture, its name, the hour and the weather."""
+    image = f'<img src="{e(picture)}" alt="">' if picture else ""
+    return (f'{image}<p class="ort">{e(status.location_name)}</p><p>{u("Day {day}, {time}", day=status.clock.day, time=e(status.clock.time))}. '
+            f"{e(status.condition.weather)}</p>")
 
 
 # --- Verlauf ---
@@ -394,12 +412,16 @@ def place_film(location_id: str) -> Path | None:
 LAND_STANDS_IN = {"mountains": "high-moor"}  # a landscape without a photograph of its own
 
 
+def world_picture(page_id: str) -> str:
+    path = WORLD_DIR / f"{page_id}.webp"
+    return picture_url(path, f"/welt/{page_id}.webp") if path.is_file() else ""
+
+
 def world_image(page_id: str, name: str, css: str) -> str:
     """The photograph of a landscape, a beast or a plant that ships with the game (decision 363), where there is one."""
-    path = WORLD_DIR / f"{page_id}.webp"
-    if not path.is_file():
+    src = world_picture(page_id)
+    if not src:
         return ""
-    src = picture_url(path, f"/welt/{page_id}.webp")
     return (f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(name)}">'
             f'<img class="{css}" src="{e(src)}" alt="{e(name)}" loading="lazy"></a>')
 
@@ -603,7 +625,7 @@ def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
     return next((who for kind, _, who in dialogue_parts(paragraph, cast) if kind == "speech"), None)
 
 
-def render_speech(text: str, who: tuple[str, str] | None) -> str:
+def render_speech(text: str, who: tuple[str, str] | None, circle: str = "") -> str:
     """A spoken part set apart from the prose: the portrait, the name, the words (decision 273)."""
     if who is None:
         picture, name = '<span class="bild leer" aria-hidden="true"></span>', ""
@@ -623,14 +645,27 @@ def render_speech(text: str, who: tuple[str, str] | None) -> str:
         pos = end
     if text[pos:].strip():
         words.append(f'<span class="tag">{emphasis(e(text[pos:].strip()))}</span>')
-    return f'<div class="rede">{picture}<div class="worte">{name}<p class="spricht">{" ".join(words)}</p></div></div>'
+    tint = f' data-circle="{e(circle)}"' if circle else ""  # decision 380: the name in the colour of the Circle
+    return f'<div class="rede">{picture}<div class="worte"{tint}>{name}<p class="spricht">{" ".join(words)}</p></div></div>'
+
+
+def only_names(text: str, who: tuple[str, str] | None) -> bool:
+    """"Rosamund Eck says:" before her own words, which stand under her name anyway (decision 380)."""
+    said = re.fullmatch(r"(.+?) (?:says|said|asks|asked|answers|answered|replies|replied):", text.strip())
+    return bool(who and said and said[1] in (who[1], who[1].split()[0]))
 
 
 def render_paragraph(text: str, cast: Iterable = (), before: str = "") -> str:
-    return "".join(
-        render_speech(part, who) if kind == "speech" else f"<p>{emphasis(e(part))}</p>"
-        for kind, part, who in dialogue_parts(text, cast, before)
-    )
+    cast = list(cast)
+    circles = {member.npc_id: getattr(member, "circle", None) or "" for member in cast}
+    parts = list(dialogue_parts(text, cast, before))
+    shown = []
+    for n, (kind, part, who) in enumerate(parts):
+        if kind == "speech":
+            shown.append(render_speech(part, who, circles.get(who[0], "") if who else ""))
+        elif not (n + 1 < len(parts) and parts[n + 1][0] == "speech" and only_names(part, parts[n + 1][2])):
+            shown.append(f"<p>{emphasis(e(part))}</p>")
+    return "".join(shown)
 
 
 def render_narration(narration: str, cast: Iterable = ()) -> str:
@@ -1117,10 +1152,10 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
         role = (schedule.title_in_year(member.title, schedule.year_of(session.content, status.clock.day)[0])
                 if member and member.title else npc.template_title)
         circle = circles[member.circle].name if member and member.circle in circles else ""
-        tags = " · ".join(part for part in (role, circle, where) if part)  # decision 296: attitudes stay hidden
-        tags = (u("with you") + " · " if npc.follows else "") + tags
+        tags = ", ".join(part for part in (role, circle, where) if part)  # decision 296: attitudes stay hidden
+        tags = (u("with you") + ", " if npc.follows else "") + tags
         if npc.gone:  # decision 282
-            tags = f"{u('dead') if npc.gone == 'dead' else u('vanished')} · " + " · ".join(p for p in (role, circle) if p)
+            tags = f"{u('dead') if npc.gone == 'dead' else u('vanished')}, " + ", ".join(p for p in (role, circle) if p)
         group = GONE_GROUP if npc.gone else (1 if npc.location_id == status.location_id else 0)
         groups.setdefault(group, []).append(
             f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(tags)}</small><br>{e(npc.description)}'
@@ -1203,10 +1238,17 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
         f'<button type="button" class="schliessen nur-js" data-seite-zu aria-label="{u("Close")}">×</button>{body}'
         f'<p class="seite-fuss"><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a>'
         f'<a href="/einstellungen">{u("Settings")}</a></p>'  # reachable on a phone
+        f"{text_size()}"
     )
 
 
 # --- Hilfen ---
+
+
+def text_size() -> str:
+    """The reader's text size (decision 380), kept in the browser by lesen.js."""
+    return (f'<p class="schriftgrad nur-js">{u("Text size")} <button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
+            f'<button type="button" class="leise" data-schriftgrad="1" aria-label="{u("Larger text")}">A+</button></p>')
 
 
 def speech(text: str) -> str:
