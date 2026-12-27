@@ -59,6 +59,35 @@ def test_the_page_draws_the_ground_the_game_reckons_with(tmp_path):
     assert [(point, page) for point, page in zip(points, drawn, strict=True) if page != EARTH.lie.at(*point)] == []
 
 
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the page's script")
+def test_the_painted_landscape_lies_on_the_same_ground(tmp_path):  # decision 390
+    (tmp_path / "sheet.json").write_bytes(atlas.sheet(CONTENT)[0])
+    spots: dict[str, tuple] = {}
+    for site in EARTH.sites.values():
+        spots.setdefault(EARTH.lie.at(site.x, site.y)["land"], (site.x, site.y))
+    script = """
+      const G = require(process.argv[1]), fs = require("fs"), g = new G.Ground(JSON.parse(fs.readFileSync(process.argv[2])));
+      const N = 24, HALF = 12, told = {};
+      const paint = (x, y, more) => Buffer.from(G.paint(g, { x, y, mpp: 40, size: N, dark: false, realms: false, hues: {}, ...more }));
+      const light = (b) => b.reduce((sum, n, i) => sum + (i % 4 < 3 ? n : 0), 0);
+      for (const [land, [x, y]] of Object.entries(JSON.parse(fs.readFileSync(0)))) {
+        const plain = paint(x, y), painted = paint(x, y, { land: true }), beside = paint(x + HALF * 40, y - HALF * 40, { land: true });
+        let seam = 0;
+        for (let row = HALF; row < N; row++) for (let col = HALF; col < N; col++) for (let c = 0; c < 3; c++)
+          seam = Math.max(seam, Math.abs(painted[(row * N + col) * 4 + c] - beside[((row - HALF) * N + col - HALF) * 4 + c]));
+        told[land] = { off: plain.equals(paint(x, y, { land: false })), differs: !plain.equals(painted), seam, day: light(painted), night: light(paint(x, y, { land: true, dark: true })) };
+      }
+      console.log(JSON.stringify(told));"""
+    done = subprocess.run(["node", "-e", script, str(STATIC / "gelaende.js"), str(tmp_path / "sheet.json")], input=json.dumps(spots),
+                          capture_output=True, text=True, check=True, timeout=60)
+    told = json.loads(done.stdout)
+    assert len(told) >= 10
+    for land, seen in told.items():
+        assert seen["off"] and seen["differs"], land
+        assert seen["seam"] <= 1, (land, seen["seam"])  # one square goes on where the other ends
+        assert seen["night"] < 0.75 * seen["day"], land
+
+
 def test_every_place_stands_on_dry_land_and_the_same_point_gives_the_same_answer():
     spots = {key: place.point for key, place in CONTENT.locations.items()} | {key: (site.x, site.y) for key, site in EARTH.sites.items()}
     assert [key for key, point in spots.items() if EARTH.lie.at(*point)["water"]] == []

@@ -994,3 +994,7 @@ def test_the_engine_room_shows_how_the_turns_went(game_db, data_dir, test_wiki):
     assert page.code == 200 and "How the turns went" in page.text
     assert browser.get("/werkstatt/zuege", "figur=nobody").code == 404
     assert browser.get("/werkstatt/zuege", f"figur={PLAYER}&vor=1;drop").code == 400
+
+
+def test_many_things_asked_for_at_once_do_not_wait_at_the_door():  # decision 390
+    assert web.ThreadingWSGIServer.request_queue_size >= 64

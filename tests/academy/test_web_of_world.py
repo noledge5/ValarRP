@@ -99,14 +99,14 @@ def test_an_entry_is_painted_from_its_card(conn, painting):
     grow(conn)
     browser = Browser(painting)
     cards = {entry["id"]: entry for entry in json.loads(browser.get("/werkstatt/welt.json").text)["entries"]}
-    assert cards["person:odo_brack"]["paint"] and cards["sand-desert"]["paint"] and not cards["skarn"]["paint"]
+    assert cards["person:odo_brack"]["paint"] and cards["mountains"]["paint"] and not cards["skarn"]["paint"]
     assert not cards["glass-boar"]["paint"] and cards["glass-boar"]["picture"].startswith("/welt/")  # its photograph ships
-    for key, kind, own in (("person:odo_brack", "leute", "odo_brack"), ("sand-desert", "welt", "sand-desert"), ("place:red_heron", "orte", "red_heron")):
+    for key, kind, own in (("person:odo_brack", "leute", "odo_brack"), ("mountains", "welt", "mountains"), ("place:red_heron", "orte", "red_heron")):
         assert browser.post("/werkstatt/welt/bild", {"figur": PLAYER, "was": key}).code == 200
         wait(painting.painter)
         shown = json.loads(browser.get("/werkstatt/welt/bild", f"figur={PLAYER}&was={key}").text)
         assert not shown["wartet"] and browser.get(shown["picture"].split("?")[0]).code == 200 and painting.painter.picture(kind, own)
-    assert "Sand desert, a landscape" in painting.painter.about("welt", "sand-desert")["prompt"]
+    assert "High mountains, a landscape" in painting.painter.about("welt", "mountains")["prompt"]
     for wrong in ("skarn", "nothing", "../x", ""):
         assert browser.post("/werkstatt/welt/bild", {"figur": PLAYER, "was": wrong}).code == 404
     assert "landscapes (1)" in browser.get("/werkstatt/bilder").text

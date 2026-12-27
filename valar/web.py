@@ -2072,6 +2072,7 @@ def vault_dav(root: Path):
 
 class ThreadingWSGIServer(ThreadingMixIn, WSGIServer):
     daemon_threads = True
+    request_queue_size = 128  # a page asks for some fifteen things at once; with the usual 5 every eighth hung for a second or longer (390)
 
 
 def main(argv: list[str] | None = None) -> int:
