@@ -1654,3 +1654,27 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - One character that cannot be read no longer closes the selection: it is listed and can be deleted.
      - An internal error names its kind and line on the page, never its text.
      - A rolled character is not given the name of one there is.
+
+366. **Plain and short, and a school that makes sense** (the author after a round: partly nonsense, the characters stilted, long
+     and each with an agenda; "the text should only get longer when I ask or look around"). Changes 252, 254, 265, 292 and
+     293. The round itself could not be read; the faults were found again by playing the same kind of scenes:
+     - The storyteller's prompt is rewritten: two to four plain sentences as a rule, longer only when the player looks around,
+       examines something or first comes to a place, or when something big happens. Before, it asked for up to three
+       paragraphs "like a good novel" and for feeling shown through pauses and looks, and got them in every line. One
+       example shows the tone.
+     - The code says before the player's words which of the two lengths counts (`BRIEF`, `CLOSER`; both in the engine room).
+     - With several people here, only who the player's words mean (by name, or as "him" or "her" after the last story) brings
+       wishes, fears, lines and secret into the context, marked as lying beneath. Before, everyone brought all of it every turn and played it out over the soup.
+     - A bond is kept only for what someone will remember next week, not for every hello.
+     - Only the player's words skip a lesson or a meal. "I take a seat in the back" had let the whole lesson pass, and the
+       neighbour then spoken to was gone.
+     - From 19:30 to the curfew most students and all prefects are in their common room and the teachers in their own
+       rooms (`evening` in `content.yaml`). Before, the only one in the common room was the head of the Circle.
+     - Every sentence must be whole without the speaker's mark (measured: “Mind the bench,” says, pushing the platter), and
+       the place and the hour stand right before the player's words (measured: "I look around" in the town told of the
+       college's hall, where the timetable had dinner).
+     - The opening is an ordinary moment, no longer a threat or a demand. The world text lost its eerie rumours.
+     - Measured on the free Gemini models, few runs each and with the fallback model stepping in: the supper went from about
+       74 to 92 words a turn down to 50 to 71, the evening by the fire from 56 to 91 down to 39 to 67.
+       A blow, an insult and mockery still have the same consequences. The smallest model still slips a look or a hand in now
+       and then. Not measured: the author's own model.

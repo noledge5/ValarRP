@@ -347,8 +347,15 @@ OUTCOME_TASK = ("Narrate the outcome exactly as the code decided it, and propose
                 " stopped, repeating none of it; never mention a roll, a die or luck with one.")
 OUTCOME_COPIED = ("The last try only repeated what is told already, and the player never read what came of it. Begin after its last"
                   " sentence: who does or says what now that the result stands. No sentence from before.")
-OPENING_TASK = ("Put the character at once into a situation that asks for a decision now: someone asks, threatens, offers,"
-                " or something happens before their eyes. Do not list options; end with the open situation.")
+OPENING_TASK = ("Say in a few plain sentences where the character is, what is going on and who is near, and let one person"
+                " speak to them about something ordinary. No threat, no riddle, no omen. Do not list options.")
+# decision 366: how much is told follows the player's words, not the model's mood
+BRIEF = "Two to four plain sentences, about 30 to 70 words with everything people say. Only what these words lead to."
+CLOSER = ("The player looks closely: describe plainly what is there to see, hear or find, who is here and what they are doing,"
+          " in up to about 150 words. No hints and no hidden meaning.")
+LOOKS = re.compile(r"\b(?:look(?:s|ing)?\s+(?:around|about|at|over|through|into|inside|closer|closely|out)|take\s+a\s+(?:\w+\s+)?look|have\s+a\s+(?:\w+\s+)?look"
+                   r"|examin\w+|inspect\w*|stud(?:y|ies)\s+(?:the|his|her|their|its|this|that)|search\w*|explor\w+|survey\w*|observ\w+|describe"
+                   r"|what\s+(?:do|can)\s+i\s+(?:see|hear|smell|notice)|who\s+(?:is|else\s+is)\s+here)\b", re.IGNORECASE)
 
 
 def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClient, **kwargs) -> GameMaster:
@@ -498,7 +505,8 @@ WORLD_TEXT: str | None = None  # the author's own world text from the engine roo
 SPEAKER_RULE = (  # decision 306: added by the code, also to the author's own prompt, so the right face is shown
     "\n\nMark who speaks: put the speaker's name in double square brackets right before every opening quotation mark,"
     " e.g. [[Lene Achterberg]]“Eight sharp.” or [[the caretaker]]“Boots off.” Mark every quote, also a second one by"
-    " the same person. The reader never sees the marks; they only put the right face beside the words.")
+    " the same person. The reader never sees the marks; they only put the right face beside the words. So every sentence"
+    " must be whole without them: write [[Lene Achterberg]]“Eight sharp,” Lene says. Never: “Eight sharp,” says.")
 
 
 # measured: small models set a speaker's mark at the start of the story before the quotation mark, and the reply broke (319)
@@ -677,7 +685,13 @@ class Storyteller(GameMaster):
         at_hand = self._at_hand if free and not bedtime and goal is None else None
         if at_hand is not None:  # measured: the story walked off to look for the one beside them and paid nobody (334)
             lines.append(AT_HAND.format(who=at_hand, place=self.content.locations[self._status().location_id].name))
-        lines += ["", "# Now", NOW, text]
+        # a place is described when the character first comes there, and whenever the player looks (366)
+        closer = _says(LOOKS, SPEECH.sub(" ", text)) or (
+            goal is not None and goal not in queries.places_been(self.conn, self.campaign_id, self.player_id))
+        status = self._status()
+        # measured: "I look around" in the town at noon described the college's hall, where the timetable had dinner (366)
+        here = [] if goal is not None else [f"It is {status.clock.time}; the character is here: {status.location_name}."]
+        lines += ["", "# Now", *here, CLOSER if closer else BRIEF, NOW, text]
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
@@ -2380,7 +2394,12 @@ class Storyteller(GameMaster):
         busy = next((e for e in found.now if e.location_id == status.location_id), None)
         if busy is not None and arrived:  # just came in: the scene is played, not sat through (measured at supper)
             return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""
-        if busy is not None and busy.kind != "event":  # sit through the lesson or meal (measured: "after the lesson")
+        if busy is not None and not _says(WAIT_WORDS, getattr(self, "_said", "")):
+            # decision 366: only the player's words skip a lesson or meal (measured: "I take a seat in the back" let all
+            # of it pass, and the neighbour then spoken to was long gone)
+            if busy.kind != "event":
+                return PassTime(minutes=max(rules.TURN_MINUTES, 5)), ""
+        elif busy is not None and busy.kind != "event":  # sit through it (measured: "after the lesson")
             return PassTime(minutes=max(1, schedule.minute_of(busy.end) - minute)), ""
         if busy is not None and self._may_wait():  # decision 289: the player waits it out, to its end
             return PassTime(minutes=max(1, schedule.minute_of(busy.end) - minute)), ""

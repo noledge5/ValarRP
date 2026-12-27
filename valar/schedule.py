@@ -4,6 +4,7 @@ Pure functions over the content and the clock; no database. Days are game days (
 after midnight.
 """
 
+import zlib
 from dataclasses import dataclass
 
 from valar import rules
@@ -152,6 +153,12 @@ def where(content: Content, member: CastMember, day: int, minute: int) -> str:
             return entry.location_id
     if curfew(content, minute) or member.free is None:
         return member.home
+    if content.evening is not None and minute >= minute_of(content.evening):  # decision 366: the day's work is done
+        # teachers in their own rooms, prefects and most students in the common room; every third evening a student is
+        # still where they like to be
+        if member.role == "teacher" or member.circle and (
+                member.role != "student" or zlib.crc32(f"{member.npc_id}:{day}".encode()) % 3):
+            return member.home
     return member.free
 
 

@@ -365,6 +365,7 @@ class Content(BaseModel):
     weekdays: tuple[str, ...] = ()  # names, Monday first; empty: no weekdays
     first_weekday: int = Field(default=1, ge=1, le=7)  # weekday of game day 1
     curfew: tuple[ClockTime, ClockTime] | None = None  # from, until (over midnight)
+    evening: ClockTime | None = None  # decision 366: from here to the curfew students are in their common room
     patrol: PatrolDef | None = None  # decision 256
     detention: DetentionDef | None = None  # decision 265
     hearing: HearingDef | None = None  # decision 343

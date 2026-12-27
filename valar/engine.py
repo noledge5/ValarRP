@@ -199,6 +199,12 @@ def _texts() -> dict[str, Text]:
         Text("prompt.opening_task", "The opening", "Prompts",
              "The instruction for the first scene of a new game, after the code has named where it plays.", "218",
              *_attribute("valar.turn_pipeline", "OPENING_TASK"), check=_not_empty),
+        Text("prompt.brief", "How much is told: usually", "Prompts",
+             "Stands right before the player's words in every turn: how long the story is as a rule.", "366",
+             *_attribute("valar.turn_pipeline", "BRIEF"), check=_not_empty),
+        Text("prompt.closer", "How much is told: when the player looks", "Prompts",
+             "The same place, when the player looks around, examines something or comes to a place for the first time.",
+             "366", *_attribute("valar.turn_pipeline", "CLOSER"), check=_not_empty),
         Text("prompt.night", "The night", "Prompts",
              "The system prompt of the night: what the world does while the character sleeps (word that travels, what"
              " people decide, who is summoned).", "295, 298", *_attribute("valar.night", "PROMPT"), check=_not_empty),
