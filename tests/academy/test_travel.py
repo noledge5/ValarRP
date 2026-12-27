@@ -127,7 +127,7 @@ def test_a_far_way_is_worked_out_by_the_code(conn):
     transport = FakeTransport(story("You ask around for the way."))
     teller(conn, transport).play("t1", "I travel to Reichenfurt.")
     task = transport.requests[0]["body"]["messages"][-1]["content"]
-    assert "The way to Reichenfurt" in task and "8 days" in task and "by mail coach 3 days" in task and "On the way:" in task
+    assert "The way to Reichenfurt" in task and "8 days" in task and "by mail coach 3 days" in task and "Dangers of the way:" in task
 
 
 def test_a_map_of_thousands_of_places_stays_quick():

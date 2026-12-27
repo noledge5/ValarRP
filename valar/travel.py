@@ -51,6 +51,7 @@ class Journey:
     camp: int  # minutes of each
     last_leg: int  # minutes since the last rest
     fare: int  # ferries and tolls on the way
+    afloat: int = 0  # minutes of it on the water
 
     @property
     def minutes(self) -> int:
@@ -63,12 +64,15 @@ class Journey:
 
 def day_minutes(way: str) -> int:
     """The minutes on the move in a day's travel."""
-    km = {"foot": FOOT_KM, "cart": CART_KM, "horse": HORSE_KM, "coach": COACH_KM, "broom": BROOM_KM}[way]
-    return max(30, km * 1000 * 60 // (PACE[way] or rules.TRAVEL_METERS_PER_HOUR["road"]))
+    km = {"cart": CART_KM, "horse": HORSE_KM, "coach": COACH_KM, "broom": BROOM_KM}.get(way, FOOT_KM)
+    return max(30, km * 1000 * 60 // (PACE.get(way) or rules.TRAVEL_METERS_PER_HOUR["road"]))
 
 
 def route_minutes(content: Content, route: Route, way: str) -> int | None:
     """What one road takes; None where this way of travelling has no way through."""
+    if route.legs:  # over the continent (382): where wheels do not get through, the rest is walked
+        return sum(rules.travel_minutes(metres, kind) if way in ("foot", "ship") or kind == "water" or way in ("cart", "coach") and kind != "road"
+                   else max(1, math.ceil(metres * ROUGHER[kind] * 60 / PACE[way])) for kind, metres in route.legs)
     if way == "foot" or route.minutes is not None:  # a ferry, a stair, a town's lanes: the same for everyone
         return content.route_time(route)
     if route.kind == "water":
@@ -78,23 +82,38 @@ def route_minutes(content: Content, route: Route, way: str) -> int | None:
     return max(1, math.ceil(content.route_length(route) * ROUGHER[route.kind] * 60 / PACE[way]))
 
 
+def afloat(content: Content, route: Route) -> int:
+    """The minutes of a way that are on the water."""
+    if route.legs:
+        return sum(rules.travel_minutes(metres, kind) for kind, metres in route.legs if kind == "water")
+    return content.route_time(route) if route.kind == "water" else 0
+
+
+def road(content: Content, origin: str, destination: str, way: str = "foot") -> tuple[int, list[Route]] | None:
+    """Minutes on the move and the routes of the quickest way there; None when this way of travelling does not get there."""
+    if way == "ship":  # by water where there is some, and the rest on foot: a ship sails through the night, a walker sleeps
+        found = content.quickest(origin, destination, lambda route: (4 * content.route_time(route) - 3 * afloat(content, route)))
+        return None if found is None else (sum(content.route_time(route) for route in found[1]), found[1])
+    direct = content.route_between(origin, destination) if way == "foot" else None  # the straight way before a detour
+    return (content.route_time(direct), [direct]) if direct else content.quickest(
+        origin, destination, None if way == "foot" else lambda route: route_minutes(content, route, way))
+
+
 def plan(content: Content, origin: str, destination: str, way: str = "foot", weather: float = 1.0) -> Journey | None:
     """The quickest journey, with the nights on the way; None when this way of travelling does not get there."""
     if way == "broom":
         a, b = content.locations[origin].point, content.locations[destination].point
         metres = round(math.dist(a, b))
         return _journey("broom", metres, max(1, math.ceil(metres * 60 / PACE["broom"] * weather)), 0, 0)
-    if way == "ship":  # the water where there is some; the rest on foot
-        way = "foot"
-    direct = content.route_between(origin, destination) if way == "foot" else None  # the straight way before a detour
-    found = (content.route_time(direct), [direct]) if direct else content.quickest(
-        origin, destination, None if way == "foot" else lambda route: route_minutes(content, route, way))
+    found = road(content, origin, destination, way)
     if found is None:
         return None
     moving, routes = found
     metres = sum(content.route_length(route) for route in routes)
-    afloat = sum(content.route_time(route) for route in routes if route.kind == "water")  # a ship sails through the night
-    ashore = math.ceil((moving - afloat) * weather)
+    sailed = sum(afloat(content, route) for route in routes)  # a ship sails through the night
+    if way == "ship" and not sailed:
+        way = "foot"
+    ashore = math.ceil((moving - sailed) * weather)
     return _journey(way, metres, ashore, math.ceil(moving * weather) - ashore, sum(route.fare_pennies for route in routes))
 
 
@@ -103,10 +122,10 @@ def nights(ashore: int, day: int) -> int:
     return max(0, math.ceil((ashore - PUSH) / day))
 
 
-def _journey(way: str, metres: int, ashore: int, afloat: int, fare: int) -> Journey:
+def _journey(way: str, metres: int, ashore: int, sailed: int, fare: int) -> Journey:
     day = day_minutes(way)
     camps = nights(ashore, day)
-    return Journey(way, metres, ashore + afloat, camps, rules.MINUTES_PER_DAY - day, ashore - camps * day, fare)  # type: ignore[arg-type]
+    return Journey(way, metres, ashore + sailed, camps, rules.MINUTES_PER_DAY - day, ashore - camps * day, fare, sailed)  # type: ignore[arg-type]
 
 
 def settled(journey: Journey, told: int | None) -> int:
@@ -124,13 +143,26 @@ def compare(content: Content, origin: str, destination: str) -> str:
         return ""
     parts = []
     for way in ("foot", "horse", "coach"):
+        found = road(content, origin, destination, way)
+        if found is None or way == "coach" and not _by_coach(found[1]):
+            continue
         journey = plan(content, origin, destination, way)
-        if journey is not None:
-            parts.append(f"{NAMES[way]} {span(journey)}")
+        parts.append(f"{NAMES[way]}{' and by ship' if journey.afloat > 60 else ''} {span(journey)}")
+    ship = plan(content, origin, destination, "ship")
+    if ship.way == "ship" and ship.minutes < foot.minutes * 0.9:  # decision 382: round by sea
+        parts.append(f"by ship as far as there is water {span(ship)} ({far(ship.metres)})")
     return f"{far(foot.metres)}: " + ", ".join(parts)
 
 
+def _by_coach(routes: list[Route]) -> bool:
+    """The mail coach keeps to the great roads: worth naming where they make up most of the way."""
+    legs = [leg for route in routes for leg in route.legs]
+    return not legs or sum(metres for kind, metres in legs if kind == "road") * 2 > sum(metres for _, metres in legs)
+
+
 def span(journey: Journey) -> str:
+    if journey.afloat > rules.MINUTES_PER_DAY // 2:  # the nights at sea are travelled through
+        return f"{math.ceil(journey.minutes / rules.MINUTES_PER_DAY)} days"
     return f"{journey.days} days" if journey.camps else time_text(journey.minutes)
 
 

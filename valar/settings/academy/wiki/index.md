@@ -6,6 +6,7 @@ okf_version: "0.2"
 
 ## Ordner
 
+* [Gegenstaende](gegenstaende/)
 * [Landschaften](landschaften/)
 * [Maechte](maechte/)
 * [Npc-typen](npc-typen/)

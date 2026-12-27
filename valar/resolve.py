@@ -5,7 +5,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import climate, hearing, places, rules, schedule, travel
+from valar import climate, continent, hearing, places, rules, schedule, travel
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
@@ -39,6 +39,7 @@ from valar.models import (
     AddDebt,
     ReduceDebt,
     OpenPlace,
+    WakePlaces,
     AddFact,
     AddItems,
     AddMoney,
@@ -646,6 +647,8 @@ def _resolve(
             return _resolve_deepen_npc(conn, campaign_id, action)
         case OpenPlace():  # decision 289
             return _resolve_open_place(conn, campaign_id, player_id, action, content)
+        case WakePlaces():  # decision 382
+            return _resolve_wake(conn, campaign_id, player_id, action, content)
         case KeepLore():  # decision 289
             return _resolve_keep_lore(conn, campaign_id, player_id, action)
         case KeepStory():  # decision 361
@@ -1989,6 +1992,22 @@ def _resolve_open_place(conn: sqlite3.Connection, campaign_id: str, player_id: s
                               description=" ".join(action.description.split()))])
 
 
+def _resolve_wake(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: WakePlaces, content: Content) -> Resolution:
+    """Sleeping towns of the continent the game knows from now on (decision 382)."""
+    player, earth = _check_player(conn, campaign_id, player_id), continent.of(content)
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    fresh = [key for key in dict.fromkeys(action.places) if earth is not None and key in earth.sites and key not in content.locations]
+    if not fresh:
+        return Rejected("place_known", "Nothing new was named.")
+    return Accepted([_woken(key, places.trailhead(content, player["location_id"]), earth) for key in fresh])
+
+
+def _woken(key: str, parent: str, earth: "continent.Continent") -> AddPlace:
+    place = earth.place(key)
+    return AddPlace(location_id=key, parent_id=parent, name=place.name, description=place.description, x=place.x, y=place.y)
+
+
 def _found_place(name: str, action: OpenPlace, start: str, content: Content) -> Resolution:
     """A place of its own out in the world (decision 361), so far on foot off `start`. Told of again from elsewhere, a
     founded place gets a second way; how the written places connect stays as written."""
@@ -1996,11 +2015,14 @@ def _found_place(name: str, action: OpenPlace, start: str, content: Content) -> 
     known = next((key for key, location in content.locations.items() if slug(location.name) == slug(name)), None)
     if known is not None:
         other = content.top(known)
-        if other == start or content.route_between(other, start) is not None or not (
+        if other == start or content.locations[other].kind is not None or content.route_between(other, start) is not None or not (
                 content.locations[other].founded or content.locations[start].founded):
             return Rejected("place_known", "That place is there already.")
         return Accepted([AddWay(a=start, b=other, minutes=max(minutes, places.least_minutes(content, start, other)))])
-    if sum(1 for location in content.locations.values() if location.founded) >= places.MAX_FOUNDED:
+    earth = continent.of(content)
+    if earth is not None and (site := earth.meant(name, content.locations[start].point, minutes)) is not None:
+        return Accepted([_woken(site, start, earth)])  # decision 382: that town is on the map already, where the map has it
+    if sum(1 for location in content.locations.values() if location.founded and location.kind is None) >= places.MAX_FOUNDED:
         return Rejected("no_room", "There is no room for another place there.")
     x, y = places.spot(content, start, minutes, action.direction)
     key = places.new_id(name, content.locations)

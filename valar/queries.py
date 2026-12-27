@@ -464,6 +464,7 @@ def look(
 
     location = content.locations.get(location_id)
     place = around.location if around else None
+    ruled_by = place.game.ruled_by if place else content.locations[content.top(location_id)].realm if location is not None else None
     return LookResult(
         location_id=location_id,
         name=location.name if location else location_id,
@@ -477,8 +478,7 @@ def look(
         regions=[page.title for page in around.regions] if around else [],
         landscapes=[page.title for page in around.landscapes] if around else [],
         wealth=place.game.wealth if place else None,
-        ruled_by=(wiki.pages[place.game.ruled_by].title if place.game.ruled_by in wiki.pages else place.game.ruled_by)
-        if place and place.game.ruled_by else None,
+        ruled_by=(wiki.pages[ruled_by].title if ruled_by in wiki.pages else ruled_by) if ruled_by else None,
         known_here=known_here,
         things=things,
         npcs=[_npc_view(row, wiki, bonds).model_copy(update={"body": bodies.get(row["npc_id"], []),

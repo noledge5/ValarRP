@@ -519,7 +519,7 @@ def place_film(location_id: str) -> Path | None:
     return film
 
 
-LAND_STANDS_IN = {"mountains": "high-moor"}  # a landscape without a photograph of its own
+LAND_STANDS_IN = {"mountains": "high-moor", "north-forest": "old-forest", "cold-barrens": "high-moor"}  # a landscape without a photograph of its own
 
 
 def world_picture(page_id: str) -> str:
@@ -1192,6 +1192,8 @@ def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool)
 
     def region(location_id: str) -> str | None:
         place = content.locations[location_id]
+        if place.region is not None:  # decision 382
+            return place.region
         if place.founded and place.like in content.locations:  # decision 364: it lies in the region of the place it came up from
             place = content.locations[place.like]
         page = book.pages.get(place.wiki or "")

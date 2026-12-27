@@ -177,6 +177,7 @@ def ends(names: set[str], plain: str) -> bool:
 _WALK = _rx(r"\b(?:go|walk|run|head|hurry|stroll|climb|sneak|creep|return|wander|march|stride|ride|slip|set\s+out|make\s+(?:my|our)\s+way|lead|take|follow"
             r"|bring|travel|sail|flee|rush|dash|come|cross|step|move|back|down|up|over"
             r"|rent|spend|sleep|eat|drink|dine|study|read|work|sit|train|practi[sc]e|wait|meet)\b")  # done only there (353)
+SETS_OUT = _rx(r"\b(?:go|walk|run|head|hurry|wander|march|ride|sail|flee|return|make\s+(?:my|our)\s+way)\b")  # for a land far off (382)
 _STAYS = _rx(r"\b(?:rent|spend|sleep|eat|drink|dine|study|read|work|sit|train|practi[sc]e|wait|meet)\b")
 _TO = r"(?:to|into|towards?|up\s+to|down\s+to|over\s+to|back\s+to|out\s+to|for)\s+(?:(?:the|my|our)\s+)?(?:old\s+)?$"
 _IN = r"(?:in|at|by|inside|on)\s+(?:(?:the|my|our)\s+)?$"

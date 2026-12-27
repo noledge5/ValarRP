@@ -14,12 +14,12 @@ from typing import Literal
 
 import zlib
 
-from valar import climate, places, queries, rules, travel
+from valar import climate, continent, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki
-from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, linked_pages
+from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, linked_pages, proper_names
 
 WORLD_BUDGET = 2000  # tokens for world knowledge per turn (decision 138, proposal)
 MAX_OCCURRING = 6  # things at the place, common ones first
@@ -176,6 +176,9 @@ def build_context(
     if around is not None and content.away(seen.location_id):
         candidates += [("ort", page.page_id, _levels(page, known(page), full=True)) for page in around.regions[:1]]
         candidates += [("ort", page.page_id, _levels(page, known(page))) for page in around.landscapes]
+        realm = world.pages.get(content.locations[content.top(seen.location_id)].realm or "")  # decision 382
+        if realm is not None:
+            candidates.append(("ort", realm.page_id, _levels(realm, known(realm), full=True)))
     now_here = climate.here(content, world, seen.location_id, status.clock.day)
     if now_here is not None:
         candidates.append(("ort", "season", [("full", f"Season: {climate.season_name(content, status.clock.day)}."
@@ -343,6 +346,19 @@ def build_context(
         kind = "Rumor" if note.kind == "rumor" else "Fact"
         source = f" (from {present[note.source_npc_id].name})" if note.source_npc_id in present else ""
         candidates.append(("notizen", f"fakt:{index + 1}", [("summary", f"{kind}: {note.text}{source}")]))
+
+    # decision 382: a land that is named wakes, and so does a town, with whose it is
+    round_here = {page.page_id for page in around.regions} if around is not None else set()
+    lands = [page for page in mentioned(world, f"{player_input}\n{narration}", lands=True) if page.page_id not in round_here]
+    earth = continent.of(content)
+    if earth is not None and location is not None:
+        for key in earth.named(player_input, near=location.point)[:MAX_TOWNS_NAMED]:
+            town = content.locations.get(key)
+            if town is not None and content.top(seen.location_id) != key:
+                candidates.append(("genannt", f"place:{key}", [("full", f"{town.name}: {town.description}")]))
+                lands += [world.pages[page_id] for page_id in (town.region, town.realm) if page_id in world.pages]
+    have = {page.page_id for page in named}
+    named += [page for page in {page.page_id: page for page in lands}.values() if page.page_id not in have]
 
     # 4. Pages named: whole, if there is room.
     for page in named:
@@ -550,16 +566,17 @@ def _levels(page: Page, known: list[str], *, full: bool = False) -> list[tuple[L
     return levels
 
 
-def mentioned(world: Wiki, text: str) -> list[Page]:
-    """Pages whose title, ID or alias stands in the text as a whole word, in the order they appear."""
+def mentioned(world: Wiki, text: str, lands: bool = False) -> list[Page]:
+    """Pages whose title, ID or alias stands in the text as a whole word, in the order they appear. `lands`: the regions
+    instead, by their own names only ("the Southlands", not "the south")."""
     if not text.strip():
         return []
     lowered = text.casefold()
     found: list[tuple[int, str, Page]] = []
     for page in world.pages.values():
-        if page.status == "deprecated" or page.type in ("Region", "Landschaft"):
+        if page.status == "deprecated" or page.type == "Landschaft" or (page.type == "Region") != lands:
             continue
-        for name in (page.title, page.page_id.replace("-", " "), *page.game.aliases):
+        for name in proper_names(page) if lands else (page.title, page.page_id.replace("-", " "), *page.game.aliases):
             match = _said(name, lowered)
             if match:
                 found.append((match.start(), page.page_id, page))
@@ -568,7 +585,9 @@ def mentioned(world: Wiki, text: str) -> list[Page]:
 
 
 MAX_STORIES_SHOWN = 6  # storylines in the state (decision 361)
+MAX_TOWNS_NAMED = 3  # towns of the continent whose line a turn's words bring (382)
 MAX_FOUNDED_AFIELD = 8  # founded places among the far ones, the nearest first (361)
+AFIELD_DAYS = 10  # what lies farther off on foot is no neighbourhood: it is told when somebody speaks of it (382)
 MAX_AFIELD = 24  # decision 298: the far places named in the state (the whole written map, nearest first)
 
 
@@ -582,6 +601,10 @@ def span(minutes: int) -> str:
 
 
 NEAR_M = 100  # metres: closer by, the way needs no distance
+
+
+def _close(minutes: int) -> bool:
+    return travel.nights(minutes, travel.day_minutes("foot")) < AFIELD_DAYS
 
 
 def _way(e: queries.Exit) -> str:
@@ -604,13 +627,21 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
     at = content.locations[here]
     lines.append(f"Position on the map (metres east and north of the ferry landing): {content.locations[seen.location_id].x},"
                  f" {content.locations[seen.location_id].y}")
+    earth = continent.of(content)
+    if earth is not None and content.away(seen.location_id):  # decision 382: what sleeps round about, and how names sound there
+        towns = [(far, site) for far, site in earth.near(at.x, at.y) if site.site_id != here]
+        if towns:
+            lines.append("Round about, as the crow flies: " + ", ".join(
+                f"{site.name} ({site.kind}, {travel.far(far)} {rules.compass(at.point, (site.x, site.y)) or ''}".rstrip() + ")" for far, site in towns) + ".")
+        if sounds := earth.sounds(at.x, at.y):
+            lines.append(f"How names sound here: places like {', '.join(sounds['places'])}; people like {', '.join(sounds['people'][:6])}.")
     near = {e.location_id for e in seen.exits} | {here}
     far, founded = [], []
     for location_id, location in content.locations.items():
         if location.parent_id or location.grown or location_id in near:
             continue
         minutes = content.path_minutes(here, location_id)
-        if minutes is not None:
+        if minutes is not None and (_close(minutes) or location_id == content.start_location_id):
             where = f"{travel.far(round(math.dist(at.point, location.point)))} {rules.compass(at.point, location.point) or ''}".strip()
             (founded if location.founded else far).append((minutes, location.name, where))
     if far := sorted(far)[:MAX_AFIELD] + sorted(founded)[:MAX_FOUNDED_AFIELD]:
@@ -619,6 +650,12 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
         lines.append(f"A day's travel: on foot or by cart {travel.FOOT_KM} km, on horseback {travel.HORSE_KM}, by mail coach"
                      f" {travel.COACH_KM}, by ship {travel.SHIP_KM}.")
     return lines
+
+
+def _near_home(content: Content, location_id: str) -> bool:
+    """Within a day's walk of the college: farther off, its bells and its supper mean nothing (decision 382)."""
+    at = content.locations[content.top(location_id)].point
+    return not content.grounds or any(math.dist(at, content.locations[key].point) <= travel.FOOT_KM * 1000 for key in content.grounds)
 
 
 def _state(status: queries.StatusResult, seen: queries.LookResult, content: Content = CONTENT) -> str:
@@ -632,7 +669,8 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     ]
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
-        lines += [f"Circle: {circle}", *status.agenda]
+        agenda = status.agenda if _near_home(content, seen.location_id) else [a for a in status.agenda if a.startswith("Today")]
+        lines += [f"Circle: {circle}", *agenda]
     lines += status.school  # decision 343
     lines += status.calendar  # decision 266
     if status.cup:  # decision 256
@@ -662,7 +700,8 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     if active:
         lines.append("Quests: " + ", ".join(active))
     if seen.exits:
-        lines.append("Ways: " + ", ".join(_way(e) for e in seen.exits))
+        close = [e for e in seen.exits if _close(e.minutes)] or sorted(seen.exits, key=lambda e: e.minutes)[:3]
+        lines.append("Ways: " + ", ".join(_way(e) for e in close))
     lines += _wider(seen, content, student=status.standing != "expelled")
     if status.open_roll:
         roll = status.open_roll
