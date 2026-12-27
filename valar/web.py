@@ -47,7 +47,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
+from valar import apply, atlas, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.icons import icon
 from valar.setting import SETTING
@@ -84,7 +84,7 @@ PLAY_NOTICES = {
 }
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self';"
-    " manifest-src 'self';"
+    " manifest-src 'self'; worker-src 'self';"
     " form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
 HEADERS = [
@@ -100,9 +100,11 @@ STATIC = {
     "/lesen.js": ("lesen.js", "text/javascript; charset=utf-8"),  # decision 380
     "/panel.css": ("panel.css", "text/css; charset=utf-8"),  # decision 296
     "/bogen.css": ("bogen.css", "text/css; charset=utf-8"),  # decision 379
+    "/karte.css": ("karte.css", "text/css; charset=utf-8"),  # decision 384: the map
+    "/karte.js": ("karte.js", "text/javascript; charset=utf-8"),
+    "/gelaende.js": ("gelaende.js", "text/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
-    f"/karten/{p.name}": (f"karten/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "karten").glob("*.webp"))} | {
     f"/welt/{p.name}": (f"welt/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "welt").glob("*.webp"))} | {  # decision 363
     f"/film/{p.name}": (f"filme/{p.name}", "video/mp4") for p in sorted((STATIC_DIR / "filme").glob("*.mp4"))}  # decision 345
 FONT_CACHE = "public, max-age=604800"
@@ -262,6 +264,7 @@ class App:
                 apply.create_campaign(conn, campaign_id)
         backup.daily(self.db_path, self.now())  # decision 263
         self.vault = vault.Vault(self.data_dir, content, SETTING.wiki_dir, SETTING.world) if with_vault else None
+        atlas.settle(self.data_dir, self.content)  # decision 384: the author's own places on the map
         with closing(db.connect(self.db_path)) as conn:
             apply.cast_names(conn, self.content)
             apply.add_cast(conn, self.content)
@@ -344,6 +347,11 @@ class App:
             if content_type == "video/mp4":
                 return part_of(data, content_type, environ.get("HTTP_RANGE", ""), cache)
             return Response("200 OK", data, content_type, cache=cache)
+        if path == "/karte/welt.json" and method == "GET":  # decision 384: the same for every game, kept by the browser
+            found = atlas.sheet(self.content)
+            if found is None:
+                raise HttpError("404 Not Found", u("There is no such page."))
+            return Response("200 OK", found[0], JSON_TYPE, cache=FONT_CACHE if query.get("v") == found[1] else "no-store")
         painted = re.fullmatch(r"/bild/szene/([a-z0-9_\-]{1,60})", path)
         if painted and method == "GET":  # decision 346
             picture = self.painter.picture("szenen", painted.group(1))
@@ -407,7 +415,7 @@ class App:
             return self.engine_room(path, method, query, form)
         if path == "/fehler" and method == "POST":
             return self.client_error(form, environ)
-        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung|/szene)?", path)
+        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung|/szene|/punkt|/ort|/ort/weg)?", path)
         if match:
             player_id, sub = match.group(1), match.group(2)
             if sub == "/verlauf" and method == "GET":
@@ -417,6 +425,10 @@ class App:
             if sub == "/szene":  # decision 346
                 return (self.paint_scene(player_id, form, as_json=asks_json(environ)) if method == "POST"
                         else self.scene_state(player_id, query.get("zug")))
+            if sub == "/punkt" and method == "GET":  # decision 384
+                return self.map_point(player_id, query)
+            if sub in ("/ort", "/ort/weg") and method == "POST":
+                return self.map_place(player_id, form, away=sub == "/ort/weg")
             if sub == "/zurueck" and method == "POST":  # decision 275
                 return self.take_back(player_id, form)
             if sub == "/erzaehlung" and method == "POST":  # decision 275
@@ -1092,6 +1104,41 @@ class App:
                 )
         return Response("200 OK", json.dumps({"verlauf": story}, ensure_ascii=False), JSON_TYPE)
 
+    # --- the map (decision 384) ---
+
+    def map_point(self, player_id: str, query: Form) -> Response:
+        """What lies at a point of the map, or what the place tapped is: the card. Changes nothing."""
+        x, y = _whole(query.get("x")), _whole(query.get("y"))
+        if x is None or y is None:
+            raise HttpError("400 Bad Request", u("A point needs whole metres east and north."))
+        with closing(self._connect()) as conn:
+            self._player(conn, player_id)
+            session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
+            answer = webview.map_point(session, x, y, query.get("ort") or None, _whole(query.get("ebene")), self.model_settings()[0] is not None)
+        if answer is None:
+            raise HttpError("404 Not Found", u("That is off the map."))
+        return Response("200 OK", json.dumps(answer, ensure_ascii=False), JSON_TYPE)
+
+    def map_place(self, player_id: str, form: Form, *, away: bool) -> Response:
+        """Sets a place of the author's own on the map, or takes one off."""
+        with self.lock, closing(self._connect()) as conn:
+            self._player(conn, player_id)
+            if away:
+                if not atlas.remove_place(self.data_dir, self.content, form.get("ort")):
+                    raise HttpError("404 Not Found", u("There is no such place of your own."))
+                location_id = None
+            else:
+                x, y = _whole(form.get("x")), _whole(form.get("y"))
+                if x is None or y is None:
+                    raise HttpError("400 Bad Request", u("A point needs whole metres east and north."))
+                grown = {row[0] for row in conn.execute("SELECT name FROM grown_place")}
+                try:
+                    location_id = atlas.set_place(self.data_dir, self.content, form.get("name"), form.get("art"), x, y, form.get("text"), taken=grown)
+                except atlas.Refused as error:
+                    raise HttpError("400 Bad Request", str(error)) from None
+            stand = webview.map_stand(self._session(conn, player_id, io.StringIO(), "web-unused", master=False)[0])
+        return Response("200 OK", json.dumps({"id": location_id, "stand": stand}, ensure_ascii=False), JSON_TYPE)
+
     def _reports(self, player_id: str) -> webview.Reports:
         """For the report button at every turn: fresh request_ids and what has been reported."""
         return webview.Reports(new_request_id, lambda turns: self.journal.reports_for(player_id, turns))
@@ -1699,6 +1746,11 @@ def sse(event: str, data: str) -> bytes:
     return ("event: " + event + "\n" + "".join(f"data: {line}\n" for line in data.split("\n")) + "\n").encode()
 
 
+def _whole(text: str) -> int | None:
+    """A whole number of a map point; None for anything else."""
+    return int(text) if re.fullmatch(r"-?\d{1,8}", text) else None
+
+
 def asks_json(environ: Mapping[str, str]) -> bool:
     """The game's own script asks for JSON; a form without the script does not."""
     return environ.get("HTTP_ACCEPT", "").split(",")[0].strip().lower() == "application/json"
@@ -1835,7 +1887,7 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><script src="/lesen.js"></script><script src="/app.js" defer></script></head>
+<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><link rel="stylesheet" href="/karte.css"><script src="/lesen.js"></script><script src="/gelaende.js" defer></script><script src="/karte.js" defer></script><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
 {body}</body></html>"""
 

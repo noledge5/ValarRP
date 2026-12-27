@@ -205,9 +205,13 @@ def path_length(points: Sequence[Point]) -> int:
     return round(sum(math.dist(a, b) for a, b in zip(points, points[1:])))
 
 
-def travel_minutes(length_m: int, kind: RouteKind) -> int:
-    """Travel time for a length of way, rounded up to whole minutes, at least 1."""
-    return max(1, -(-length_m * 60 // TRAVEL_METERS_PER_HOUR[kind]))
+CLIMB_METRES = 10  # a minute more for every ten metres of stairs or slope (decision 384)
+
+
+def travel_minutes(length_m: int, kind: RouteKind, up: int = 0) -> int:
+    """Travel time for a length of way and the metres climbed on it, rounded up to whole minutes, at least 1."""
+    pace = TRAVEL_METERS_PER_HOUR[kind]
+    return max(1, -(-(length_m * 60 * CLIMB_METRES + up * pace) // (pace * CLIMB_METRES)))
 
 
 def compass(origin: Point, target: Point) -> str | None:

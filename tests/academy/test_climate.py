@@ -153,12 +153,11 @@ def test_far_places_are_named_in_days(conn):
     assert "Reichenfurt (7 days" in seen(conn)
 
 
-def test_off_the_painted_maps_the_region_is_drawn(conn):
+def test_without_the_script_the_region_is_drawn(conn):
     def page(place):
         put(conn, place)
         return webview.render_map(cli.Session(conn, io.StringIO(), player_id=PLAYER, campaign_id=CAMPAIGN), True)
 
     far = page("meerwacht")
-    assert "Around Meerwacht" in far and "Grauwerder" in far and " days" in far
-    assert far.count('class="karte-hier') == 1  # only on the drawn one, not on the paintings
-    assert "Around" not in page("sturmhagen") and "Around" not in page("library")
+    assert "Grauwerder" in far and " days" in far and far.count('class="karte-hier') == 1
+    assert "Grauwerder" not in page("sturmhagen") and "Lindenheim" in page("sturmhagen")

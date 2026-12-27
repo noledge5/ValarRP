@@ -166,7 +166,10 @@ valar/
   wiki.py        world wiki: load, check, index, handovers
   geo.py         map as GeoJSON
   pictures.py    pictures from the author's ComfyUI; scene.py turns one moment of the story into words for it
-  static/        orte, bilder, karten, filme: photographs of places and cast, painted maps, loops (decision 345)
+  ground.py      height, water, land and realm at any point of Valar (decision 384); static/gelaende.js is its twin
+  plan.py        the college in metres: storeys and rooms, from settings/<name>/plan.yaml
+  atlas.py       the map: what the page draws, what lies at a point, the author's own places
+  static/        orte, bilder, filme: photographs of places and cast, loops (decision 345); karte.js draws the map
   character.py   character creation
   llm.py         model client: provider chain, schema check, retries, cost and budget
   gm.py          the old game master (two calls), plus history, chronicle and result text both pipelines use

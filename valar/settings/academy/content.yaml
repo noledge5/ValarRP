@@ -28,23 +28,23 @@ locations:
     name: Storm Hall
     description: "The great hall: five long tables under the Circle banners, a ceiling of glass where the clouds race, and the storm-glass on its plinth by the high table."
     x: 0
-    y: 480
+    y: 456
     parent_id: sturmfels
     indoors: true
   library:
     location_id: library
     name: Library
     description: "Three floors of shelves around a well of light, ladders on rails, a librarian's desk, and an iron door at the back."
-    x: -80
-    y: 420
+    x: -47
+    y: 407
     parent_id: sturmfels
     indoors: true
   sealed_stacks:
     location_id: sealed_stacks
     name: Sealed Stacks
     description: "The locked section behind the iron door: chained books, cold air, and shelves that seem longer than the room."
-    x: -100
-    y: 420
+    x: -78
+    y: 409
     parent_id: library
     indoors: true
     secret: true
@@ -56,48 +56,48 @@ locations:
     location_id: lecture_hall
     name: Lecture Hall
     description: "Tiered benches carved with generations of initials, a map of the realms on the wall, and a lectern that has seen many tired students."
-    x: 60
-    y: 420
+    x: 45
+    y: 408
     parent_id: sturmfels
     indoors: true
   formulae_room:
     location_id: formulae_room
     name: Formulae Room
     description: "A round tower room with chalk circles on the floor, scorch marks on the walls, and a rack of focus crystals behind glass."
-    x: 80
-    y: 380
+    x: 55
+    y: 432
     parent_id: sturmfels
     indoors: true
   practice_hall:
     location_id: practice_hall
     name: Practice Hall
     description: "A bare hall with sand on the floor, warded pillars, padded targets, and a gallery where older students watch and jeer."
-    x: 40
-    y: 340
+    x: 62
+    y: 370
     parent_id: sturmfels
     indoors: true
   brewing_cellar:
     location_id: brewing_cellar
     name: Brewing Cellar
     description: "Vaulted, warm and steaming: copper kettles, shelves of jars, and a smell of herbs, sulphur and something burnt."
-    x: 20
-    y: 450
+    x: 0
+    y: 444
     parent_id: sturmfels
     indoors: true
   infirmary:
     location_id: infirmary
     name: Infirmary
     description: "Clean white beds, herb bundles drying from the beams, and a cabinet of draughts with a very good lock."
-    x: -40
-    y: 460
+    x: -38
+    y: 453
     parent_id: sturmfels
     indoors: true
   storm_tower:
     location_id: storm_tower
     name: Storm Tower
     description: "The highest tower: an open platform with brass instruments, lightning rods, and the whole lake below. The wind never stops here."
-    x: -60
-    y: 360
+    x: -78
+    y: 390
     parent_id: sturmfels
     indoors: true
   crystal_vault:
@@ -105,15 +105,15 @@ locations:
     name: Crystal Vault
     description: "A guarded chamber deep in the rock, where crystals glow in racks and teachers keep the school's charge."
     x: 0
-    y: 360
+    y: 402
     parent_id: sturmfels
     indoors: true
   old_wing:
     location_id: old_wing
     name: Old Wing
     description: "The sealed wing: a bricked-up corridor with a newer door in it, a warning painted in red, and a draught that smells of ozone."
-    x: 100
-    y: 460
+    x: 88
+    y: 394
     parent_id: sturmfels
     indoors: true
     secret: true
@@ -125,48 +125,48 @@ locations:
     location_id: beast_yard
     name: Beast Yard
     description: "Pens and stables at the edge of the moor below the walls, where the warden keeps charged beasts. Something large breathes in the dark stall."
-    x: 120
-    y: 300
+    x: 162
+    y: 333
     parent_id: sturmfels
     indoors: false
   ironwind_room:
     location_id: ironwind_room
     name: Ironwind Common Room
     description: "High in the grey tower: iron braziers, battered armchairs, trophies from duels, and a window that rattles in every wind."
-    x: -20
-    y: 520
+    x: -34
+    y: 432
     parent_id: sturmfels
     indoors: true
   emberhold_room:
     location_id: emberhold_room
     name: Emberhold Common Room
     description: "A warm room of red hangings and gold-leafed beams, a fire that never quite goes out, and portraits of famous alumni."
-    x: 20
-    y: 520
+    x: 34
+    y: 373
     parent_id: sturmfels
     indoors: true
   wardstone_room:
     location_id: wardstone_room
     name: Wardstone Common Room
     description: "Slate floor, blue rugs, a long table with a rota of chores pinned to it, and wards humming quietly in the walls."
-    x: -60
-    y: 520
+    x: 0
+    y: 367
     parent_id: sturmfels
     indoors: true
   wellspring_room:
     location_id: wellspring_room
     name: Wellspring Common Room
     description: "Low and green, full of potted plants, mismatched cushions, a kettle always on, and the smell of bread."
-    x: 60
-    y: 520
+    x: -34
+    y: 373
     parent_id: sturmfels
     indoors: true
   farsight_room:
     location_id: farsight_room
     name: Farsight Common Room
     description: "A violet-lit room at the top of a narrow stair, with star charts, a telescope, and more secrets than chairs."
-    x: 0
-    y: 560
+    x: 34
+    y: 432
     parent_id: sturmfels
     indoors: true
   kesselhaven:
@@ -414,60 +414,11 @@ locations:
     x: 30000
     y: -235000
     wiki: altenglas
-maps:
-- title: Inside Sturmfels
-  picture: burg
-  inside: sturmfels
-  spots:
-    sturmfels: [600, 520]
-    storm_hall: [620, 265]
-    library: [370, 340]
-    sealed_stacks: [258, 385]
-    lecture_hall: [815, 310]
-    formulae_room: [950, 380]
-    practice_hall: [770, 510]
-    brewing_cellar: [580, 375]
-    infirmary: [290, 530]
-    storm_tower: [140, 250]
-    crystal_vault: [365, 680]
-    old_wing: [985, 520]
-    beast_yard: [985, 800]
-    ironwind_room: [390, 130]
-    emberhold_room: [770, 130]
-    wardstone_room: [1080, 250]
-    wellspring_room: [770, 660]
-    farsight_room: [527, 590]
-- title: The Storm Lake
-  picture: see
-  ways: true
-  names: {sturmfels: Sturmfels}
-  spots:
-    ferry_landing: [514, 440]
-    sturmfels: [514, 345]
-    lake_shore: [386, 404]
-    crystal_shoals: [588, 385]
-    blackpine_wood: [230, 240]
-    watchtower: [690, 110]
-    kesselhaven: [940, 760]
-- title: The Land
-  picture: reich
-  names: {sturmfels: Sturmfels}
-  spots:
-    sturmfels: [265, 30]
-    kesselhaven: [310, 80]
-    sturmhagen: [385, 470]
-    glasgrund: [490, 340]
-    lindenheim: [700, 530]
-    wolfsrode: [125, 625]
-    rabenforst: [110, 350]
-    schwarzbruch: [600, 720]
-    moorstetten: [700, 825]
-    dornwacht: [305, 770]
-    hohenbrueck: [1090, 480]
 routes:
 # decision 364: the long roads of the realm
 - a: kesselhaven
   b: erststein
+  waypoints: [[2420, -1560], [2920, -1330], [3280, -760], [3260, -100], [3340, 420], [3220, 1000], [2820, 1620], [2300, 2300], [1700, 3700], [1200, 6000]]
   danger: "rockfall and closed passes; pilgrims' thieves; from late autumn to spring, snow and avalanches"
 - a: erststein
   b: silberjoch
@@ -490,33 +441,33 @@ routes:
   danger: "thirst, ash storms, and clans at feud over a well"
 - a: meerwacht
   b: meerwacht_watch
-  minutes: 5
 - a: reichenfurt
   b: reichenfurt_gaol
-  minutes: 5
 - a: erststein
   b: erststein_cells
-  minutes: 5
 - a: ferry_landing
   b: lake_shore
   kind: path
-  minutes: 12
+  waypoints: [[-120, 40], [-280, 88], [-450, 116]]
 - a: lake_shore
   b: crystal_shoals
   kind: path
-  minutes: 20
+  waypoints: [[-450, 116], [-280, 88], [-120, 40], [0, 24], [90, 150], [190, 222]]
 - a: lake_shore
   b: blackpine_wood
   kind: path
-  minutes: 30
+  waypoints: [[-900, 330], [-1250, 640]]
+  up: 140
 - a: sturmfels
   b: watchtower
   kind: path
-  minutes: 40
+  waypoints: [[0, 357], [66, 326], [138, 330], [210, 520], [300, 760], [480, 1080], [620, 1380], [770, 1600]]
+  up: 60
 - a: ferry_landing
   b: sturmfels
   kind: path
-  minutes: 10
+  waypoints: [[6, 150], [-30, 262], [26, 300], [-4, 338], [0, 357]]
+  up: 34
 - a: ferry_landing
   b: kesselhaven
   minutes: 25
@@ -525,22 +476,17 @@ routes:
 # decision 298: the roads of Rauhenau
 - a: kesselhaven
   b: kesselhaven_watch
-  minutes: 2
 - a: kesselhaven
   b: kesselhaven_inn
-  minutes: 2
 - a: kesselhaven
   b: sturmhagen
   waypoints: [[3500, -9000]]
 - a: sturmhagen
   b: guild_house
-  minutes: 2
 - a: sturmhagen
   b: sturmhagen_alehouse
-  minutes: 2
 - a: sturmhagen
   b: sturmhagen_tower
-  minutes: 3
 - a: sturmhagen
   b: glasgrund
   kind: path
@@ -576,67 +522,75 @@ routes:
   fare_pennies: 3  # the toll at the margrave's bridge
 - a: hohenbrueck
   b: hohenbrueck_gaol
-  minutes: 2
 - a: dornwacht
   b: dornwacht_dungeon
-  minutes: 3
 - a: library
   b: sealed_stacks
-  minutes: 1
+  waypoints: [[-67, 408]]
 - a: sturmfels
   b: storm_hall
-  minutes: 2
+  waypoints: [[0, 429]]
 - a: sturmfels
   b: library
-  minutes: 3
+  waypoints: [[-27, 410]]
 - a: sturmfels
   b: lecture_hall
-  minutes: 3
+  waypoints: [[27, 410]]
 - a: sturmfels
   b: formulae_room
-  minutes: 3
+  waypoints: [[27, 410], [50, 425]]
+  up: 5
 - a: sturmfels
   b: practice_hall
-  minutes: 3
+  waypoints: [[27, 387], [59, 386]]
 - a: sturmfels
   b: brewing_cellar
-  minutes: 3
+  waypoints: [[16, 430], [13, 436]]
+  up: 5
 - a: sturmfels
   b: infirmary
-  minutes: 3
+  waypoints: [[-20, 429], [-25, 446]]
+  up: 5
 - a: sturmfels
   b: storm_tower
-  minutes: 6
+  waypoints: [[-27, 387], [-71, 387]]
+  up: 45
 - a: sturmfels
   b: crystal_vault
-  minutes: 5
+  waypoints: [[16, 430], [16, 440], [9, 402]]
+  up: 24
 - a: sturmfels
   b: old_wing
-  minutes: 5
+  waypoints: [[27, 387], [67, 389]]
 - a: sturmfels
   b: beast_yard
-  minutes: 6
+  waypoints: [[0, 357], [66, 326], [138, 330]]
+  up: 26
 - a: sturmfels
   b: ironwind_room
-  minutes: 3
+  waypoints: [[-27, 427]]
+  up: 25
 - a: sturmfels
   b: emberhold_room
-  minutes: 3
+  waypoints: [[27, 377]]
+  up: 10
 - a: sturmfels
   b: wardstone_room
-  minutes: 3
+  waypoints: [[0, 376]]
+  up: 5
 - a: sturmfels
   b: wellspring_room
-  minutes: 3
+  waypoints: [[-27, 377]]
 - a: sturmfels
   b: farsight_room
-  minutes: 5
+  waypoints: [[27, 427]]
+  up: 30
 - a: storm_hall
   b: lecture_hall
-  minutes: 2
+  waypoints: [[0, 429], [27, 410]]
 - a: storm_hall
   b: library
-  minutes: 2
+  waypoints: [[0, 429], [-27, 410]]
 # Game day 1 is the arrival, a Sunday, at 18:00 on the ferry landing.
 start_minute_of_day: 1080
 first_weekday: 7

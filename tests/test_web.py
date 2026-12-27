@@ -634,7 +634,8 @@ def test_7_model_text_is_escaped_and_headers_are_strict(game_db, data_dir, test_
         assert response.headers["Referrer-Policy"] == "same-origin"  # fremde Seiten erfahren nichts
     # only the game's own script from its own server, no inline script (decision 184)
     for response in (page, browser.get("/erschaffen"), browser.get("/einstellungen")):
-        assert re.findall(r"<script[^>]*>", response.text) == ['<script src="/lesen.js">', '<script src="/app.js" defer>']
+        assert re.findall(r"<script[^>]*>", response.text) == [
+            '<script src="/lesen.js">', '<script src="/gelaende.js" defer>', '<script src="/karte.js" defer>', '<script src="/app.js" defer>']
         assert not re.search(r"<[^>]*\son[a-z]+\s*=", response.text)  # no event attributes
         assert "script-src 'self';" in response.headers["Content-Security-Policy"]
         assert "unsafe" not in response.headers["Content-Security-Policy"]

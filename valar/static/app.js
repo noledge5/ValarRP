@@ -135,7 +135,7 @@ function initPlay() {
     tab = name;
     markTabs();
     for (const panel of $$("[data-tafel]", side)) panel.hidden = panel.dataset.tafel !== name;
-    centreMaps();
+    if (name === "karte") window.Karte?.mount(); // decision 384: the map is drawn once it is looked at
   }
 
   function openSide(open) {
@@ -667,11 +667,6 @@ function initPlay() {
       loadOlder(older);
       return;
     }
-    const large = target.closest("[data-karte-gross]");
-    if (large) {
-      showMap(large.parentElement.querySelector(".karten-rahmen"));
-      return;
-    }
     const fill = target.closest("[data-eingabe]");
     if (fill) {
       fill.closest("dialog")?.close();
@@ -887,35 +882,7 @@ function startFilms() {
   }
 }
 
-// Decision 345: on a small screen the painted map is wider than its frame; it opens with the character in the middle.
-function centreMaps() {
-  for (const frame of document.querySelectorAll(".karten-rahmen[data-mitte]")) {
-    if (frame.scrollWidth > frame.clientWidth && !frame.dataset.gezeigt) {
-      frame.dataset.gezeigt = "1";
-      frame.scrollLeft = frame.scrollWidth * Number(frame.dataset.mitte) - frame.clientWidth / 2;
-    }
-  }
-}
-document.addEventListener("toggle", centreMaps, true);
-
-// Decision 345: the map over the whole window; a tap on a place there works as on the small one, anywhere else closes it.
-function showMap(frame) {
-  let box = $("dialog.karte-gross");
-  if (!box) {
-    box = document.createElement("dialog");
-    box.className = "karte-gross";
-    box.addEventListener("click", (event) => { if (!event.target.closest("[data-eingabe]")) box.close(); });
-    document.body.append(box);
-  }
-  const copy = frame.cloneNode(true);
-  delete copy.dataset.gezeigt;
-  box.replaceChildren(copy);
-  box.showModal();
-  centreMaps();
-}
-
 startFilms();
 initPlay();
-centreMaps();
 initCreate();
 initPictures();

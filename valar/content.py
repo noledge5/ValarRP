@@ -165,22 +165,6 @@ class LocationDef(BaseModel):
         return (self.x, self.y)
 
 
-class MapDef(BaseModel):
-    """A painted map (decision 345): the picture in static/karten, 1200 x 897 units, and where the places lie on it.
-
-    Maps are listed from the smallest to the largest; the first one the character's place lies on is open. `inside`: the
-    map of a building, whose places are the ones within that place; north is not up there."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    title: str = Field(min_length=1)
-    picture: str = Field(pattern=r"^[a-z0-9_-]{1,40}$")
-    inside: str | None = None
-    ways: bool = False  # draw the routes; False where the painting shows them
-    spots: dict[str, tuple[int, int]] = Field(min_length=1)
-    names: dict[str, str] = {}  # what a place is called on this map, where that is not its own name
-
-
 class Route(BaseModel):
     """A connection between two places, equally long both ways (decisions 55 and 76).
 
@@ -195,6 +179,7 @@ class Route(BaseModel):
     kind: RouteKind = "road"
     waypoints: tuple[tuple[Coordinate, Coordinate], ...] = ()
     minutes: int | None = Field(default=None, gt=0)
+    up: int = Field(default=0, ge=0)  # metres of stairs and slopes on the way, which take their time too (decision 384)
     # decision 298: what crossing costs (the ferry) and what may happen on the way (told to the storyteller)
     fare_pennies: int = Field(default=0, ge=0)
     danger: str | None = Field(default=None, max_length=120)
@@ -390,7 +375,6 @@ class Content(BaseModel):
     # decision 298: the written places that are the college; a night spent outside them is a night away
     grounds: tuple[str, ...] = ()
     realm: dict[Season, Annotated[str, Field(max_length=300)]] = {}  # decision 364: what the powers do in each season
-    maps: tuple[MapDef, ...] = ()  # decision 345: painted maps, smallest first
 
     def page_id(self, item_id: str) -> str:
         """The page ID under which the wiki describes an ID of the content."""
@@ -493,10 +477,6 @@ class Content(BaseModel):
         for location in self.locations.values():  # decision 298
             if location.law is not None and location.law.cell not in self.locations:
                 raise ValueError(f"law of {location.location_id}: unknown cell {location.law.cell!r}")
-        for drawn in self.maps:
-            unknown = {*drawn.spots, *drawn.names, *([drawn.inside] if drawn.inside else [])} - set(self.locations)
-            if unknown:
-                raise ValueError(f"map {drawn.title!r}: unknown places {sorted(unknown)}")
         if set(self.grounds) - set(self.locations):
             raise ValueError("grounds: unknown place")
         if self.patrol is not None and (self.patrol.skill not in rules.SKILLS
@@ -536,7 +516,7 @@ class Content(BaseModel):
             return route.minutes
         if route.legs:
             return sum(rules.travel_minutes(metres, kind) for kind, metres in route.legs)
-        return rules.travel_minutes(self.route_length(route), route.kind)
+        return rules.travel_minutes(self.route_length(route), route.kind, route.up)
 
     def route_between(self, origin: str, destination: str) -> Route | None:
         """The direct connection of two places, the quickest one if there are several (road and path, 382), or None."""

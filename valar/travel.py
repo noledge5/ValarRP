@@ -73,7 +73,7 @@ def route_minutes(content: Content, route: Route, way: str) -> int | None:
     if route.legs:  # over the continent (382): where wheels do not get through, the rest is walked
         return sum(rules.travel_minutes(metres, kind) if way in ("foot", "ship") or kind == "water" or way in ("cart", "coach") and kind != "road"
                    else max(1, math.ceil(metres * ROUGHER[kind] * 60 / PACE[way])) for kind, metres in route.legs)
-    if way == "foot" or route.minutes is not None:  # a ferry, a stair, a town's lanes: the same for everyone
+    if way == "foot" or route.minutes is not None or route.up or content.locations[route.a].indoors or content.locations[route.b].indoors:  # a ferry, a stair, a house: the same for everyone
         return content.route_time(route)
     if route.kind == "water":
         return content.route_time(route)
@@ -145,6 +145,23 @@ def near_home(content: Content, location_id: str) -> bool:
         return True
     at = content.locations[content.top(location_id)].point
     return any(math.dist(at, content.locations[key].point) <= FOOT_KM * 1000 for key in content.grounds)
+
+
+def times(content: Content, origin: str, destination: str) -> list[list[str]]:
+    """[how, how long] for each usual way of travelling, the quicker ones only where they are quicker."""
+    foot = plan(content, origin, destination)
+    if foot is None:
+        return []
+    found = [[f"{NAMES['foot']}{' and by ship' if foot.afloat > 60 else ''}", span(foot)]]
+    least = foot.minutes
+    for way in ("horse", "coach", "ship"):
+        way_there = road(content, origin, destination, way)
+        if way_there is None or way == "coach" and not _by_coach(way_there[1]):
+            continue
+        journey = plan(content, origin, destination, way)
+        if journey.way == way and journey.minutes < least * 0.95 and journey.metres > 3000:
+            found.append([f"{NAMES[way]}{' and by ship' if way != 'ship' and journey.afloat > 60 else ''}", span(journey)])
+    return found
 
 
 def compare(content: Content, origin: str, destination: str) -> str:
