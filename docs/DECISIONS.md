@@ -2045,5 +2045,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Time until the map stands still, in a browser on this computer: 0.3 to 0.8 seconds more than the drawing. Not measured on a real phone.
      - The five landscapes without a photograph have one: sand desert, thorn scrub, rainforest, river delta, steppe
        (Nano Banana 3, 2.5 credits, asked before). Mountains, northern forest and cold barrens still borrow the picture of a kindred land.
+     - Found while photographing it, and older than it: the ground could stay empty. Mended in three places. The server let only 5 requests
+       wait at the door, so that with three pages opening at once 26 of 216 hung for a second (now 128 may wait, none hung). If the
+       helpers that paint the ground say nothing for 6 seconds, new ones are tried once, then the page paints by itself. And on a big
+       sharp screen the store of squares was smaller than what is in sight, so that the map painted for ever (873 orders for 287 squares;
+       now one each).
      - Along with it, found while measuring 388: a plea for peace, mercy or pardon, a word before a ruler, council or court, and a riot
        are no longer everyday talk without a die (377); whether one is rolled is again the storyteller's call.

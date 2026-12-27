@@ -17,6 +17,7 @@
   let root, canvas, ctx, sheet, ground, stand = null, slot = null;
   let view = null, storey = 0, picked = null, dirty = false, flight = null, glide = null, wide = 0, tall = 0, scale = 1;
   const KEPT = "valar-landschaft";
+  const PATIENCE = 6000; // ms without a painted square until the workers count as asleep
   let realms = true, land = kept() !== "aus", setting = false, hover = null, asked = 0;
   const parts = {};
   const tiles = new Map(), waiting = new Set(), workers = [];
@@ -134,29 +135,45 @@
           worker.busy--;
           painted(data.key, data.pixels);
         };
-        worker.onerror = () => {
-          workers.length = 0; // the page paints itself
-          waiting.clear();
-          redraw();
-        };
+        worker.onerror = dismiss; // the page paints itself
         workers.push(worker);
       }
     } catch {
       workers.length = 0;
     }
   }
+  function dismiss() {
+    for (const worker of workers) worker.terminate();
+    workers.length = 0;
+    waiting.clear();
+    redraw();
+  }
+  // A worker that never started or that a phone put to sleep says nothing: once new ones are tried, then the page paints itself.
+  let watch = 0, renewed = false;
+  function guard() {
+    clearTimeout(watch);
+    watch = waiting.size && workers.length ? setTimeout(() => {
+      watch = 0;
+      dismiss();
+      if (!renewed) startWorkers();
+      renewed = true;
+    }, PATIENCE) : 0;
+  }
   function painted(key, pixels) {
     waiting.delete(key);
+    guard();
     const face = document.createElement("canvas");
     face.width = face.height = TILE;
     face.getContext("2d").putImageData(new ImageData(pixels, TILE, TILE), 0, 0);
     tiles.set(key, face);
     redraw();
   }
+  let shown = "", former = ""; // the look before the last switch stands until the new one is painted
   function drawRelief() {
     const { level, mpp } = tileSet(), side = TILE * mpp, mood = `${dark() ? "d" : "h"}${realms ? "r" : ""}${land ? "l" : ""}`;
     const first = Math.floor(wx(0) / side), last = Math.floor(wx(wide) / side), top = Math.ceil(wy(0) / side), bottom = Math.ceil(wy(tall) / side);
     const missing = [];
+    if (mood !== shown) [former, shown] = [shown, mood];
     ctx.imageSmoothingEnabled = true;
     for (let j = bottom; j <= top; j++) {
       for (let i = first; i <= last; i++) {
@@ -168,8 +185,9 @@
           ctx.drawImage(face, x, y, size + 0.6, size + 0.6);
           continue;
         }
-        let up = 1;
-        for (; up < 9; up++) {
+        const old = tiles.get(`${former}/${level}/${i}/${j}`);
+        if (old) ctx.drawImage(old, x, y, size + 0.6, size + 0.6);
+        for (let up = 1; up < 9 && !old; up++) {
           const k = 2 ** up, pi = Math.floor(i / k), pj = Math.ceil(j / k), other = tiles.get(`${mood}/${level + up}/${pi}/${pj}`);
           if (!other) continue;
           const cut = TILE / k, ox = (i - pi * k) * cut, oy = (pj * k - j) * cut;
@@ -188,6 +206,7 @@
         if (!free) break;
         free.busy++;
         waiting.add(key);
+        if (!watch) guard();
         free.postMessage(order);
       } else {
         waiting.add(key);
@@ -195,7 +214,7 @@
         break;
       }
     }
-    const most = wide * tall > 700000 ? 260 : 170;
+    const most = Math.max(wide * tall > 700000 ? 260 : 170, (last - first + 1) * (top - bottom + 1) + 40); // fewer than are in sight would be painted for ever
     for (const key of tiles.keys()) {
       if (tiles.size <= most) break;
       tiles.delete(key);
