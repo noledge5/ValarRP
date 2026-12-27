@@ -1913,5 +1913,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The 22 written people have an origin now (`origin` in content.yaml); a game begun before gets it too.
      - The engine room: the page of the turns shows what the librarian brought, by which words, and who could speak of it. The two
        texts and three of the numbers can be changed there.
+     - Old against new with a free small model: the fourteen scenes of the bench hold 20 of 23 checks before and 21 of 23 now (a second
+       model ran out of its free quota after eight). "Which snake in the south has the most dangerous bite?", asked of the
+       warden: before, a snake of the storyteller's own making; now the lance viper, eight times of eight. A student without the
+       learning has never heard of it.
      - What was played keeps its own index (283, 288): it belongs to one game, the world to all. Both are handed over
        before the story. Its figure (41 of 60) is not better yet; it can only be measured on a longer real game.
