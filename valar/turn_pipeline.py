@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, hearing, queries, resolve, rules, schedule, speech
+from valar import apply, dice, hearing, queries, resolve, rules, schedule, speech
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -381,6 +381,16 @@ SOUGHT = " {who}, whom they look for, is there: play the meeting at {place}, now
 AT_HAND = ("{who}, whom they look for, is right here at {place}: nobody walks anywhere to find them. Play the meeting here;"
            " propose no move.")
 ABSENT = "{who} is not here now: nobody answers or acts for them, and they do not turn up. Tell that they are not to be found here."
+# decision 377: whether the die is asked for is settled before the story
+DIE_DECIDES = ("The die decides this ({why}), not you: propose the roll, tell only the run-up and stop before the outcome. Only"
+               " if it cannot go either way at all (nobody can resist, or it cannot succeed) say so in \"die\" and tell it to its"
+               " end without a roll.")
+DIE_WEIGHED = ("Settle first, in \"die\", whether the die is asked for. open: could it really go either way, because someone"
+               " resists, may see through it, or the act itself is hard? costs: would failing cost the character something in this"
+               " moment? why: a few words. Both true: propose the roll and stop before the outcome. Otherwise no roll: tell it to"
+               " its end. Friendly requests, honest talk and everyday handiwork need none; people answer as they are.")
+DIE_NOT = "No roll in this turn ({why}): tell it to its end."
+DIE_FORM = '"die": {"open": true or false, "costs": true or false, "why": "…"}, '
 LACKS = ("The character has no {what} with them, whatever their words say: they reach for it and find it is not there. Nobody"
          " gets one; tell how the one it was meant for takes that.")  # decision 351
 CHALLENGE = ("The player's words challenge someone to a formal duel. That needs no roll: whoever is challenged answers as they"
@@ -590,10 +600,15 @@ class Storyteller(GameMaster):
         there = self.content.locations[(self._heads_for(text) if takes else None) or self._status().location_id]
         self._trifle = takes and not there.indoors
         grasps = takes and there.indoors  # somebody's house: the die decides (348)
-        adapter, lines = self._reply_form(roll=can_roll, must_roll=magic, grasps=grasps, speaks=speaks)
+        ruled = self._die(text, magic=magic, grasps=grasps, session=session is not None) if can_roll else None
+        die = ruled.answer if ruled is not None and ruled.answer != "no" else ""
+        adapter, lines = self._reply_form(roll=can_roll and (ruled is None or ruled.answer != "no"), must_roll=magic, grasps=grasps,
+                                          speaks=speaks, die=die)
         form = len(lines)  # what follows are the hints of this turn
         appointment = self._appointment(text) if can_roll else None
         struck = self._struck(text) if can_roll and not magic else ""
+        if ruled is not None:
+            lines.append({"yes": DIE_DECIDES, "open": DIE_WEIGHED, "no": DIE_NOT}[ruled.answer].replace("{why}", ruled.why))
         if struck:
             lines.append(struck)
         if appointment is not None:  # decision 258: the code walks there and waits; the model tells it
@@ -694,7 +709,7 @@ class Storyteller(GameMaster):
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
-            if not (magic or grasps) or error.code != "invalid_reply":
+            if not (magic or grasps or die) or error.code != "invalid_reply":
                 raise
             # decision 256: a model that will not roll for magic still gets its turn, without the rule
             adapter, plain = self._reply_form(roll=can_roll, speaks=speaks)
@@ -703,6 +718,11 @@ class Storyteller(GameMaster):
         story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
                                        "recalled": len(memory.recalled)}
+        if ruled is not None:  # kept with the turn (decision 377)
+            said_so = reply.value.die if die else None
+            manifest["die"] = {"ruling": ruled.answer, "why": said_so.why if said_so else ruled.why,
+                               "rolled": reply.value.roll is not None}
+            self.die_note = manifest["die"]
         changes = reply.value.changes
         changes = self._where_meant(tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in changes), text, story)
         changes = _things_meant(changes, "\n".join([*memory.history, text, story]))
@@ -787,6 +807,20 @@ class Storyteller(GameMaster):
             turn and turn.status != "rejected" and turn is not applied.opened) else []
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
         return self._result(request_id, story, turn, applied, ideas, reply.budget_warning)
+
+    def _die(self, text: str, *, magic: bool, grasps: bool, session: bool) -> dice.Ruling | None:
+        """Whether the die is asked for (decision 377). None: another rule of the turn settles it (magic, a thing taken in
+        somebody's house, a hearing)."""
+        if magic or grasps or session or self._trifle:
+            return None
+        plain = SPEECH.sub(" ", text)
+        if self.content.timetable and _says(DUEL_WORDS, plain):
+            return dice.Ruling("no", "a challenge")
+        if self._struck(text):
+            return dice.Ruling("yes", "laying hands on someone")
+        if _says(STEAL_WORDS, plain) and not _says(NOT_WAITING, plain):
+            return dice.Ruling("yes", "a theft")
+        return dice.ruling(text)
 
     def _takes(self, plain: str) -> bool:
         """The words pocket a thing that lies or stands there (decision 348; measured: the story pocketed the oldest book
@@ -2592,7 +2626,7 @@ class Storyteller(GameMaster):
     # --- the reply form and the record ---
 
     def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                    grasps: bool = False, speaks: bool = False):
+                    grasps: bool = False, speaks: bool = False, die: str = ""):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
@@ -2606,13 +2640,13 @@ class Storyteller(GameMaster):
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
                           and not (model is DuelChange and not rules.FORMULAS))
-        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks, grasps=grasps)
+        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks, grasps=grasps, die=die)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
         allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
         forms = [line for line in CHANGE_FORMS if allowed is None or any(f'"type": "{kind}"' in line for kind in allowed)]
         lines = [
-            'Answer with {' + ('"answer": {"who": "name", "words": "…"}, ' if speaks else "")
+            'Answer with {' + (DIE_FORM if roll and die else "") + ('"answer": {"who": "name", "words": "…"}, ' if speaks else "")
             + '"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
             + "}. " + TEXT_FORM,  # decision 300: no ideas asked for; the page shows none
             "Forms in changes:", *forms,

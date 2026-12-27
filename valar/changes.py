@@ -477,8 +477,30 @@ def _usable_answer(value):
         return None
 
 
+class Die(BaseModel):
+    """The storyteller's answer to whether the die is asked for (decision 377), given before the story."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    open: bool  # could it really go either way
+    costs: bool  # would failing cost the character something now
+    why: Annotated[str, _cut(200)] = ""
+
+    @property
+    def asks(self) -> bool:
+        return self.open and self.costs
+
+
+def _usable_die(value):
+    try:
+        return Die.model_validate(value) if value is not None and not isinstance(value, Die) else value
+    except ValidationError:
+        return None
+
+
 class StoryReply(BaseModel):
     model_config = _STRICT
+    # settled before the story, so it stands first; in the schema only when it is asked for (`weighs`)
+    die: SkipJsonSchema[Annotated[Die | None, BeforeValidator(_usable_die)]] = None
     # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
     text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
     changes: Annotated[tuple[Change, ...], FirstChanges] = Field(default=(), max_length=MAX_CHANGES)
@@ -534,11 +556,36 @@ class GraspReply(StoryReply):
         return self
 
 
+class WeighedReply(StoryReply):
+    """A reply to a turn where the storyteller settles whether the die is asked for (decision 377): what it says and what
+    it does must agree."""
+
+    @model_validator(mode="after")
+    def _agrees(self) -> "WeighedReply":
+        if self.die is not None and self.die.asks and self.roll is None:
+            raise ValueError("die says the outcome is open and failing costs something: propose the roll and end the text before the"
+                             " outcome")
+        if self.die is not None and not self.die.asks and self.roll is not None:
+            raise ValueError("die says no roll is needed: leave roll null and tell it to its end")
+        return self
+
+
+class RuledReply(StoryReply):
+    """A reply to a turn in which the code has settled that the die decides (decision 377)."""
+
+    @model_validator(mode="after")
+    def _rolled(self) -> "RuledReply":
+        if self.roll is None and (self.die is None or self.die.asks):
+            raise ValueError("the die decides this: propose the roll and end the text before the outcome; only if it cannot go"
+                             " either way at all, say so in die")
+        return self
+
+
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
                   kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                  speaks: bool = False, grasps: bool = False) -> TypeAdapter:
+                  speaks: bool = False, grasps: bool = False, die: str = "") -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
-    places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field."""
+    places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field. `die`: "yes" or "open" (decision 377)."""
     members = []
     for model in kinds or Change.__args__:
         if model is NewPerson:
@@ -555,7 +602,10 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
         fields["roll"] = (None, None)
     if speaks:  # in the schema it must be there; a reply without it still counts
         fields["answer"] = (Annotated[Answer | None, BeforeValidator(_usable_answer), WithJsonSchema(Answer.model_json_schema())], None)
-    base = MagicReply if roll and must_roll else GraspReply if roll and grasps else StoryReply
+    if roll and die:
+        fields["die"] = (Annotated[Die | None, BeforeValidator(_usable_die), WithJsonSchema(Die.model_json_schema())], None)
+    base = MagicReply if roll and must_roll else GraspReply if roll and grasps else RuledReply if roll and die == "yes" else (
+        WeighedReply if roll and die else StoryReply)
     return TypeAdapter(create_model("StoryReply", __base__=base, **fields))
 
 

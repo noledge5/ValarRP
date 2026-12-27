@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.academy.test_academy import CAMPAIGN, conn, story, teller  # noqa: F401 (fixture)
+from tests.academy.test_academy import CAMPAIGN, SURE, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_night import night_reply
 from tests.academy.test_places_said import status
 from tests.academy.test_ways import DAY, at
@@ -229,7 +229,7 @@ def test_a_condition_copied_from_the_state_is_kept_once(conn):  # measured: one 
     at(conn, "library", DAY)
     hurt = {"type": "condition", "who": "the character", "kind": "injury", "text": "broken leg", "serious": True,
             "hours": 48, "by_character": True}
-    game = teller(conn, FakeTransport(story("You hit the stone floor hard.", [hurt]),
+    game = teller(conn, FakeTransport(story("You hit the stone floor hard.", [hurt], die=SURE),
                                       story("You can hardly get up again.", [hurt | {"text": "broken leg (serious)"}])))
     game.play("t1", "I jump off the shelf.")
     game.play("t2", "I stand up.")

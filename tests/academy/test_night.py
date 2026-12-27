@@ -2,7 +2,7 @@
 
 import json
 
-from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
+from tests.academy.test_academy import CAMPAIGN, PLAYER, SURE, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_edges import alone_with, seen
 from tests.helpers import FakeTransport, chat
 from valar import night
@@ -15,7 +15,7 @@ def night_reply(talk=(), states=(), summons=()):
 
 def deed(conn, *people, text="Punched Wendel Pfaff in the library"):
     alone_with(conn, *people)
-    teller(conn, FakeTransport(story("Your fist lands and he goes down.", [{"type": "deed", "text": text}]))).play(
+    teller(conn, FakeTransport(story("Your fist lands and he goes down.", [{"type": "deed", "text": text}], die=SURE))).play(
         "t1", "I hit him.")
 
 

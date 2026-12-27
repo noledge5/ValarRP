@@ -46,8 +46,11 @@ def clock(conn):
     return queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).clock
 
 
-def story(text="The wind tears at the lanterns.", changes=(), roll=None):
-    return chat(json.dumps({"text": text, "changes": list(changes), "roll": roll, "ideas": []}))
+SURE = {"open": False, "costs": False, "why": "it cannot fail here"}  # a blow or a theft told without a roll (377)
+
+
+def story(text="The wind tears at the lanterns.", changes=(), roll=None, die=None):
+    return chat(json.dumps(({"die": die} if die else {}) | {"text": text, "changes": list(changes), "roll": roll, "ideas": []}))
 
 
 def teller(conn, transport):
