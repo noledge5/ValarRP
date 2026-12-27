@@ -1,0 +1,46 @@
+/* Decision 387: the web of the world. Three colours, told apart by every reader (validated in light and dark); the kinds within a
+   colour differ by their shape. */
+.netz-seite{--netz-welt:#2f5fc8;--netz-leben:#d0601a;--netz-sage:#0a9a80;--netz-ring:var(--schrift)}
+html[data-licht=dunkel] .netz-seite{--netz-welt:#338ced;--netz-leben:#e76624;--netz-sage:#00a888}
+.netz{margin-top:1.2rem}
+.netz-kopf{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+.netz-suche{position:relative;flex:1 1 14rem;max-width:26rem}
+.netz-suche input{width:100%}
+.netz-suche ul{position:absolute;z-index:3;inset:calc(100% + .25rem) 0 auto;margin:0;padding:.3rem;list-style:none;background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke);box-shadow:var(--schatten)}
+.netz-suche li.klein{padding:.6rem}
+.netz-suche li button{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--tipp);padding:.3rem .6rem;background:none;border:0;color:var(--schrift);font-weight:400;text-align:left}
+.netz-suche li button:hover,.netz-suche li button:focus-visible{background:var(--feld)}
+.netz-arten{display:flex;flex-wrap:wrap;gap:.4rem;margin:.9rem 0}
+.netz-arten button{display:inline-flex;align-items:center;gap:.45rem;min-height:2.5rem;padding:.2rem .75rem;background:var(--tafel);border:1px solid var(--kante);border-radius:2rem;color:var(--schrift);font-size:.9375rem;font-weight:400}
+.netz-arten button span{color:var(--leise)}
+.netz-arten button[data-art][aria-pressed=false]{background:none;color:var(--leise);text-decoration:line-through}
+.netz-arten button[data-art][aria-pressed=false] i{opacity:.35}
+.netz-arten button[data-neu][aria-pressed=true]{background:var(--du);border-color:var(--akzent);font-weight:600}
+.netz-zeichen{display:inline-block;flex:none;width:.8rem;height:.8rem;background:var(--netz-welt)}
+.netz-zeichen.life{background:var(--netz-leben)}.netz-zeichen.lore{background:var(--netz-sage)}
+.netz-zeichen.place,.netz-zeichen.person{border-radius:50%}
+.netz-zeichen.order,.netz-zeichen.lore.lore{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.netz-zeichen.lore.thing{clip-path:none}
+.netz-zeichen.land{clip-path:polygon(0 50%,25% 5%,75% 5%,100% 50%,75% 95%,25% 95%)}
+.netz-zeichen.beast{clip-path:polygon(50% 0,100% 100%,0 100%)}.netz-zeichen.plant{clip-path:polygon(0 0,100% 0,50% 100%)}
+.netz-zeichen.lore.story{clip-path:polygon(50% 0,100% 38%,81% 100%,19% 100%,0 38%)}
+.netz-zeichen.neu{background:none;border:2px solid var(--netz-ring);border-radius:50%}
+.netz-raum{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--kante);border-radius:var(--ecke);overflow:hidden}
+.netz canvas{display:block;width:100%;height:min(72vh,44rem);touch-action:none;cursor:grab;background:var(--grund)}
+.netz canvas.trifft{cursor:pointer}
+.bei-einem canvas{touch-action:pan-y;cursor:default}
+.netz-karte{padding:1.1rem 1.2rem 1.4rem;background:var(--tafel);border-top:1px solid var(--kante)}
+.netz-karte[hidden]{display:none}
+.netz-karte img{display:block;width:100%;max-height:13rem;object-fit:cover;border-radius:var(--ecke);margin-bottom:.9rem}
+.netz-karte h2{margin:0}.netz-karte>.klein{display:flex;align-items:center;gap:.5rem;margin:.2rem 0 .7rem}
+.netz-karte h3{margin:1rem 0 .3rem;font-size:.9375rem;color:var(--leise)}
+.netz-karte ul{margin:0;padding-left:1.1rem}
+.netz-band p{display:flex;flex-wrap:wrap;gap:.35rem;margin:0}
+.netz-band button{min-height:2.25rem;padding:.15rem .7rem;background:var(--feld);border:0;border-radius:2rem;color:var(--schrift);font-size:.9375rem;font-weight:400;text-align:left}
+.netz-band button:hover{background:var(--du)}
+.netz-liste{list-style:none;margin:0;padding:0;columns:22rem;column-gap:2.5rem}
+.netz-liste li{break-inside:avoid;padding:.45rem 0}.netz-liste p{margin:.1rem 0 0}
+@media (max-width:640px){.netz-arten{flex-wrap:nowrap;overflow-x:auto;margin-inline:calc(var(--rand)*-1);padding-inline:var(--rand);scrollbar-width:none}
+  .netz-arten button{flex:none}}
+@media (min-width:900px){.bei-einem .netz-raum{grid-template-columns:minmax(0,1fr) 21rem}
+  .netz-karte{border-top:0;border-left:1px solid var(--kante);max-height:max(72vh,30rem);overflow:auto}}

@@ -147,6 +147,7 @@ def overview(room: engine.Room, *, notice: str | None = None, error: str | None 
 <p class="klein">{u(INTRO_SMALL)}</p>
 {f'<div class="fehler" role="alert"><p>{u("Not used at this start:")}</p><ul>{trouble}</ul></div>' if trouble else ""}
 <p class="werk-zuege"><a href="/werkstatt/zuege">{u("How the turns went")}</a><br><span class="klein">{u("What the storyteller proposed in each turn, and what the engine made of it.")}</span></p>
+<p class="werk-zuege"><a href="/werkstatt/welt">{u("The web of the world")}</a><br><span class="klein">{u("Every entry of Valar and everything the story added, with their ties.")}</span></p>
 <p class="werk-zuege"><a href="/werkstatt/reiche">{u("How the realms stand")}</a><br><span class="klein">{u("Harvests, roads, treasuries, rulers and wars, each with a slider.")}</span></p>
 <p class="werk-sprung"><a href="#prompts">{u("Prompts")}</a><a href="#pictures">{u("Pictures")}</a><a href="/werkstatt/regeln">{u("Rules")}</a><a href="#messages">{u("Messages")}</a><a
 href="#data">{u("Data")}</a><a href="#notes">{u("Notes for Claude ({n})", n=len(open_notes))}</a></p>

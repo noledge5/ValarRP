@@ -47,7 +47,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, atlas, backup, character, cli, db, drift, drift_web, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
+from valar import apply, atlas, backup, character, cli, db, drift, drift_web, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, ties, ties_web, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.icons import icon
 from valar.setting import SETTING
@@ -103,6 +103,8 @@ STATIC = {
     "/karte.css": ("karte.css", "text/css; charset=utf-8"),  # decision 384: the map
     "/karte.js": ("karte.js", "text/javascript; charset=utf-8"),
     "/gelaende.js": ("gelaende.js", "text/javascript; charset=utf-8"),
+    "/netz.js": ("netz.js", "text/javascript; charset=utf-8"),  # decision 387: the web of the world
+    "/netz.css": ("netz.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
     f"/welt/{p.name}": (f"welt/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "welt").glob("*.webp"))} | {  # decision 363
@@ -1303,13 +1305,26 @@ class App:
                 body = insight_web.page(session, turns, more, players=players, cost=cost)
         return Response("200 OK", page(u("Turns · Engine room"), body))
 
-    def _realms(self, conn: sqlite3.Connection, asked: str) -> tuple[dict[str, str], str, cli.Session, drift.World]:
-        """The game whose realms are asked for: that of the character named, else of the last one played."""
+    def _game(self, conn: sqlite3.Connection, asked: str) -> tuple[dict[str, str], str, cli.Session]:
+        """The game a page of the engine room is about: that of the character named, else of the last one played."""
         players = self.players(conn)
         player_id = asked or insight.last_played(conn) or next(iter(players), "")
         if player_id not in players:
             raise HttpError("404 Not Found", u("There is no such character."))
         session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
+        return players, player_id, session
+
+    def world_web(self, query: Form, *, as_data: bool) -> Response:
+        """Everything written about Valar and everything the game added, with the ties between them (decision 387)."""
+        with closing(self._connect()) as conn:
+            players, player_id, session = self._game(conn, query.get("figur"))
+            web = ties.web_of(conn, session.content, session.wiki or default_wiki(), session.campaign_id, player_id, webview.places_seen(session))
+        if as_data:
+            return Response("200 OK", ties_web.data(web), JSON_TYPE)
+        return Response("200 OK", page(u("The web of the world"), ties_web.page(web, player_id, players)))
+
+    def _realms(self, conn: sqlite3.Connection, asked: str) -> tuple[dict[str, str], str, cli.Session, drift.World]:
+        players, player_id, session = self._game(conn, asked)
         world = drift.load(conn, session.campaign_id)
         if not world.rulers:
             raise HttpError("404 Not Found", u("This world has no realms."))
@@ -1354,6 +1369,8 @@ class App:
             return Response("200 OK", page(u("Rules · Engine room"), engine_web.rules_page(room, notice=notice)))
         if path == "/werkstatt/zuege" and method == "GET":  # decision 347
             return self.turns_page(query)
+        if path in ("/werkstatt/welt", "/werkstatt/welt.json") and method == "GET":  # decision 387
+            return self.world_web(query, as_data=path.endswith(".json"))
         if path == "/werkstatt/reiche":  # decision 386
             return self.realms_page(query) if method == "GET" else self.move_realms(form)
         if path == "/werkstatt/bilder" and method == "GET":  # decision 302
