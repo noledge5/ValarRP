@@ -3,7 +3,7 @@
 What the interview of December 2026 settled (decisions 368 to 376), in the order it is built. Each package is tested and
 pushed to the work branch by itself; nothing is published before the author has agreed.
 
-Built and published: 1 to 9 (384 to 387) and the light look (381).
+Built and published: 1 to 9 (384 to 387) and the light look (381). Built after them: the character's deeds move the realms (388).
 
 1. **People** (372, 373): strangers thin, depth from contact, no secrets by rote, the college's threads asleep.
 2. **When the die is asked for** (377): a clear yes or no before the story is told, measured on a fixed set of sentences.

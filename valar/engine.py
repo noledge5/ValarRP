@@ -412,6 +412,12 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.drift_dear", "Dear food costs (percent)", world, "What food on the price list costs where bread is dear.", "374, 386",
              (("valar.drift", "DEAR"),), "int", 100, 1000),
         Knob("rule.drift_famine", "Food in a famine costs (percent)", world, "", "374, 386", (("valar.drift", "FAMINE"),), "int", 100, 2000),
+        Knob("rule.deed_week", "What the character's deeds move in a week", world, "The most that all deeds of seven days together move one"
+             " condition of a realm. 0: what the character does moves no realm.", "388", (("valar.drift", "DEED_WEEK"),), "int", 0, 100),
+        Knob("rule.deed_small", "A deed without a roll moves", world, "With a roll won it is more: the harder the roll, the further.", "388",
+             (("valar.drift", "DEED_SMALL"),), "int", 0, 20),
+        Knob("rule.deed_topple", "A ruler falls at once to a roll won against", world, "The difficulty the roll must have had (hard 14, very"
+             " hard 16, extreme 20); two less where there is unrest.", "388", (("valar.drift", "TOPPLE"),), "int", 8, 30),
         Knob("rule.news_km", "News travels so many km a day", world, "", "374, 386", (("valar.drift", "NEWS_KM"),), "int", 1, 500),
         Knob("rule.news_days", "People speak of it for so many days", world, "", "374, 386", (("valar.drift", "NEWS_DAYS"),), "int", 0, 365),
         Knob("rule.news_shown", "News of the realms named in the state", world, "0: the storyteller hears of them only when they are asked"

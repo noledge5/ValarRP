@@ -191,11 +191,13 @@ def build_context(
 
     # The character's background and personal thing (soft state from creation, decision 151).
     family = content.families.get(status.family)  # decision 280
-    if status.background or status.keepsake or family or status.gender:
+    rules_there = [drift.called(realm) for realm, ruler in realms.rulers.items() if ruler.name == status.name]  # decision 388
+    if status.background or status.keepsake or family or status.gender or rules_there:
         parts = [f"The character is a {status.gender}."] if status.gender else []  # decision 293
         parts += [f"Family: {family.name}. {family.description}"] if family else []
         parts += [f"Background: {status.background}"] if status.background else []
         parts += [f"Keepsake: {status.keepsake}"] if status.keepsake else []
+        parts += [f"The character rules {' and '.join(rules_there)}."] if rules_there else []
         candidates.append(("figur", "figur", [("full", " ".join(parts))]))
 
     # Place memory: what outcomes changed here, as truth (decision 198).

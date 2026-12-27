@@ -534,6 +534,31 @@ class ChangeThread(BaseModel):
     text: str = Field(min_length=1, max_length=300)
 
 
+RealmMatter = Literal["harvest", "order", "treasury", "hold", "peace", "ruler"]
+Reach = Literal["village", "town", "realm"]
+
+
+class MoveRealm(BaseModel):
+    """What the character did changes how a realm stands (decision 388). `dc` and `won` are the roll it hung on; how far it goes the
+    code reckons."""
+
+    model_config = _STRICT
+
+    type: Literal["move_realm"] = "move_realm"
+    realm: str = Field(min_length=1)
+    other: str = ""  # the second realm, for "peace"
+    what: RealmMatter
+    better: bool = True
+    reach: Reach = "village"
+    fate: Literal["dead", "driven_out"] = "driven_out"  # for "ruler"
+    next: str = Field(default="", max_length=80)  # who rules then; empty: whoever follows
+    why: str = Field(min_length=1, max_length=240)
+    known: bool = True
+    dc: int | None = Field(default=None, ge=1)
+    won: bool = False
+    critical: bool = False
+
+
 class LoseNpc(BaseModel):
     """Someone dies or vanishes as the price of the character's failure (decision 282)."""
 
@@ -658,6 +683,7 @@ Action = Annotated[
     | Appoint
     | ChangeThread
     | LoseNpc
+    | MoveRealm
     | FindNpc
     | Duel
     | SneakMove
@@ -1018,6 +1044,21 @@ class HappeningNow(BaseModel):
     who: str = ""
 
 
+class DeedNow(BaseModel):
+    """What the character did to a realm (decision 388)."""
+
+    model_config = _STRICT
+
+    day: int = Field(ge=1)
+    realm: str = Field(min_length=1)
+    what: RealmMatter
+    shift: int = Field(ge=-100, le=100)
+    reach: Reach
+    text: str = Field(min_length=1, max_length=240)
+    other: str = ""
+    known: bool = True
+
+
 class WorldDrift(BaseModel):
     """A step of the drifting world (decision 386): what of it changed."""
 
@@ -1026,6 +1067,17 @@ class WorldDrift(BaseModel):
     values: dict[str, int] = {}
     rulers: dict[str, RulerNow] = {}
     happenings: tuple[HappeningNow, ...] = ()
+    deeds: tuple[DeedNow, ...] = ()
+
+
+class SetRealms(BaseModel):
+    """The realms after what the character did (decision 388), and what people will say of it."""
+
+    model_config = _STRICT
+
+    type: Literal["set_realms"] = "set_realms"
+    world: WorldDrift
+    said: tuple[str, ...] = ()
 
 
 class DayChange(BaseModel):
@@ -1467,6 +1519,7 @@ Effect = Annotated[
     | AddMark
     | SetThreadOutcome
     | SetNpcGone
+    | SetRealms
     | SetNpcBack
     | AddTalk
     | SetDuel
@@ -1536,6 +1589,7 @@ RejectCode = Literal[
     "no_fare",  # decision 298
     "no_law",
     "sentenced_already", "already_agreed",
+    "unknown_realm", "no_such_deed",  # decision 388
     "no_charge", "no_hearing", "not_expelled", "hearing_set", "too_soon", "no_advocate", "not_a_student",  # decision 343
 ]
 

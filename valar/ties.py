@@ -176,5 +176,8 @@ def web_of(conn: sqlite3.Connection, content: Content, wiki: Wiki, campaign_id: 
         for realm in filter(None, (happening.realm, happening.other)):
             if realm in web.entries:
                 web.entries[realm].notes.append(drift.told(world, happening))
+    for done in world.deeds:  # decision 388
+        if done.realm in web.entries:
+            web.entries[done.realm].notes.append(done.text)
     return web
 

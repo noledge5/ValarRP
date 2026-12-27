@@ -1,6 +1,7 @@
 """Resolvers: they read the state and return effects. They never write."""
 
 import json
+import random
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -51,7 +52,9 @@ from valar.models import (
     Appoint,
     ChangeThread,
     LoseNpc,
+    MoveRealm,
     SetNpcGone,
+    SetRealms,
     FindNpc,
     SetNpcBack,
     Duel,
@@ -360,8 +363,45 @@ def _resolve_lose_npc(conn: sqlite3.Connection, campaign_id: str, player_id: str
         return Rejected("not_at_stake", "Only someone here or in a questline the character is on.")
     day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
     said = "is dead" if action.how == "dead" else "has vanished"
-    return Accepted([SetNpcGone(npc_id=action.npc_id, how=action.how, why=action.why),
-                     AddTalk(day=day, text=f"{row['name']} {said}: {action.why}"[:300])])
+    effects = [SetNpcGone(npc_id=action.npc_id, how=action.how, why=action.why),
+               AddTalk(day=day, text=f"{row['name']} {said}: {action.why}"[:300])]
+    if action.how == "dead":  # whoever ruled a realm leaves it to the next (388)
+        world = drift.load(conn, campaign_id)
+        after = drift.dies(world, row["name"], day=day, year_days=drift.season_of(content, day)[1],
+                           dice=_realm_dice(conn, campaign_id, day, row["name"]))
+        if after is not None:
+            effects.append(SetRealms(world=drift.effect(world, after), said=tuple(drift.came_of(world, after))))
+    return Accepted(effects)
+
+
+def _realm_dice(conn: sqlite3.Connection, campaign_id: str, day: int, what: str) -> random.Random:
+    seed = conn.execute("SELECT seed FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()[0]
+    return random.Random(f"valar:{seed}:deed:{day}:{what}")
+
+
+def _resolve_move_realm(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: MoveRealm,
+                        content: Content) -> Resolution:
+    """What the character did changes how a realm stands (decision 388). The storyteller says what and for whom; how far it goes
+    and what comes of it is reckoned here."""
+    here = _check_player(conn, campaign_id, player_id)
+    if here is None:
+        return Rejected("unknown_player", "There is no such character.")
+    world = drift.load(conn, campaign_id)
+    if action.realm not in world.rulers or action.other and action.other not in world.rulers:
+        return Rejected("unknown_realm", "There is no such realm.")
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    at = drift.home(drift.realm_at(content, here["location_id"]))
+    after = drift.deed(world, action, near=at in (action.realm, action.other), day=day, year_days=drift.season_of(content, day)[1],
+                       dice=_realm_dice(conn, campaign_id, day, f"{action.realm}:{action.what}:{len(world.deeds)}"))
+    if isinstance(after, str):
+        return Rejected("no_such_deed", after)
+    effects: list[Effect] = [SetRealms(world=drift.effect(world, after), said=tuple(drift.came_of(world, after)))]
+    if action.what == "ruler" and action.fate == "dead":  # met in play as a person: then that one is dead too
+        row = conn.execute("SELECT npc_id FROM npc WHERE campaign_id = ? AND gone IS NULL AND name = ? COLLATE NOCASE",
+                           (campaign_id, world.rulers[action.realm].name)).fetchone()
+        if row is not None:
+            effects.append(SetNpcGone(npc_id=row["npc_id"], how="dead", why=action.why[:200]))
+    return Accepted(effects)
 
 
 def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
@@ -624,6 +664,8 @@ def _resolve(
             return _resolve_change_thread(conn, campaign_id, player_id, action, content)
         case LoseNpc():  # decision 282
             return _resolve_lose_npc(conn, campaign_id, player_id, action, content)
+        case MoveRealm():  # decision 388
+            return _resolve_move_realm(conn, campaign_id, player_id, action, content)
         case FindNpc():  # decision 284
             return _resolve_find_npc(conn, campaign_id, player_id, action, content)
         case PassTime():

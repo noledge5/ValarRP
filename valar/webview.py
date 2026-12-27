@@ -459,7 +459,9 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
 
     The time afterwards is missing (it would only be today's); the roll announced stands in one line."""
     lines = []
-    for step in [turn, *steps_after(session, request_id)] if turn is not None else []:  # decision 225
+    deeds = [stored_result(session.conn, session.campaign_id, f"{request_id}/{s}") for s in ("r1", "r2", "br1", "br2")]  # decision 388
+    for step in [*([turn, *steps_after(session, request_id)] if turn is not None else []),  # decision 225
+                 *(step for step in deeds if step is not None and step.status == "accepted")]:
         if step.status == "awaiting_roll":
             roll = next((effect for effect in step.effects if effect.type == "open_roll"), None)
             if roll is not None:

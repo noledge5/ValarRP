@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TextIO
 
-from valar import apply, character, context, db, gm, llm, places, queries, rules, turn_pipeline
+from valar import apply, character, context, db, drift, gm, llm, places, queries, rules, turn_pipeline
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.models import (
@@ -732,6 +732,13 @@ class Session:
                 )
         for effect in result.effects:
             match effect.type:
+                case "set_realms":  # decision 388: that it counts, never how much
+                    for deed in effect.world.deeds:
+                        if deed.reach != "village":
+                            name = drift.called(deed.realm)
+                            self.say(u("{realm} will remember this.", realm=name[0].upper() + name[1:]))
+                    for line in effect.said:
+                        self.say(line)
                 case "enter_location":
                     self.say(f"Arrived: {self.content.locations[effect.location_id].name}. New scene.")
                 case "add_money":

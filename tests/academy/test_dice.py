@@ -31,6 +31,8 @@ def test_the_code_settles_most_of_the_plain_ones():
     ("“Good morning.”", "no"),
     ("", "open"),
     ("Ich setze mich.", "open"),
+    ("I open the castle gate for the rebels at night.", "open"),  # a realm may hang on it (388)
+    ("I open the gate.", "no"),
 ])
 def test_rulings_at_the_edge(text, answer):
     assert dice.ruling(text).answer == answer

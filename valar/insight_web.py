@@ -24,7 +24,7 @@ KINDS = {  # a proposed change, in a word or two
     "circle": "Join a Circle", "learn": "Learn a formula", "points": "Circle points", "appointment": "Appointment",
     "thread": "Storyline", "gone": "Disappears", "found": "Found again", "duel": "Duel", "place": "The place changes",
     "lore": "Truth of the world", "new_place": "New place", "story": "Story under way", "borrow": "Borrow", "buy": "Buy", "sentence": "Punishment", "condition": "Injury or state",
-    "state": "Where someone stands", "deed": "Deed others talk about", "roll": "Roll",
+    "state": "Where someone stands", "deed": "Deed others talk about", "realm": "A realm changes", "ruler": "A ruler falls", "roll": "Roll",
 }
 STEPS = {  # an action the engine took on its own
     "move": "Walk", "sneak_move": "Sneak", "open_place": "New place", "pass_time": "Time passes", "sleep": "Sleep",
@@ -34,7 +34,7 @@ STEPS = {  # an action the engine took on its own
     "note_state": "Where someone stands", "learn_formula": "Learn a formula", "give_points": "Circle points",
     "ask_return": "Asks for a new hearing", "meet_npc": "New person", "introduce_npc": "New person", "record_fact": "Note",
     "keep_lore": "Truth of the world", "keep_story": "Story under way", "note_place": "The place changes", "duel": "Duel", "talk": "Talk",
-    "change_thread": "Storyline", "join_npc": "Comes along", "leave_npc": "Goes off",
+    "change_thread": "Storyline", "move_realm": "A realm changes", "join_npc": "Comes along", "leave_npc": "Goes off",
 }
 SECTIONS = {  # the headings of what the storyteller reads (turn_pipeline._messages)
     "system": "Its craft and the world", "Task": "The forms it may fill in", "So far": "The last turns",
