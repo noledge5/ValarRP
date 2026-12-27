@@ -652,12 +652,6 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
     return lines
 
 
-def _near_home(content: Content, location_id: str) -> bool:
-    """Within a day's walk of the college: farther off, its bells and its supper mean nothing (decision 382)."""
-    at = content.locations[content.top(location_id)].point
-    return not content.grounds or any(math.dist(at, content.locations[key].point) <= travel.FOOT_KM * 1000 for key in content.grounds)
-
-
 def _state(status: queries.StatusResult, seen: queries.LookResult, content: Content = CONTENT) -> str:
     """The character's state as a short, fixed block (decision 141)."""
     c = status.condition
@@ -669,7 +663,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     ]
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
-        agenda = status.agenda if _near_home(content, seen.location_id) else [a for a in status.agenda if a.startswith("Today")]
+        agenda = [a for a in status.agenda if travel.near_home(content, seen.location_id) or not a.startswith(("Now:", "Next:", "Curfew"))]
         lines += [f"Circle: {circle}", *agenda]
     lines += status.school  # decision 343
     lines += status.calendar  # decision 266

@@ -1997,7 +1997,7 @@ def _resolve_wake(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
     player, earth = _check_player(conn, campaign_id, player_id), continent.of(content)
     if player is None:
         return Rejected("unknown_player", "There is no such character.")
-    fresh = [key for key in dict.fromkeys(action.places) if earth is not None and key in earth.sites and key not in content.locations]
+    fresh = earth.asleep(action.places, content) if earth is not None else []
     if not fresh:
         return Rejected("place_known", "Nothing new was named.")
     return Accepted([_woken(key, places.trailhead(content, player["location_id"]), earth) for key in fresh])

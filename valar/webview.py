@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
+from valar import apply, cli, continent, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.icons import icon
@@ -1175,6 +1175,21 @@ def render_map(session: cli.Session, with_master: bool) -> str:
     )
 
 
+AROUND_KM, AROUND_SHOWN = 90, 12  # the sleeping towns on the map of a far place (decision 382)
+
+
+def round_about(content, here: str) -> tuple[list, list[tuple[str, list]]]:
+    """What sleeps round about a far place, and the roads between: (places, [(kind, line)]). None near the college: there
+    the written map stands."""
+    earth = continent.of(content)
+    if earth is None or travel.near_home(content, here):
+        return [], []
+    x, y = content.locations[here].point
+    reach = [site.site_id for _, site in earth.near(x, y, 99, AROUND_KM)]
+    towns = [key for key in reach if earth.sites[key].kind != "inn"][:AROUND_SHOWN]
+    return [earth.place(key) for key in earth.asleep(towns, content)], earth.tracks({here, *towns, *earth.between([here, *towns], reach)})
+
+
 def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool) -> tuple[str, str]:
     """The region the character is in, drawn from the points of its places, and the roads that lead out of it."""
     content = session.content
@@ -1203,10 +1218,13 @@ def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool)
     inside = {loc.location_id for loc in places if mine is None or region(loc.location_id) == mine}
     places = [loc for loc in places if loc.location_id in inside]
     shown = [route for route in content.routes if route.a in inside and route.b in inside]
+    asleep, tracks = round_about(content, here)
+    reachable |= {loc.location_id: go_prompt(loc.name, with_master, loc.location_id) for loc in asleep}
+    places += asleep
     out = [(route.a, route.b) if route.a in inside else (route.b, route.a) for route in content.routes
            if (route.a in inside) != (route.b in inside) and not content.locations[route.a].parent_id
            and not content.locations[route.b].parent_id]
-    points = [(loc.x, loc.y) for loc in places] + [p for route in shown for p in content.route_points(route)]
+    points = [(loc.x, loc.y) for loc in places] + [p for route in shown for p in content.route_points(route)] + [p for _, line in tracks for p in line]
     min_x, max_x = min(x for x, _ in points), max(x for x, _ in points)
     min_y, max_y = min(y for _, y in points), max(y for _, y in points)
     extent = max(max_x - min_x, max_y - min_y, 1000)
@@ -1217,7 +1235,7 @@ def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool)
     def at(x: int, y: int) -> str:
         return f"{x - min_x + pad_x},{max_y - y + pad_y}"  # Norden oben
 
-    lines = []
+    lines = [f'<polyline class="weg weg-{e(kind)}" points="{" ".join(at(x, y) for x, y in line)}"/>' for kind, line in tracks]
     for route in shown:
         a, b = content.locations[route.a], content.locations[route.b]
         if a.parent_id or b.parent_id:
@@ -1245,7 +1263,7 @@ def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool)
     return svg, (
         (f'<p class="klein">{u("Roads out:")} ' + ", ".join(
             u("from {start} to {end}", start=e(content.locations[a].name), end=e(content.locations[b].name))
-            + (f" ({e(book.pages[region(b)].title)})" if region(b) in book.pages else "") for a, b in out) + "</p>"
+            + (f" ({e(book.pages[region(b)].title)})" if region(b) in book.pages else "") for a, b in dict.fromkeys(out)) + "</p>"
            if out else "")
     )
 
@@ -1392,7 +1410,8 @@ def go_prompt(place: str, with_master: bool, location_id: str | None = None) -> 
     """What a way button puts in the input field: a sentence for the game master, else the command."""
     if not with_master:
         return f"go {place}"
-    if (bare := said_bare()) and location_id not in bare:  # decision 359: "to the Library", but "to Kesselhaven"
+    town = (location_id or "").startswith(continent.PREFIX) and not place.startswith("The ")  # decision 382: "to Velm"
+    if (bare := said_bare()) and location_id not in bare and not town:  # decision 359: "to the Library", but "to Kesselhaven"
         place = "the " + re.sub(r"^the\s+", "", place, flags=re.IGNORECASE)
     return u("I go to {place}.", place=place)
 

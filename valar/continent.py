@@ -119,6 +119,21 @@ class Continent:
                        if abs(site.x - x) <= reach and abs(site.y - y) <= reach)
         return [(far, self.sites[key]) for far, key in found if far <= reach][:NEAR_SHOWN if limit is None else limit]
 
+    def asleep(self, keys, content: Content) -> list[str]:
+        """Those of the keys that are towns still asleep; not one whose name a place of this game already bears."""
+        names = {_key(place.name) for place in content.locations.values()}
+        return [key for key in dict.fromkeys(keys) if key in self.sites and key not in content.locations and _key(self.sites[key].name) not in names]
+
+    def between(self, shown: list[str], reach: list[str]) -> list[str]:
+        """The inns among `reach` that stand on a road between two of these places."""
+        inns = [key for key in reach if self.sites[key].kind == "inn"]
+        return [key for key in inns if sum(way[0] in shown or way[0] in inns for way in self._ways.get(key, ())) > 1]
+
+    def tracks(self, keys: set[str]) -> list[tuple[str, list[tuple[int, int]]]]:
+        """The roads and sea lanes between these places, as (kind, line)."""
+        ends = {key: (site.x, site.y) for key, site in self.sites.items() if key in keys}
+        return [(kind, [ends[a], *points, ends[b]]) for a in sorted(ends) for b, kind, points, back in self._ways.get(a, ()) if b in ends and not back]
+
     def named(self, text: str, exact: bool = False, near: tuple[int, int] | None = None) -> list[str]:
         """The sites a text names, in the order they appear. `exact`: only as they are written (a story's own words).
         `near`: a point; an inn with a common sign ("The Crown") counts only round about it."""

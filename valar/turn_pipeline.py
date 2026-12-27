@@ -379,13 +379,16 @@ FLIES = re.compile(r"\b(?:fly|flies|mount|get\s+on|take\s+off|by|on)\b", re.IGNO
 FLOWN = ('They are on the broom and have not landed anywhere yet. Where they come down in your text, there goes a move with "by":'
          ' "broom"; if the flight fails, that may be on the way, or back where they started without a move.')
 TRAVELS = re.compile(r"\b(?:travel|journey|set\s+out|set\s+off|make\s+my\s+way|leave)\b", re.IGNORECASE)
-JOURNEY = ("The way to {place}, from the map: {told}. The journey is yours to tell, in as many turns as it deserves: weather,"
+JOURNEY = ("The way to {place}, from the map: {told}. When their words set out, they go in this turn: no scene before the start and"
+           " no obstacle made up at the door. The journey is yours to tell, in as many turns as it deserves: weather,"
            " inns, people, tiredness, what lies along the way. Hold to these distances. What they ride, drive or fly on they"
            " have, hire or borrow. Your text and the move end at the same spot, so decide how far they get. The whole way: one or"
            " two sentences to the days on the road, then the arrival, so that your last sentences play in {place}; with it the move"
            " to {place} with \"by\" and \"takes\". Never that move with a text that only sets out. Or a part of the way, where something happens that the player should"
            " answer: no move to {place}, but one to where they are now, as a new_place with \"away\" and \"direction\". If they only"
            " ask or plan, answer that.")
+ARRIVED = re.compile(r"\b(?:reach|arriv|enter|(?:ride|walk|roll|pull|come|sail|limp|stumble|stand)s?\s+(?:in|into|at|before|to)\b|at\s+last\b|finally\b|later\b"
+                     r"|gates?\s+of\b|into\s+(?:view|sight)\b|(?:rises?|lies)\s+(?:before|ahead|below)\b)", re.IGNORECASE)
 # measured: she had slapped him and run off, and a turn later stood beside him at the lake, where the game had her not (354)
 WALKS_WITH = (" {who} is asked along and thinks of the character: {attitude}. {who} decides as they are: whoever comes gets a joins"
               " change; whoever does not stays behind and is not at {place}.")
@@ -789,6 +792,7 @@ class Storyteller(GameMaster):
         if session is not None and session[0] == "refused":  # the player reads it, whatever the story made of it (343)
             applied.corrections.insert(0, t("not_happened", what=session[2]))
         ideas = _suggestions(reply.value.ideas)
+        story = self._with_arrival(story, applied.steps)
 
         turn = None
         if pleads:
@@ -1662,6 +1666,18 @@ class Storyteller(GameMaster):
             return JOURNEY.replace("{place}", place.name).replace("{told}", told)
         return ""
 
+    def _with_arrival(self, story: str, steps: list) -> str:
+        """Days on the road have passed and the character is elsewhere, but the story only set out: the player reads where
+        they are (measured with a small model: the text ended at the inn's bar, the character stood in Velm, 382)."""
+        for _, result in steps:
+            days = sum(effect.minutes for effect in result.effects if effect.type == "advance_time") / rules.MINUTES_PER_DAY
+            place = next((effect.location_id for effect in result.effects if effect.type == "enter_location"), None)
+            if result.status == "accepted" and place in self.content.locations and days > 0.9 and not _says(ARRIVED, story):
+                name = self.content.locations[place].name
+                line = u("After {n} days you reach {place}.", n=round(days), place=name) if days > 1.5 else u("The next day you reach {place}.", place=name)
+                return f"{story[:NARRATION_CHARS - len(line) - 2]}\n\n{line}"
+        return story
+
     def _wake(self, request_id: str, letter: str, text: str, told: bool = False) -> None:
         """Towns of the continent that the player or the story names are known to the game from now on (decision 382)."""
         earth, known = continent.of(self._content), self.content.locations
@@ -1669,7 +1685,7 @@ class Storyteller(GameMaster):
         if earth is None or here is None:
             return
         keys = [*earth.named(text, exact=told, near=here.point), *(() if told else self._aims(text))]
-        fresh = [key for key in dict.fromkeys(keys) if key in earth.sites and key not in known][:MAX_WOKEN]
+        fresh = earth.asleep(keys, self.content)[:MAX_WOKEN]
         if fresh:
             self._soft(f"{request_id}/{letter}m", WakePlaces(places=tuple(fresh)))
 

@@ -136,6 +136,17 @@ def settled(journey: Journey, told: int | None) -> int:
     return round(min(max(told, journey.minutes * QUICKEST), slowest))
 
 
+SIDES = {"N": "north", "NE": "north-east", "E": "east", "SE": "south-east", "S": "south", "SW": "south-west", "W": "west", "NW": "north-west"}
+
+
+def near_home(content: Content, location_id: str) -> bool:
+    """Within a day's walk of the college: farther off, its bells and its supper mean nothing (decision 382)."""
+    if not content.grounds or location_id not in content.locations:
+        return True
+    at = content.locations[content.top(location_id)].point
+    return any(math.dist(at, content.locations[key].point) <= FOOT_KM * 1000 for key in content.grounds)
+
+
 def compare(content: Content, origin: str, destination: str) -> str:
     """The distance and what it takes each way, for the storyteller: it never works out a journey itself."""
     foot = plan(content, origin, destination)
@@ -151,7 +162,8 @@ def compare(content: Content, origin: str, destination: str) -> str:
     ship = plan(content, origin, destination, "ship")
     if ship.way == "ship" and ship.minutes < foot.minutes * 0.9:  # decision 382: round by sea
         parts.append(f"by ship as far as there is water {span(ship)} ({far(ship.metres)})")
-    return f"{far(foot.metres)}: " + ", ".join(parts)
+    side = rules.compass(content.locations[content.top(origin)].point, content.locations[content.top(destination)].point)
+    return f"{far(foot.metres)}{f' to the {SIDES[side]}' if side else ''}: " + ", ".join(parts)
 
 
 def _by_coach(routes: list[Route]) -> bool:

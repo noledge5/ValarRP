@@ -253,3 +253,37 @@ def test_no_region_word_too_common_wakes_a_land():
     assert context.mentioned(world, "I walk along the coast to the lake.", lands=True) == []
     assert [page.page_id for page in context.mentioned(world, "Pepper from the Southlands", lands=True)] == ["southlands"]
     assert "southlands" not in [page.page_id for page in context.mentioned(world, "Pepper from the Southlands")]
+
+
+def test_far_away_the_page_knows_the_towns_round_about_and_no_bells(conn):
+    act(conn, "a", WakePlaces(places=(VELM,)))
+    stand(conn, VELM)
+    session = cli.Session(conn, io.StringIO(), player_id=PLAYER, campaign_id=CAMPAIGN)
+    page = webview.render_map(session, True)
+    assert "Corova" in page and "I go to Corova." in page and "weg-road" in page
+    assert not session.status().expected
+    stand(conn, "library")
+    assert session.status().expected and "Corova" not in webview.render_map(session, True)
+
+
+def test_a_journey_told_only_as_a_start_gets_the_arrival(conn, monkeypatch):
+    stand(conn, "kesselhaven", 200_000)
+    fair(conn, monkeypatch)
+    move = {"type": "move", "to": "Velm", "by": "horse", "takes": "18 days"}
+    start = story("You lead a brown mare out of the stable and turn her head to the south.", changes=[move])
+    assert teller(conn, FakeTransport(start, NIGHT)).play("t1", "I travel to Velm on horseback.").narration.endswith("days you reach Velm.")
+
+
+def test_a_journey_told_to_its_end_stays_as_it_is(conn, monkeypatch):
+    stand(conn, "kesselhaven", 200_000)
+    fair(conn, monkeypatch)
+    text = "Three days later the coach rolls into Reichenfurt, and everybody climbs down stiffly."
+    done = story(text, changes=[{"type": "move", "to": "Reichenfurt", "by": "mail coach", "takes": "3 days"}])
+    assert teller(conn, FakeTransport(done, NIGHT)).play("t1", "I take the mail coach to Reichenfurt.").narration == text
+
+
+def test_a_town_is_not_woken_beside_a_place_of_the_same_name(conn):
+    """An older game whose story made a Velm of its own keeps that one."""
+    stand(conn, "kesselhaven")
+    own = CONTENT.model_copy(update={"locations": CONTENT.locations | {"g_velm": EARTH.place(VELM).model_copy(update={"location_id": "g_velm"})}})
+    assert EARTH.asleep((VELM, ORU), own) == [ORU]
