@@ -38,7 +38,20 @@ thin gains depth through play, not in advance.
 
 ## The world
 
-**The big map**: Regions, towns, roads and powers of Valar, as written. It is the truth; play never adds to it.
+**Valar**: One invented continent, the same in every game. Its coasts, climates, ecosystems, plants and animals, realms,
+guilds, towns and roads are set down roughly before play, each at its place on the map. What a game changes or adds
+belongs to that game.
+
+**The big map**: Where everything of Valar lies, by coordinates and true to scale. It is the truth. The author may add
+to it by coordinates, and play may add what is small or yet unnamed.
+
+**Sleeping knowledge**: Everything set down about Valar that the present moment does not touch. The storyteller does not
+know it until something wakes it, and then only the part that was touched.
+_Avoid_: "the storyteller knows the world" (it is told the part it needs).
+
+**Trigger**: What wakes sleeping knowledge: a place, people, creature or thing that is named or asked for; a book that is
+read; a person who comes from there; a thing with a tie to it (a potion made from the venom of a southern snake); being
+there.
 
 **Grown places**: Everything below town level (a washroom, an inn, a farm, a ruin by the road, a bandit camp) may be
 imagined in play and is kept from then on.

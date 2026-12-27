@@ -1695,3 +1695,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Everything else starts thin and gains depth through play.
      - Other beginnings (another person, another place) may come later; nothing built now may rule them out.
      - Everyone stays an adult, first-years from 18 (290 unchanged).
+
+369. **One Valar, set down in advance and asleep until it is touched** (the author, second answer of the interview).
+     Replaces "the big map ... play never adds to it" (292, 298) and widens 283, 288, 361 and 362:
+     - Valar is an invented continent, not the real world. Coasts, climates, ecosystems, plants and animals, realms, guilds,
+       towns and roads are worked out roughly before play and lie in the database with their coordinates.
+     - The storyteller is not told about them until a trigger wakes them: a name or a question, a book, a person who comes
+       from there, a thing with a tie to it, being there. Then it gets the part that was touched and no more.
+     - So entries are tied to each other (creature to land, thing to creature, person to origin, realm to place), and are found
+       by those ties, by words and by meaning.
+     - The author may place things of their own by coordinates.
