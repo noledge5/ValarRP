@@ -1737,3 +1737,15 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The written threads of the college stay but sleep: the storyteller learns of one only when the character looks into it
        at the right place, with the right person or by the right words. No hint is given in passing.
      - The line "Keeps a secret ... evades" goes from the sheets of people; it made everyone sound meaningful.
+
+374. **The world drifts, it does not roll dice for events** (the author, fifth answer of the interview: not something random,
+     but sliders; what is random is the direction they move in). Replaces the scripted year of 364:
+     - Every realm has conditions that lie between good and bad: harvest, order on the roads, treasury, the ruler's hold; every
+       pair of neighbours has one between friendship and war.
+     - About once a game week the code moves them a small step. The direction is chance, weighted by season, by where the
+       condition stands and by the others: a bad harvest pulls order down, an empty treasury feeds a war or ends it.
+     - Something happens only when a condition has gone far enough: war is declared, bread grows dear, a road is closed. Rulers
+       age and die, and an heir, a quarrel over the throne or a new power follows from how things stood.
+     - Consequences are the game's: prices, roads, borders. No model is asked. The character hears of it from people or feels
+       it; people and villages are caught up when met, as before (292).
+     - The author sees the conditions in the engine room and can move them there; the player does not see them in play.

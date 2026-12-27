@@ -60,6 +60,11 @@ there.
 **Grown places**: Everything below town level (a washroom, an inn, a farm, a ruin by the road, a bandit camp) may be
 imagined in play and is kept from then on.
 
+**Conditions of the realm**: How things stand in a land or between two of them (harvest, order on the roads, the
+treasury, a ruler's hold, peace or war), each somewhere between good and bad. They shift step by step and pull on each
+other, so that what happens has a past one can follow.
+_Avoid_: "events" for these (an event is what happens when a condition has gone far enough).
+
 **Roaming**: All of Valar is reachable. Travel costs real time, money and risk; leaving the college counts as
 absence, and the college answers it.
 
