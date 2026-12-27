@@ -1705,3 +1705,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - So entries are tied to each other (creature to land, thing to creature, person to origin, realm to place), and are found
        by those ties, by words and by meaning.
      - The author may place things of their own by coordinates.
+
+370. **One lookup for memory and world, and it is measured** (the author: a strong database searched by words and by meaning,
+     perhaps with a second model, that makes the storyteller knowledgeable just where it matters). Widens 283 and 288, which
+     covered only what was played: the written world was never in that index.
+     - The world's entries (369) go into the same index as the memories: by name, words, meaning and their ties.
+     - Before the story is told, a librarian step picks the few entries that matter. It only chooses among entries that exist.
+     - Reliable means measured: a fixed set of everyday triggers with the entries they must wake, run in the tests. The last
+       figure was 41 of 60 for memories (288), which is not enough.
+     - A second, small model as librarian is tried against the search alone on that set. It costs a call a turn, so it is
+       switched on only if it clearly finds more, and after the author has agreed to time and cost.
+     - Where nothing is found, the storyteller is told so, and what it then sets down goes into the database.

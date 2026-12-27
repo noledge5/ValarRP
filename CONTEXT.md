@@ -49,6 +49,10 @@ to it by coordinates, and play may add what is small or yet unnamed.
 know it until something wakes it, and then only the part that was touched.
 _Avoid_: "the storyteller knows the world" (it is told the part it needs).
 
+**The librarian**: Whoever looks up sleeping knowledge before the storyteller speaks, and hands over the few entries that
+matter now. It never tells the story and never makes anything up.
+_Avoid_: "memory" for this (memory is what was played; the librarian brings both).
+
 **Trigger**: What wakes sleeping knowledge: a place, people, creature or thing that is named or asked for; a book that is
 read; a person who comes from there; a thing with a tie to it (a potion made from the venom of a southern snake); being
 there.
