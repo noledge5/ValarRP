@@ -45,6 +45,10 @@ belongs to that game.
 **The big map**: Where everything of Valar lies, by coordinates and true to scale. It is the truth. The author may add
 to it by coordinates, and play may add what is small or yet unnamed.
 
+**The map**: One map, true to scale, from the whole continent down to the rooms of the college in metres. Every point on it
+has coordinates, and every place, way and border the game knows stands on it where it truly lies.
+_Avoid_: "map" for a painting of a place.
+
 **Sleeping knowledge**: Everything set down about Valar that the present moment does not touch. The storyteller does not
 know it until something wakes it, and then only the part that was touched.
 _Avoid_: "the storyteller knows the world" (it is told the part it needs).

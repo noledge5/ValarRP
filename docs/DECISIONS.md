@@ -1749,3 +1749,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Consequences are the game's: prices, roads, borders. No model is asked. The character hears of it from people or feels
        it; people and villages are caught up when met, as before (292).
      - The author sees the conditions in the engine room and can move them there; the player does not see them in play.
+
+375. **One map, drawn by the code and true to scale** (the author, sixth answer of the interview: "A, definitely"). Replaces
+     the painted maps of 345:
+     - Drawn from the coordinates the game reckons with, zoomed without a break from the continent through the ten square
+       kilometres around the college to its rooms in metres. With a scale bar, a grid and where the character stands.
+     - Any point gives its coordinates at once, and what lies there: height, land, realm, the nearest places, distance and
+       travel time. The same answer serves the player, the rules and the storyteller.
+     - A tap sets a place of the author's own on those coordinates.
+     - The college gets true floor plans with storeys. Travel times are reckoned from distance; hand-set times that do not
+       fit it go, save where something other than distance decides (the ferry).
+     - Last, if at all: a detailed physical landscape picture beneath the drawing, made to fit the coordinates.
