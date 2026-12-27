@@ -1947,8 +1947,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        homework, "how was your day") brought them up; asked about home, the baker, the coach and the border the people told what
        stood in the state. The off-the-rails bench is still owed: the free quota of the day ended it after 2 of 14 scenes (5 of 5
        checks, the published version 4 of 5). The author decided to publish without it. Played afterwards with another free model:
-       three greetings in the court stayed greetings, and asked who rules in Skarn the Rector named the dead queen's son, as the
-       state had it. Over 48 openings of a game the state
+       three greetings in the court stayed greetings, and asked who rules in Skarn the Rector named the dead queen, the
+       new king and the quarrel over the throne, as the state had it. Over 48 openings of a game the state
        differs from the version before only in the paragraph of the realms.
      - Not built: that the storyteller itself moves a condition when the character changes the fate of a realm. The author can do it with
        the sliders; a proposal of the model for it would need a form, a bound and a measurement of its own.
