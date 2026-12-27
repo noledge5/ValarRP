@@ -1,6 +1,6 @@
 """The player's words, noticed by the code (decisions 310, 312, 313, 359)."""
 
-from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
+from tests.academy.test_academy import CAMPAIGN, PLAYER, SURE, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_edges import alone_with
 from tests.helpers import FakeTransport
 from valar import queries, turn_pipeline
@@ -25,7 +25,7 @@ def test_a_blow_is_noticed_and_the_die_is_asked_for(conn):
 
 def test_him_is_the_only_one_here(conn):
     alone_with(conn, "dornhagen")
-    transport = FakeTransport(story("You swing back and hit him hard."))
+    transport = FakeTransport(story("You swing back and hit him hard.", die=SURE))
     teller(conn, transport).play("t1", "I hit him.")
     assert "lays hands on Casimir von Dornhagen" in asked(transport)[1]["content"]
     transport = FakeTransport(story("You talk about it for a while."))

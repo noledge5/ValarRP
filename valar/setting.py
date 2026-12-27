@@ -21,7 +21,8 @@ DEFAULT_SETTING = "academy"
 
 DifficultyKey = str  # "DIFF-01" … "DIFF-07"; checked below
 DIFFICULTY_KEYS = tuple(f"DIFF-0{n}" for n in range(1, 8))
-ROUTE_KINDS = ("road", "path", "rough")
+ROUTE_KINDS = ("road", "path", "rough", "water")
+WATER = 5000  # metres an hour, day and night, where a setting says nothing (decision 376)
 ATTEMPT_DURATIONS = ("moment", "hour", "half_day")
 FREQUENCIES = ("common", "uncommon", "rare", "very_rare")
 
@@ -179,6 +180,7 @@ class RulesData(_Data):
         values = [d.value for d in self.currency]
         if values != sorted(values, reverse=True) or values[-1] != 1 or len(set(values)) != len(values):
             raise ValueError("currency: largest first, distinct values, the last one 1")
+        self.travel_meters_per_hour.setdefault("water", WATER)
         if set(self.travel_meters_per_hour) != set(ROUTE_KINDS):
             raise ValueError(f"travel_meters_per_hour needs exactly {ROUTE_KINDS}")
         if set(self.attempt_minutes) != set(ATTEMPT_DURATIONS):

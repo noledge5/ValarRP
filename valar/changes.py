@@ -71,7 +71,8 @@ def _hours(value):
 
 
 Hours = Annotated[int, BeforeValidator(_hours)]
-_WALK_UNITS = (("week", 7 * 8 * 60), ("day", 8 * 60), ("min", 1), ("hour", 60))  # a day's walk is eight hours
+# a day's walk is thirty kilometres (376), a kilometre twelve minutes
+_WALK_UNITS = (("week", 7 * 6 * 60), ("day", 6 * 60), ("min", 1), ("hour", 60), ("km", 12), ("kilomet", 12), ("mile", 19))
 
 
 def _walk(value):
@@ -114,6 +115,24 @@ DIFFICULTY_WORDS = {
 # --- What the model may propose ---
 
 
+def _elapsed(value):
+    """Time that went by on a journey, in minutes: "three days" is two nights and a day's road."""
+    if value is None or isinstance(value, bool):
+        return None
+    walked = _walk(value)
+    said = str(value).casefold()
+    if walked is None or not re.search(r"day|week|month|night", said):
+        return walked
+    many = _walk(re.sub(r"(?:days?|weeks?|months?|nights?)", "hours", said)) / 60  # the count alone
+    days = many * (7 if "week" in said else 30 if "month" in said else 1)
+    return max(1, round(360 * days if days < 1 else (days - 1) * 24 * 60 + 8 * 60))
+
+
+def _cut(limit: int):
+    """A text kept to its length instead of failing the whole reply (decision 297)."""
+    return BeforeValidator(lambda value: value[:limit] if isinstance(value, str) else value)
+
+
 class MoveTo(BaseModel):
     model_config = _STRICT
     type: Literal["move"] = "move"
@@ -125,6 +144,9 @@ class MoveTo(BaseModel):
     # decision 361: a place of its own out in the world: how far on foot from `near`, and which way
     away: Walk = None
     direction: str | None = Field(default=None, max_length=40)
+    # decision 378: how they travel, if not on foot, and how long the story says it took
+    by: Annotated[str | None, _cut(30)] = None
+    takes: Annotated[int | None, BeforeValidator(_elapsed), WithJsonSchema({"anyOf": [{"type": "string"}, {"type": "null"}]})] = None
 
 
 class Joins(BaseModel):
@@ -170,11 +192,6 @@ class GoToSleep(BaseModel):
     type: Literal["sleep"] = "sleep"
 
 
-def _cut(limit: int):
-    """A text kept to its length instead of failing the whole reply (decision 297)."""
-    return BeforeValidator(lambda value: value[:limit] if isinstance(value, str) else value)
-
-
 class NewPerson(BaseModel):
     # decision 297: the richest form ignores what it does not know (measured: "gender_note" failed the reply twice)
     model_config = ConfigDict(extra="ignore", frozen=True)
@@ -182,14 +199,11 @@ class NewPerson(BaseModel):
     template: str = Field(min_length=1)
     name: str = Field(min_length=1, max_length=60)
     description: str = Field(min_length=1, max_length=300)
-    wants: str = Field(min_length=1, max_length=200)
-    fears: str = Field(min_length=1, max_length=200)
     circle: str | None = Field(default=None, max_length=40)  # a student's Circle, if the story names it (284)
-    # decision 293: edges, so nobody grown in play is pleasant by default
+    # decision 372: a stranger is thin; what they want, fear and will not stand for comes with contact (gm._deepen)
+    origin: Annotated[str, _cut(80)] = ""
     gender: Annotated[str, _cut(20)] = ""
     temperament: Annotated[str, _cut(200)] = ""
-    lines: Annotated[str, _cut(200)] = ""
-    pull: Annotated[str, _cut(200)] = ""
 
 
 class BondChange(BaseModel):
@@ -480,8 +494,30 @@ def _usable_answer(value):
         return None
 
 
+class Die(BaseModel):
+    """The storyteller's answer to whether the die is asked for (decision 377), given before the story."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    open: bool  # could it really go either way
+    costs: bool  # would failing cost the character something now
+    why: Annotated[str, _cut(200)] = ""
+
+    @property
+    def asks(self) -> bool:
+        return self.open and self.costs
+
+
+def _usable_die(value):
+    try:
+        return Die.model_validate(value) if value is not None and not isinstance(value, Die) else value
+    except ValidationError:
+        return None
+
+
 class StoryReply(BaseModel):
     model_config = _STRICT
+    # settled before the story, so it stands first; in the schema only when it is asked for (`weighs`)
+    die: SkipJsonSchema[Annotated[Die | None, BeforeValidator(_usable_die)]] = None
     # measured: a model once answered "x"; a too short text is an invalid reply, so the client asks again
     text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
     changes: Annotated[tuple[Change, ...], FirstChanges] = Field(default=(), max_length=MAX_CHANGES)
@@ -537,11 +573,36 @@ class GraspReply(StoryReply):
         return self
 
 
+class WeighedReply(StoryReply):
+    """A reply to a turn where the storyteller settles whether the die is asked for (decision 377): what it says and what
+    it does must agree."""
+
+    @model_validator(mode="after")
+    def _agrees(self) -> "WeighedReply":
+        if self.die is not None and self.die.asks and self.roll is None:
+            raise ValueError("die says the outcome is open and failing costs something: propose the roll and end the text before the"
+                             " outcome")
+        if self.die is not None and not self.die.asks and self.roll is not None:
+            raise ValueError("die says no roll is needed: leave roll null and tell it to its end")
+        return self
+
+
+class RuledReply(StoryReply):
+    """A reply to a turn in which the code has settled that the die decides (decision 377)."""
+
+    @model_validator(mode="after")
+    def _rolled(self) -> "RuledReply":
+        if self.roll is None and (self.die is None or self.die.asks):
+            raise ValueError("the die decides this: propose the roll and end the text before the outcome; only if it cannot go"
+                             " either way at all, say so in die")
+        return self
+
+
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
                   kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                  speaks: bool = False, grasps: bool = False) -> TypeAdapter:
+                  speaks: bool = False, grasps: bool = False, die: str = "") -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
-    places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field."""
+    places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field. `die`: "yes" or "open" (decision 377)."""
     members = []
     for model in kinds or Change.__args__:
         if model is NewPerson:
@@ -558,7 +619,10 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
         fields["roll"] = (None, None)
     if speaks:  # in the schema it must be there; a reply without it still counts
         fields["answer"] = (Annotated[Answer | None, BeforeValidator(_usable_answer), WithJsonSchema(Answer.model_json_schema())], None)
-    base = MagicReply if roll and must_roll else GraspReply if roll and grasps else StoryReply
+    if roll and die:
+        fields["die"] = (Annotated[Die | None, BeforeValidator(_usable_die), WithJsonSchema(Die.model_json_schema())], None)
+    base = MagicReply if roll and must_roll else GraspReply if roll and grasps else RuledReply if roll and die == "yes" else (
+        WeighedReply if roll and die else StoryReply)
     return TypeAdapter(create_model("StoryReply", __base__=base, **fields))
 
 

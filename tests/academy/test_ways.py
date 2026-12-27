@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
+from tests.academy.test_academy import CAMPAIGN, PLAYER, SURE, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_places_said import put, status
 from tests.helpers import FakeTransport, chat
 from valar import changes, queries, speech, turn_pipeline
@@ -704,7 +704,7 @@ def test_the_rival_comes_along_to_the_duel(conn):  # decision 337
 def test_stealing_asks_for_the_die(conn, words, asked):  # decision 337
     at(conn, "library", DAY)
     conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'dornhagen'")
-    transport = FakeTransport(story("You stand close behind him and wait for the moment."))
+    transport = FakeTransport(story("You stand close behind him and wait for the moment.", die=SURE))
     teller(conn, transport).play("t1", words)
     assert ("The player's words steal" in transport.requests[0]["body"]["messages"][1]["content"]) == asked
 

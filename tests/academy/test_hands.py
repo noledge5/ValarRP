@@ -1,6 +1,6 @@
 """Laying hands on someone (decision 299): a body roll, and a success at a wrong stays a wrong."""
 
-from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
+from tests.academy.test_academy import CAMPAIGN, PLAYER, SURE, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_backstop import attitude
 from tests.academy.test_edges import alone_with
 from tests.helpers import FakeTransport
@@ -59,14 +59,14 @@ def test_a_slap_that_needs_no_roll_is_still_answered(conn):
     before = attitude(conn, "pfaff")
     teller(conn, FakeTransport(story("Your palm cracks across Wendel's cheek. He does not see it coming.",
                                      [{"type": "bond", "who": "Wendel Pfaff", "memory": "Laughed it off.",
-                                       "attitude": "same"}]))).play("t1", "I slap Wendel.")
+                                       "attitude": "same"}], die=SURE))).play("t1", "I slap Wendel.")
     assert attitude(conn, "pfaff") == max(-2, before - 1) and points(conn) == -20
 
 
 def test_an_assault_never_earns_points_whoever_admires_it(conn):
     with_grete(conn, "pfaff")
     teller(conn, FakeTransport(story("Your fist lands. \"Five for nerve,\" says Grete.",
-                                     [{"type": "points", "by": "Grete Sommerfeld", "amount": 5, "reason": "nerve"}]))
+                                     [{"type": "points", "by": "Grete Sommerfeld", "amount": 5, "reason": "nerve"}], die=SURE))
            ).play("t1", "I punch Wendel.")
     assert points(conn) == -20
 
@@ -74,7 +74,7 @@ def test_an_assault_never_earns_points_whoever_admires_it(conn):
 def test_without_anyone_in_charge_nobody_takes_points(conn):
     alone_with(conn, "pfaff")
     conn.execute("UPDATE player SET circle = 'ironwind'")
-    teller(conn, FakeTransport(story("Your palm cracks across Wendel's cheek in the empty library."))).play(
+    teller(conn, FakeTransport(story("Your palm cracks across Wendel's cheek in the empty library.", die=SURE))).play(
         "t1", "I slap Wendel.")
     assert attitude(conn, "pfaff") < 1 and points(conn) == 0
 

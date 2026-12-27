@@ -19,33 +19,44 @@ def setup(conn, location_id, minutes):
     conn.execute("UPDATE npc SET location_id = 'storm_hall'")  # nobody of a thread stands about by chance
 
 
-def seen(conn):
-    return context.build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER).render()
+def seen(conn, said="I look around."):
+    return context.build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input=said).render()
 
 
-def quiet_minute(day, key, falls=False):
-    return next(m for m in range(9 * 60, 20 * 60, 30) if context.hint_falls(CAMPAIGN, key, day, m) == falls)
-
-
-def test_a_thread_shows_its_traces_only_at_its_places_and_hides_its_truth(conn):
-    minute = quiet_minute(3, "stall")
-    setup(conn, "beast_yard", at(3, 0) + minute)
+def test_a_thread_sleeps_until_the_character_looks_into_things_at_its_place(conn):  # decision 373
+    setup(conn, "beast_yard", at(3, 10))
+    assert "What breathes in the dark stall" not in seen(conn, "I sit down and eat my bread.")
     text = seen(conn)
     assert "What breathes in the dark stall" in text and "Scorch marks and rime" in text
     assert "Do not bring it up unless the character does." in text
     assert "storm-cat" not in text  # the truth stays hidden
-    setup(conn, "library", at(3, 0) + minute)
-    assert "dark stall" not in seen(conn)
+    setup(conn, "library", at(3, 10))
+    assert "What breathes in the dark stall" not in seen(conn)
 
 
-def test_a_person_of_the_thread_brings_it_into_the_scene_but_in_a_crowd_only_when_named(conn):
+def test_nothing_is_ever_shown_in_passing(conn):  # decision 373
+    for day in range(2, 9):
+        for hour in range(8, 21, 2):
+            setup(conn, "old_wing", at(day, hour))
+            assert "Traces, for when" not in seen(conn, "I say good morning.")
+
+
+def test_a_person_of_the_thread_wakes_it_when_watched_but_not_by_small_talk(conn):
     setup(conn, "library", at(3, 10))
     conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'lorch'")
-    assert "Fenna's stories" in seen(conn)
+    assert "Fenna's stories" not in seen(conn, "I ask Fenna how she slept.")
+    assert "Fenna's stories" in seen(conn, "I watch Fenna for a while.")
     setup(conn, "storm_hall", at(3, 12, 10))  # lunch: everyone is here
     assert "Fenna's stories" not in seen(conn)
-    named = context.build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="I sit with Fenna.")
-    assert "Fenna's stories" in named.render()
+
+
+def test_no_sheet_says_that_someone_keeps_a_secret(conn):  # decision 373
+    setup(conn, "library", at(3, 10))
+    conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'lorch'")
+    text = seen(conn, "I ask Fenna how she slept.")
+    lorch = next(m for m in CONTENT.cast if m.npc_id == "lorch")
+    assert lorch.name in text and "Keeps a secret" not in text and "you do not know what it is" not in text
+    assert lorch.secret and lorch.secret not in text
 
 
 def test_the_truth_comes_after_two_noted_traces(conn):
@@ -53,18 +64,8 @@ def test_the_truth_comes_after_two_noted_traces(conn):
     turn(conn, "f1", RecordFact(text="The bars of the dark stall are scorched.", subject="stall"))
     assert "The truth, which can come out now" not in seen(conn)
     turn(conn, "f2", RecordFact(text="Moorbeck buys too much meat.", subject="stall"))
-    assert "The truth, which can come out now" in seen(conn) and "storm-cat" in seen(conn)
-
-
-def test_a_trace_in_passing_only_when_the_hint_falls_and_never_for_two_threads(conn):
-    day = 3
-    minute = quiet_minute(day, "old_wing", falls=True)
-    setup(conn, "old_wing", at(day, 0) + minute)
-    conn.execute("UPDATE npc SET location_id = 'old_wing' WHERE npc_id IN ('hagedorn', 'lorch')")
-    text = seen(conn)
-    assert text.count("This scene may show one trace in passing") == 1
-    falls = sum(context.hint_falls(CAMPAIGN, "stall", d, m) for d in range(1, 41) for m in range(0, 24 * 60, 30))
-    assert 0.15 < falls / (40 * 48) < 0.25  # about one scene in five
+    text = seen(conn, "I sit down.")  # who is on it already need not search again
+    assert "The truth, which can come out now" in text and "storm-cat" in text
 
 
 def test_there_is_no_timeline_nothing_happens_by_the_calendar(conn):  # decision 282
@@ -76,7 +77,7 @@ def test_there_is_no_timeline_nothing_happens_by_the_calendar(conn):  # decision
 
 
 def test_talking_about_a_questline_brings_it_into_the_scene(conn):
-    setup(conn, "library", at(3, 0) + quiet_minute(3, "stall"))
+    setup(conn, "library", at(3, 10))
     assert "What breathes in the dark stall" not in seen(conn)
     said = context.build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="What is in the dark stall?")
     assert "What breathes in the dark stall" in said.render()
@@ -85,7 +86,7 @@ def test_talking_about_a_questline_brings_it_into_the_scene(conn):
 
 
 def test_the_stakes_come_once_the_character_is_on_it(conn):
-    setup(conn, "beast_yard", at(3, 0) + quiet_minute(3, "stall"))
+    setup(conn, "beast_yard", at(3, 10))
     assert "At stake when the character meddles and fails" not in seen(conn)
     turn(conn, "f1", RecordFact(text="The bars of the dark stall are scorched.", subject="stall"))
     text = seen(conn)

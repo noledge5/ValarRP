@@ -14,11 +14,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades
+from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.models import TurnResult
-from valar.resolve import MARCH
 from valar.setting import said_bare
 from valar.turns import stored_result
 from valar.ui import u
@@ -121,7 +120,7 @@ def render_situation(status: queries.StatusResult, url: str, bell: str = "") -> 
     spans = "".join(f"<span{key_attr(k)}>{text}</span>" for k, text in chips)
     spans += "".join(f'<span class="warn"{key_attr(k)}>{text}</span>' for k, text in warn)
     return (
-        f'<h1>{e(status.name)}</h1><p class="chips">{spans}</p>{bell}'
+        f'<h1>{e(status.name)}</h1><p class="chips">{spans}</p>{bell}{sheet_link(url)}'
         f'<a class="seite-auf" href="{e(url)}?zeige=status#seite" data-seite-auf>{u("Status")}</a>'
     )
 
@@ -739,12 +738,13 @@ def render_expected(status: queries.StatusResult, url: str, new_id: str, with_ma
 # --- Seitenleiste ---
 
 
+def sheet_link(url: str) -> str:
+    """Opens the character sheet (decision 379); without the script the page comes back with it open."""
+    return f'<a class="bogen-auf" href="{e(url)}?zeige={sheet.SHOW}" data-bogen-auf>{u("Character")}</a>'
+
+
 def render_status(session: cli.Session, status: queries.StatusResult) -> str:
     c = status.condition
-    values = "".join(
-        f'<div{key_attr("attr-" + a)}><span>{a}</span><b>{v}</b><small>{signed(rules.attribute_modifier(v))}</small></div>'
-        for a, v in status.attributes.items()
-    )
     fields = [("geld", u("Money"), rules.format_money(status.money_pennies))]
     if status.circle:  # the academy (decision 254)
         fields.append(("circle", u("Circle"), status.circle))
@@ -779,17 +779,6 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append(("demerits", u("Demerits"), u("{count} of {limit} (then detention)", count=status.demerits,
                                                     limit=session.content.detention.demerits)))
     agenda = render_day(session, status)
-    skills = "".join(
-        f"<li{key_attr('skill-' + s.skill_id)}><span>{e(s.name)}{' <small>· ' + u('ticks this scene') + '</small>' if s.ticked_this_scene else ''}</span>"
-        f"<span>{s.value} <small>({u('{ticks} ticks', ticks=s.ticks)})</small></span></li>"
-        for s in status.skills
-    )
-    formulas = "".join(
-        f"<li{key_attr('formula-' + f.formula_id)}><span>{e(f.name)} <small>· {e(f.effect)}, {u('{cost} charge', cost=f.cost)}</small></span>"
-        f"<span>{f.mastery}</span></li>"
-        for f in (status.magic.formulas if status.magic else ())
-    )
-    taught = ", ".join(status.magic.taught_here) if status.magic else ""
     cup = "".join(f"<li{key_attr('cup-' + str(n))}><span>{e(name)}</span><span>{points}</span></li>"
                   for n, (name, points) in enumerate(status.cup))
     grades = "".join(  # decision 266
@@ -798,30 +787,17 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         + (f" <small>· {u('absent {count}', count=g.absent)}</small>" if g.absent else "")
         + f"</span><span>{e(g.grade)}</span></li>"
         for n, g in enumerate(status.grades))
-    pack = "".join(
-        f"<li{key_attr('item-' + item)}><span>{e(session.title(item))}</span><span>{q}</span></li>"
-        for item, q in status.inventory.items()
-    )
     quests = "".join(
         f"<li{key_attr('quest-' + quest)}><span>{e(session.title(quest))}</span><span>{u('active') if state == 'active' else u('done')}</span></li>"
         for quest, state in status.quests.items()
     )
     return (
         f'<h2>{e(status.name)}</h2><p class="klein">{u("Level {level}", level=status.level)}, {e(status.location_name)}</p>'
-        f'<div class="werte">{values}</div>'
         f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + agenda
         + (f'<h3>{u("Grades")}</h3><ul class="liste">{grades}</ul>' if grades else "")
         + (f'<h3>{u("Circle Cup")}</h3><ul class="liste">{cup}</ul>' if cup else "")
-        + (f'<h3>{u("Formulas")}</h3><ul class="liste">{formulas}</ul>' if formulas else "")
-        + (f'<p class="klein">{u("Taught here now:")} {e(taught)}</p>' if taught else "")
-        + (f'<h3>{u("Skills")}</h3><ul class="liste">{skills}</ul>' if skills else "")
-        + (f'<h3>{u("Pack")}</h3><ul class="liste">{pack}</ul>' if pack else "")
         + (f'<h3>{u("Quests")}</h3><ul class="liste">{quests}</ul>' if quests else "")
-        + (f"<h3>{u('Keepsake')}</h3><p>{e(status.keepsake)}</p>" if status.keepsake else "")
-        + (f"<h3>{u('Family')}</h3><p>{e(session.content.families[status.family].name)}</p>"
-           if status.family in session.content.families else "")
-        + (f"<h3>{u('Background')}</h3><p>{e(status.background)}</p>" if status.background else "")
     )
 
 
@@ -958,7 +934,7 @@ def is_on(content, drawn, location_id: str) -> bool:
 
 
 def way_text(minutes: int) -> str:
-    if minutes > 2 * MARCH:
+    if travel.nights(minutes, travel.day_minutes("foot")):
         return span(minutes)
     return u("{minutes} min", minutes=minutes) if minutes < 90 else u("about {hours} h", hours=round(minutes / 60))
 

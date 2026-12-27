@@ -3,7 +3,7 @@
 Runs with VALAR_SETTING=academy."""
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller, where  # noqa: F401 (fixture)
-from tests.academy.test_threads import at, quiet_minute, seen, setup
+from tests.academy.test_threads import at, seen, setup
 from tests.helpers import FakeTransport
 from valar import context, queries, resolve, schedule, webview
 from valar.content import CONTENT
@@ -15,14 +15,14 @@ YEAR = CONTENT.year.days
 
 
 def test_a_secret_of_the_second_year_does_not_exist_in_the_first(conn):
-    setup(conn, "infirmary", at(3, 0) + quiet_minute(3, "inquiry"))
+    setup(conn, "infirmary", at(3, 10))
     assert "The student who burned out" not in seen(conn)
-    setup(conn, "infirmary", at(YEAR + 20, 0) + quiet_minute(YEAR + 20, "inquiry"))
+    setup(conn, "infirmary", at(YEAR + 20, 10))
     assert "The student who burned out" in seen(conn)
 
 
 def test_the_secrets_of_the_first_year_stay_until_someone_digs(conn):
-    setup(conn, "beast_yard", at(YEAR + 20, 0) + quiet_minute(YEAR + 20, "stall"))
+    setup(conn, "beast_yard", at(YEAR + 20, 10))
     assert "What breathes in the dark stall" in seen(conn)
 
 

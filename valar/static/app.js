@@ -113,7 +113,8 @@ function initPlay() {
 
   function markTabs() {
     for (const link of $$("[data-reiter]", side)) link.classList.toggle("hat-neues", fresh.has(link.dataset.reiter));
-    $("[data-seite-auf]", parts.lage)?.classList.toggle("hat-neues", fresh.size > 0);
+    for (const link of $$("[data-bogen-auf]")) link.classList.toggle("hat-neues", fresh.has("bogen"));
+    $("[data-seite-auf]", parts.lage)?.classList.toggle("hat-neues", [...fresh].some((name) => name !== "bogen"));
   }
 
   function showTab(name) {
@@ -128,6 +129,16 @@ function initPlay() {
     }
     for (const panel of $$("[data-tafel]", side)) panel.hidden = panel.dataset.tafel !== name;
     centreMaps();
+  }
+
+  // Decision 379: the character sheet over the story
+  function openSheet() {
+    fresh.delete("bogen");
+    markTabs();
+    openSide(false);
+    if (parts.bogen.open) parts.bogen.close();
+    parts.bogen.showModal();
+    parts.bogen.scrollTop = 0;
   }
 
   function openSide(open) {
@@ -321,19 +332,24 @@ function initPlay() {
     requestAnimationFrame(step);
   }
 
+  function keyed() {
+    return $$("[data-k]", parts.lage).concat($$("[data-k]", side), $$("[data-k]", parts.bogen));
+  }
+
   // What changed? Compare elements with data-k, before and after.
   function snapshot() {
     const seen = new Map();
-    for (const el of $$("[data-k]", parts.lage).concat($$("[data-k]", side))) seen.set(el.dataset.k, el.textContent);
+    for (const el of keyed()) seen.set(el.dataset.k, el.textContent);
     return seen;
   }
 
   function markChanges(before) {
-    for (const el of $$("[data-k]", parts.lage).concat($$("[data-k]", side))) {
+    for (const el of keyed()) {
       if (before.get(el.dataset.k) === el.textContent) continue;
       el.classList.add("geaendert");
       const panel = el.closest("[data-tafel]");
       if (panel && panel.hidden) fresh.add(panel.dataset.tafel);
+      if (parts.bogen.contains(el)) fresh.add("bogen");
     }
   }
 
@@ -611,6 +627,15 @@ function initPlay() {
       showTab(link.dataset.reiter);
       return;
     }
+    if (target.closest("[data-bogen-auf]")) {
+      event.preventDefault();
+      openSheet();
+      return;
+    }
+    if (target === parts.bogen) { // the ground around the sheet
+      parts.bogen.close();
+      return;
+    }
     if (target.closest("[data-seite-auf]")) {
       event.preventDefault();
       openSide(true);
@@ -648,6 +673,7 @@ function initPlay() {
 
   watchScenes();
   showTab(tab);
+  if (parts.bogen.open) openSheet();
   openRoll();
   if (location.hash === "#seite" && narrow.matches) openSide(true);
   else if (narrow.matches) toBottom(true);

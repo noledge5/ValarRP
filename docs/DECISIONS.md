@@ -1687,3 +1687,112 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Something shown or weighed stays the character's (measured: the focus crystal was gone from the belongings).
      - The line for spoken words asks for a plain answer first; "a lie, a dodge or a no" stood there as an equal choice.
      - Not cured with the smallest models: they still ask for the crystal a second time, and one made up a fee.
+
+368. **The college is the way in, not the bounds of the game** (the author, asked in an interview on the vision; first of
+     several answers). Sharpens 298 and 361:
+     - A game begins as a student, and daily life at the college is simulated first and more densely than anything else.
+     - The character may leave at any time and live another life; the world must hold up without the college.
+     - Everything else starts thin and gains depth through play.
+     - Other beginnings (another person, another place) may come later; nothing built now may rule them out.
+     - Everyone stays an adult, first-years from 18 (290 unchanged).
+
+369. **One Valar, set down in advance and asleep until it is touched** (the author, second answer of the interview).
+     Replaces "the big map ... play never adds to it" (292, 298) and widens 283, 288, 361 and 362:
+     - Valar is an invented continent, not the real world. Coasts, climates, ecosystems, plants and animals, realms, guilds,
+       towns and roads are worked out roughly before play and lie in the database with their coordinates.
+     - The storyteller is not told about them until a trigger wakes them: a name or a question, a book, a person who comes
+       from there, a thing with a tie to it, being there. Then it gets the part that was touched and no more.
+     - So entries are tied to each other (creature to land, thing to creature, person to origin, realm to place), and are found
+       by those ties, by words and by meaning.
+     - The author may place things of their own by coordinates.
+
+370. **One lookup for memory and world, and it is measured** (the author: a strong database searched by words and by meaning,
+     perhaps with a second model, that makes the storyteller knowledgeable just where it matters). Widens 283 and 288, which
+     covered only what was played: the written world was never in that index.
+     - The world's entries (369) go into the same index as the memories: by name, words, meaning and their ties.
+     - Before the story is told, a librarian step picks the few entries that matter. It only chooses among entries that exist.
+     - Reliable means measured: a fixed set of everyday triggers with the entries they must wake, run in the tests. The last
+       figure was 41 of 60 for memories (288), which is not enough.
+     - A second, small model as librarian is tried against the search alone on that set. It costs a call a turn, so it is
+       switched on only if it clearly finds more, and after the author has agreed to time and cost.
+     - Where nothing is found, the storyteller is told so, and what it then sets down goes into the database.
+
+371. **People know what fits them, and may be wrong** (the author, third answer of the interview):
+     - Every person has an origin. Origin, trade and learning decide which entries about the world they know.
+     - Beyond that they do not know, or pass on hearsay that may be false. The code decides which of the two, and marks
+       hearsay for the storyteller as such; the storyteller never presents it as the world's truth.
+     - A note keeps who said it.
+
+372. **One of many, and strangers are thin** (the author: "I do not need super deep NPCs ... a character becomes more
+     layered when I have to do with them ... I do not want the feeling that I am the main character of a film"). Changes
+     293 for people met in play:
+     - At first a name, a trade, a sentence of origin, gender and a word on their temper. Wishes, fears, lines and pull come
+       with repeated contact, from what happened between them and the character.
+     - Secrets and hidden stories: 373.
+
+373. **No secrets by rote** (the author, fourth answer of the interview: "A"). Ends 239 for people met in play and 285;
+     tightens 262 and 282:
+     - People met in play get no secret of themselves. Whatever they come to hide comes out of play.
+     - The character has no hidden story laid out for them.
+     - The written threads of the college stay but sleep: the storyteller learns of one only when the character looks into it
+       at the right place, with the right person or by the right words. No hint is given in passing.
+     - The line "Keeps a secret ... evades" goes from the sheets of people; it made everyone sound meaningful.
+
+374. **The world drifts, it does not roll dice for events** (the author, fifth answer of the interview: not something random,
+     but sliders; what is random is the direction they move in). Replaces the scripted year of 364:
+     - Every realm has conditions that lie between good and bad: harvest, order on the roads, treasury, the ruler's hold; every
+       pair of neighbours has one between friendship and war.
+     - About once a game week the code moves them a small step. The direction is chance, weighted by season, by where the
+       condition stands and by the others: a bad harvest pulls order down, an empty treasury feeds a war or ends it.
+     - Something happens only when a condition has gone far enough: war is declared, bread grows dear, a road is closed. Rulers
+       age and die, and an heir, a quarrel over the throne or a new power follows from how things stood.
+     - Consequences are the game's: prices, roads, borders. No model is asked. The character hears of it from people or feels
+       it; people and villages are caught up when met, as before (292).
+     - The author sees the conditions in the engine room and can move them there; the player does not see them in play.
+
+375. **One map, drawn by the code and true to scale** (the author, sixth answer of the interview: "A, definitely"). Replaces
+     the painted maps of 345:
+     - Drawn from the coordinates the game reckons with, zoomed without a break from the continent through the ten square
+       kilometres around the college to its rooms in metres. With a scale bar, a grid and where the character stands.
+     - Any point gives its coordinates at once, and what lies there: height, land, realm, the nearest places, distance and
+       travel time. The same answer serves the player, the rules and the storyteller.
+     - A tap sets a place of the author's own on those coordinates.
+     - The college gets true floor plans with storeys. Travel times are reckoned from distance; hand-set times that do not
+       fit it go, save where something other than distance decides (the ferry).
+     - Last, if at all: a detailed physical landscape picture beneath the drawing, made to fit the coordinates.
+
+376. **A journey takes what it takes** (the author, seventh answer of the interview: "A"). Changes the ten hours at walking
+     pace of 361:
+     - A day's travel, as starting values to be tuned in the engine room: on foot 30 km, a cart 30 km with its load, a horse
+       50 km, the mail coach with changed horses 80 km, a boat or ship 80 to 150 km where there is water.
+     - A broom is for short ways: about 20 km, it costs strength, and storm or cold make it dangerous. No other magic
+       shortens a long journey.
+     - Flying a broom is a skill of its own (the author). It decides how far one gets, up to those 20 km, and how one fares in
+       bad weather; who never learned it manages a short hop.
+
+377. **Whether the die is asked for is settled before the story is told** (the author: the game master needs clear management
+     and must recognise when to roll and when not). Sharpens 296, 299 and 336:
+     - A roll is asked for when three things hold: the outcome is open, failure would cost something, and it is the character
+       who tries. Someone who resists makes the outcome open.
+     - No roll for talk, walking, looking, everyday handiwork, what the character plainly can do, or what cannot succeed.
+     - The code settles what is plain either way by the player's words and the situation. Only what is left goes to the
+       storyteller as a question with these three points, and its answer is kept with the turn.
+     - Measured on a fixed set of sentences with the right answer, in the tests and against the free models.
+
+378. **Journeys are told, not computed** (the author: journeys are to be less a mechanic than something the storyteller tells,
+     drawing on guidelines from the world's knowledge and checking coordinates). Changes 376:
+     - The usual days, what a journey costs, who flies and what a storm does to a broom are a page of the world's knowledge
+       (Travelling), woken like any other. Nothing is refused by a rule: no limit of range, no charge drawn, no fare worked out.
+     - The code gives the storyteller the position in metres, the distances and the usual times to the place in question.
+     - The storyteller tells the journey, over as many turns as it deserves, and says how long it took. The code only checks
+       that against the map: from half the usual time to four times as long (or two days more) it stands, beyond that it is held to the nearest
+       bound, and the storyteller is told.
+     - Broom flying stays a skill of the character; flying in bad weather is a matter for the die (377).
+
+379. **The character sheet** (the author: skills, powers, the sheet and the inventory were too hard to see, and should be nicer).
+     - One page over the story, opened by the button Character beside the name, on the phone as well: attributes, condition,
+       charge, formulas, money and belongings, every skill with what it adds to the d20 and how far it has grown, origin.
+     - A tap on a formula or a thing puts it into the player's words; nothing is used by the tap itself.
+     - What a turn changed on the sheet shows as a dot on the button.
+     - The Status tab keeps the day: money, condition, timetable, grades, the Circle Cup. The rest moved to the sheet.
+     - It is the first page in the look the author chose (the Stage); the others follow with the package Look.

@@ -5,13 +5,9 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import climate, hearing, places, rules, schedule
-from valar.content import CastMember, Content, ThreadDef, edges_text
+from valar import climate, hearing, places, rules, schedule, travel
+from valar.content import CastMember, Content, edges_text
 
-def own_key(player_id: str) -> str:
-    """The note subject of a character's own questline (decision 285), one per character: in a shared game the
-    outcome of one character's story must not touch another's (decision 287)."""
-    return f"own-{player_id}"
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
@@ -125,7 +121,9 @@ from valar.models import (
     Talk,
     FUND,
     Gain,
+    DeepenNpc,
     KeepSecret,
+    SetDepth,
     SetSecret,
     Stake,
     TakeFromNpc,
@@ -300,10 +298,8 @@ TALK_POINTS = 20  # a gain or loss of this many Circle points at once is talked 
 
 
 def threads_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> dict:
-    """The school's questlines and the character's own (decision 285), by note subject."""
-    row = conn.execute("SELECT data FROM own_thread WHERE campaign_id = ? AND player_id = ? AND data IS NOT NULL",
-                       (campaign_id, player_id)).fetchone()
-    return dict(content.threads) | ({own_key(player_id): ThreadDef.model_validate_json(row[0])} if row else {})
+    """The school's questlines, by note subject. The character has none of their own any more (decision 373)."""
+    return dict(content.threads)
 
 
 def _resolve_change_thread(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: ChangeThread,
@@ -646,6 +642,8 @@ def _resolve(
             return _resolve_give_item(conn, campaign_id, player_id, action)
         case KeepSecret():
             return _resolve_keep_secret(conn, campaign_id, action)
+        case DeepenNpc():  # decision 372
+            return _resolve_deepen_npc(conn, campaign_id, action)
         case OpenPlace():  # decision 289
             return _resolve_open_place(conn, campaign_id, player_id, action, content)
         case KeepLore():  # decision 289
@@ -727,8 +725,6 @@ def _game_minutes(conn: sqlite3.Connection, campaign_id: str) -> int:
     ).fetchone()["game_minutes"]
 
 
-MARCH, CAMP = 10 * 60, 14 * 60  # minutes: a day on the road, and the evening and night after it (361)
-
 
 def _resolve_move(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Move, content: Content, *, unseen: bool = False
@@ -743,16 +739,20 @@ def _resolve_move(
         return Rejected("unknown_location", "There is no such place.")
     if action.destination_id == player["location_id"]:
         return Rejected("already_there", "The character is already there.")
-    minutes = content.route_minutes(player["location_id"], action.destination_id)
-    if minutes is None and rules.MULTI_HOP_MOVES:
-        minutes = content.path_minutes(player["location_id"], action.destination_id)
-    if minutes is None:
+    here_id = player["location_id"]
+    if content.route_between(here_id, action.destination_id) is None and not rules.MULTI_HOP_MOVES:
         return Rejected("not_connected", "No way leads straight there from here.")
     # The weather of the day of departure lengthens the journey (decision 101).
-    if content.away(action.destination_id) or content.away(player["location_id"]) or not content.grounds:  # not from hall to hall
-        minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content, player["location_id"]))
-    camps, last_leg = divmod(minutes - 1, MARCH)  # decision 361: a long way has nights in it
-    minutes += camps * CAMP
+    outside = content.away(action.destination_id) or content.away(here_id) or not content.grounds  # not from hall to hall
+    weather = _weather_today(conn, campaign_id, content, here_id).travel if outside or action.way == "broom" else 1.0
+    journey = travel.plan(content, here_id, action.destination_id, action.way, weather)  # decision 376: with its nights
+    if journey is None:
+        return Rejected("not_connected", f"No way leads there {travel.NAMES[action.way]}.")
+    minutes, camps, last_leg = journey.minutes, journey.camps, journey.last_leg
+    if outside and action.told is not None:  # the storyteller tells the journey; the map keeps it honest (decision 378)
+        minutes = travel.settled(journey, action.told)
+        camps = minutes // rules.MINUTES_PER_DAY
+        last_leg = min(last_leg, minutes)
 
     # Arriving begins a new scene (decision 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
@@ -761,7 +761,7 @@ def _resolve_move(
     if guarded is not None:  # a lock or the curfew patrol stands between (decision 256)
         return guarded
     # decision 298: the ferry and the toll are paid on the way; without the money the way is closed
-    fare = content.fare(player["location_id"], action.destination_id)
+    fare = journey.fare
     money = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
                          (campaign_id, player_id)).fetchone()[0]
     if fare > money:
@@ -776,7 +776,7 @@ def _resolve_move(
         [
             *([PayMoney(pennies=fare)] if fare else []),
             AdvanceTime(minutes=minutes),
-            *([Rest(debt=0, awake_since=arrived_at - last_leg - 1)] if camps else []),
+            *([Rest(debt=0, awake_since=arrived_at - last_leg)] if camps else []),
             EnterLocation(location_id=action.destination_id, arrived_at=arrived_at),
             *(MoveNpc(npc_id=row["npc_id"], location_id=action.destination_id) for row in companions),
         ]
@@ -1396,6 +1396,7 @@ def _resolve_meet_npc(
                 home=home if role else None,
                 circle=circle,
                 edges=edges_text(action.gender, action.temperament, action.lines, action.pull),
+                origin=" ".join(action.origin.split()),
             ),
             # Whoever appears only in the narration (introduce_npc) costs no time of their own.
             *([AdvanceTime(minutes=content.action_minutes["talk"])] if action.type == "meet_npc" else []),
@@ -1934,6 +1935,19 @@ def _resolve_keep_secret(conn: sqlite3.Connection, campaign_id: str, action: Kee
     if npc["secret"]:
         return Rejected("nothing_to_learn", "This NPC already has a secret.")
     return Accepted([SetSecret(npc_id=action.npc_id, text=action.text.strip())])
+
+
+def _resolve_deepen_npc(conn: sqlite3.Connection, campaign_id: str, action: DeepenNpc) -> Resolution:
+    """Wishes, fears, lines and pull for a person who was a stranger until now, once (decision 372). Gender and temper
+    stay as they were met. No roll, no time."""
+    npc = conn.execute("SELECT wants, fears, edges, gone FROM npc WHERE campaign_id = ? AND npc_id = ?",
+                       (campaign_id, action.npc_id)).fetchone()
+    if npc is None or npc["gone"] is not None:
+        return Rejected("unknown_npc", "There is no such NPC.")
+    if npc["wants"] or npc["fears"]:
+        return Rejected("nothing_to_learn", "This NPC is known better already.")
+    edges = " ".join(part for part in (npc["edges"], edges_text(lines=action.lines, pull=action.pull)) if part)
+    return Accepted([SetDepth(npc_id=action.npc_id, wants=action.wants.strip(), fears=action.fears.strip(), edges=edges[:600])])
 
 
 def encounters(conn: sqlite3.Connection, campaign_id: str, npc_id: str) -> int:

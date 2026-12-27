@@ -1,0 +1,98 @@
+/* Decision 379: the character sheet. The first page in the look the author chose for the game (the Stage): night ink,
+   Grenze and Grenze Gotisch, and the crystals that hold the charge as the one bright thing. */
+@font-face{font-family:"Grenze";src:url(/schrift/grenze-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Grenze";src:url(/schrift/grenze-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Grenze Gotisch";src:url(/schrift/grenze-gotisch-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:swap}
+
+.bogen{--nacht:#0d1318;--nacht-2:#16212a;--schrift:#f1eee6;--leise:#b3bbbb;--licht:#a9def2;--kante:#33434e;--stein:#22313b;--eigen:var(--licht);
+  width:min(80rem,100vw - 3rem);max-width:none;height:min(58rem,100dvh - 3rem);max-height:none;margin:auto;padding:0;border:0;overflow-y:auto;
+  overscroll-behavior:contain;background:var(--nacht);color:var(--schrift);font:400 1.15rem/1.35 "Grenze",Georgia,serif}
+.bogen::backdrop{background:rgba(5,8,11,.72)}
+html:has(.bogen:modal){overflow:hidden}
+.bogen :focus-visible{outline:2px solid var(--licht);outline-offset:3px}
+.bogen .leiste{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.7rem 2.6rem;background:var(--nacht)}
+.bogen nav{display:flex;gap:1.6rem}
+.bogen nav a{display:inline-flex;align-items:center;min-height:2.75rem;color:var(--licht);text-decoration:none;font-size:1.2rem}
+.bogen nav a:hover{text-decoration:underline;text-underline-offset:.25em}
+.bogen .blatt-innen{padding:1rem 2.6rem 3rem}
+.bogen section{scroll-margin-top:4.6rem}
+.bogen [data-circle=wardstone],.bogen[data-circle=wardstone]{--eigen:#a9c7ea}
+.bogen [data-circle=emberhold]{--eigen:#f0ad72}.bogen [data-circle=ironwind]{--eigen:#dfe3e4}
+.bogen [data-circle=farsight]{--eigen:#c9b3ee}.bogen [data-circle=wellspring]{--eigen:#a5d3a0}
+
+.bogen header{display:grid;grid-template-columns:minmax(0,1fr);gap:1.2rem 2rem;align-items:start;margin-bottom:2.2rem}
+.bogen h2,.bogen h3,.bogen h4{font-family:"Grenze Gotisch","Grenze",serif;font-weight:500;color:var(--schrift);margin:0;line-height:1.05}
+.bogen h2{font-size:clamp(2.6rem,6vw,4rem);color:var(--eigen)}
+.bogen h3{font-size:1.95rem;margin-bottom:.35rem}
+.bogen h4{font-size:1.35rem;color:var(--leise);margin-bottom:.35rem}
+.bogen p{margin:0}
+.bogen header p{font-size:1.2rem;color:#d5d8d4}
+.bogen small{color:var(--leise);font-size:1rem}
+.bogen .wozu{color:var(--leise);margin-bottom:.8rem;max-width:46ch}
+
+/* the store of charge: as large as it matters */
+.bogen .ladung{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.4rem}
+.bogen .kristalle{display:flex;flex-wrap:wrap;gap:.35rem}
+.bogen .kristall{width:2.1rem;height:3.4rem;fill:var(--stein);stroke:#5c7583;stroke-width:1;overflow:visible}
+.bogen .kristall.voll{fill:var(--licht);stroke:#e4f7fd;filter:drop-shadow(0 0 .5rem rgba(169,222,242,.45))}
+.bogen .kosten{display:inline-flex;gap:.15rem;justify-self:end}
+.bogen .kosten .kristall{width:.75rem;height:1.2rem;filter:none}
+
+.bogen button{font:600 1.1rem "Grenze",serif;min-height:2.75rem;border-radius:0}
+.bogen .zu{background:var(--schrift);color:var(--nacht);border:0;padding:0 1.2rem}
+.bogen .zu:hover{background:#fff}
+
+.bogen .spalten{display:grid;grid-template-columns:17rem minmax(0,1fr);gap:2.4rem 3.4rem}
+.bogen .spalten>div{display:grid;gap:2.2rem;align-content:start}
+.bogen .breit{grid-column:1/-1}
+.bogen ul{list-style:none;margin:0;padding:0}
+.bogen .wuchs{display:block;width:100%;height:4px}
+.bogen .weg{fill:var(--stein)}.bogen .stand{fill:var(--licht)}
+
+.bogen .zahlen li{display:grid;grid-template-columns:1fr auto 2.4rem;gap:.7rem;align-items:baseline;padding:.22rem 0}
+.bogen b{font-weight:600;font-size:1.45rem;line-height:1;text-align:right;font-variant-numeric:tabular-nums}
+.bogen .zeilen{display:grid;gap:.3rem}
+
+.bogen .gruppen{columns:3;column-gap:3.4rem}
+.bogen .gruppen>div{break-inside:avoid;padding-bottom:1.6rem}
+.bogen .koennen{display:grid;gap:.75rem}
+.bogen .koennen li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .8rem;align-items:baseline}
+.bogen .koennen .wuchs{grid-column:1/-1}
+.bogen .koennen .von{text-align:right}
+.bogen .koennen small{font-size:.95rem}
+.bogen .name{font-size:1.25rem;font-weight:600;line-height:1.15}
+.bogen .fremd .name{font-weight:400;color:#ccd1cf}
+.bogen .fremd b{color:var(--leise)}
+
+.bogen .formeln,.bogen .habe{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.7rem 2rem}
+.bogen .nehmen{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.3rem .8rem;align-items:center;align-content:start;width:100%;height:100%;
+  padding:.55rem .7rem;margin:0 -.7rem;box-sizing:content-box;width:100%;text-align:left;background:none;border:0;color:var(--schrift);font-weight:400}
+.bogen .nehmen:hover{background:var(--nacht-2)}
+.bogen .nehmen small,.bogen .nehmen .wuchs{grid-column:1/-1}
+.bogen .andenken{display:grid;gap:.3rem;padding:.55rem 0;align-content:start}
+.bogen .geld{font-family:"Grenze Gotisch","Grenze",serif;font-weight:500;font-size:1.7rem;color:#f2cb86;margin-bottom:.5rem}
+.bogen .hier{margin-top:.8rem;color:var(--licht)}
+.bogen .geaendert{background:none;animation:none}
+.bogen .geaendert .name,.bogen .geaendert b,.bogen .geaendert.geld{color:var(--licht)}
+
+/* the way in, beside the name */
+.bogen-auf{align-self:center;display:inline-flex;align-items:center;min-height:2.5rem;padding:0 .9rem;font:700 .95rem var(--sans);text-decoration:none;
+  color:var(--papier-hell);background:var(--rot);border-radius:var(--ecke)}
+.bogen-auf:hover{background:var(--rot-dunkel)}
+.bogen-auf.hat-neues::after{content:"";width:.5rem;height:.5rem;margin-left:.5rem;border-radius:50%;background:currentColor;display:inline-block}
+
+@media (min-width:861px){.lage .glocke,.lage .bogen-auf{order:1}.lage .chips{order:2;flex-basis:100%}}
+@media (max-width:1100px){.bogen .gruppen{columns:2}}
+@media (max-width:860px){
+  .lage{grid-template-columns:minmax(0,1fr) auto auto auto;column-gap:.4rem}
+  .lage .bogen-auf{grid-row:1;grid-column:3;min-height:var(--tipp);padding:0 .7rem}
+  .lage .seite-auf{grid-column:4}
+  .bogen{width:100vw;height:100dvh;margin:0;max-height:100dvh}
+  .bogen .leiste{padding:.4rem 1.15rem}.bogen nav{gap:1.1rem}.bogen nav a{font-size:1.1rem}.bogen .zu{padding:0 .9rem}
+  .bogen .blatt-innen{padding:.6rem 1.15rem calc(2rem + env(safe-area-inset-bottom))}
+  .bogen header{gap:.9rem 1rem;margin-bottom:1.6rem}
+  .bogen .kristall{width:1.6rem;height:2.6rem}
+  .bogen .spalten{grid-template-columns:minmax(0,1fr);gap:2rem}
+  .bogen .zahlen{columns:2;column-gap:2rem}.bogen .zahlen li{break-inside:avoid;grid-template-columns:1fr auto 2rem;gap:.4rem}
+  .bogen .gruppen{columns:1}
+}

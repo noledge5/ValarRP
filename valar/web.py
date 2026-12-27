@@ -46,7 +46,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, queries, rewind, rules, scene, sheet, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
@@ -96,6 +96,7 @@ STATIC = {
     "/stil.css": ("stil.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/panel.css": ("panel.css", "text/css; charset=utf-8"),  # decision 296
+    "/bogen.css": ("bogen.css", "text/css; charset=utf-8"),  # decision 379
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
     f"/karten/{p.name}": (f"karten/{p.name}", "image/webp") for p in sorted((STATIC_DIR / "karten").glob("*.webp"))} | {
@@ -911,7 +912,8 @@ class App:
 <div class="verlauf" id="verlauf"><div class="verlauf-innen" data-teil="verlauf">{parts["verlauf"]}</div></div>
 <div class="unten" id="unten" data-teil="unten">{parts["unten"]}</div>
 </main>
-<aside class="seite" id="seite" aria-label="{u("Character and surroundings")}" data-teil="seite">{parts["seite"]}</aside></div>"""
+<aside class="seite" id="seite" aria-label="{u("Character and surroundings")}" data-teil="seite">{parts["seite"]}</aside></div>
+<dialog class="bogen" id="sheet" aria-labelledby="sheet-name" data-teil="bogen"{" open" if kwargs.get("show") == sheet.SHOW else ""}>{parts["bogen"]}</dialog>"""
         return Response("200 OK", page(title, body, "seite-spiel"))
 
     def play_parts(
@@ -1000,6 +1002,7 @@ class App:
             "verlauf": story,
             "unten": unten,
             "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
+            "bogen": sheet.render(session, status),
         }
         return parts, status.name
 
@@ -1819,7 +1822,7 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><script src="/app.js" defer></script></head>
+<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
 {body}</body></html>"""
 
