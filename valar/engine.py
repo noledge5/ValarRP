@@ -207,6 +207,9 @@ def _texts() -> dict[str, Text]:
              " what people know. It must stay one line and begin with \"From the library\": the page of the turns finds it by that.", "371, 385", *_attribute("valar.context", "LIBRARY"),
              check=lambda text: _not_empty(text) or ("One line only." if "\n" in text.strip() else None if text.startswith("From the library")
                                                      else "It must begin with: From the library")),
+        Text("prompt.tidings", "News of the realms", "Prompts",
+             "The heading over what people speak of when something has happened in the realms. {news} is filled with it.", "374, 386",
+             *_attribute("valar.context", "TIDINGS"), check=lambda text: None if "{news}" in text else "It needs {news}."),
         Text("prompt.unwritten", "Nothing is written about it", "Prompts",
              "Told to the storyteller when the player asks for something of the world that stands in no entry.", "370, 385",
              *_attribute("valar.librarian", "UNWRITTEN"), check=_not_empty),
@@ -275,7 +278,7 @@ def _knobs() -> dict[str, Knob]:
     T, Rz, N, C, Ru, D = "valar.turn_pipeline", "valar.resolve", "valar.night", "valar.context", "valar.rules", "valar.days"
     hands, points, law, night, sees, turn = ("Hands and violence", "Points and standing", "The law and money",
                                              "The night", "What the storyteller sees", "A turn")
-    words = (T, "rebuild_acts")
+    words, world = (T, "rebuild_acts"), "The realms"
     P = "valar.pictures"
     items = [
         Knob("rule.comfy_url", "ComfyUI's address", "Pictures",
@@ -385,6 +388,23 @@ def _knobs() -> dict[str, Knob]:
              (("valar.continent", "NEAR_KM"),), "int", 0, 300),
         Knob("rule.near_shown", "Sleeping towns named round about", sees, "", "382", (("valar.continent", "NEAR_SHOWN"),), "int", 0, 40),
         Knob("rule.on_the_way", "Places named along a journey", sees, "", "382", (("valar.continent", "ON_THE_WAY"),), "int", 0, 20),
+        Knob("rule.drift_days", "The realms move every so many game days", world, "0: the world stands still.", "374, 386",
+             (("valar.drift", "EVERY_DAYS"),), "int", 0, 60),
+        Knob("rule.drift_step", "The largest step of a condition", world, "Conditions go from 0 to 100. A larger step makes a wilder world:"
+             " more wars, hungers and falls.", "374, 386", (("valar.drift", "STEP"),), "int", 1, 30),
+        Knob("rule.drift_bad", "Something happens from this value down", world, "Dear bread, robbers, empty treasuries, unrest.", "374, 386",
+             (("valar.drift", "BAD"),), "int", 16, 50),
+        Knob("rule.drift_worse", "The worst happens from this value down", world, "Famine and closed roads; a ruler with half of it as hold is"
+             " driven out.", "374, 386", (("valar.drift", "WORSE"),), "int", 0, 15),
+        Knob("rule.drift_war", "War between neighbours from this value down", world, "It ends when the value has climbed to 34 again.", "374, 386",
+             (("valar.drift", "WAR"),), "int", 0, 30),
+        Knob("rule.drift_dear", "Dear food costs (percent)", world, "What food on the price list costs where bread is dear.", "374, 386",
+             (("valar.drift", "DEAR"),), "int", 100, 1000),
+        Knob("rule.drift_famine", "Food in a famine costs (percent)", world, "", "374, 386", (("valar.drift", "FAMINE"),), "int", 100, 2000),
+        Knob("rule.news_km", "News travels so many km a day", world, "", "374, 386", (("valar.drift", "NEWS_KM"),), "int", 1, 500),
+        Knob("rule.news_days", "People speak of it for so many days", world, "", "374, 386", (("valar.drift", "NEWS_DAYS"),), "int", 0, 365),
+        Knob("rule.news_shown", "News of the realms named in the state", world, "0: the storyteller hears of them only when they are asked"
+             " about.", "374, 386", (("valar.drift", "NEWS_SHOWN"),), "int", 0, 10),
         Knob("rule.summary_budget", "Tokens of earlier days in a prompt", sees, "", "280", ((D, "SUMMARY_BUDGET"),),
              "int", 0, 20_000),
         Knob("rule.lasting_budget", "Tokens of lasting facts in a prompt", sees, "", "280", ((D, "LASTING_BUDGET"),),

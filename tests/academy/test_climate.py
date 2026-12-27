@@ -127,15 +127,6 @@ def test_the_great_places_can_be_reached_in_days():
         assert WIKI.surroundings(CONTENT, place).regions and WIKI.pages[place].game.landscapes
 
 
-def test_the_realm_moves_with_the_seasons_of_the_first_year(conn):
-    assert set(CONTENT.realm) == set(SEASONS)
-    assert "The realm this autumn" in seen(conn)
-    day(conn, 120)
-    assert "Hunger in Rauhenau" in seen(conn) and "Diet meets" not in seen(conn)
-    day(conn, 336 + 120)
-    assert "Hunger in Rauhenau" not in seen(conn)
-
-
 def test_a_journey_to_the_coast_and_its_weather(conn):
     put(conn, "sturmhagen")
     day(conn, 120)

@@ -1,0 +1,123 @@
+# The drifting world (decisions 374 and 386): how the realms stand at the start of a game, who comes after whom, and the sentences
+# in which people speak of what has happened. Read by valar/drift.py; a realm is a page of the wiki with `valar.realm`.
+# Conditions go from 0 (bad) to 100 (good); one that is not written here starts at 58.
+
+still: [board-of-sturmfels]  # never moves: the college is not a realm with fields and roads
+near: {board-of-sturmfels: hohenbrueck-margraviate}  # whose bread it eats and whose roads lead there
+
+called:  # as people say it, where the entry's title is too long for a sentence
+  asar: Asar
+  church-of-the-first-storm: "the church's lands"
+  dornhagen: Dornhagen
+  donnerstein: Donnerstein
+  eschenwald: Eschenwald
+  grauenfels: Grauenfels
+  heath-clans: the Ash Heath
+  hohenbrueck-margraviate: Hohenbrück
+  karsthold: Karsthold
+  naharat: Naharat
+  ostrevna: Ostrevna
+  qashar: Qashar
+  reichenfurt-principality: Reichenfurt
+  sarrane: Sarrane
+  skarn: Skarn
+  tamesh: Tamesh
+  velm: Velm
+  vesmark: Vesmark
+  weinfurt: Weinfurt
+
+start:  # harvest, order on the roads, treasury, the ruler's hold
+  asar: [55, 48, 50, 66]
+  church-of-the-first-storm: [50, 60, 66, 62]
+  coral-houses: [52, 42, 48, 60]
+  donnerstein: [62, 66, 58, 68]
+  dornhagen: [42, 38, 25, 50]
+  eschenwald: [56, 58, 52, 48]
+  frost-hearths: [46, 66, 44, 72]
+  grauenfels: [50, 52, 30, 44]
+  heath-clans: [44, 50, 42, 60]
+  hohenbrueck-margraviate: [54, 72, 62, 66]
+  karsthold: [48, 66, 68, 66]
+  lantern-cities: [58, 56, 66, 48]
+  league: [52, 60, 76, 62]
+  naharat: [60, 52, 60, 50]
+  nine-parishes: [46, 68, 44, 72]
+  ostrevna: [52, 46, 50, 50]
+  qashar: [48, 56, 62, 62]
+  reichenfurt-principality: [66, 60, 58, 60]
+  river-houses: [60, 62, 50, 70]
+  sarrane: [64, 60, 56, 58]
+  skarn: [48, 50, 46, 58]
+  tamesh: [40, 54, 52, 60]
+  toll-cantons: [50, 74, 64, 68]
+  velm: [56, 60, 76, 58]
+  vesmark: [58, 56, 60, 48]
+  weinfurt: [60, 50, 24, 40]
+
+between:  # from war (0) to friendship (100); neighbours by land are read off the map, these stand elsewhere than at 60
+  asar/ostrevna: 34
+  asar/velm: 50
+  church-of-the-first-storm/hohenbrueck-margraviate: 55
+  coral-houses/naharat: 44
+  dornhagen/hohenbrueck-margraviate: 29
+  dornhagen/league: 48
+  dornhagen/heath-clans: 58
+  grauenfels/league: 45
+  grauenfels/skarn: 50
+  hohenbrueck-margraviate/reichenfurt-principality: 56
+  lantern-cities/league: 38
+  heath-clans/tamesh: 76
+  karsthold/toll-cantons: 72
+  league/skarn: 68
+  naharat/qashar: 52
+  nine-parishes/skarn: 66
+  qashar/velm: 66
+  reichenfurt-principality/vesmark: 42
+  reichenfurt-principality/weinfurt: 64
+  sarrane/velm: 60
+
+councils: [heath-clans, league, river-houses]  # nobody whose death changes who rules
+disputed: [grauenfels, naharat, ostrevna, skarn, vesmark, weinfurt]  # more than one has a claim: an heir needs a firmer hold
+
+# Who comes next, in this order, with the age at the start of the game. A council or a general stands for a new power.
+heirs:
+  asar: [[High Rider Temir of the Ninth Court, 31], [High Rider Saule Asar, 27], [High Rider Batyr the Lame, 44]]
+  church-of-the-first-storm: [[Arch-Warden Philippa Stern, 58], [Arch-Warden Ansgar Wolm, 61], [Arch-Warden Benedikta Roth, 49]]
+  coral-houses: [[Captain-Mother Ineh Oru, 33], [Captain-Mother Tavi Sorro, 47], [Captain-Mother Lio Maru, 29]]
+  donnerstein: [[Abbess Walburga, 51], [Abbot Severin, 46], [Abbess Hedwig, 39]]
+  dornhagen: [[Countess Mathilde von Dornhagen, 29], [Count Leuthold von Dornhagen, 41], [Countess Agnes von Dornhagen, 19]]
+  eschenwald: [[Duchess Irmgard von Eschenwald, 24], [Duke Wolfram von Eschenwald, 38], [Duchess Sibylle von Eschenwald, 20]]
+  frost-hearths: [[Eldest Matti Sarn, 59], [Eldest Inka Vuolle, 55], [Eldest Jouni Arve, 48]]
+  grauenfels: [[Count Ruprecht von Grauenfels, 57], [Countess Elsbeth von Grauenfels, 31], [Count Till von Grauenfels, 20]]
+  hohenbrueck-margraviate: [[Margravine Judith von Hohenbrück, 23], [Margrave Eckart von Hohenbrück, 36], [Margravine Klara von Hohenbrück, 21]]
+  karsthold: [[Master of Shafts Anton Rehwald, 53], [Master of Shafts Milena Dorsch, 42], [Master of Shafts Kaspar Lohr, 47]]
+  lantern-cities: [[Consul Bianca Torre, 44], [Consul Ilario Venn, 52], [Consul Serafina Doss, 39]]
+  naharat: [["Prince Senu Naru, regent for the boy king", 45], [Queen Merit Naru, 26], [King Tehen, 21]]
+  nine-parishes: [[Speaker Gudrun Holm, 50], [Speaker Tore Lind, 43], [Speaker Sigrid Aas, 38]]
+  ostrevna: [[King Jaromir, 27], [Queen Zlata, 24], [King Mstislav, 35]]
+  qashar: [["Sahar, Keeper of the Throne", 38], ["Idris, Keeper of the Throne", 51], ["Laleh, Keeper of the Throne", 33]]
+  reichenfurt-principality: [[Prince Leopold von Reichenfurt, 26], [Princess Theodora von Reichenfurt, 22], [Prince Ruben von Reichenfurt, 34]]
+  sarrane: [[King Aurelien, 29], [Queen Solange, 25], [King Thibault, 40]]
+  skarn: [[King Eirik Holt, 36], [King Sten Holt, 33], [Queen Alva Holt, 21]]
+  tamesh: [[Well Lady Nour Tamesh, 34], [Well Lord Karim Tamesh, 42], [Well Lady Samira Tamesh, 25]]
+  toll-cantons: [[First Warden Verena Amstad, 48], [First Warden Beat Furrer, 52], [First Warden Regula Hess, 45]]
+  velm: [[First Speaker Orsino Vael, 50], [First Speaker Donata Riis, 46], [First Speaker Fabio Lenz, 55]]
+  vesmark: [[King Radomir, 41], [Queen Ludmila, 18], [King Kasimir, 47]]
+  weinfurt: [[Princess Rosalie von Weinfurt, 27], [Prince Valentin von Weinfurt, 31], [Princess Henriette von Weinfurt, 22]]
+powers: [a council of captains, "the guilds of {seat}", the heads of the villages, a general nobody had heard of a year ago]
+
+# What people say. {realm} and {other} are the realms, {ruler} who rules now, {who} who ruled before.
+told:
+  dear: "Bread has grown dear in {realm} after a poor harvest"
+  famine: "There is famine in {realm}: the granaries are empty, and people leave for where there is bread"
+  robbers: "The roads of {realm} are unsafe; robbers, and soldiers nobody pays"
+  closed: "The roads of {realm} are as good as closed: the mail coach does not run, and people travel only with an armed escort"
+  empty: "The treasury of {realm} is empty: new tolls and taxes, wages unpaid"
+  unrest: "There is unrest in {realm}; many no longer obey {ruler}"
+  war: "{realm} and {other} are at war, and the border between them is closed"
+  pact: "{realm} and {other} have sworn an alliance"
+  peace: "The war between {realm} and {other} is over"
+  won: "The war between {realm} and {other} is over; {other} could no longer pay for it and gave way"
+  death: "{who} is dead; {ruler} now rules {realm}"
+  quarrel: "Since the death of {who} the rule over {realm} is in dispute: {ruler} holds it, others claim it"
+  fallen: "{who} has been driven out; {ruler} now rules {realm}"

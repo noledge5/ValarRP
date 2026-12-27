@@ -5,7 +5,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import climate, continent, hearing, places, rules, schedule, travel
+from valar import climate, continent, drift, hearing, places, rules, schedule, travel
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
@@ -1515,6 +1515,7 @@ def _day_changes(
         rations[player_id] += sum(e.quantity for e in effects if isinstance(e, AddItems) and e.item_id == rules.RATION)
         rations[player_id] -= sum(e.quantity for e in effects if isinstance(e, RemoveItems) and e.item_id == rules.RATION)
 
+    world = drift.load(conn, campaign_id) if any(map(drift.moves, range(first + 1, last + 1))) else None
     days = []
     for day in range(first + 1, last + 1):
         players = []
@@ -1534,8 +1535,8 @@ def _day_changes(
         roll = rules.weather_roll(campaign["seed"], day)
         weather = climate.weather(content, default_wiki(), where, campaign["seed"], day)  # decision 362
         # the other students win and lose points too, so the Cup lives (decision 256)
-        drift = rules.turn_rng(campaign["seed"], 1_000_003 * day)
-        points = {key: drift.randint(0, 12) for key in content.circles}
+        others = rules.turn_rng(campaign["seed"], 1_000_003 * day)
+        points = {key: others.randint(0, 12) for key in content.circles}
         if schedule.term_of(content, day) is None:  # no points in the holidays (decision 266)
             points = {}
         year, inside = schedule.year_of(content, day)
@@ -1545,8 +1546,14 @@ def _day_changes(
             cup_year = year - 1
             cup_winner = next((key for key, c in content.circles.items() if c.name == standings[0][0]), None) \
                 if standings and standings[0][1] > 0 else None
+        moved = None
+        if world is not None and world.values and drift.moves(day):  # decision 386
+            after = drift.step(world, content, campaign["seed"], day)
+            moved, world = drift.effect(world, after), after
+            world.stored = True
         days.append(DayChange(day=day, weather_roll=roll, weather=weather.name, players=tuple(players), purses=purses,
-                              points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner))
+                              points={k: v for k, v in points.items() if v}, cup_year=cup_year, cup_winner=cup_winner,
+                              world=moved))
     return days
 
 

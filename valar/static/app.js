@@ -882,6 +882,11 @@ function startFilms() {
   }
 }
 
+// Decision 386: the number beside a slider of the realms follows it.
+document.addEventListener("input", (event) => {
+  if (event.target.matches(".regler input")) event.target.previousElementSibling.value = event.target.value;
+});
+
 startFilms();
 initPlay();
 initCreate();

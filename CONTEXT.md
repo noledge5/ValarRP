@@ -57,6 +57,11 @@ _Avoid_: "the storyteller knows the world" (it is told the part it needs).
 matter now. It never tells the story and never makes anything up.
 _Avoid_: "memory" for this (memory is what was played; the librarian brings both).
 
+**The drift**: How the realms change on their own: harvests, roads, treasuries, rulers and the feelings between neighbours move
+a little about once a game week, and once one of them has gone far enough, something happens. The character hears of it from people
+or feels it, and never sees the numbers.
+_Avoid_: "event" for a condition that has merely moved (nothing has happened yet).
+
 **Trigger**: What wakes sleeping knowledge: a place, people, creature or thing that is named or asked for; a book that is
 read; a person who comes from there; a thing with a tie to it (a potion made from the venom of a southern snake); being
 there.
