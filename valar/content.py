@@ -264,6 +264,7 @@ class CastMember(BaseModel):
     lines: str = Field(default="", max_length=200)  # what they will not stand for, and what they do anyway
     pull: str = Field(default="", max_length=200)  # what draws them to someone and what puts them off
     pronouns: Literal["she", "he", "they"] = "they"
+    origin: str = Field(default="", max_length=80)  # decision 371: the town or land they come from
     circle: str | None = None
     home: str  # location_id: where they are at night and when nothing else is on
     free: str | None = None  # location_id in free time by day; default: home

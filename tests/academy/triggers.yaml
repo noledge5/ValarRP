@@ -1,0 +1,1158 @@
+# Everyday sentences and the entry of the world each must wake (decisions 370 and 385), as a player types them: the entry named, meant
+# without its name ("plain"), or only something tied to it ("tie"). Written by small language models from the entries, 80 at random and
+# then 79 others that the search was never tuned on; the ordinary sentences below touch nothing of the world and must wake nothing:
+# "quiet" at the college, "road" anywhere else (its second half was written after the search was done).
+wake:
+  altenglas:
+    named: We should camp outside Altenglas tonight rather than risk sleeping within the glass ruins.
+    plain: That melted city of dark glass blinds you by day and glows faintly at midnight.
+    tie: The local heath clans refuse to step past the old walls because something went wrong.
+  amber:
+    named: The northern merchant showed me a golden amber bead that felt warm against my palm.
+    plain: I picked up a piece of warm honey-coloured resin from the freezing tide line.
+    tie: The king's tax collector took my large northern stone because it exceeded egg size.
+  angelica:
+    named: I chewed on a piece of candied angelica to soothe my raw throat.
+    plain: I picked a tall herb with a hollow stem growing near the chilly riverbank.
+    tie: I drank a bitter brew for my chest cough before leaving the inn.
+  asar:
+    named: I wonder if Yesna Asar will hold the race again to solidify his grip on the clans.
+    plain: Those nomadic tribes living in the felt towns are surely watching the horizon for any trespassers.
+    tie: I paid the tribute to the mounted guards so my caravan could cross the open plains safely.
+  asar-felt:
+    named: My grandmother wove this asar felt specifically to keep out the bitter steppe wind.
+    plain: This heavy waterproof rug features geometric patterns that show which family wove it.
+    tie: Nomadic horsemen traded these durable saddle cloths to us in exchange for iron tools.
+  asar-horse:
+    named: I grip the reins of my Asar horse, hoping the beast doesn't decide to bite me.
+    plain: My small, stripe-backed mount is digging through the snow for frozen grass again without tiring.
+    tie: I hope this gelding I purchased from the steppe clans turns out to be a loyal mount.
+  ash-heath:
+    named: We will reach the edge of the Ash Heath by tomorrow evening if the horses hold up.
+    plain: This scorched land is just endless dust and melted stone ever since the great storm burned the city.
+    tie: My pocket crystals are acting completely crazy out here in the dust, losing all their stored magic.
+  bark-lichen:
+    named: Soak this grey beard lichen in ash water until the bitterness leaves.
+    plain: This bitter gray flour from the pine trunks is all we have left to bake.
+    tie: Press this wad of spongy grey moss against the wound to stop the blood.
+  bearded-vulture:
+    named: A bearded vulture circled low over the valley while we rested.
+    plain: I watched a rust-red scavenger bird drop a heavy leg joint onto the rocks below.
+    tie: The mountain tracker told us to follow the mud-stained bird to find our missing friend.
+  bellfounders:
+    named: I ask the bellfounders to check the crystal sliver because my town's tower has fallen silent.
+    plain: I listen to the metal chime humming with a strange tone before the magic storm arrives.
+    tie: The guild members from Karsthold are arguing about the cost of the alloy again in the square.
+  bloodroot:
+    named: I dug up fresh bloodroot from the wet soil near the creek.
+    plain: I rubbed the iron-smelling red powder into my cut to stop the bleeding.
+    tie: I climbed up into the farmhouse loft where red herbs hung drying from rafters.
+  blue-gentian:
+    named: I ordered a glass of gentian schnapps after my heavy dinner.
+    plain: I carefully dug up a deep indigo blossom with a very bitter root.
+    tie: I asked the magistrate for written leave before digging anything on the valley slope.
+  board-of-sturmfels:
+    named: I wonder if the governors will approve my graduation thesis about storm energy next week.
+    plain: Those five men running the academy always argue over who gets our best graduates.
+    tie: Every representative on the governing council wants to hire our most promising young mages.
+  bog-adder:
+    named: I watch the path carefully, fearing that dark bog-adder might strike my ankle at any moment.
+    plain: I step gingerly through the mire, wary of the slithering creature hidden by its jagged, muddy pattern.
+    tie: I fasten my heavy leather gaiters tightly before trekking across the marsh to keep my legs safe.
+  bogberry:
+    named: I ate a handful of bogberry while wandering the marsh and now my tongue feels frozen.
+    plain: I crushed the dark blue fruit and smeared it on my gums to stop this awful toothache.
+    tie: The healer boiled the marsh fruit with honey to create a potion that forces a deep slumber.
+  brown-bear:
+    named: I hope I do not cross paths with a brown bear while gathering berries in the valley.
+    plain: That massive beast left heavy tracks in the mud, and I fear it is hungry after winter.
+    tie: I keep my distance from the carcass, knowing the mother will defend her recent kill fiercely.
+  brown-hare:
+    named: I set my snares for a fat brown-hare because the stew pot is looking quite empty.
+    plain: I hope to catch one of those quick long-eared creatures for our dinner this evening.
+    tie: Even though the lord claims ownership of the fields, everyone enjoys a poached dinner tonight.
+  caravan-house:
+    named: I must find a member of the Caravan House to guarantee that my spices reach Tamesh safely.
+    plain: I seek the men who command the long lines of desert beasts to carry my cargo across the waste.
+    tie: The merchant holds up a broken wooden token, waiting for the return of his partner to settle the debt.
+  cart-horse:
+    named: My cart horse is acting strange, pinning its ears back as if a storm nears.
+    plain: This massive, patient beast costs more than my family home, but it never tires.
+    tie: Listen to the steady clip-clop on the road; our heavy cargo will arrive by morning.
+  chartmakers:
+    named: I offered my travel notes to the Chartmakers in Velm for a few silver coins.
+    plain: I walked into the scholars' hall in Velm to look at their massive floor drawing.
+    tie: My new reading glass came straight from the famous glasshouses in Velm yesterday.
+  church-of-the-first-storm:
+    named: I must consult the Church of the First Storm about my daughter's unusual spark.
+    plain: Those robed officials say they are the only ones permitted to judge people like me.
+    tie: The Marked are gathered in the square waiting for the priest to start his morning sermon.
+  cinderwort:
+    named: I pull a handful of cinderwort from the charred earth where the forest fire once raged.
+    plain: I pluck this red-stemmed weed from the ashes to place inside my hearth for good luck.
+    tie: My pigs have been acting quite restless ever since they grazed on that patch of blackened earth.
+  cloudberry:
+    named: I am keeping these cloudberries hidden so my greedy in-laws do not steal my winter supply.
+    plain: I need to find those sweet amber fruits in the bog that help us survive the scurvy.
+    tie: I brought a jar of honey-smoked preserves from the northern wetlands to sell at the market.
+  crystal-guild:
+    named: The Kristallmeisterzunft assessors are coming to tax every single shard we found.
+    plain: Those greedy masters from the capital weigh and price every stone before we can sell.
+    tie: They despise those illegal smugglers more than common thieves who break into houses.
+  date-palm:
+    named: I hear there is another inheritance dispute regarding the largest date palm in the oasis.
+    plain: These tall, fruit-bearing trees are the only reason we survive in this desolate place.
+    tie: I need to store these dried sweets carefully, as they must last us for two years.
+  desert-salt:
+    named: I pay the innkeeper with two heavy blocks of desert salt for the room.
+    plain: I drop these grey-pink slabs of dried minerals onto the merchant's blanket to check the weight.
+    tie: My camel groans under the heavy load of four mineral blocks strapped to its flanks.
+  donnerstein:
+    named: I am taking my damaged books to Donnerstein, hoping the monks will copy them for me.
+    plain: I wish to find that secluded mountain school where the bees provide honey for the library.
+    tie: I want to see if the abbess accepts students who can draw lightning from the heavy air.
+  dornhagen:
+    named: I seek an audience with Count Albrecht to discuss the border dispute over the crystal fields.
+    plain: The poor land south of the lake is cold, and the sheep seem as thin as the purses.
+    tie: I delivered the ledger to Mathilde, hoping she might find a way to pay the soldiers.
+  dornwacht:
+    named: I wonder if the count at Dornwacht can actually afford to keep his soldiers paid.
+    plain: I want to see the ruined fortress on the hill and ask the guards about their lord.
+    tie: These overdue letters from the money lenders are causing the nobleman nothing but absolute misery.
+  dream-poppy:
+    named: I need three drops of poppy milk for this aching molar before I scream.
+    plain: Give me that purple eastern blossom juice that stops the hurt in my bones.
+    tie: The old healer carefully marks every single dose in her thick leather book.
+  eastwall:
+    named: We will cross the Eastwall before the autumn snows block the pass.
+    plain: I looked up at the huge icy ridge dividing the land from north to south.
+    tie: The guard at the high pass demanded three silver coins before letting my wagon through.
+  emberhold:
+    named: I am seeking a formal introduction to Magistra Funck at Emberhold to discuss my apprenticeship.
+    plain: I walk into the warm, gilded hall where those ambitious mages argue and plot for power.
+    tie: The merchant representative handed me a scroll stamped with the seal of the city's fire guild.
+  erststein:
+    named: We must climb the steps of the holy city before the morning service.
+    plain: Those grey chapels crowd so closely around the huge split rock.
+    tie: These young novices in grey tunics are forbidden to speak with us.
+  eschenwald:
+    named: I am heading into Eschenwald to sell my horses before the snow falls.
+    plain: I rode through a heavily wooded realm where charcoal burners smoke out the clearings.
+    tie: I bought a clear green drinking vessel blown in their forest kilns.
+  farsight:
+    named: Magister Weil sent another secretive Farsight scholar to assess the crystal shipment.
+    plain: Those hooded watchers from the sensing circle always know more than they are telling us.
+    tie: The crystal guild hired these experts because nobody keeps a secret quite like them.
+  feather-grass:
+    named: I ducked low while my horse pushed through the tall feather grass.
+    plain: I wiped the silver waving blades off my tunic before they bit into my skin.
+    tie: I packed my leather saddle with soft dried steppe plants so the ride would be easy.
+  formulas:
+    named: I spent all night studying the formula for Still Air in the library.
+    plain: I held the sign in my mind and spoke the word to move the bench.
+    tie: My hands are smoking and black because I pushed my magical energy too far.
+  free-miners:
+    named: I asked the Free Miners if a fugitive could find work in Silberjoch.
+    plain: I walked into the mountain commune where subterranean workers elect their own leaders.
+    tie: I flipped the silver coin with the mountain mint stamp to pay for soup.
+  frost-hearths:
+    named: We are heading north to trade some tea and needles with the Frost Hearths this winter.
+    plain: Those northern herders keep their campfires burning year after year without ever letting them go out.
+    tie: Their weather-caller winced and told us a nasty blizzard would hit our teeth in two days.
+  frostthistle:
+    named: I climbed the highest ridge, searching for the rare white frostthistle blooming amidst the biting winter snow.
+    plain: I brew a tea from the solitary white flower found in the blizzard to ease my burning skin.
+    tie: I pay the mountain guide well for the dried bundle that helps manage the heat of a storm-burn.
+  fuersten:
+    named: Those greedy princes are already fighting over who truly owns the new crystal fields.
+    plain: The local lords with their castles and private armies keep quarreling over taxes and land.
+    tie: Count Albrecht sits in his fortress deep in debt while hiring more mercenaries for his campaign.
+  glasgrund:
+    named: Is the Glasgrund open for digging today or are the prince's guards still blocking us?
+    plain: Those glittering shard fields left by the big storm are drawing desperate crowds again.
+    tie: I traded my last tin of beans with a tent-dwelling prospector for a handful of dust.
+  glass-boar:
+    named: I check my flintlock, hoping we do not cross paths with a glass boar tonight.
+    plain: Look at that huge beast over there, with sharp glass shards growing out of its bloody hide!
+    tie: Old miners warned me never to carry any crystal trinkets if I wanted to survive these woods.
+  glass-lizard:
+    named: I hope to catch a glass lizard to study how it captures energy from the warm stone.
+    plain: I am trying to trap that tiny, transparent creature that flickers brightly when it sits in sunlight.
+    tie: The desperate student hopes the small transparent beast can serve as a battery for his experiments.
+  glass-root:
+    named: The sand-reader held a glass root to his ear to hear its quiet humming.
+    plain: I found a hollow tube made from sand where lightning struck a dune.
+    tie: The desert mystic drew magical power directly from the baked dune tube during his chant.
+  glass-scarab:
+    named: I need to purchase a glass scarab to help me find the hidden deposits near the dunes.
+    plain: This tiny beetle that feeds on sand feels like it is pricking my palm with static.
+    tie: The local geomancer keeps his strange little pet in a box and reads the shifting dust.
+  glass-thorn:
+    named: I chew a piece of glass thorn to quench my thirst while crossing the dry heath.
+    plain: Be careful handling that jagged, stone-rooted scrub, for its needle-sharp needles can easily pierce thick leather.
+    tie: The nomads use these hardened barbs as needles to stitch their winter cloaks together.
+  grass-sea:
+    named: It is a long and dusty journey across the Grass Sea to reach the eastern trade routes.
+    plain: I can see a rider approaching across these flat, treeless plains from nearly an hour away.
+    tie: I am preparing my horse for the ten-day trek across the territory of the nomadic tribes.
+  grauenfels:
+    named: I wonder if Countess Isolde can truly manage the debts piling up in her mountain county.
+    plain: I look across the western slate hills and pity the young woman who must govern these sheep.
+    tie: The uncle residing two valleys away always seems to have far too much money for his station.
+  grauwerder:
+    named: I am looking for a boat to escape Grauwerder before the tide turns again.
+    plain: I want to sneak onto one of those rotting floating prisons anchored off the coast.
+    tie: The hammering from the shipyards makes it impossible to sleep in this damp shack.
+  great-bustard:
+    named: Look at that huge bustard stalking through the high grass over on the ridge.
+    plain: That massive flying bird on the steppe could feed our whole camp for a week.
+    tie: The male birds turn completely inside out in spring to look like snow heaps.
+  green-reach:
+    named: I want to explore the Green Reach, but the locals refuse to show me their hidden rivers.
+    plain: I am searching for the southern jungle where the trees are so tall it is always dusk.
+    tie: I am buying some rare fever bark from a trader who claims to have come upriver.
+  grey-riders:
+    named: I give my sealed letter to the Grey Rider and pray it reaches the Eastwall by week's end.
+    plain: I hope the rider on the post horse stops soon so I can send my package away.
+    tie: The relay house is empty, which means no mail will be arriving in our town today.
+  grey-seal:
+    named: I saw a grey-seal basking on the sandbank and wondered if it holds a human soul.
+    plain: The large, curious sea creature on the shore looks at me with hauntingly familiar eyes.
+    tie: The local fisherman refuses to hunt the beast, fearing the spirits of the drowned deep within.
+  heath-clans:
+    named: I greeted the elder of the heath clan and asked for fresh water.
+    plain: I approached the goat herders by the dry well and asked for shelter.
+    tie: I rested easy knowing no one could harm a guest on his second night here.
+  heath-goat:
+    named: Our clan counts every single heath goat aloud before we bar the gates for the night.
+    plain: That lean brown animal can smell water through the dry earth better than any hound.
+    tie: The elders say our horned wealth will never willingly cross into the glassy streets.
+  hedge-garlic:
+    named: I spread some hedge-garlic on my bread to keep the night-walkers at bay today.
+    plain: I pick the pungent herb from the ditch to spice up my bland morning curd.
+    tie: These villagers avoid social gatherings, claiming their local seasoning wards off unwanted company as well.
+  hohenbrueck:
+    named: We should avoid the watch at Hohenbrück if we want to bypass the bridge toll.
+    plain: The fortified river town with the stone bridge is far too dangerous for our kind.
+    tie: I see the margrave's colours flying on every tower, signaling his reach over these lands.
+  horned-viper:
+    named: I always wear thick felt guards to protect my legs from the strike of a horned viper.
+    plain: I see a ladder-like track in the sand where that camouflaged beast hides beneath the dunes.
+    tie: The caravan guide warns us to lace our boots tight to prevent a bite from the desert crawler.
+  horned-whale:
+    named: The old sailor swore he saw a narwhal pod resting quietly near the ice.
+    plain: I looked down at the pale sea creature with its single long twisted tooth.
+    tie: I bought a spiral ivory spire to protect my drink against deadly poisons.
+  hyena:
+    named: I heard a hyena calling out from the rocks behind our camp.
+    plain: I saw a spotted, hunch-backed wild beast watching our pack mules from the ridge.
+    tie: The desert guide warned me never to chuckle aloud after nightfall in this town.
+  ice-bear:
+    named: That massive ice bear followed our sleigh for three entire days across the northern snow.
+    plain: We saw a giant white beast with a waterproof hide sniffing around our campfire last night.
+    tie: Anyone in Skarn brave enough to hunt those massive coastal predators alone earns the right to speak first.
+  indigo:
+    named: I want to buy two sacks of indigo before setting out for the Lantern Cities.
+    plain: I looked at the river shrub with leaves that turn raw cloth deep azure.
+    tie: I noticed the cloth dyer's blue fingers when he handed me my change.
+  inner-sea:
+    named: I have spent years navigating the trade routes that crisscross the vast and salt-choked Inner Sea.
+    plain: We sail our shallow barges across this immense, briny basin to reach the ancient cities beyond.
+    tie: The banker counted my coins and offered a map showing the routes used by the western merchants.
+  ironwind:
+    named: My brother joined the Ironwind Circle last spring to learn the art of war magic.
+    plain: I watched those noisy grey-tower mages celebrate another duelling victory in the tavern.
+    tie: The prince brought three battle sorcerers from the grey tower to guard the eastern gate.
+  karst-silver:
+    named: I will pay you three bars of Karst silver if you can keep your mouth shut.
+    plain: Here is the payment, stamped with a lamp and a number to prove it is genuine.
+    tie: The mint lords at the mountain shafts pay a fortune to anyone who exposes a counterfeiter.
+  karsthold:
+    named: I want to exchange my gold for silver minted in Karsthold at the bank today.
+    plain: I hear the underground mining city produces the most reliable coins in the entire land.
+    tie: The workers who have spent a decade in those dark pits are finally casting their votes.
+  kesselhaven:
+    named: I need to visit Kesselhaven to buy some honey drops and catch the afternoon ferry.
+    plain: I am walking to the small fishing village across the water to send a letter.
+    tie: The ferryman told me he hates Saturdays because the students from the academy flood the inn.
+  kingbolete:
+    named: I am heading out at dawn to find a fresh king bolete for my dinner.
+    plain: I hope to find that prized forest mushroom before someone else beats me to the spot.
+    tie: The villagers are whispering about another fight that broke out over the best foraging grounds.
+  lake-pike:
+    named: I caught a huge lake pike right off the wooden pier.
+    plain: I bought a long grey fish with a jaw full of sharp teeth for my soup.
+    tie: I threw the catch back into the water when blue sparks leaped off my fishing line.
+  lance-viper:
+    named: Keep your eyes on the rice stalks, for a lance viper could be waiting there.
+    plain: I fear that olive-skinned creature with the spear-shaped head lurking near the water line.
+    tie: The physician needs more of that chilling venom to brew his potent medicinal draughts.
+  lantern-coast:
+    named: I want to sail down the Lantern Coast and admire all the white harbors at sunset.
+    plain: I gaze at the terraced hills overlooking the blue ocean where every cape has a lighthouse.
+    tie: I brought a crate of fine vintage wine from the southern vineyards to sell at port.
+  linden-blossom:
+    named: I gathered fresh linden blossom from the low branches outside the tavern.
+    plain: I brewed a sweet tea from honey-scented yellow flowers to stop my bad dreams.
+    tie: I warned the traveler not to pick anything from the ancient village tree if he wanted friends here.
+  lindenheim:
+    named: I approach the elders of Lindenheim to ask if I might rest beneath their sacred tree.
+    plain: The villagers watched me silently while I left a small coin upon the ancient, mossy stone.
+    tie: The harvest here seems lean this year, yet the farmers keep their traditions with somber pride.
+  long-north:
+    named: We spent a whole month trekking through the endless spruce trees of the Long North.
+    plain: In those remote snowy regions where the nights never seem to end, strangers are always fed first.
+    tie: Herdsmen follow reindeer across the frozen barrens far beyond the last permanent river village.
+  long-pepper:
+    named: I bought a small pouch of long pepper at the harbor dock.
+    plain: I sprinkled the crushed black southern seeds over my stew to give it heat.
+    tie: The spice merchant tried to sell me cheap dried juniper berries instead of real spice.
+  lynx:
+    named: A silent lynx left these tiny tufted tracks in the fresh snow outside our door.
+    plain: That large wild cat with the pointed ears has been taking lambs from our pasture.
+    tie: The merchant offered me two full Gulden for the soft spotted pelt sitting on the bench.
+  magic-elsewhere:
+    named: Did you know that foreign sand-readers draw storm energy without using any formulas at all?
+    plain: Those travelers from across the sea cast spells with their bare hands instead of reciting books.
+    tie: We trade tea and iron with nomadic horsemen whose women weave tents from patterned steppe felt.
+  marmot:
+    named: I hear the high-pitched whistle of a marmot echoing across the mountain meadow as I walk.
+    plain: I avoid the fat, furry animal sitting on the rocks because it refuses to run from me.
+    tie: I rub the rendered fat onto my stiff knuckles, hoping it relieves the ache in my joints.
+  marsh-toad:
+    named: I need to quiet these noisy marsh-toads so I can finally get some sleep tonight.
+    plain: The incessant croaking from the nearby swamp is driving me mad after such a long day.
+    tie: I see a dried warty hide nailed to the door frame to ward off bad luck.
+  meerwacht:
+    named: I am looking for a passage to the western sea at the busy port of Meerwacht.
+    plain: In this crowded city of canals and brick, one can purchase anything if the coin is right.
+    tie: The merchant houses are hoarding grain again, leaving the dockers to grumble about the rising prices.
+  mist-light:
+    named: I stepped back when a cold mist light drifted out of the dark marshlands.
+    plain: A glowing pale orb floated over the bog and gave me a sudden deep chill.
+    tie: I picked up a handful of clear glass-like shards left after my warding spell broke.
+  moor-sheep:
+    named: I spotted three moor sheep grazing near the granite rocks above the path.
+    plain: I saw small dark-faced creatures gathering under the cliff before the rain started.
+    tie: I asked the magistrate why the shepherd was hanged at the crossroads yesterday.
+  moorstetten:
+    named: The crooked stilted huts of Moorstetten are sinking deeper into the mud every year.
+    plain: We should hurry through this miserable stinking wetland hamlet before the fog gets any thicker.
+    tie: The peat cutters walking by us in the mist kept their hands firmly on hidden blades.
+  moose:
+    named: I grab my spear and pray this giant moose does not decide to charge our sledge.
+    plain: That horse-high deer with the huge shovel antlers is staring right at us from the birch trees.
+    tie: The villagers around here ride huge tamed stags because horses sink straight into this treacherous bog.
+  mountain-ibex:
+    named: I watched a majestic mountain ibex stand on the sheer cliff above us.
+    plain: I pointed my bow at the long-horned beast balanced on the needle peak.
+    tie: I bought a small pouch of ground grey powder to cure my brother's fever.
+  naharat:
+    named: They say the boy king of Naharat sits on his throne while his grandmother rules.
+    plain: In that crowded southern realm of rivers, they poisoned my uncle with cooling medicine.
+    tie: Our host handed me a bowl of rice and clean water before asking my business.
+  nine-parishes:
+    named: I traded my iron tools for some timber from the Nine Parishes last winter.
+    plain: I met those northern farmers who decide their laws by simply walking across a small creek.
+    tie: The local bark bread is hard to chew, but it is all these independent people possess.
+  orange:
+    named: I picked a bright orange from the tavern keeper's basket to taste the southern sun.
+    plain: I bought a sweet, bright yellow-red fruit with a thick skin from the coastal trader.
+    tie: I sent a small sweet gift to my rival in Sarrane so he knows my intent.
+  ostrevna:
+    named: King Boleslan is surely regretting his sudden religious change as the northern winter begins to bite.
+    plain: I want to visit the wooden city in the north before they burn it down to rebuild.
+    tie: I am looking for a merchant from the pine forests who trades in the northern timber.
+  otter:
+    named: Look, that clever little otter just stole our catch right out of the weir again.
+    plain: That furry brown thief with the whiskers is swimming away with my entire dinner.
+    tie: The old caretaker keeps swearing he never fed any web-footed pets in the courtyard.
+  passwyrm:
+    named: Did you hear that a massive passwyrm woke up and is crawling down toward our stables?
+    plain: There is a huge grey legless reptile sleeping on the mountain slope right above us.
+    tie: We need to gather wagonloads of wet hay to smoke out the monster before nightfall.
+  qashar:
+    named: The sand readers of Qashar drew the charge from the buried glass.
+    plain: That ancient desert empire keeps its throne empty by strict law.
+    tie: We are loading slabs of pink salt onto the camels for the long journey.
+  rabenforst:
+    named: We must hurry through the Rabenforst before the bandits find us in the deep shadows.
+    plain: The ancient, dark woodland between the hills is far too quiet for my liking today.
+    tie: The woodcutters from the nearby village only dare to enter the timberlands when heavily armed.
+  rauhenau:
+    named: I am heading down to Rauhenau tomorrow to see if I can buy some cheap crystal.
+    plain: We must travel south past the lake into that boggy region where everyone is digging for shiny stones.
+    tie: My uncle made a fortune smuggling raw gems out of the disputed southern territories.
+  raven:
+    named: I shield my eyes because I know that raven remembers me from the day I threw stones.
+    plain: I see the black bird watching me closely from the wall, noting my face for the flock.
+    tie: I watch the message carrier fly toward the roost to deliver news from the neighboring town.
+  red-deer:
+    named: I must avoid the royal lands today, for the red deer are aggressive during this rutting season.
+    plain: Large beasts with heavy branching antlers are raiding the barley fields again at the edge of town.
+    tie: The prince claims all the great horned creatures that roam the forest as his personal property.
+  red-waste:
+    named: We must cross the Red Waste before the next magic storm arrives to hunt us.
+    plain: The vast stretch of scarlet dunes ahead is surely the most dangerous path to take.
+    tie: I hope these jagged glass roots fetch enough coin to pay for our passage home.
+  reef-pearl:
+    named: I bought this large grey reef pearl from a merchant who just returned from the southern islands.
+    plain: She wears a necklace of luminous white spheres harvested by breath-holding island divers.
+    tie: The islanders always throw their first dark harvest back into the ocean as an offering.
+  reichenfurt-principality:
+    named: I hear Princess Adela is hoarding grain in Reichenfurt to starve out her political rivals.
+    plain: I am traveling to those vast golden fields where the peasants are tied to the soil.
+    tie: I need to purchase a sack of seed grain from a merchant who deals in the southern harvest.
+  reindeer:
+    named: A herd of wild caribou crossed the frozen path just ahead of our sled.
+    plain: I heard the gentle clicking sound of grey antlered beasts moving through the dense fog.
+    tie: I bought a warm cloak made from northern hide from the Hearths people today.
+  river-crocodile:
+    named: Watch out for the old river crocodile before you step into the water.
+    plain: That long armoured hunter is waiting just beneath the muddy surface.
+    tie: We must check that the wooden bathing stakes are firmly driven into the mud.
+  river-houses:
+    named: We rowed up to the third post to trade with the River Houses before nightfall.
+    plain: The boat-mothers turned our canoe around before we could paddle deeper into their forest.
+    tie: I drank a bitter tea brewed from forest fever bark to cure my sudden chills.
+  salt-almond:
+    named: I reach into the bowl of salt almonds and toss one into my mouth while we wait.
+    plain: These little nuts taste strangely briny, like they were grown right on the salty shore.
+    tie: I place a small ceramic dish of briny nuts on the table to show my business partners we can talk.
+  salt-coast:
+    named: We must load the wagon tonight if we want to reach the Salt Coast by Friday.
+    plain: That flat western shore is nothing but endless white pans and wealthy trading ports.
+    tie: Let us buy some of that delicious coastal fish before the caravan heads down the road.
+  salt-crane:
+    named: I watch a salt crane dancing on the shore and hope it stays far from any hunter.
+    plain: I see the tall white birds with black caps returning to our coast to begin their mating.
+    tie: We wait for the birds to return to the Inner Sea before we hold our wedding feast.
+  sand-camel:
+    named: My sand camel has been spitting all day, and I fear its mood will worsen.
+    plain: I need a sturdy, one-humped mount that can endure ten days of travel without water.
+    tie: The merchant says the next station is three days' journey by the slow caravan pace.
+  sarrane:
+    named: I am riding south into Sarrane to visit the citrus groves.
+    plain: I travelled to the sunny southern realm where noblemen duel over minor insults.
+    tie: The clerk wrote down who won our sword fight so the law would accept it.
+  schwarzbruch:
+    named: I need to find a guide to lead me through the dangerous Schwarzbruch before dusk.
+    plain: The stench of rotten eggs is overwhelming as I step into that misty, sinking wasteland.
+    tie: I will buy some dry peat from the local cutters so I can build a fire.
+  scorpion:
+    named: I found a yellow scorpion in my bed and now I am terrified to sleep tonight.
+    plain: I must shake out my leather boots carefully, lest that stinging crawler be hiding inside again.
+    tie: I am looking for cold water to soothe the burning skin where that desert creature bit me.
+  sea-eagle:
+    named: I saw a broad sea eagle drop from the sky to snatch a fish.
+    plain: I watched a massive brown raptor with pale tail feathers hunting along the cold shore.
+    tie: I followed the diving coastal birds because the local fishermen said they show where the shoals swim.
+  sea-samphire:
+    named: I spend my morning gathering sea samphire before the tide turns against me once again.
+    plain: I harvest these salty green fingers from the mudflats to sell to the local glassmakers.
+    tie: My supper tastes quite sharp tonight because I pickled these gathered greens in a bit of vinegar.
+  silberjoch:
+    named: I am heading to Silberjoch to see if I can find work in the deep shafts.
+    plain: I want to reach that mountain town of log houses where a year of labor grants freedom.
+    tie: I look for a lodging house run by a widow who knows the secrets of the elders.
+  silverleaf:
+    named: I am gathering silverleaf on the slopes to brew a salve for my grandfather's aching knees.
+    plain: I collect the small mountain plants with leaves that shimmer like mirrors to soothe my tired joints.
+    tie: Every fisherman in the village keeps a jar of the bitter green ointment for his weary back.
+  skarn:
+    named: I wonder if Ragna will hold the crown in Skarn once her sons start their fighting.
+    plain: I want to visit that northern realm of islands where they judge every crime on a stone.
+    tie: I am looking to buy some salted whale oil brought down by those fearsome longship sailors.
+  skerry-coast:
+    named: Our longships will take us into the deep inlets of the skerries.
+    plain: There is not a single flat acre in these black northern cliffs.
+    tie: We are loading barrels of salted whale oil before the autumn gale hits.
+  sleepnettle:
+    named: My hand went limp after I brushed against that cursed sleepnettle growing along the garden wall.
+    plain: The jagged grey leaves stung my wrist, leaving my entire arm completely devoid of any feeling.
+    tie: The local healer rubs the numb limb with a cloth to prepare for the bone-setting procedure.
+  snow-owl:
+    named: A massive snow owl just landed on the frozen fence post by our barn.
+    plain: That big white bird hunting in the barrens keeps all the hungry foxes away.
+    tie: Our youngest child left the very first lemming of the spring out on the porch.
+  southern-silk:
+    named: I ask the merchant in Velm to cut me a few ells of the finest southern silk.
+    plain: I want to purchase some of that cool blue and yellow fabric that feels so very light.
+    tie: I hope the river kingdom's textile exports will bring enough coin to feed my family this winter.
+  spark-eel:
+    named: Watch your step in the shallows or a spark-eel will knock you flat on your back.
+    plain: That thick lake fish gave me a severe jolt right through my wet leather boots.
+    tie: Every seasoned fisherman at the dock carries the distinctive five-pointed scar on his palm.
+  steppe-antelope:
+    named: We should follow the saiga since they always know when the weather is about to turn.
+    plain: The herds of pale animals with strange noses are running fast toward the southern horizon.
+    tie: The nomads are taking down their tents because the animals have already started their migration.
+  stillwater:
+    named: I carefully count three drops of stillwater into my cup to soothe these terrible, shaking muscle cramps.
+    plain: The apothecary hands me a blue vial filled with bitter milky liquid to break my persistent fever.
+    tie: I wonder if the mysterious hooded stranger in the corner knows where to find the artisans of Sehra.
+  stockfish:
+    named: I packed three slabs of stockfish into my sack for the sea voyage.
+    plain: I beat the hard dried ocean creature against a rock before soaking it.
+    tie: I complained to the cook about eating tough preserved sea meat again on Friday.
+  storm-beasts:
+    named: I need to sell this glowing heart before the storm beasts rot.
+    plain: That enormous creature with the crackling core nearly crushed our cart today.
+    tie: My senior students warned me never to touch a core that hums like that.
+  storm-burn:
+    named: I fear my friend is suffering from storm-burn after drawing too much raw energy.
+    plain: The poor lad has frost-like patterns on his skin and shakes with a terrible fever.
+    tie: My master warned me that clutching at the power of the sky leaves lasting scars.
+  storm-eagle:
+    named: The priests warn that harming a storm eagle will bring nothing but ruin to our village.
+    plain: I watched the massive, shadowy bird soaring ahead of the thunderclouds before the rain began.
+    tie: The cleric carefully guards the speckled shell, knowing the penalty for theft is to lose a hand.
+  storm-moth:
+    named: I fled into the hut when a storm moth fluttered past my face.
+    plain: I stared at a hand-sized grey insect whose wings glowed softly in the dark woods.
+    tie: I hushed my companion immediately when we reached the marked tree glowing in the dark.
+  storm-petrel:
+    named: I watch a storm petrel land on the dock and know the morning ferry is canceled.
+    plain: Those little dark birds are huddling on the wood, so we are staying off the water today.
+    tie: The old fishermen are checking the horizon and refusing to sail, even though the sky looks clear.
+  storm-wolf:
+    named: I shivered when a lonely storm wolf crossed the road with sparks flying.
+    plain: I pulled my sword when a pale-eyed beast with sparkling fur stepped from shadow.
+    tie: I asked the innkeeper why all the village lanes were completely empty tonight.
+  stormcap:
+    named: I am scouring the woods for a stormcap to sell to the local alchemist's brewer.
+    plain: I seek the rare mushroom with the metallic blue top that sprouts after a lightning strike.
+    tie: The prospector scans the ground for signs of underground wealth left behind by the passing storm.
+  strangler-orchid:
+    named: I bought a potted strangler orchid at the market to keep in my study.
+    plain: I smelled a sweet white flower in the bush and now my knees feel heavy.
+    tie: I am taking these heavy roots to the collectors in Velm for my payment.
+  sturmhagen:
+    named: Let us get a drink in Guldenbretter before the mud hardens.
+    plain: That miserable plank town by the water smells of old beer and wet boots.
+    tie: I am trading these rough pine boards to the desperate men by the Glasgrund.
+  sturmsee:
+    named: I am terrified of Sturmsee, for the fishermen claim the drowned souls ring bells down below.
+    plain: I am camping by that deep, cold bowl of water where the sudden storms always gather.
+    tie: I see the stone fortress on the crag across the water, watching over the boat traffic.
+  tamesh:
+    named: I paid my copper piece to the guard of Tamesh before drinking.
+    plain: I bowed to the wealthy rulers who own every water hole in these dry hills.
+    tie: I listened to the bridegroom recite the long ancestral treaty during the wedding feast.
+  the-diet:
+    named: I waited all morning outside the Diet to hear if Princess Adela had spoken.
+    plain: I entered the yearly springtime assembly where noble lords gather to argue every night.
+    tie: I spent three silver coins on a tavern room in Reichenfurt during the spring bargaining.
+  the-five-circles:
+    named: Our house master took ten Circle points from me for staying out late.
+    plain: I walked into the great hall and sat at the red and gold student table.
+    tie: I carried my trunk up the grey tower stairs where the magic students sleep.
+  the-old-wing:
+    named: Do you really think the rumors about the Old Wing are true, or is it just scary talk?
+    plain: Someone bricked up those double doors forty years ago, and nobody is ever allowed to go inside.
+    tie: The senior students whispered that a teacher died behind those locked brick walls during a terrible storm.
+  the-storms:
+    named: My hair is standing on end, so I fear the storms are rolling in again.
+    plain: The metal in my pack is humming, which means a dangerous weather event is approaching.
+    tie: I hope we can find some of those glowing shards left behind after the sky clears.
+  thornlands:
+    named: I crossed the Thornlands with a small merchant caravan.
+    plain: I trudged through dry hills of red earth where every track leads to a guarded water hole.
+    tie: I bought a bag of white salt brought all the way from the Red Waste.
+  thornwort:
+    named: I offered the priest three small jars of resin of Tamesh for his shrine.
+    plain: I scraped the fragrant golden sap from the crooked bush under the night sky.
+    tie: I sneezed as heavy perfumed smoke filled the grand cathedral during morning prayers.
+  thunder-mountains:
+    named: I am planning a pilgrimage to the Thunder Mountains to see the holy city firsthand.
+    plain: I have to climb those high, jagged peaks for three days to reach the sacred site.
+    tie: The silver merchants are complaining that the road through the pass is blocked by heavy snow.
+  toll-cantons:
+    named: The Toll Cantons are notoriously strict, so make sure you have your coin ready.
+    plain: We must pay the fee for using this mountain pass if we want to get through.
+    tie: The guard hired by the local prince is actually a native of those high, narrow valleys.
+  travelling:
+    named: I booked a seat on the mail coach despite the cramped conditions and high winter fare.
+    plain: I strapped my sturdy leather boots, ready for a thirty kilometre walk.
+    tie: The innkeeper offered me a small bed after my long day walking.
+  treetop-ape:
+    named: The treetop-apes are screaming their morning duet, so we must be near the river bend.
+    plain: I listen to those long-armed creatures singing in the canopy to gauge our distance from home.
+    tie: The boatmen navigate these waterways by following the rhythmic calls of the forest dwellers above.
+  velm:
+    named: I must secure a shipment of high-quality glass from a merchant in Velm for my lenses.
+    plain: These delicate, crystal-clear panes are surely the work of that masked council’s finest artisans.
+    tie: I need to register my magical talent and wear this grey ribbon to work in the republic.
+  velm-glass:
+    named: These Velm lenses are so clear that I can see every single speck of dust today.
+    plain: I need a perfectly transparent piece of crystal to examine this tiny map in detail.
+    tie: The artisan who came from that guarded workshop is being watched closely by the city guards.
+  vesmark:
+    named: I hope King Ottokar lives long enough to settle who takes the throne.
+    plain: I crossed the river into the great western realm where the iron foundries smoke.
+    tie: I met a soldier whose regiment has not seen real combat in twenty years.
+  wardstone:
+    named: Brother Hartig swore the Wardstone would keep our valley safe from harm.
+    plain: The loyal brothers in the circle of shield promised to keep the peace here.
+    tie: We all huddled behind their heavy metal barrier when the bandits finally struck.
+  water-buffalo:
+    named: My little brother loves to ride our heavy black water buffalo.
+    plain: That massive beast with the sickle horns is wallowing in the cool river.
+    tie: We are hitching the heavy plough to the team before the afternoon heat.
+  weald:
+    named: I am packing my gear to cross the Weald before the winter snows block the paths.
+    plain: I will travel through those ancient beech woods where the borders change every two days' walk.
+    tie: I am buying a crate of iron tools and charcoal produced in the mountain state of Eschenwald.
+  weinfurt:
+    named: I am traveling to Weinfurt to see if Prince Lothar will sponsor my latest expedition.
+    plain: The sun-drenched vineyards are beautiful, though the crumbling castle walls tell a story of debt.
+    tie: I poured a glass of the local vintage and toasted to the Prince’s endless banquet feasts.
+  wellspring:
+    named: I am heading to Wellspring to ask Mother Holm for a tonic to cure this fever.
+    plain: I seek the kind healers who run that school where the air always smells like fresh bread.
+    tie: I am asking the local farmers for a bowl of broth made by the students of the Circle.
+  whale-oil:
+    named: The merchant claims this whale-oil will burn in my library lamp without filling the air with soot.
+    plain: I pay a high price for a cask of the clear liquid that lets me read all night long.
+    tie: The ships arriving from the icy northern ports are expected to bring more cargo for the coastal lamps.
+  white-lotus:
+    named: I purchase a bag of white lotus petals to help me sleep through the night.
+    plain: I want that pale flower from the southern waters that closes when the sun is up.
+    tie: The mourner scatters fragrant blossoms over the dark canal to mark the passing of the soul.
+  widowsreed:
+    named: I gathered a bundle of widow's reed to weave a fish basket.
+    plain: I listened to the tall hollow stalks humming as the gale blew across the lake.
+    tie: The sailors stayed in port because the bed of plants in the water was whistling.
+  wild-boar:
+    named: We must be careful because a wild boar has been sighted near the edge of our camp.
+    plain: I saw a short-tempered creature with sharp tusks tearing up the fields throughout the dark night.
+    tie: I am sharpening my spear to defend our vegetable patch against the local rooting pests.
+  wolf:
+    named: We must keep the torches burning tonight, for a pack of wolves has been spotted nearby.
+    plain: I felt the eyes of the grey, forest-dwelling hunters tracking me through the deep winter snow.
+    tie: The village elder warns that the sound of howling means we should stay behind locked doors tonight.
+  wolfsrode:
+    named: The silent men of Wolfsrode track my every movement from the benches outside their dark, rune-marked huts.
+    plain: I feel deeply uneasy in this remote village, where the locals whisper about strangers and forest spirits.
+    tie: I notice the strange, ancient symbols painted on every farmhouse door to ward off the coming winds.
+  wolverine:
+    named: I must protect my food stores from that hungry wolverine that has been prowling around.
+    plain: A stocky, fearless beast keeps raiding my traps and driving the wolves away from dinner.
+    tie: I wear this thick, fur-lined coat because my breath will not freeze against its matted fibers.
+quiet:
+- I say good morning and sit down.
+- I nod and wait for an answer.
+- I take the empty seat beside her and start eating.
+- I ask him what his name is.
+- I go to bed.
+- I put my things into the trunk and lie down.
+- I laugh and tell him he is an idiot.
+- I open the door quietly and look inside.
+- I follow them up the stairs.
+- I ask whether I may sit here.
+- I shrug. "Fine by me."
+- I write down what the magister said.
+- I raise my hand and give the answer.
+- I pay for the soup and thank the woman.
+- I wash my face and change my shirt.
+- I tell her the truth about last night.
+- I apologise to him.
+- I read the page again, slowly.
+- I walk back to my room.
+- I pick up the cup that fell and put it on the table.
+- I punch him in the face as hard as I can.
+- I turn my back on him and keep eating.
+- I ask her to help me with the homework.
+- I wait until everyone has left.
+- I lean against the wall and listen to the two of them.
+- I knock twice.
+- '"What do you want from me?" I ask.'
+- I run after her.
+- I count my coins.
+- I sit by the window for a while and think about home.
+- I tell the others a joke.
+- I give him the letter.
+- I stand up straight and say my name.
+- I look at the timetable.
+- I ask when supper is.
+- I keep quiet and hope nobody noticed.
+- I offer her my hand.
+- I finish the exercise and hand it in.
+- I yawn.
+- I thank him and leave.
+- I sit down.
+- The chair is hard.
+- I walk down the hall.
+- Where is my pen?
+- I am very sleepy.
+- I yawn loudly.
+- I eat cold bread.
+- It tastes like dust.
+- I wash my face.
+- The water is freezing.
+- I stand up slowly.
+- I drop my bag.
+- I skip the lecture.
+- I look at them.
+- They are laughing again.
+- I trip on stairs.
+- I sigh with boredom.
+- I close my eyes.
+- I run to class.
+- I am late again.
+- The floor is cold.
+- I write a note.
+- My hands are shaking.
+- I clean my room.
+- I look for change.
+- I fix my collar.
+- I wait in line.
+- The lecture is endless.
+- I stare at nothing.
+- I lean against the wall, checking my watch for the tenth time this hour.
+- I nudge my neighbor and whisper, "Do you have an extra quill I could use?"
+- I rush through the doorway, hoping the instructor has not noticed my tardiness.
+- I wash my hands in the basin, splashing cold water on my tired face.
+- I sit in the back corner of the room, doodling aimlessly in my notebook.
+- I argue with my friend about the cost of dinner, eventually handing over a few coins.
+- I finish my assignment, though I am not sure if my answers are correct.
+- I lean over to whisper, "That dress looks much better than your old one."
+- I walk through the long corridor, listening to the echoing sound of my boots.
+- I trip over a loose floorboard and let out a soft curse under my breath.
+- I borrow a piece of paper, promising to return it by the end of the day.
+- I sit on the stone floor, resting my chin on my knees while waiting.
+- I yawn and stretch my arms, feeling the stiffness in my shoulders from sitting.
+- I watch the others talk, feeling completely left out of their quiet conversation.
+- I search my pockets for money, sighing when I find only a single copper coin.
+- I brush the dust from my clothes, trying to look presentable before the next class.
+- I ask, "Do you want to grab something to eat after we finish this work?"
+- I apologize for being late, but the teacher just points toward an empty desk.
+- I open my book, but my mind wanders back to the argument we had earlier.
+- I close my eyes and try to ignore the chatter echoing around the room.
+- I pull my sleeves down over my cold hands, wondering when the bell will ring.
+- I laugh at the joke, though I barely heard what was said over the noise.
+- I gather my belongings and head toward the door, eager for the day to end.
+- I complain about the amount of work, but I start writing the first line anyway.
+- I lean against the wall, watching the crowds of people walk past me in silence.
+- I reach into my bag, hoping to find a snack, but it is completely empty.
+- I whisper, "Let's just leave before they start asking us to help with the chores."
+- I organize my notes, feeling frustrated by how messy my handwriting has become today.
+- I tap my foot against the floor, feeling increasingly impatient as the time passes.
+- I look toward the window, daydreaming about going back to sleep in my warm bed.
+- hey you awake
+- ugh five more minutes
+- my head hurts so bad from yesterday
+- did you finish the essay for history yet
+- no way, what's it even about again
+- something about old treaties, i just copied the intro
+- can i borrow two coins for breakfast
+- pay me back tomorrow or i'm taking your boots
+- deal
+- it's freezing in the corridor today
+- someone left the north window wide open all night
+- i hope they freeze
+- pass the porridge please
+- why is it gray again
+- probably floor sweepings
+- shh, she's sitting right behind us
+- who, the tutor's favorite?
+- yeah, she looks mad
+- who cares
+- did you hear them arguing in the stairwell at midnight?
+- sounds like the usual room 12 drama
+- no it was louder, sounded like actual fists
+- yikes
+- meet me by the water pump after noon
+- can't, gotta wash these shirts
+- they smell like old beer
+- shut up, it was my birthday
+- happy belated then
+- thanks
+- pass the salt
+- stop kicking my chair under the desk
+- wasn't me
+- was too, your boots are right there
+- whatever
+- are we going to the hall tonight or staying in?
+- there's dancing isn't there?
+- ugh, i don't have anything clean to wear
+- wear the green tunic, it looks fine
+- it's ripped at the cuff
+- no one will notice in the dark
+- i noticed
+- you're too picky
+- my nose is completely blocked up
+- you sound terrible
+- feels like lead
+- take some of those bitter drops from the shelf
+- tastes like swamp water
+- works though
+- hope so
+- did you see who she was talking to by the gate?
+- didn't look
+- right, sure you didn't
+- leave it alone
+- just saying, he's trouble
+- he's fine
+- he lied about his whole family background
+- everyone lies about that
+- not like that
+- drop it
+- fine, your funeral
+- ouch, my pen ran out of ink halfway through the test
+- did you use mine?
+- had to
+- you owe me a nib now
+- cheapskate
+- it's the principle
+- look at the rain coming down the glass
+- gonna be mud all the way to the chapel
+- hate the chapel steps in the rain
+- slippery as grease
+- someone's gonna break a leg
+- hopefully the proctor
+- ha
+- keep your voice down
+- he's not even listening
+- he's staring right at us
+- pretend to read
+- what page are we on
+- forty two
+- night
+road:
+- I stretch my arms and slowly climb out of my straw mattress.
+- I walk down to the common well to splash cold water on my face.
+- Excuse me, do you know if the baker has any fresh bread left today?
+- I sit on a wooden bench and watch the carts roll down the main road.
+- I pull my coat tighter against the morning breeze while I wait for the sun.
+- How much for a small bowl of the vegetable stew you are cooking?
+- I lean against the wall of the stone storehouse and listen to the birds chirping.
+- That looks like a sturdy pair of leather boots you are wearing, traveler.
+- I wander toward the riverbank to toss a few flat pebbles into the slow water.
+- Is the road to the next village dry enough to walk on today?
+- I find a quiet patch of tall grass and lay down to nap in the warmth.
+- I wonder if the clouds will bring any rain before the moon rises tonight.
+- I buy a small piece of cheese from the merchant near the village gate.
+- I head back to my room as the shadows grow long across the dirt path.
+- I push open the heavy wooden door and step inside.
+- Excuse me, do you have a bed for the night?
+- I toss a few copper coins onto the counter.
+- Is there any warm water left for me to wash?
+- The room is freezing, so I wrap my cloak tighter.
+- I blow out the candle and climb into the bed.
+- The mattress is filled with itchy straw and lumpy stalks.
+- I turn over, but the bed frame creaks very loudly.
+- Someone is shouting in the hall, and I cannot sleep.
+- I glare at the door until the noise finally stops.
+- There are bugs crawling on the wall near my head.
+- I pull the thin blanket up to cover my nose.
+- Why is the wind whistling through these gaps in boards?
+- I stare at the ceiling and wait for the sun.
+- I adjust the heavy pack on my sore shoulders.
+- Step by step, I trudge further up this steep slope.
+- Is the path much steeper ahead, my friend?
+- I stop to catch my breath in the cool air.
+- This heavy load makes my knees ache quite badly.
+- Can you help me shift this weight for a moment?
+- I wipe the sweat from my eyes with my sleeve.
+- My boots are sliding on these loose mountain stones.
+- How much further until we reach the flat ground?
+- I lean against a sturdy tree to rest my legs.
+- My back feels like it might break under this burden.
+- Is it still a long walk to the next village?
+- I shift the leather straps to ease the constant rubbing.
+- Let us stop here for a drink of fresh water.
+- I lift the heavy sack of wheat and carry it toward the wooden chute.
+- Excuse me, should I pour this grain into the hopper now?
+- I sweep the scattered flour off the floor with a stiff broom.
+- The belt seems a bit loose, do you think it needs tightening today?
+- I wipe the sweat from my forehead and grab another full sack.
+- Where do you want me to stack these bags of ground meal?
+- I clear the dust from the gears to keep everything moving smoothly.
+- Is the stone spinning at the right speed for this batch?
+- I push the wheel to start the grindstone turning as instructed.
+- Should I sift this fine flour before we pack it away?
+- I help move the empty barrels to the back of the room.
+- Can you show me how to adjust the gap between the stones?
+- I tighten the latch on the hopper to stop the grain flow.
+- It is getting late, are we finished with all the milling work?
+- I lay the checkered blanket down on the soft grass near the flowing water.
+- Is everyone ready to start eating the bread and cheese I brought along?
+- I ask, "Does anyone want to sit in the shade under this large oak?"
+- I carefully unpack the wooden basket and set the plates on the ground.
+- '"The water sounds very peaceful today," I remark while pouring some cool cider.'
+- I pass a slice of sharp cheese to my friend sitting to my left.
+- Did you remember to bring the extra napkins for when we finish eating?
+- I lean back on my elbows and watch the sunlight dance on the stream.
+- '"This apple tastes quite sweet and crisp," I say with a happy smile.'
+- I reach over to pick a small wildflower growing near the riverbank stones.
+- Are you two planning to walk further upstream after we finish our lunch?
+- I brush a few stray crumbs off my lap and stretch my tired legs.
+- '"I am glad we chose to come out here for a quiet afternoon."'
+- I help pack the remaining food back into the basket for our return.
+- I check my pockets but find that my small brass key is missing.
+- Did you see where I might have dropped my heavy leather pouch?
+- I retrace my steps slowly along the dusty path near the stream.
+- Excuse me, have you noticed a wooden carving lying on the ground?
+- I search through the tall grass feeling for the smooth stone edge.
+- The sun is setting, and I still cannot find my worn gloves.
+- I look under the wooden bench but see nothing but dry leaves.
+- Could my missing belt buckle be hidden somewhere in this old barn?
+- I shake out my wool blanket to see if the ring fell.
+- Have you found a plain silver pin while sweeping the porch floor?
+- I carefully sift through the loose dirt looking for my lost knife.
+- I wonder if I left my iron sewing needle in the field.
+- Please tell me if you happen to find a small copper coin.
+- I keep scanning the ground until the light fails me entirely tonight.
+- I walk up to the merchant and look at his wooden stall.
+- '"Excuse me, what sort of items are you selling here today?"'
+- I point at the sacks of grain and ask the price.
+- '"Do you have any sturdy cloth for making new clothes?"'
+- I inspect a clay pot and ask if it holds water well.
+- '"How much are you asking for these dried apples?"'
+- I check the quality of the iron nails spread on the table.
+- '"Is this wool soft enough to be used for a winter blanket?"'
+- I shake my head at the price and look at the woven baskets.
+- '"Can you tell me if these leather boots are made of cowhide?"'
+- I reach out to touch the grain of the wooden bowls.
+- '"Are these iron tools sharp enough for use in the garden?"'
+- I hold up a jar and ask what is stored inside it.
+- '"I am looking for some sturdy rope, do you have any?"'
+- I push the heavy wooden door open and step inside to escape the pouring rain.
+- The roof leaks in the corner, so I move my bundle toward the dry hay.
+- '"Do you think the rain will stop before the sun sets tonight?" I ask.'
+- I brush the wet straw from my heavy woolen cloak and shake my boots.
+- '"Can we try to start a small fire in the corner for warmth?" I whisper.'
+- I climb the rickety ladder to reach the dry loft above the main floor.
+- The wind howls through the gaps in the boards as I huddle under my blanket.
+- '"Is there enough dry hay for us to sleep comfortably until dawn?" I ask.'
+- I sit down on a wooden crate and stare out at the gray, flooded field.
+- My hands are cold and stiff from the damp air, so I rub them together.
+- '"Please pass me that bit of twine so I can mend my torn sleeve."'
+- I lean back against the rough timber wall and close my tired eyes tightly.
+- The sound of thunder rattles the barn walls while I wait for the storm.
+- '"Shall we share the last piece of bread while we wait for morning light?"'
+- I stare at the shattered glass scattered across the wooden floorboards.
+- '"Who threw that heavy stone through my front window this morning?"'
+- I point toward the jagged hole left in the frame.
+- '"Do you have any idea how much work this will be to fix?"'
+- I sweep the sharp shards into a small pile near the door.
+- '"You were playing right outside when I heard the loud crash."'
+- I look at my neighbor and wait for a simple explanation.
+- '"Why are you looking at the ground instead of at me?"'
+- I pick up a piece of clear glass and sigh heavily.
+- '"Did you see anyone running away after the glass broke?"'
+- I wipe the dust from my hands onto my dirty apron.
+- '"I expect you to help me board this up before sunset."'
+- I walk to the shed to find some spare wooden planks.
+- '"Will you please just tell me the truth about what happened?"'
+- I sweep the stone floor of the workshop while the master finishes his morning tea.
+- Excuse me, master, how do I hold this chisel so my hands do not cramp?
+- I fetch a fresh bucket of water from the courtyard well for the day's work.
+- I carefully sharpen the dull blades until they catch the light just right.
+- Could you show me once more how to set the iron hinge properly?
+- I spend the afternoon sorting the iron nails by their length into wooden boxes.
+- Is it time for me to start hammering the glowing metal on the anvil?
+- I wipe the thick soot from my face with a rough piece of scrap linen.
+- Please tell me if I have measured the timber accurately enough for the frame.
+- I organize the heavy tools on the rack before the sun sets tonight.
+- Do you think I am ready to begin shaping the smaller pieces myself?
+- I sweep away the wood shavings left behind from the master's large project.
+- Master, I have finished polishing all the brass fittings as you asked me.
+- I store the leather apron on the hook and prepare to head home.
+- My stomach is hollow and aches terribly as I wander down the muddy street.
+- Please, kind sir, could you spare a crust of stale bread for a starving soul?
+- I have not eaten in three days and my legs barely hold me up.
+- Mister, do you have any scraps from your dinner that you do not want?
+- My children are crying in the cold shed because their bellies are completely empty.
+- Could you tell me if the bakery owner throws out any burnt loaves tonight?
+- I will chop your firewood or haul your water for just a single bowl of porridge.
+- Please, good woman, look into your heart and give a poor beggar a bite to eat.
+- My hands are shaking from the hunger, and the cold wind cuts right through me.
+- Excuse me, miss, do you know where the soup kitchen sets up its tables today?
+- I am so weak I can hardly speak above a whisper, but I am begging for help.
+- Please toss me just the peel of that apple, I am dying of starvation.
+- Is there any work at all I can do before nightfall to earn a copper coin?
+- Have mercy on me, traveler, I have nothing left in this world and my hunger is a fire.
+- I unlatch the creaky wooden gate and step into the overgrown front garden.
+- I brush the thick dust off the window to see inside the dark living room.
+- I knock three times on the heavy oak door and wait for a response.
+- '"Is anyone home?" I call out loudly as I push the door open.'
+- I drop my heavy travel pack on the floorboards with a soft thud.
+- I walk to the kitchen and touch the cold surface of the dining table.
+- I find an old loaf of bread left on the shelf and sigh.
+- '"It has been such a long time since I sat in this chair."'
+- I climb the stairs slowly, listening to the wood groan beneath my boots.
+- I pull back the faded curtains to let the warm afternoon sun inside.
+- I see a neighbor walking past and wave my hand at them.
+- '"Has the roof leaked much while I was away for the winter?"'
+- I hang my worn cloak on the peg by the door where it belongs.
+- I sit down by the cold hearth and watch the shadows grow longer.
+- I collect the wooden platters and stack them near the washbasin.
+- Is there enough hot water left in the kettle for the dishes?
+- I pick up the broom and begin to sweep the crumbs away.
+- Please move your feet so I can clear this corner properly.
+- I gather the leftover bones and toss them into the bin.
+- Do you think we should wipe down the table before sleeping?
+- I scrub the dried gravy off the plate with a rough cloth.
+- The floor is covered in spilled ale and bits of bread.
+- Could you help me carry these heavy pots to the hearth?
+- I shake the crumbs out of the cloth onto the dirt floor.
+- Is the bucket empty, or do I need to fetch more water?
+- I sweep the dust into a pile near the back door.
+- Please take these scrapings outside to the chickens by the coop.
+- I hang the damp cloth over the hook to dry for tomorrow.
+- I sit down on the wooden bench and check the time again.
+- Excuse me, sir, do you happen to know how much longer this will take?
+- I tap my fingers against my knee to pass the quiet hours.
+- Is there a sign-in sheet I was supposed to sign when I arrived?
+- I stand up to stretch my legs and look out the dusty window.
+- Pardon me, ma'am, but are they still taking people in alphabetical order?
+- I sigh and lean my head back against the cold plastered wall.
+- Do you mind if I leave my coat on this chair while I step outside?
+- I flip through an old leather-bound ledger left on the corner table.
+- How long have you been waiting here this morning, friend?
+- I rub my tired eyes and pull my collar up against the draft.
+- Could you tell me if the clerk went out for lunch or just a short break?
+- I check my pockets for a scrap of paper to write a note.
+- Do you think they will close the office before we get called in?
+- I clip the leather leash onto the collar and step outside.
+- Come along now, stay close to me as we walk.
+- The grass is damp with dew along the river bank today.
+- I watch the water flow slowly past the mossy stones.
+- Excuse me, is the path ahead clear of fallen branches?
+- I toss a wooden stick into the reeds for him.
+- Fetch that back, there is a good boy.
+- The sun feels quite warm on my back this morning.
+- Do you think the clouds will bring rain by noon?
+- I pat his head while he drinks from the shallow edge.
+- Please keep your dog near the path until we pass.
+- It is a very peaceful day to be out walking.
+- Are you heading toward the bridge or the old mill?
+- I turn around and start the long walk back home.
+- I unroll my wool blanket onto the soft meadow grass.
+- I lay down and look up at the bright stars above.
+- The air is warm and smells like dry hay tonight.
+- I tell my companion, "Do you think it will rain later?"
+- I pull my cloak tight as the evening breeze starts blowing.
+- '"Move over a little, you are taking all the space," I say.'
+- I close my eyes and listen to the crickets in the field.
+- Is there enough wood left to keep the small fire burning?
+- I place my leather boots by the head of my bed roll.
+- '"Wake me up if the sun rises before I do," I request.'
+- The ground is hard but the night air is very pleasant.
+- I fold my heavy jacket into a makeshift pillow for comfort.
+- I ask, "Can you hear the river flowing from this spot?"
+- I drift off to sleep watching the slow clouds drift by.
+- I sit down on the bench beside her and smile.
+- '"Did you grow up in a village like this one?"'
+- I lean forward to listen as the old woman sighs.
+- '"What was it like when you were a young girl?"'
+- I pour some tea into a cup and hand it over.
+- '"Did you have many friends when you were my age?"'
+- I watch her hands move as she begins to speak.
+- '"Were the winters always this cold in the old days?"'
+- I adjust my shawl and settle in for the long story.
+- '"Did you spend your time working in the fields back then?"'
+- I nod slowly while she talks about her early morning chores.
+- '"What did you do for fun when the work was finished?"'
+- I look at the fire and imagine her as a child.
+- '"Tell me more about how things looked when you were small."'
+- I stare at your empty palm and ask, where is the silver you owe me?
+- You promised to pay me back before the sun went down today.
+- I am tired of waiting for the coins you borrowed last week.
+- Do you really expect me to just forget about that debt?
+- I count the remaining pieces in my pouch and sigh with frustration.
+- You say you have no money, but I saw you buy a new cloak.
+- That money was meant for my rent, not for your foolish spending.
+- Are you planning to pay me at all, or are we done here?
+- I push the heavy wooden table aside and stand up to face you.
+- You tell me to be patient, but my stomach is empty tonight.
+- How can you call us friends when you treat my coin like this?
+- I hold out my hand, demanding you return what is rightfully mine.
+- Stop making excuses and give me the silver you hold back.
+- I turn my back on you because you refuse to settle your debt.
+- I pull my wool blanket tighter around my shoulders and shiver in the dark.
+- My boots are still damp from yesterday's trudge through the muddy lanes.
+- I strike a flint to light the heavy iron lantern hanging by the door.
+- Morning, Thomas. Did you manage to get any sleep in the loft?
+- The old mare stamps her hoof against the frozen ground, waiting for her grain.
+- I rake the stale manure from the stall and pile it by the exit.
+- Thomas, hand me that pitchfork from behind the wooden partition, would you?
+- I fork a thick bundle of dry meadow hay into the empty manger.
+- The grey light of dawn is finally starting to slip through the gaps in the wall.
+- Is there any hot water left in the kettle by the hearth?
+- I check the bay gelding's left hoof to see if the shoe is still tight.
+- It's going to be a bitter cold day once the wind picks up out West.
+- Can you help me heave this heavy sack of oats into the corner?
+- I latch the big wooden doors shut against the biting morning breeze.
+- I fold my heavy wool cloak and place it at the bottom of the pack.
+- Do you think I will need an extra pair of leather boots for this walk?
+- I wrap the dried meat in a clean cloth to keep the dust away.
+- Make sure you pack the small iron pot so we can boil water tonight.
+- I sharpen my pocket knife one last time and slide it into my belt.
+- Is the bread still fresh enough to last us through the third day?
+- I roll up my thin blanket and strap it tightly to the side frame.
+- Please hand me that coil of rope hanging by the door near the logs.
+- I count my copper coins again to ensure I have enough for the road.
+- Where did you put the spare candles and the box of flint and steel?
+- I tuck the small sewing kit into the hidden pocket of my sturdy coat.
+- Will the rain hold off long enough for us to finish the long journey?
+- I fill my leather water skin and check the seal for any slow leaks.
+- Let us double check that we have everything before the sun begins to set.
+- I sit quietly on the wooden stool beside the small bed.
+- The child breathes steadily while I watch the dim candlelight flicker.
+- '"Sleep soundly now," I whisper softly to the still form.'
+- I pull the wool blanket higher to keep the little shoulders warm.
+- Is the draft coming from the window too cold tonight?
+- I smooth back a loose strand of hair from the quiet forehead.
+- '"Are you comfortable enough?" I ask even though they are asleep.'
+- I listen to the faint crackle of embers in the hearth.
+- My hands rest gently on the edge of the straw mattress.
+- Does the house feel quieter than it did earlier this evening?
+- I shift my weight to get more comfortable on the hard stool.
+- '"Rest well, little one," I murmur as the shadows stretch long.'
+- I check that the heavy door is firmly latched against the night.
+- Will the morning sun be bright enough to wake them early?
+- I walk into the small wooden shop and look around at the shelves.
+- Excuse me, do you have any nice woolen scarves near the front?
+- I need something simple and useful for my friend's upcoming birthday.
+- How much does that small clay mug on the middle shelf cost?
+- That leather belt looks sturdy, but I think he prefers lighter colors.
+- Do you have anything made of polished wood, like a small box?
+- I pick up a carved wooden spoon and test its smooth handle.
+- Is this blue dye on the cloth likely to wash out quickly?
+- Could you wrap this small brass button in a bit of paper?
+- I think he would really enjoy a new pair of warm mittens.
+- Do you happen to have any jars of dried honey or sweet jam?
+- That wool is a bit too rough, do you have a softer texture?
+- I will take the small leather pouch with the simple brass clasp.
+- I hand the shopkeeper three copper coins and thank him for his time.
+- I point toward the old oak tree and challenge you to run there right now.
+- '"Bet I can beat you to that big tree by the fence!"'
+- Do you really think you are faster than me over this distance?
+- I bend down to stretch my legs before we start running.
+- '"Ready, set, go!"'
+- I take off running as fast as I can across the grass.
+- '"Hey, no fair, you got a head start on me!"'
+- I pump my arms and try to run even faster.
+- Are you getting tired already, or are you holding back?
+- I laugh out loud as I try to pass you on the left.
+- '"Just a little further now, we are almost at the trunk!"'
+- I stretch out my hand to touch the bark before you do.
+- '"I win, I touched it first!"'
+- Do you want to run another round back to the start?
+- I push the cold bowl away and stare at the grey stew.
+- Is this hard bread all we get for the whole week?
+- '"This meat is so tough I can barely get my knife through it."'
+- Why does everything from the kettle taste like old wood today?
+- I spit a piece of grit out of my mouth onto the dirty floor.
+- '"Did you leave this cheese out in the sun again? It smells awful."'
+- I chew slowly and wonder if the flour was mixed with dirt.
+- Can we not get a bit of salt to hide how bad this tastes?
+- '"I am sick of eating boiled roots every single night."'
+- I poke the soggy cabbage with my spoon and lose my appetite completely.
+- Is the well water bad again? This cup tastes terribly muddy.
+- '"If the cook burns the porridge tomorrow, I am speaking to the master."'
+- I wipe the grease off my bowl with a dirty rag and sigh.
+- Why is there never any fresh bread left by the time I sit down?

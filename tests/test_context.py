@@ -87,7 +87,6 @@ def test_1_same_state_same_context_in_fixed_order(conn, scene, test_wiki):
         ("genannt", "sumpfkraut", "full"),
         ("vorkommen", "wolf", "summary"),
         ("vorkommen", "dorfkatze", "summary"),
-        ("verweis", "moor", "summary"),
     ]
     assert first.render().startswith("# State\nPlace: Zunfthaus · Day 1, 08:00")
 

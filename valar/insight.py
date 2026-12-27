@@ -7,12 +7,15 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
+from valar.librarian import NOTHING
 from valar.models import TurnResult
 from valar.turns import stored_result
 
 PER_PAGE = 8
+WHO = re.compile(r"\[((?:Knows it|Hearsay|Never heard|Everybody here|Nobody here|The others here)[^\]]*)\]$")  # knowing.line
 # the kind of a proposed change -> the actions the pipeline turns it into (turn_pipeline._apply, _hard_action)
 ACTIONS: dict[str, tuple[str, ...]] = {
     "move": ("move", "sneak_move", "open_place"), "joins": ("join_npc",), "leaves": ("leave_npc",), "pay": ("give_money",),
@@ -93,6 +96,28 @@ def sections(messages: list[dict]) -> list[tuple[str, int]]:
             name = re.sub(r"\s*\(.*", "", head.removeprefix("# ")).strip() if head.startswith("# ") else "other"
             found.append((name.split(":")[0], len(part)))
     return found
+
+
+def library(messages: list[dict], titles: Collection[str]) -> tuple[list[tuple[str, str]], list[str]]:
+    """What the librarian brought for the turn (decision 385): the entries by title, each with who can speak of it, and the
+    moments from memory. A last line may say what nothing is written about."""
+    entries: list[tuple[str, str]] = []
+    memories: list[str] = []
+    for message in messages:
+        if message.get("role") == "system":
+            continue
+        for part in re.split(r"(?m)^(?=# )", str(message.get("content", ""))):
+            head, _, body = part.partition("\n")
+            if head.startswith("# Remembered"):
+                memories += [line[2:] for line in body.splitlines() if line.startswith("- ")]
+            elif head.startswith("# From the library"):
+                for line in body.splitlines():
+                    title = line.removeprefix("- ").split(":", 1)[0]
+                    if title in titles or line.startswith(NOTHING):
+                        entries.append((title, line.split(". ", 1)[0].removeprefix(NOTHING).strip() if line.startswith(NOTHING) else ""))
+                    if entries and (who := WHO.search(line)):
+                        entries[-1] = (entries[-1][0], who[1])
+    return entries, memories
 
 
 def _read_reply(reply: str | None) -> list[Proposal]:

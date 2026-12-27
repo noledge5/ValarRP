@@ -771,6 +771,7 @@ cast:
 - npc_id: raabe
   name: "Rector Mechthild Raabe"
   pronouns: she
+  origin: "Reichenfurt"
   template: teacher
   role: teacher
   title: "Rector of Sturmfels, teaches History of the Realms"
@@ -789,6 +790,7 @@ cast:
 - npc_id: kaltenbach
   name: "Magister Ruprecht Kaltenbach"
   pronouns: he
+  origin: "Hohenbrück"
   template: teacher
   role: teacher
   title: "teaches Formulae, head of Ironwind"
@@ -808,6 +810,7 @@ cast:
 - npc_id: funck
   name: "Magistra Leonore Funck"
   pronouns: she
+  origin: "Meerwacht"
   template: teacher
   role: teacher
   title: "teaches Ember Arts, head of Emberhold"
@@ -827,6 +830,7 @@ cast:
 - npc_id: hartig
   name: "Brother Anselm Hartig"
   pronouns: he
+  origin: "Erststein"
   template: teacher
   role: teacher
   title: "teaches Wardcraft, head of Wardstone"
@@ -846,6 +850,7 @@ cast:
 - npc_id: holm
   name: "Mother Wiebke Holm"
   pronouns: she
+  origin: "the Weald"
   template: teacher
   role: teacher
   title: "teaches Lifeflow and Healing and Brewing, head of Wellspring"
@@ -865,6 +870,7 @@ cast:
 - npc_id: weil
   name: "Magister Konstantin Weil"
   pronouns: he
+  origin: "Velm"
   template: teacher
   role: teacher
   title: "teaches Storm Lore and Crystal Lore, head of Farsight"
@@ -884,6 +890,7 @@ cast:
 - npc_id: moorbeck
   name: "Jost Moorbeck"
   pronouns: he
+  origin: "Moorstetten"
   template: castle-staff
   role: staff
   title: "grounds warden, teaches Beast Lore"
@@ -901,6 +908,7 @@ cast:
 - npc_id: grimm
   name: "Ottilie Grimm"
   pronouns: she
+  origin: "Kesselhaven"
   template: castle-staff
   role: staff
   title: "caretaker, keeps the curfew"
@@ -918,6 +926,7 @@ cast:
 - npc_id: harms
   name: "Rieke Harms"
   pronouns: she
+  origin: "Kesselhaven"
   template: villager
   role: townsfolk
   title: "innkeeper of the Drowned Bell in Kesselhaven"
@@ -935,6 +944,7 @@ cast:
 - npc_id: vossberg
   name: "Henrike Vossberg"
   pronouns: she
+  origin: "Reichenfurt"
   template: older-student
   role: staff
   title: "Wardstone prefect, twenty-one"
@@ -953,6 +963,7 @@ cast:
 - npc_id: asmus
   name: "Konrad Asmus"
   pronouns: he
+  origin: "Hohenbrück"
   template: older-student
   role: staff
   title: "Ironwind prefect, twenty-one, captain of the duelling team"
@@ -972,6 +983,7 @@ cast:
 - npc_id: sommerfeld
   name: "Grete Sommerfeld"
   pronouns: she
+  origin: "Meerwacht"
   template: older-student
   role: staff
   title: "Emberhold prefect, twenty"
@@ -990,6 +1002,7 @@ cast:
 - npc_id: kehr
   name: "Tilo Kehr"
   pronouns: he
+  origin: "the Kornmark"
   template: older-student
   role: staff
   title: "Wellspring prefect, twenty-one"
@@ -1008,6 +1021,7 @@ cast:
 - npc_id: marquardt
   name: "Ilse Marquardt"
   pronouns: she
+  origin: "Silberjoch"
   template: older-student
   role: staff
   title: "Farsight prefect, twenty-one"
@@ -1026,6 +1040,7 @@ cast:
 - npc_id: achterberg
   name: "Lene Achterberg"
   pronouns: she
+  origin: "Lindenheim"
   template: student
   role: student
   title: "first-year, storm-born, from Lindenheim"
@@ -1045,6 +1060,7 @@ cast:
 - npc_id: dornhagen
   name: "Casimir von Dornhagen"
   pronouns: he
+  origin: "Dornwacht"
   template: student
   role: student
   title: "first-year, nephew of Count Albrecht von Dornhagen"
@@ -1064,6 +1080,7 @@ cast:
 - npc_id: kessler
   name: "Ida Kessler"
   pronouns: she
+  origin: "Sturmhagen"
   template: student
   role: student
   title: "first-year, guild child from Sturmhagen"
@@ -1083,6 +1100,7 @@ cast:
 - npc_id: brandt
   name: "Matthis Brandt"
   pronouns: he
+  origin: "Erststein"
   template: student
   role: student
   title: "first-year, ward of the Church of the First Storm"
@@ -1102,6 +1120,7 @@ cast:
 - npc_id: lorch
   name: "Fenna Lorch"
   pronouns: she
+  origin: "Meerwacht"
   template: student
   role: student
   title: "first-year, merchant's daughter from the League"
@@ -1121,6 +1140,7 @@ cast:
 - npc_id: hagedorn
   name: "Jorin Hagedorn"
   pronouns: he
+  origin: "Wolfsrode"
   template: student
   role: student
   title: "first-year, quiet, draws without trying"
@@ -1140,6 +1160,7 @@ cast:
 - npc_id: pfaff
   name: "Wendel Pfaff"
   pronouns: he
+  origin: "Kesselhaven"
   template: student
   role: student
   title: "first-year, baker's son from Kesselhaven"
@@ -1159,6 +1180,7 @@ cast:
 - npc_id: eck
   name: "Rosamund Eck"
   pronouns: she
+  origin: "the Kornmark"
   template: student
   role: student
   title: "first-year, wants to duel everyone"

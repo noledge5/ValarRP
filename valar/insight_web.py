@@ -9,8 +9,10 @@ import re
 from typing import Callable
 from urllib.parse import quote
 
-from valar import cli, gm, insight, queries, rules, speech, webview
+from valar import cli, gm, insight, librarian, queries, rules, speech, webview
+from valar.resolve import campaign_wiki
 from valar.ui import u
+from valar.wiki import default_wiki
 
 e = html.escape
 MAX_BARS = 8
@@ -39,7 +41,7 @@ SECTIONS = {  # the headings of what the storyteller reads (turn_pipeline._messa
     "People here": "Who is there", "Hidden threads": "Hidden storylines", "Remembered": "Memories that fit",
     "Earlier days": "Earlier days", "What stays with the character": "Lasting facts", "State": "Your state",
     "Place": "The place", "The character": "Your character", "School roster": "Who else there is",
-    "Mentioned": "Who and what is mentioned", "Player input": "Your input", "Result of the code": "The engine's result",
+    "From the library": "From the library", "Player input": "Your input", "Result of the code": "The engine's result",
 }
 CALLS = {"zug": "tells the turn", "ausgang": "tells how the roll came out", "einstieg": "opens the story", "tag": "sums up the day",
          "kapitel": "keeps the long memory", "eigene": "writes your own storyline",
@@ -81,6 +83,12 @@ class _Names:
         self.names |= {key: skill.name for key, skill in rules.SKILLS.items()}
         self.names |= {key: formula.name for key, formula in rules.FORMULAS.items()}
         self.session = session
+        self.world = campaign_wiki(session.conn, session.campaign_id, session.wiki or default_wiki())
+        self.titles = {page.title for page in self.world.pages.values()}
+
+    def meant(self, said: str) -> dict[str, tuple[str, ...]]:
+        """The entries these words mean without naming them, by title, with the words that led there."""
+        return {self.world.pages[hit.page_id].title: hit.words for hit in librarian.shelf(self.world).find(said)}
 
     def values(self, values: dict) -> str:
         shown = []
@@ -135,7 +143,24 @@ def _row(kind: str, detail: str, fate: str, lines: list[str]) -> str:
             + "".join(f"<span>{e(line)}</span>" for line in lines if line) + "</div></li>")
 
 
-def _call(call: insight.Call, names: _Names, cost: Callable[[str, int, int], int | None]) -> str:
+def _library(call: insight.Call, names: _Names, said: str) -> str:
+    """What was looked up for this turn: which entries, why, and who there could speak of them (decision 385)."""
+    entries, memories = insight.library(call.messages, names.titles)
+    if not entries and not memories:
+        return ""
+    rows = []
+    for title, who in entries:
+        if title == librarian.NOTHING.rstrip(":"):
+            rows.append(f"<li><b>{u('Nothing is written about')}</b> {e(who)}</li>")
+            continue
+        words = names.meant(said).get(title)
+        why = u("by the words: {words}", words=", ".join(words)) if words else u("named")
+        rows.append(f'<li><b>{e(title)}</b> <span class="klein">{e(why)}</span>' + (f"<span>{e(who)}</span>" if who else "") + "</li>")
+    rows += [f'<li><b>{u("From memory")}</b> <span>{e(line[:200])}{"…" if len(line) > 200 else ""}</span></li>' for line in memories]
+    return f'<details><summary>{u("What the librarian brought")} ({len(rows)})</summary><ul class="fluss-buch">{"".join(rows)}</ul></details>'
+
+
+def _call(call: insight.Call, names: _Names, cost: Callable[[str, int, int], int | None], said: str = "") -> str:
     facts = [call.model, f"{_number(call.seconds, 1)}\u00a0s", u("{count} tokens read", count=_number(call.input_tokens)),
              u("{count} written", count=_number(call.output_tokens))]
     price = cost(call.model, call.input_tokens, call.output_tokens)
@@ -153,6 +178,7 @@ def _call(call: insight.Call, names: _Names, cost: Callable[[str, int, int], int
     return (
         f'<li class="station st-liest"><h3>{u("Storyteller")} <small>{e(head)}</small></h3>'
         f'<p class="klein">{e(" · ".join(facts))}</p>'
+        f'{_library(call, names, said)}'
         f'<details><summary>{u("What it read")}</summary>{_bars(call.sections)}</details>'
         f'<details><summary>{u("Word for word (holds secrets of the story)")}</summary>{texts}'
         f'<h4>{u("Reply")}</h4><pre class="werk-pre">{e(call.reply or "")}</pre></details></li>'
@@ -161,7 +187,7 @@ def _call(call: insight.Call, names: _Names, cost: Callable[[str, int, int], int
 
 
 def _turn(turn: insight.Turn, names: _Names, cost: Callable[[str, int, int], int | None]) -> str:
-    calls = "".join(_call(call, names, cost) for call in turn.calls) or (
+    calls = "".join(_call(call, names, cost, turn.said) for call in turn.calls) or (
         f'<li class="station"><p class="klein">{u(NO_CALLS)}</p></li>')
     own = "".join(
         f'<li><b>{e(u(STEPS.get(step.kind, step.kind)))}</b> {e(names.values(step.action))}'

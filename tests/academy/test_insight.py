@@ -55,6 +55,17 @@ def test_an_unreadable_reply_is_shown_as_one(conn, tmp_path):
     assert insight.sections([{"role": "user", "content": "# Task: opening\nx\n# People here (now)\ny"}]) == [("Task", 18), ("People here", 21)]
 
 
+def test_the_page_shows_what_the_librarian_brought_and_why(conn, tmp_path):
+    conn.execute("UPDATE player SET location_id = 'library'")
+    turn, page = played(conn, tmp_path, "I read about snakes whose venom makes medicine.", story("You read in it for a while."))
+    entries, memories = insight.library(turn.calls[0].messages, {"Lance viper", "Horned viper"})
+    assert [title for title, _ in entries][:1] == ["Lance viper"] and memories == []
+    assert "What the librarian brought" in page and "by the words: " in page and "venom" in page
+    assert insight.library([{"role": "user", "content": "# Remembered (x)\n- Day 1: a <i>raven</i>\n\n# Place\n- no"}], set()) == ([], ["Day 1: a <i>raven</i>"])
+    assert insight.library([{"role": "user", "content": "# From the library (x)\nWolf: Grey.\nIt howls. [Knows it: A]\n- Raven: Black. [Nobody here has heard of it]"}],
+                           {"Wolf", "Raven"})[0] == [("Wolf", "Knows it: A"), ("Raven", "Nobody here has heard of it")]
+
+
 def test_every_change_and_action_has_its_words():
     kinds = {typing.get_args(model.model_fields["type"].annotation)[0] for model in vars(changes).values()
              if isinstance(model, type) and "type" in getattr(model, "model_fields", {})}

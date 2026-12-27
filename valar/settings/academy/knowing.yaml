@@ -1,0 +1,29 @@
+# Who knows what of the world (decision 371). Everything else follows from where people come from and live (valar/knowing.py).
+# what every grown person in the lands of the Diet knows
+common: [the-realm, the-storms, church-of-the-first-storm, league, crystal-guild, the-diet, fuersten, travelling, grey-riders,
+  erststein, reichenfurt, sturmfels, storm-beasts]
+# what everybody who lives at the college knows
+school: [lakeshore, the-five-circles, the-trial-of-the-circles, ironwind, emberhold, wardstone, wellspring, farsight, formulas,
+  storm-burn, board-of-sturmfels, the-old-wing, kesselhaven, sturmsee]
+# learning: which skill teaches about which entries, by their type or by name (the better skill counts)
+learned:
+  types:
+    Tier: [SKILL-206]
+    Pflanze: [SKILL-204, SKILL-205]
+    Macht: [SKILL-207]
+    Ort: [SKILL-207]
+    Region: [SKILL-207]
+  pages:
+    the-storms: [SKILL-203, SKILL-201]
+    storm-burn: [SKILL-205, SKILL-201]
+    storm-beasts: [SKILL-206, SKILL-203]
+    formulas: [SKILL-201]
+    magic-elsewhere: [SKILL-201, SKILL-207]
+    glass-root: [SKILL-202, SKILL-203]
+    glasgrund: [SKILL-202, SKILL-207]
+    crystal-guild: [SKILL-202, SKILL-207]
+    altenglas: [SKILL-203, SKILL-207]
+    stillwater: [SKILL-204, SKILL-205]
+    chartmakers: [SKILL-207]
+    the-continent: [SKILL-207]
+    the-old-wing: [SKILL-207]

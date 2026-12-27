@@ -409,5 +409,5 @@ def test_1j_lookup_and_context_are_queries(wiki_session):
     assert out.startswith("1. Sumpfkraut")
     assert "Nothing found." in play(wiki_session, "suche xyzzy")
     out = play(wiki_session, "kontext Ich pflücke Sumpfkraut")
-    assert out.startswith("# State") and "# Mentioned" in out and "tokens of world knowledge" in out
+    assert out.startswith("# State") and "# From the library" in out and "tokens of world knowledge" in out
     assert turns(wiki_session.conn) == []
