@@ -29,6 +29,8 @@
 .koennen{display:grid;gap:.8rem}
 .koennen li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.15rem .8rem;align-items:baseline}
 .koennen .wuchs{grid-column:1/-1}
+.herrschaft{grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem 1.2rem}.herrschaft li{align-content:start}.herrschaft small{grid-column:1/-1}
+#sheet-rule ul+ul,#sheet-rule ul+h4{margin-top:1rem}
 .koennen .von{text-align:right}
 .koennen .name,.nehmen .name,.andenken .name{font-weight:600;line-height:1.3}
 .koennen .fremd .name{font-weight:400}.koennen .fremd b{color:var(--leise);font-weight:400}

@@ -865,6 +865,10 @@ def _world(conn: sqlite3.Connection, campaign_id: str, moved: WorldDrift) -> Non
     conn.executemany("INSERT INTO realm_deed (campaign_id, day, realm, other, what, shift, reach, text, known)"
                      " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                      [(campaign_id, d.day, d.realm, d.other, d.what, d.shift, d.reach, d.text, int(d.known)) for d in moved.deeds])
+    conn.executemany("UPDATE realm_decree SET over = 1 WHERE campaign_id = ? AND realm = ? AND text = ? AND since = ?",
+                     [(campaign_id, d.realm, d.text, d.since) for d in moved.ended])  # decision 391
+    conn.executemany("INSERT INTO realm_decree (campaign_id, realm, helps, costs, other, text, since) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                     [(campaign_id, d.realm, d.helps, d.costs, d.other, d.text, d.since) for d in moved.decrees])
 
 
 def set_world(conn: sqlite3.Connection, campaign_id: str, moved: WorldDrift) -> None:

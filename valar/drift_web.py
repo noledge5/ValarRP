@@ -72,6 +72,10 @@ def page(world: drift.World, day: int, player_id: str, players: Mapping[str, str
     late = sorted((happening for happening in world.past if happening.kind in drift.MOMENTS), key=lambda happening: -happening.day)[:LATELY]
     lately = "".join(f'<li>{e(drift.told(world, happening))} <span class="klein">{u("day {day}", day=happening.day)}</span></li>' for happening in late)
     deeds = "".join(_deed(done) for done in reversed(world.deeds[-LATELY:]))
+    standing = "".join(
+        f'<li>{e(decree.text)} <span class="klein">{e(_title(decree.realm))}: '
+        f'{u("helps {helps}, costs {costs}", helps=u(MATTERS[decree.helps]).lower(), costs=u(MATTERS[decree.costs]).lower())},'
+        f' {u("since day {day}", day=decree.since)}</span></li>' for decree in world.decrees)
     trouble = {end for happening in going if happening.kind != "pact" for end in (happening.realm, happening.other)}
     realms = sorted(world.rulers, key=lambda realm: (realm not in trouble, _title(realm).removeprefix("The ")))
     return f"""<div class="blatt werkstatt">
@@ -84,6 +88,7 @@ def page(world: drift.World, day: int, player_id: str, players: Mapping[str, str
 {f'<ul class="reich-liste">{now}</ul>' if now else f'<p>{u("All is quiet.")}</p>'}
 {f'<h3>{u("What has happened")}</h3><ul class="reich-liste">{lately}</ul>' if lately else ""}
 {f'<h3>{u("What the character changed")}</h3><ul class="reich-liste">{deeds}</ul>' if deeds else ""}
+{f'<h3>{u("Decrees that stand")}</h3><ul class="reich-liste">{standing}</ul>' if standing else ""}
 <form method="post" action="/werkstatt/reiche" class="zeile"><input type="hidden" name="figur" value="{e(player_id)}">
 <button class="leise" name="aktion" value="woche">{u("Let a week pass for the realms")}</button></form>
 <p class="klein">{u("The game's calendar stays where it is.")}</p></section>

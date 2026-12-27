@@ -121,3 +121,4 @@ told:
   death: "{who} is dead; {ruler} now rules {realm}"
   quarrel: "Since the death of {who} the rule over {realm} is in dispute: {ruler} holds it, others claim it"
   fallen: "{who} has been driven out; {ruler} now rules {realm}"
+  left: "{who} has given up the rule over {realm}; {ruler} rules there now"

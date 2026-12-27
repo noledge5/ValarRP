@@ -164,7 +164,7 @@ def test_the_character_may_rule_and_no_dice_of_the_week_kill_them(conn):
     assert world.rulers["dornhagen"].name == name and world.values["dornhagen.hold"] == drift.USURPER
     assert ("quarrel", "dornhagen", "") in world.going  # not everybody bows
     text = seen(conn, "I ask who rules Dornhagen.")
-    assert "The character rules Dornhagen." in text and f"{name} now rules Dornhagen" in text
+    assert "The character rules Dornhagen since day" in text and f"{name} now rules Dornhagen" in text
     for number in range(400):
         later = drift.week(world, 8, "summer", YEAR, random.Random(number))
         assert not any(past.kind == "death" and past.realm == "dornhagen" and past.day == 8 for past in later.past)

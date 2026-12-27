@@ -50,6 +50,10 @@ from valar.changes import (
     Buy,
     SentenceChange,
     RealmChange,
+    RULING,
+    AbdicateChange,
+    DecreeChange,
+    RepealChange,
     RulerChange,
     ConditionChange,
     DeedChange,
@@ -107,6 +111,9 @@ from valar.models import (
     ChangeThread,
     LoseNpc,
     MoveRealm,
+    Decree,
+    RepealDecree,
+    Abdicate,
     FindNpc,
     Duel,
     GivePoints,
@@ -307,9 +314,19 @@ CHANGE_FORMS = (
     ' not planned or promised) changes how a realm stands: its bread, the safety of its roads, its money, how firmly its ruler'
     ' sits, or its peace with another realm. Food for the hungry, robbers beaten, a tax eased, a ruler shamed, two rulers brought to'
     ' talk are such changes, beside any "deed" or "bond"; reach: how far it is felt. The code decides how much. Never for school matters',
-    '- {"type": "ruler", "realm": "name", "fate": "dead" or "driven_out", "next": who rules now, "the character" or a name, or'
+    '- {"type": "ruler", "realm": "name", "fate": "dead" or "driven_out" or "gave_up", "next": who rules now, "the character" or a name, or'
     ' null for the heir, "why": "one plain sentence, as people will tell it", "known": true if people know who did it}: only when'
     ' the character has just brought down the ruler of the realm they are in',
+    # decision 391: shown only to a character who rules a realm
+    '- {"type": "decree", "realm": "name", "helps": "harvest" or "order" or "treasury" or "hold" or "peace" or "war" or "purse", "costs":'
+    ' "harvest" or "order" or "treasury" or "hold", "other": the second realm for "peace" or "war", else null, "lasts": true if it stands'
+    ' until it is taken back (a tax, a toll, guards on the roads), false if it is done once, "amount": "0", "text": "the decree in one plain'
+    ' sentence, as it is proclaimed"}: only when the character has just decided this for the realm they rule, in the player\'s own words.'
+    ' helps: what gets better (bread, safe roads, money, the ruler\'s standing, peace with another realm; "war": it is declared); costs: who'
+    ' pays for it, for nothing is free. "purse": they take "amount" out of the treasury for themselves, and no "receive" beside it. One'
+    ' decree for one decision, and no "realm" beside it. The code decides how much',
+    '- {"type": "repeal", "realm": "name", "decree": 1}: the character takes back a decree that stands; its number is in the state',
+    '- {"type": "abdicate", "realm": "name", "to": "name" or null}: the character gives up the rule, to somebody or to whoever comes next',
     '- {"type": "duel", "with": "name" or null}: a formal duel with someone here begins (both agree, wands out);'
     ' null: the character yields a duel that is on',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
@@ -936,12 +953,41 @@ class Storyteller(GameMaster):
         world, where = drift.load(self.conn, self.campaign_id), self._status().location_id
         if not world.rulers or not drift.DEED_WEEK:
             return ()
+        own = drift.ruled_by(world, self._status().name)  # decision 391: who rules decides by what they say, whatever the words
+        ruling = tuple(kind for kind in RULING if own and (kind is not RepealChange or any(d.realm in own for d in world.decrees)))
         if not (check is not None and self.content.away(where) or _says(REALM_WORDS, said) or drift.spoken_of(world, said)):
-            return ()
+            return ruling
         realm = drift.home(drift.realm_at(self.content, where))
         falls = realm in world.rulers and check is not None and check.die is not None and drift.topples(
             world, realm, near=True, dc=check.dc, won=check.outcome in SUCCESS)
-        return (RealmChange, RulerChange) if falls else (RealmChange,)
+        return ((RealmChange, RulerChange) if falls else (RealmChange,)) + ruling
+
+    def _decreed(self, change: DecreeChange | RepealChange | AbdicateChange, failed: bool) -> tuple[Action | None, str]:
+        """A decision of the character's for a realm they rule: which realm, and in which words (decision 391)."""
+        world = drift.load(self.conn, self.campaign_id)
+        own = drift.ruled_by(world, self._status().name)
+        realm = self._realm_meant(change.realm, world)
+        if realm not in own:  # the realm it is about instead of the one it is decreed in
+            realm = own[0] if len(own) == 1 else None
+        if realm is None:
+            return None, t("no_realm", realm=change.realm) if change.realm else ""
+        if isinstance(change, RepealChange):
+            return RepealDecree(realm=realm, number=change.decree), ""
+        if isinstance(change, AbdicateChange):
+            to = "" if placeholder(change.to) else _clean(change.to or "")[:80]
+            return Abdicate(realm=realm, to=to), ""
+        text = _clean(change.text)[:240]
+        if failed:
+            return None, t("failed_decree", what=text)
+        if change.helps is None or change.helps == "purse" and not change.amount:
+            return None, ""
+        other = ""
+        if change.helps in ("peace", "war"):
+            other = self._realm_meant(change.other, world) if change.other and not placeholder(change.other) else None
+            if other in (None, realm):
+                return None, t("no_realm", realm=change.other) if change.other else ""
+        return Decree(realm=realm, helps=change.helps, costs=change.costs, other=other, lasts=change.lasts, text=text,
+                      pennies=change.amount if change.helps == "purse" else 0), ""
 
     def _realm_meant(self, given: str | None, world: drift.World) -> str | None:
         """The realm a name means: its own, that of a town in it, or the one the character is in."""
@@ -1107,7 +1153,7 @@ class Storyteller(GameMaster):
                 pass
         here, attitudes = self._here()
         if rolling:  # what the die decides has not happened yet (measured: a theft in everybody's mouth that failed, 336)
-            changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange, RealmChange, RulerChange)) and not (
+            changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange, RealmChange, RulerChange, *RULING)) and not (
                 isinstance(c, HandOver) and not any(len(w) > 3 and w.casefold() in said.casefold() for w in c.item.split())))
         hours = next((c.passes for c in changes if isinstance(c, TimePasses)), "minutes")
         plain = SPEECH.sub(" ", said)
@@ -1129,12 +1175,14 @@ class Storyteller(GameMaster):
             counted += 1
             if counted > MAX_HARD:
                 out.corrections.append(t("too_much", what=_describe(change)))
-            elif isinstance(change, (RealmChange, RulerChange)):  # last: where the story ends up counts for them (388)
+            elif isinstance(change, (RealmChange, RulerChange, *RULING)):  # last: where the story ends up counts for them (388)
                 deeds.append(change)
             elif isinstance(change, LearnSpell):  # learning comes after the waiting (measured, decision 255)
                 learning.append(change)
             else:
                 hard.append(change)
+        if check is None and any(isinstance(change, DecreeChange) for change in deeds):  # said twice: the decree is the deed (391)
+            deeds = [change for change in deeds if not isinstance(change, RealmChange)]
         self._said = said
         self._won = succeeded  # decision 284: a vanished person is found only as the win of a roll
         self._rolled = check if check is not None and check.die is not None else None  # what a deed hung on (388)
@@ -1640,6 +1688,8 @@ class Storyteller(GameMaster):
                                      why=_clean(change.why)[:240], known=change.known, **evidence), ""
                 return MoveRealm(realm=realm, other=other, what=what, better=change.better, reach=change.reach,
                                  why=_clean(change.why)[:240], known=change.known, **evidence), ""
+            case DecreeChange() | RepealChange() | AbdicateChange():  # decision 391: only where the character rules
+                return self._decreed(change, failed)
             case FoundChange():  # decision 284: only as the win of a roll
                 if not getattr(self, "_won", False):
                     return None, t("found_needs_win", who=change.who)
@@ -2882,14 +2932,14 @@ class Storyteller(GameMaster):
             "SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id)
         ).fetchone()["circle"] is None
         offered = self._realm_kinds(said, check) if kinds is None else ()
-        if kinds is None and (not choosing or not rules.FORMULAS or len(offered) < 2):  # the Circle is chosen once (254); no magic: no learn
+        if kinds is None:  # the Circle is chosen once (254); no magic: no learn
             kinds = tuple(model for model in Change.__args__
                           if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
                           and not (model is CirclePoints and not self.content.circles)
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
                           and not (model is DuelChange and not rules.FORMULAS)
-                          and not (model in (RealmChange, RulerChange) and model not in offered))
+                          and not (model in (RealmChange, RulerChange, *RULING) and model not in offered))
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks, grasps=grasps, die=die)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]

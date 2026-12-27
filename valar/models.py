@@ -551,13 +551,49 @@ class MoveRealm(BaseModel):
     what: RealmMatter
     better: bool = True
     reach: Reach = "village"
-    fate: Literal["dead", "driven_out"] = "driven_out"  # for "ruler"
+    fate: Literal["dead", "driven_out", "gave_up"] = "driven_out"  # for "ruler"
     next: str = Field(default="", max_length=80)  # who rules then; empty: whoever follows
     why: str = Field(min_length=1, max_length=240)
     known: bool = True
     dc: int | None = Field(default=None, ge=1)
     won: bool = False
     critical: bool = False
+
+
+class Decree(BaseModel):
+    """The character decides something for the realm they rule (decision 391). `helps` and `costs` say for whom; how far it goes the code
+    reckons. "purse": they take money for themselves."""
+
+    model_config = _STRICT
+
+    type: Literal["decree"] = "decree"
+    realm: str = Field(min_length=1)
+    helps: Literal["harvest", "order", "treasury", "hold", "peace", "war", "purse"]
+    costs: Literal["harvest", "order", "treasury", "hold"] | None = None
+    other: str = ""  # the second realm, for "peace" and "war"
+    lasts: bool = False
+    pennies: int = Field(default=0, ge=0, le=100_000_000)  # for "purse"
+    text: str = Field(min_length=1, max_length=240)
+
+
+class RepealDecree(BaseModel):
+    """A standing decree is taken back (decision 391)."""
+
+    model_config = _STRICT
+
+    type: Literal["repeal_decree"] = "repeal_decree"
+    realm: str = Field(min_length=1)
+    number: int = Field(ge=1)
+
+
+class Abdicate(BaseModel):
+    """The character gives up the rule over a realm (decision 391)."""
+
+    model_config = _STRICT
+
+    type: Literal["abdicate"] = "abdicate"
+    realm: str = Field(min_length=1)
+    to: str = Field(default="", max_length=80)  # empty: whoever comes next
 
 
 class LoseNpc(BaseModel):
@@ -687,6 +723,9 @@ Action = Annotated[
     | ChangeThread
     | LoseNpc
     | MoveRealm
+    | Decree
+    | RepealDecree
+    | Abdicate
     | FindNpc
     | Duel
     | SneakMove
@@ -1062,6 +1101,19 @@ class DeedNow(BaseModel):
     known: bool = True
 
 
+class StandingNow(BaseModel):
+    """A decree that stands until it is taken back (decision 391)."""
+
+    model_config = _STRICT
+
+    realm: str = Field(min_length=1)
+    helps: Literal["harvest", "order", "treasury", "hold", "peace"]
+    costs: Literal["harvest", "order", "treasury", "hold"]
+    text: str = Field(min_length=1, max_length=240)
+    since: int = Field(ge=1)
+    other: str = ""
+
+
 class WorldDrift(BaseModel):
     """A step of the drifting world (decision 386): what of it changed."""
 
@@ -1071,6 +1123,8 @@ class WorldDrift(BaseModel):
     rulers: dict[str, RulerNow] = {}
     happenings: tuple[HappeningNow, ...] = ()
     deeds: tuple[DeedNow, ...] = ()
+    decrees: tuple[StandingNow, ...] = ()
+    ended: tuple[StandingNow, ...] = ()
 
 
 class SetRealms(BaseModel):
@@ -1081,6 +1135,7 @@ class SetRealms(BaseModel):
     type: Literal["set_realms"] = "set_realms"
     world: WorldDrift
     said: tuple[str, ...] = ()
+    decreed: bool = False  # by the character who rules there (391)
 
 
 class DayChange(BaseModel):
@@ -1603,6 +1658,7 @@ RejectCode = Literal[
     "no_law",
     "sentenced_already", "already_agreed",
     "unknown_realm", "no_such_deed",  # decision 388
+    "not_the_ruler", "no_such_decree",  # decision 391
     "no_charge", "no_hearing", "not_expelled", "hearing_set", "too_soon", "no_advocate", "not_a_student",  # decision 343
 ]
 

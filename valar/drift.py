@@ -6,6 +6,9 @@ This module only reckons; `resolve` puts the week into the change of day and `ap
 
 What the character does moves them too (decision 388): the storyteller says what was done and for whom, and `deed` reckons how far
 it goes, by the roll that was won for it. What comes of it follows from the same thresholds as everything else.
+
+A character who rules a realm moves it by decree (decision 391): the storyteller says whom a decree helps and who pays for it, `decree`
+reckons how far it goes. What stands until it is taken back weighs on every week.
 """
 
 from __future__ import annotations
@@ -20,7 +23,8 @@ from functools import lru_cache
 
 from valar import continent, setting
 from valar.content import Content
-from valar.models import DeedNow, HappeningNow, MoveRealm, RulerNow, WorldDrift
+from valar.models import Decree, DeedNow, HappeningNow, MoveRealm, RulerNow, StandingNow, WorldDrift
+from valar.ui import u
 from valar.wiki import default_wiki
 
 EVERY_DAYS = 7  # a step so often; 0: the world stands still
@@ -38,7 +42,8 @@ NEWS_KM = 40  # what news travels in a day
 NEWS_SHOWN = 3
 DEEDS_SHOWN = 2  # what the character did there, in a realm's entry and among the news
 DEAR, FAMINE = 200, 400  # what food costs then, in percent
-MOMENTS = ("peace", "won", "death", "fallen")  # over as soon as they have happened
+ENDS = ("death", "fallen", "left")  # how a rule ends
+MOMENTS = ("peace", "won", *ENDS)  # over as soon as they have happened
 WORST = ("war", "famine", "closed", "quarrel", "unrest", "dear", "robbers", "empty", "pact")
 COVERS = {"famine": "dear", "closed": "robbers"}  # the worse is told, not both
 # decision 388: how far one deed of the character moves a condition
@@ -49,6 +54,20 @@ DEED_REACH = {"village": 3, "town": 8, "realm": 100}  # the most, by how far it 
 DEED_WEEK = 30  # the most that all deeds of a week together move one condition; 0: deeds move nothing
 TOPPLE = 16  # a ruler falls by one deed only to a roll won against so much; two less where there is unrest
 USURPER = 35  # the hold of one who takes a realm
+# decision 391: how a character who rules moves their realm
+DECREE = 8  # how far a decree goes at once for whom it helps; half by letter, half again where nobody obeys
+DECREE_PRICE = 0.7  # what it costs who pays, as a share of that; so good rule makes a realm better, slowly
+DECREE_WEEKS = 0.18  # how a decree that stands weighs on every week, beside chance; its price by the same share
+DECREES = 6  # so many stand at a time
+ABSENT = 0.15  # how a rule slips from whoever does not live in their realm
+TREASURY_POINT = 20_000  # Pfennig in a point of the treasury, for what a ruler takes for themselves
+PAYS = {"harvest": "treasury", "order": "treasury", "hold": "treasury", "treasury": "hold", "peace": "treasury", "war": "treasury"}
+GRADES = {  # how a condition reads to whoever rules; never a number (296)
+    "harvest": ("famine", "bread is dear", "bread is scarce", "enough to eat", "full barns"),
+    "order": ("the roads are closed", "robbers on the roads", "thieves about", "mostly safe roads", "safe roads"),
+    "treasury": ("an empty treasury", "wages unpaid", "a tight treasury", "a sound treasury", "a full treasury"),
+    "hold": ("hardly anybody obeys", "unrest against the rule", "grumbling", "the rule is accepted", "the rule stands firm"),
+}
 
 
 @dataclass(frozen=True)
@@ -86,6 +105,18 @@ class Deed:
     known: bool = True  # whether people know whose doing it was
 
 
+@dataclass(frozen=True)
+class Standing:
+    """A decree of the character's that stands until it is taken back (decision 391)."""
+
+    realm: str
+    helps: str  # a condition, or "peace" with another realm
+    costs: str
+    text: str
+    since: int
+    other: str = ""
+
+
 @dataclass
 class World:
     values: dict[str, int] = field(default_factory=dict)  # "skarn.harvest" or "league/skarn", 0 bad to 100 good
@@ -93,10 +124,12 @@ class World:
     going: dict[tuple[str, str, str], Happening] = field(default_factory=dict)  # what lasts
     past: list[Happening] = field(default_factory=list)
     deeds: list[Deed] = field(default_factory=list)  # the character's, the oldest first
+    decrees: list[Standing] = field(default_factory=list)  # what the character ordered where they rule, and what still stands
     stored: bool = False  # whether the game has it written down
 
     def copy(self) -> World:
-        return World(dict(self.values), dict(self.rulers), dict(self.going), list(self.past), list(self.deeds), self.stored)
+        return World(dict(self.values), dict(self.rulers), dict(self.going), list(self.past), list(self.deeds), list(self.decrees),
+                     self.stored)
 
     def pairs(self, realm: str) -> list[str]:
         return [key for key in self.values if "/" in key and realm in key.split("/")]
@@ -174,6 +207,9 @@ def load(conn: sqlite3.Connection, campaign_id: str) -> World:
             world.past.append(happening)
     world.deeds = [Deed(*row[:-1], known=bool(row[-1])) for row in conn.execute(
         "SELECT day, realm, what, shift, reach, text, other, known FROM realm_deed WHERE campaign_id = ? ORDER BY deed_id", (campaign_id,))]
+    world.decrees = [Standing(*row) for row in conn.execute(
+        "SELECT realm, helps, costs, text, since, other FROM realm_decree WHERE campaign_id = ? AND NOT over ORDER BY decree_id",
+        (campaign_id,))]
     return world
 
 
@@ -187,13 +223,21 @@ def moves(day: int) -> bool:
 SEASON = {"autumn": 0.16, "winter": -0.09, "spring": -0.12, "summer": 0.04}  # the harvest: stores are full in autumn and empty in spring
 
 
-def week(before: World, day: int, season: str, year_days: int, dice: random.Random) -> World:
-    """The world a step later. Every condition moves up or down a little; which way is chance, weighted."""
+def week(before: World, day: int, season: str, year_days: int, dice: random.Random, absent: frozenset[str] = frozenset()) -> World:
+    """The world a step later. Every condition moves up or down a little; which way is chance, weighted. `absent`: the realms whose
+    ruler, the character, lives elsewhere."""
     world = before.copy()
     if not world.values:
         return world
     at_war = {realm for kind, *ends in world.going if kind == "war" for realm in ends}
     begun = written().values
+    ordered: dict[str, float] = {f"{realm}.hold": -ABSENT for realm in absent}  # decision 391
+    for standing in before.decrees:
+        if spent(before, standing.realm, standing.costs):
+            continue
+        for what, weight in ((standing.helps, DECREE_WEEKS), (standing.costs, -DECREE_WEEKS * DECREE_PRICE)):
+            key = pair_of(before, standing.realm, standing.other) if what == "peace" else f"{standing.realm}.{what}"
+            ordered[key] = ordered.get(key, 0) + weight
     for key, value in before.values.items():
         home = (begun[key] + USUAL) / 2  # what it swings around: what the realm is like
         lean = (home - value) * 0.006
@@ -213,7 +257,7 @@ def week(before: World, day: int, season: str, year_days: int, dice: random.Rand
                      "order": 0.10 * own["harvest"] + 0.08 * own["treasury"] + 0.08 * own["hold"] - 0.10 * war,
                      "treasury": 0.08 * own["harvest"] + 0.08 * own["order"] - 0.20 * war,
                      "hold": 0.10 * own["order"] + 0.08 * own["harvest"] + 0.06 * own["treasury"]}[what]
-        up = dice.random() < min(0.9, max(0.1, 0.5 + lean))
+        up = dice.random() < min(0.9, max(0.1, 0.5 + lean + ordered.get(key, 0)))
         world.values[key] = min(100, max(0, value + (1 if up else -1) * dice.randint(0, STEP)))
     for realm, ruler in before.rulers.items():
         if ruler.age and dice.random() < 1 - (1 - mortality(ruler.age + (day - ruler.since) / year_days)) ** (EVERY_DAYS / year_days):
@@ -291,8 +335,9 @@ def _succeeds(world: World, realm: str, how: str, day: int, year_days: int, dice
         name, age = dice.choice([power for power in data["powers"] if power.format(seat=seat) != before.name]).format(seat=seat), 0
     else:
         name, age = heirs[0]
-    world.rulers[realm] = Ruler(name, age, day)
-    world.past.append(Happening(how, realm, day=day, ended=day, who=before.name))
+    _follows(world, realm, Ruler(name, age, day), how, day)
+    if how == "left":
+        return
     if how == "fallen":
         world.values[f"{realm}.hold"] = 45
         world.values[f"{realm}.order"] = max(0, world.values[f"{realm}.order"] - 12)
@@ -302,6 +347,13 @@ def _succeeds(world: World, realm: str, how: str, day: int, year_days: int, dice
     elif hold < (66 if realm in data["disputed"] else 45):
         world.values[f"{realm}.hold"] = max(0, hold - 15)
         world.going["quarrel", realm, ""] = Happening("quarrel", realm, day=day, who=before.name)
+
+
+def _follows(world: World, realm: str, ruler: Ruler, how: str, day: int) -> None:
+    """Somebody else rules now; what the one before had decreed no longer stands."""
+    world.past.append(Happening(how, realm, day=day, ended=day, who=world.rulers[realm].name))
+    world.rulers[realm] = ruler
+    world.decrees = [standing for standing in world.decrees if standing.realm != realm]
 
 
 # --- what the character does (decision 388) ---
@@ -335,8 +387,8 @@ def deed(before: World, done: MoveRealm, *, near: bool, day: int, year_days: int
         if not topples(before, realm, near=near, dc=done.dc, won=done.won):
             return f"{before.rulers[realm].name} still rules: only a very hard roll, won there, brings a ruler down at once."
         world.deeds.append(Deed(day, realm, "ruler", 0, "realm", done.why, known=done.known))
-        _falls(world, realm, "death" if done.fate == "dead" and not _council(realm, before.rulers[realm]) else "fallen",
-               done.next, day, year_days, dice)
+        how = {"dead": "death", "gave_up": "left"}.get(done.fate, "fallen")
+        _falls(world, realm, "fallen" if how == "death" and _council(realm, before.rulers[realm]) else how, done.next, day, year_days, dice)
         settle(world, day, year_days, dice)
         return world
     key = pair_of(world, realm, done.other) if done.what == "peace" else f"{realm}.{done.what}"
@@ -372,8 +424,9 @@ def _falls(world: World, realm: str, how: str, successor: str, day: int, year_da
         world.values[f"{realm}.hold"] = max(0, world.values[f"{realm}.hold"] - 15)
         _succeeds(world, realm, how, day, year_days, dice)
         return
-    world.rulers[realm] = Ruler(successor[:80], 0, day)  # no age: whether they live is for the game, not for the dice of a week
-    world.past.append(Happening(how, realm, day=day, ended=day, who=before.name))
+    _follows(world, realm, Ruler(successor[:80], 0, day), how, day)  # no age: whether they live is for the game, not for the dice of a week
+    if how == "left":  # handed over before everybody's eyes: nobody has to be won over by force
+        return
     world.values[f"{realm}.hold"] = USURPER
     world.values[f"{realm}.order"] = max(0, world.values[f"{realm}.order"] - 12)
     for kind in ("quarrel", "unrest"):
@@ -381,6 +434,164 @@ def _falls(world: World, realm: str, how: str, successor: str, day: int, year_da
             _over(world, world.going[kind, realm, ""], day)
     if how == "death":
         world.going["quarrel", realm, ""] = Happening("quarrel", realm, day=day, who=before.name)
+
+
+# --- what a character who rules decrees (decision 391) ---
+
+
+def ruled_by(world: World, name: str) -> list[str]:
+    return [realm for realm, ruler in world.rulers.items() if ruler.name.casefold() == name.casefold()] if name else []
+
+
+def reaches(world: World, realm: str, near: bool) -> int:
+    """How far a decree goes: a letter does less than the ruler's own word, and little is done where nobody obeys."""
+    return max(1, round(DECREE * (1 if near else 0.5) * (0.5 if world.values[f"{realm}.hold"] <= BAD else 1)))
+
+
+def spent(world: World, realm: str, pays: str) -> bool:
+    """Whether there is nothing left to pay with. A ruler's hold can always be spent, down to the fall."""
+    return pays != "hold" and world.values[f"{realm}.{pays}"] <= WORSE
+
+
+def decree(before: World, act: Decree, *, near: bool, day: int, year_days: int, dice: random.Random) -> World | str:
+    """The world after a decree of the character who rules there, or why it stays as it was. Somebody always pays."""
+    world, realm = before.copy(), act.realm
+    if act.helps == "purse":
+        return _takes(world, act, near=near, day=day, year_days=year_days, dice=dice)
+    between = act.helps in ("peace", "war")
+    helped = pair_of(world, realm, act.other) if between else f"{realm}.{act.helps}"
+    if helped is None:
+        return "Between these two there is neither peace nor quarrel to speak of."
+    pays = act.costs if act.costs and act.costs != act.helps else PAYS[act.helps]
+    if spent(world, realm, pays):
+        return f"Nothing is left to pay for it with ({GRADES[pays][0]}): somebody else would have to pay."
+    if act.lasts and act.helps != "war":
+        standing = Standing(realm, act.helps, pays, act.text, day, act.other if between else "")
+        if sum(past.realm == realm for past in world.decrees) >= DECREES:
+            return "More decrees than anybody can keep standing: one has to be taken back first."
+        if any((past.realm, past.text) == (realm, act.text) for past in world.decrees):
+            return "That is already decreed."
+        world.decrees.append(standing)
+    far = reaches(before, realm, near)
+    moved = False
+    if act.helps == "war":  # it takes one to begin a war
+        if ("war", *helped.split("/")) in world.going:
+            return "These two are already at war."
+        moved = _moves(world, helped, min(0, WAR - world.values[helped]), act, "peace", day, free=True)
+    else:
+        moved = _moves(world, helped, far, act, act.helps, day)
+    if not moved and len(world.decrees) == len(before.decrees):
+        return "That has changed as much as anybody can change it in a week."
+    _moves(world, f"{realm}.{pays}", -round(DECREE * DECREE_PRICE), act, pays, day, free=True)  # paid in full, however little of it arrives
+    settle(world, day, year_days, dice)
+    return world
+
+
+def _moves(world: World, key: str, shift: int, act: Decree, what: str, day: int, *, free: bool = False) -> bool:
+    """One condition moved by a decree and written down as the character's; within what a week can bear, unless `free`."""
+    if not free:
+        lately = sum(abs(past.shift) for past in world.deeds if past.day > day - 7 and _key(world, past) == key)
+        shift = max(0, min(shift, DEED_WEEK - lately))
+    if not shift and act.helps != "war":
+        return False
+    world.values[key] = min(100, max(0, world.values[key] + shift))
+    world.deeds.append(Deed(day, act.realm, what, shift, "realm", act.text, act.other if what == "peace" else ""))
+    return True
+
+
+def _takes(world: World, act: Decree, *, near: bool, day: int, year_days: int, dice: random.Random) -> World | str:
+    """The ruler takes money for themselves: never more than is there, and every hand in the chest is felt."""
+    key = f"{act.realm}.treasury"
+    if not near:
+        return "The treasury is in the realm, not here."
+    points = -(-act.pennies // TREASURY_POINT)
+    if points < 1 or world.values[key] - points < WORSE:
+        return "There is not so much in the treasury."
+    _moves(world, key, -points, act, "treasury", day, free=True)
+    settle(world, day, year_days, dice)
+    return world
+
+
+def takes_back(before: World, realm: str, number: int) -> World | str:
+    """A standing decree is taken back; the number is the one the storyteller reads."""
+    standing = [decree for decree in before.decrees if decree.realm == realm]
+    if not 1 <= number <= len(standing):
+        return "There is no such decree."
+    world = before.copy()
+    world.decrees.remove(standing[number - 1])
+    return world
+
+
+def gives_up(before: World, realm: str, to: str, *, day: int, year_days: int, dice: random.Random) -> World:
+    """The character hands the rule over: to whom they name, or to whoever comes next."""
+    world = before.copy()
+    if to and to.casefold() != before.rulers[realm].name.casefold():
+        _follows(world, realm, Ruler(to[:80], 0, day), "left", day)
+    else:
+        _succeeds(world, realm, "left", day, year_days, dice)
+    settle(world, day, year_days, dice)
+    return world
+
+
+def grade(world: World, realm: str, what: str) -> int:
+    """How a condition stands, from 0 (the worst) to 4."""
+    value = world.values[f"{realm}.{what}"]
+    return sum(value > edge for edge in (WORSE, BAD, 44, 69))
+
+
+def neighbours(world: World, realm: str) -> list[tuple[str, str]]:
+    """Only those with whom something is the matter, good or bad, the worst first."""
+    found = []
+    for pair in sorted(world.pairs(realm), key=lambda pair: world.values[pair]):
+        a, b = pair.split("/")
+        other, value = b if a == realm else a, world.values[pair]
+        kind = "war" if ("war", a, b) in world.going else "pact" if ("pact", a, b) in world.going else "hostile" if value < TRUCE else ""
+        if kind:
+            found.append((other, kind))
+    return found
+
+
+def reign(world: World, realm: str) -> str:
+    """How a realm stands for the character who rules it, as the storyteller reads it."""
+    lines = [f"The character rules {called(realm)} since day {world.rulers[realm].since}: "
+             + ", ".join(GRADES[what][grade(world, realm, what)] for what in CONDITIONS) + "."]
+    told_of = {"war": "at war with {}", "hostile": "on bad terms with {}", "pact": "allied with {}"}
+    if around := neighbours(world, realm):
+        lines.append("It is " + ", ".join(told_of[kind].format(called(other)) for other, kind in around) + ".")
+    if standing := [decree for decree in world.decrees if decree.realm == realm]:
+        lines.append("Decrees that stand: " + " ".join(f"{number}. {_sentence(decree.text)}" for number, decree in enumerate(standing, 1)))
+    lines.append("What they decree there is carried out without a roll, unless somebody stands up against it, and somebody pays for it."
+                 " They need not decide anything now.")
+    return " ".join(lines)
+
+
+MATTERS = {"harvest": "bread", "order": "the safety of the roads", "treasury": "the treasury", "hold": "your hold on power", "peace": "peace"}
+
+
+def proclaimed(moved: WorldDrift) -> list[str]:
+    """What the player reads of their own decree: whom it helps and who pays, never how much."""
+    if moved.ended and not moved.rulers:
+        return [u("No longer in force: {decree}", decree=_sentence(moved.ended[0].text))]
+    lines = []
+    for realm in dict.fromkeys(deed.realm for deed in moved.deeds):
+        own = [deed for deed in moved.deeds if deed.realm == realm]
+        name = called(realm)
+        better = [u(MATTERS[deed.what]) for deed in own if deed.shift > 0]
+        worse = [u(MATTERS[deed.what]) for deed in own if deed.shift < 0]
+        said = [u("better for {what}", what=what) for what in better] + [u("at the cost of {what}", what=what) for what in worse]
+        lines.append(u("Proclaimed in {realm}: {effect}.", realm=name, effect=", ".join(said)) if said else u("Proclaimed in {realm}.", realm=name))
+    return lines
+
+
+def word_to_the_ruler(conn: sqlite3.Connection, campaign_id: str, name: str, moved: WorldDrift | None) -> list[str]:
+    """What reaches a character who rules after a week: what began in their realm, or that they rule no longer."""
+    if moved is None or not moved.happenings:
+        return []
+    world = load(conn, campaign_id)
+    own = ruled_by(world, name)
+    happened = [Happening(**happening.model_dump()) for happening in moved.happenings]
+    return [told(world, happening) for happening in happened if happening.kind in ENDS and happening.who.casefold() == name.casefold()
+            or happening.ended is None and {happening.realm, happening.other} & set(own)]
 
 
 def dies(before: World, name: str, *, day: int, year_days: int, dice: random.Random) -> World | None:
@@ -421,7 +632,7 @@ def called(realm: str) -> str:
 def told(world: World, happening: Happening) -> str:
     """The sentence in which people speak of it."""
     ruler = world.rulers[happening.realm].name if happening.realm in world.rulers else ""
-    later = [past for past in world.past if past.kind in ("death", "fallen") and past.realm == happening.realm and past.day > happening.day]
+    later = [past for past in world.past if past.kind in ENDS and past.realm == happening.realm and past.day > happening.day]
     line = setting.drift()["told"][happening.kind].format(
         realm=called(happening.realm), other=called(happening.other) if happening.other else "",
         ruler=min(later, key=lambda past: past.day).who if later else ruler, who=happening.who)
@@ -433,9 +644,9 @@ def now(world: World, realm: str, day: int) -> str:
     if realm not in world.rulers:
         return ""
     lines = [told(world, max(changes, key=lambda past: past.day))] if (
-        changes := [past for past in world.past if past.realm == realm and past.kind in ("death", "fallen")]) else []
+        changes := [past for past in world.past if past.realm == realm and past.kind in ENDS]) else []
     lines += [told(world, happening) for happening in lasting(world, [realm])]
-    lines += [f"Day {past.day}: {_whose(past)}" for past in world.deeds if realm in (past.realm, past.other)][-DEEDS_SHOWN:]
+    lines += list(dict.fromkeys(f"Day {past.day}: {_whose(past)}" for past in world.deeds if realm in (past.realm, past.other)))[-DEEDS_SHOWN:]
     return f"Today, and this goes before the entry: {' '.join(lines)}" if lines else ""
 
 
@@ -471,8 +682,8 @@ def news(world: World, content: Content, location_id: str, day: int) -> list[str
     if not world.rulers or earth is None:
         return []
     place = content.locations[content.top(location_id)].point
-    lines = [_whose(past) for past in reversed(world.deeds) if past.reach != "village" and _heard(
-        past.day, day, 0 if here in (past.realm, past.other) else _nearest(content, earth, place, past.realm, past.other))][:DEEDS_SHOWN]
+    lines = list(dict.fromkeys(_whose(past) for past in reversed(world.deeds) if past.reach != "village" and _heard(
+        past.day, day, 0 if here in (past.realm, past.other) else _nearest(content, earth, place, past.realm, past.other))))[:DEEDS_SHOWN]
     lines += [told(world, happening) for happening in lasting(world, [here])] if here else []
     far, covered = {}, {(COVERS[kind], realm) for kind, realm, _ in world.going if kind in COVERS}
     for happening in (*world.going.values(), *world.past):
@@ -552,10 +763,12 @@ def effect(before: World, after: World) -> WorldDrift:
     values, rulers, happenings = changes(before, after)
     return WorldDrift(values=values, rulers={realm: RulerNow(**asdict(ruler)) for realm, ruler in rulers.items()},
                       happenings=tuple(HappeningNow(**asdict(happening)) for happening in happenings),
-                      deeds=tuple(DeedNow(**asdict(past)) for past in after.deeds[len(before.deeds):]))
+                      deeds=tuple(DeedNow(**asdict(past)) for past in after.deeds[len(before.deeds):]),
+                      decrees=tuple(StandingNow(**asdict(decree)) for decree in after.decrees if decree not in before.decrees),
+                      ended=tuple(StandingNow(**asdict(decree)) for decree in before.decrees if decree not in after.decrees))
 
 
-def step(world: World, content: Content, seed: int, day: int) -> World:
+def step(world: World, content: Content, seed: int, day: int, absent: frozenset[str] = frozenset()) -> World:
     """The world after the week that ends on this day of a game."""
     season, year_days = season_of(content, day)
-    return week(world, day, season, year_days, random.Random(f"valar:{seed}:drift:{day}"))
+    return week(world, day, season, year_days, random.Random(f"valar:{seed}:drift:{day}"), absent)

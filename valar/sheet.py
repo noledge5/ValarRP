@@ -4,7 +4,7 @@ the panel beside the story. Built by the server like every part of the page."""
 import html
 from collections.abc import Iterable
 
-from valar import cli, queries, rules
+from valar import cli, drift, queries, rules
 from valar.resolve import campaign_wiki
 from valar.setting import said_bare
 from valar.ui import u
@@ -18,6 +18,10 @@ MOST_DRAWN = 24  # crystals side by side; a larger store is told in numbers
 def _key(key: str) -> str:
     """A key by which the script sees what a turn has changed; not the side panel's own."""
     return f' data-k="sheet-{e(key)}"'
+
+
+def _capital(text: str) -> str:
+    return text[:1].upper() + text[1:]
 
 
 def _signed(value: int) -> str:
@@ -64,6 +68,30 @@ def _condition(status: queries.StatusResult) -> str:
     if status.demerits:
         lines.append(("demerits", u("{count} demerits", count=status.demerits) if status.demerits > 1 else u("One demerit")))
     return _part("condition", u("Condition"), '<ul class="zeilen">' + "".join(f"<li{_key(k)}>{e(text)}</li>" for k, text in lines) + "</ul>")
+
+
+RULE = {"harvest": "Bread", "order": "Roads", "treasury": "Treasury", "hold": "Your hold"}
+NEAR = {"war": "At war with {realm}", "hostile": "On bad terms with {realm}", "pact": "Allied with {realm}"}
+
+
+def _rule(session: cli.Session, status: queries.StatusResult) -> str:
+    """The realms the character rules (decision 391): how they stand in words, and what is decreed. Ruling itself is said, not clicked."""
+    world = drift.load(session.conn, session.campaign_id)
+    parts = []
+    for realm in drift.ruled_by(world, status.name):
+        name = drift.called(realm)
+        rows = "".join(
+            f'<li{_key(f"rule-{realm}-{what}")}><span class="name">{u(RULE[what])}</span>{_line(drift.grade(world, realm, what) + 1, 5)}'
+            f"<small>{e(_capital(u(drift.GRADES[what][drift.grade(world, realm, what)])))}</small></li>" for what in drift.CONDITIONS)
+        around = "".join(f"<li>{e(u(NEAR[kind], realm=drift.called(other)))}</li>" for other, kind in drift.neighbours(world, realm))
+        standing = "".join(
+            f'<li><button type="button" class="nehmen" data-eingabe="{e(u("I take back my decree: {decree}", decree=decree.text))}">'
+            f'<span class="name">{e(decree.text)}</span><small>{u("Since day {day}. Tap to take it back.", day=decree.since)}</small></button></li>'
+            for decree in world.decrees if decree.realm == realm)
+        parts.append(f"<h4>{e(_capital(name))}</h4><ul class=\"koennen herrschaft\">{rows}</ul>"
+                     + (f'<ul class="zeilen">{around}</ul>' if around else "")
+                     + (f'<h4>{u("What you have decreed")}</h4><ul class="habe">{standing}</ul>' if standing else ""))
+    return _part("rule", u("Your rule"), "".join(parts), u("Say in the story what you decide. Somebody always pays for it.")) if parts else ""
 
 
 def _skills(status: queries.StatusResult) -> str:
@@ -152,7 +180,7 @@ def panels(session: cli.Session, status: queries.StatusResult) -> dict[str, str]
         return f'<div class="figurblatt"{tint}><header><h2>{e(title)}</h2>{below}</header>{body}</div>'
 
     return {
-        "bogen": sheet(status.name, _attributes(status) + _condition(status) + _origin(session, status), f"<p>{e(who)}</p>{charge}"),
+        "bogen": sheet(status.name, _rule(session, status) + _attributes(status) + _condition(status) + _origin(session, status), f"<p>{e(who)}</p>{charge}"),
         "tasche": sheet(u("Bag"), _belongings(session, status)),
         "koennen": sheet(u("Skills"), _formulas(status) + _skills(status)),
     }

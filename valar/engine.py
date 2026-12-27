@@ -427,6 +427,9 @@ def _knobs() -> dict[str, Knob]:
              (("valar.drift", "DEED_SMALL"),), "int", 0, 20),
         Knob("rule.deed_topple", "A ruler falls at once to a roll won against", world, "The difficulty the roll must have had (hard 14, very"
              " hard 16, extreme 20); two less where there is unrest.", "388", (("valar.drift", "TOPPLE"),), "int", 8, 30),
+        Knob("rule.decree", "A decree of the character's goes this far", world, "Points for whom it helps and from who pays, where the character rules;"
+             " half by letter, half again where nobody obeys.", "391", (("valar.drift", "DECREE"),), "int", 1, 40),
+        Knob("rule.decrees", "So many decrees stand at a time", world, "In one realm the character rules.", "391", (("valar.drift", "DECREES"),), "int", 1, 20),
         Knob("rule.news_km", "News travels so many km a day", world, "", "374, 386", (("valar.drift", "NEWS_KM"),), "int", 1, 500),
         Knob("rule.news_days", "People speak of it for so many days", world, "", "374, 386", (("valar.drift", "NEWS_DAYS"),), "int", 0, 365),
         Knob("rule.news_shown", "News of the realms named in the state", world, "0: the storyteller hears of them only when they are asked"

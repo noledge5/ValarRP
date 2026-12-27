@@ -25,7 +25,8 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "gone": ("lose_npc",), "found": ("find_npc",), "duel": ("duel",), "place": ("note_place",), "lore": ("keep_lore",),
     "new_place": ("open_place",), "story": ("keep_story",),
     "borrow": ("borrow_money",), "buy": ("buy_item",), "sentence": ("sentence",), "condition": ("note_condition",),
-    "state": ("note_state",), "deed": ("note_deed",), "realm": ("move_realm",), "ruler": ("move_realm",), "roll": ("attempt", "contest", "plead", "duel"),
+    "state": ("note_state",), "deed": ("note_deed",), "realm": ("move_realm",), "ruler": ("move_realm",),
+    "decree": ("decree",), "repeal": ("repeal_decree",), "abdicate": ("abdicate",), "roll": ("attempt", "contest", "plead", "duel"),
 }
 
 

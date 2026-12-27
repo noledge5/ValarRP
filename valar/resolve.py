@@ -53,6 +53,9 @@ from valar.models import (
     ChangeThread,
     LoseNpc,
     MoveRealm,
+    Decree,
+    RepealDecree,
+    Abdicate,
     SetNpcGone,
     SetRealms,
     FindNpc,
@@ -406,6 +409,42 @@ def _resolve_move_realm(conn: sqlite3.Connection, campaign_id: str, player_id: s
     return Accepted(effects)
 
 
+def _resolve_rule(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Decree | RepealDecree | Abdicate,
+                  content: Content) -> Resolution:
+    """What a character who rules a realm decides for it (decision 391). Only who rules there may; what it does is reckoned."""
+    here = conn.execute("SELECT name, location_id FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()
+    if here is None:
+        return Rejected("unknown_player", "There is no such character.")
+    world = drift.load(conn, campaign_id)
+    if action.realm not in drift.ruled_by(world, here["name"]):
+        return Rejected("not_the_ruler", "The character does not rule there.")
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    then = {"day": day, "year_days": drift.season_of(content, day)[1],
+            "dice": _realm_dice(conn, campaign_id, day, f"{action.realm}:{action.type}:{len(world.deeds)}")}
+    if isinstance(action, RepealDecree):
+        after = drift.takes_back(world, action.realm, action.number)
+    elif isinstance(action, Abdicate):
+        after = drift.gives_up(world, action.realm, action.to, **then)
+    else:
+        if action.other and action.other not in world.rulers:
+            return Rejected("unknown_realm", "There is no such realm.")
+        near = drift.home(drift.realm_at(content, here["location_id"])) == action.realm
+        after = drift.decree(world, action, near=near, **then)
+    if isinstance(after, str):
+        return Rejected("no_such_decree", after)
+    effects: list[Effect] = [SetRealms(world=drift.effect(world, after), said=tuple(drift.came_of(world, after)), decreed=True)]
+    if isinstance(action, Decree) and action.helps == "purse":
+        effects.append(AddMoney(pennies=action.pennies))
+    return Accepted(effects)
+
+
+def _absent(conn: sqlite3.Connection, campaign_id: str, content: Content, world: drift.World) -> frozenset[str]:
+    """The realms whose ruler, a character, lives elsewhere (decision 391)."""
+    rows = conn.execute("SELECT name, location_id FROM player WHERE campaign_id = ?", (campaign_id,))
+    return frozenset(realm for name, where in rows for realm in drift.ruled_by(world, name)
+                     if drift.home(drift.realm_at(content, where)) != realm)
+
+
 def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
           effects: list[Effect]) -> list[Effect]:
     """The character's deeds others see become talk of the castle (decision 267)."""
@@ -668,6 +707,8 @@ def _resolve(
             return _resolve_lose_npc(conn, campaign_id, player_id, action, content)
         case MoveRealm():  # decision 388
             return _resolve_move_realm(conn, campaign_id, player_id, action, content)
+        case Decree() | RepealDecree() | Abdicate():  # decision 391
+            return _resolve_rule(conn, campaign_id, player_id, action, content)
         case FindNpc():  # decision 284
             return _resolve_find_npc(conn, campaign_id, player_id, action, content)
         case PassTime():
@@ -1592,7 +1633,7 @@ def _day_changes(
                 if standings and standings[0][1] > 0 else None
         moved = None
         if world is not None and world.values and drift.moves(day):  # decision 386
-            after = drift.step(world, content, campaign["seed"], day)
+            after = drift.step(world, content, campaign["seed"], day, _absent(conn, campaign_id, content, world))
             moved, world = drift.effect(world, after), after
             world.stored = True
         days.append(DayChange(day=day, weather_roll=roll, weather=weather.name, players=tuple(players), purses=purses,

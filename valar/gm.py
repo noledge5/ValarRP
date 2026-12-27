@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, approach, context, days, night, places, queries, recall, rules, schedule, speech, vectors
+from valar import apply, approach, context, days, drift, night, places, queries, recall, rules, schedule, speech, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -30,6 +30,9 @@ from valar.models import (
     ChangeThread,
     LoseNpc,
     MoveRealm,
+    Decree,
+    RepealDecree,
+    Abdicate,
     FindNpc,
     Duel,
     GivePoints,
@@ -1126,6 +1129,7 @@ class GameMaster:
                         " Ate a ration." if mine.ate else f" No ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
                     lines.append(f"Midnight: Day {effect.day}, weather: {effect.weather}.{food}")
+                    lines += drift.word_to_the_ruler(self.conn, self.campaign_id, self._status().name, effect.world)
                 case "wear":  # decision 389
                     lines.append("Giving everything has worn the character out.")
                 case "rest":
@@ -1216,6 +1220,12 @@ class GameMaster:
                 return f"find {npcs.get(action.npc_id, action.npc_id)} again: {action.why}"
             case MoveRealm():  # decision 388
                 return action.why.rstrip(".")
+            case Decree():  # decision 391
+                return f"decree in {drift.called(action.realm)}: {action.text.rstrip('.')}"
+            case RepealDecree():
+                return f"take back decree {action.number} in {drift.called(action.realm)}"
+            case Abdicate():
+                return f"give up the rule over {drift.called(action.realm)}"
             case LoseNpc():  # decision 282
                 return f"{npcs.get(action.npc_id, action.npc_id)} {'dies' if action.how == 'dead' else 'vanishes'}: {action.why}"
             case Appoint():  # decision 265

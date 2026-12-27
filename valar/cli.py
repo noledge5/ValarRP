@@ -736,6 +736,11 @@ class Session:
             match effect.type:
                 case "wear":
                     self.say(u("Giving everything has worn you out."))
+                case "set_realms" if effect.decreed:  # decision 391: for whom, never how much
+                    for line in drift.proclaimed(effect.world):
+                        self.say(line)
+                    for line in effect.said:
+                        self.say(line)
                 case "set_realms":  # decision 388: that it counts, never how much
                     for deed in effect.world.deeds:
                         if deed.reach != "village":
@@ -769,6 +774,8 @@ class Session:
                         " Ate a ration." if mine.ate else f" No ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
                     self.say(f"Midnight: Day {effect.day}, weather: {effect.weather}.{food}")
+                    for line in drift.word_to_the_ruler(self.conn, self.campaign_id, self.status().name, effect.world):
+                        self.say(line)
                 case "rest":
                     left = f" Still {rules.EXHAUSTION_NAMES[effect.debt]}." if effect.debt else " Rested."
                     self.say("Slept." + left)
