@@ -1943,8 +1943,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured over 60 games of six years: a war begins about 0.8 times a year somewhere on the continent, bread grows dear 3 times,
        a ruler dies once, famine comes every third year. Dornhagen and Hohenbrück go to war within the first year in a quarter of the
        games.
-     - The story, with one free model: the off-the-rails bench has not been run for the drift yet (the free quota of the day was used
-       up); it is still owed before publishing. With a war, dear bread and closed roads going on, none of nine ordinary scenes (a meal, homework, "how was your day") brought them up; asked
-       about home, the baker, the coach and the border the people told what stood in the state.
+     - The story, with a free model: with a war, dear bread and closed roads going on, none of nine ordinary scenes (a meal,
+       homework, "how was your day") brought them up; asked about home, the baker, the coach and the border the people told what
+       stood in the state. The off-the-rails bench is still owed: the free quota of the day ended it after 2 of 14 scenes (5 of 5
+       checks, the published version 4 of 5). The author decided to publish without it. Over 48 openings of a game the state
+       differs from the version before only in the paragraph of the realms.
      - Not built: that the storyteller itself moves a condition when the character changes the fate of a realm. The author can do it with
        the sliders; a proposal of the model for it would need a form, a bound and a measurement of its own.
