@@ -8,11 +8,11 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 41
+SCHEMA_VERSION = 42
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
-# The app sets saves from before this version aside and starts afresh, though they could be migrated (decision 365).
-FRESH_START = 40
+# The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
+FRESH_START = 42
 # MIGRATIONS[n] brings a save from version n to n + 1, as SQL in one transaction (decision 250).
 MIGRATIONS: dict[int, str] = {
     # decision 252: companions and corrections
@@ -742,6 +742,7 @@ SCHEMA += OPEN_WORLD
 MIGRATIONS[38] = OPEN_WORLD
 MIGRATIONS[39] = "SELECT 1"  # decision 365: only marks the fresh start
 MIGRATIONS[40] = "ALTER TABLE npc ADD COLUMN origin TEXT NOT NULL DEFAULT '' CHECK (length(origin) <= 80)"  # decision 371
+MIGRATIONS[41] = "SELECT 1"  # decision 383: only marks the fresh start with the continent
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

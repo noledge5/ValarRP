@@ -203,6 +203,15 @@ class OpenPlace(BaseModel):
     direction: str | None = Field(default=None, max_length=40)
 
 
+class WakePlaces(BaseModel):
+    """Towns of the continent that somebody named (decision 382): from now on the game knows them. No roll, no time."""
+
+    model_config = _STRICT
+
+    type: Literal["wake_places"] = "wake_places"
+    places: tuple[Annotated[str, Field(min_length=1, max_length=80)], ...] = Field(min_length=1, max_length=12)
+
+
 class KeepStory(BaseModel):
     """A storyline the game master began or moved on (decision 361), by its title."""
 
@@ -654,6 +663,7 @@ Action = Annotated[
     | SneakMove
     | PassTime
     | OpenPlace
+    | WakePlaces
     | KeepLore
     | KeepStory
     | NoteCondition

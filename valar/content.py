@@ -154,6 +154,9 @@ class LocationDef(BaseModel):
     founded: bool = False
     like: str | None = None
     land: tuple[str, ...] = ()
+    region: str | None = None  # decision 382: pages of the wiki, by its point on the continent
+    realm: str | None = None
+    kind: str | None = None  # what a town of the continent is (continent.py)
     law: LawDef | None = None  # decision 298: a town whose watch keeps the law
     secret: bool = False  # decision 345: on the map only after the character saw the way there
 
@@ -195,6 +198,10 @@ class Route(BaseModel):
     # decision 298: what crossing costs (the ferry) and what may happen on the way (told to the storyteller)
     fare_pennies: int = Field(default=0, ge=0)
     danger: str | None = Field(default=None, max_length=120)
+    # decision 382: a way over the continent's roads, worked out by continent.py: its parts (kind of way, metres), and the
+    # places it leads through with their distance from `a`
+    legs: tuple[tuple[RouteKind, int], ...] = ()
+    through: tuple[tuple[str, int], ...] = ()
 
 
 class PlayerTemplate(BaseModel):
@@ -519,18 +526,22 @@ class Content(BaseModel):
 
     def route_length(self, route: Route) -> int:
         """Length of the way in metres."""
+        if route.legs:
+            return sum(metres for _, metres in route.legs)
         return rules.path_length(self.route_points(route))
 
     def route_time(self, route: Route) -> int:
         """Travel time in game minutes: set, or worked out from length and kind of way."""
         if route.minutes is not None:
             return route.minutes
+        if route.legs:
+            return sum(rules.travel_minutes(metres, kind) for kind, metres in route.legs)
         return rules.travel_minutes(self.route_length(route), route.kind)
 
     def route_between(self, origin: str, destination: str) -> Route | None:
-        """The direct connection of two places, or None."""
+        """The direct connection of two places, the quickest one if there are several (road and path, 382), or None."""
         pair = frozenset((origin, destination))
-        return next((r for r in self.routes if frozenset((r.a, r.b)) == pair), None)
+        return min((r for r in self.routes if frozenset((r.a, r.b)) == pair), key=self.route_time, default=None)
 
     def route_minutes(self, origin: str, destination: str) -> int | None:
         """Travel time between two places, or None if they are not connected."""
@@ -647,8 +658,11 @@ class Content(BaseModel):
         return location_id
 
     def exits(self, origin: str) -> list[tuple[str, int]]:
-        """All places that can be reached from `origin`, with travel time, in the order of the content."""
-        return [(neighbour, minutes) for neighbour, _, minutes in self._neighbours().get(origin, ())]
+        """All places that can be reached from `origin`, each once, with travel time, in the order of the content."""
+        quickest: dict[str, int] = {}
+        for neighbour, _, minutes in self._neighbours().get(origin, ()):
+            quickest[neighbour] = min(minutes, quickest.get(neighbour, minutes))
+        return list(quickest.items())
 
 
 def _content() -> Content:

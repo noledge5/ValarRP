@@ -273,7 +273,8 @@ p>.etikett{margin:0}
 .karte .weg{fill:none;stroke:var(--leise);stroke-linecap:round;stroke-linejoin:round}
 .karte .weg-path{stroke-dasharray:4 3;vector-effect:non-scaling-stroke;stroke-width:2px}
 .karte .weg-road{vector-effect:non-scaling-stroke;stroke-width:3px}
-.karte .weg-terrain{stroke-dasharray:1 4;vector-effect:non-scaling-stroke;stroke-width:2px}
+.karte .weg-terrain,.karte .weg-rough{stroke-dasharray:1 4;vector-effect:non-scaling-stroke;stroke-width:2px}
+.karte .weg-water{stroke:var(--s-ladung);stroke-dasharray:8 6;vector-effect:non-scaling-stroke;stroke-width:2px}
 .karte circle{fill:var(--tafel);stroke:var(--schrift);stroke-width:2px;vector-effect:non-scaling-stroke}
 .karte text{font-family:var(--text);font-weight:600;text-anchor:middle;fill:var(--schrift);paint-order:stroke;stroke:var(--tafel);
   stroke-width:3px;stroke-linejoin:round;vector-effect:non-scaling-stroke}

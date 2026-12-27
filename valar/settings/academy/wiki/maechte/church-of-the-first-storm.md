@@ -4,6 +4,14 @@ title: Church of the First Storm
 description: The realm's church, which calls those who draw storm energy "the Marked".
 status: draft
 valar:
+  region: thunder-mountains
+  realm:
+    seat: erststein
+    ruler: the Arch-Warden in Erststein
+    age: 70
+    lives_on: [pilgrims, tithes, ore]
+    people: hill
+    reach: 0.9
   aliases: [the church, the Marked]
 ---
 The church teaches that the storms are the voice of the First Storm. It once forced the Marked into its service; the

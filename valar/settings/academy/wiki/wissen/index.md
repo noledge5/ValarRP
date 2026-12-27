@@ -2,12 +2,14 @@
 
 ## Wissen
 
+* [Drawing in other lands](magic-elsewhere.md) - How people beyond the old realm deal with storm energy.
 * [Emberhold](emberhold.md) - The Circle of Ember, proud and ambitious, head Magistra Funck.
 * [Farsight](farsight.md) - The Circle of Sensing, watchful and secretive, head Magister Weil.
 * [Formulas](formulas.md) - The learned shapes that turn storm charge into one of the five effects.
 * [Ironwind](ironwind.md) - The Circle of Force, bold and loud, head Magister Kaltenbach.
 * [Storm beasts](storm-beasts.md) - Animals that have taken up too much storm charge.
 * [Storm-burn](storm-burn.md) - What happens to a drawer who holds more storm energy than the body can bear.
+* [The continent of Valar](the-continent.md) - What Valar is as a whole, from the ice to the wet forest.
 * [The Five Circles](the-five-circles.md) - The five houses of Sturmfels, one for each effect of storm magic.
 * [The Old Wing](the-old-wing.md) - The sealed wing of Sturmfels, bricked up forty years ago and strictly forbidden.
 * [The realm](the-realm.md) - Who holds what in Valar, and who needs whom.

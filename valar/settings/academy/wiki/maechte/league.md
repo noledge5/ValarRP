@@ -4,6 +4,14 @@ title: The League
 description: The League of Salt and Crystal Carriers, a union of merchant cities.
 status: draft
 valar:
+  region: salt-coast
+  realm:
+    seat: meerwacht
+    ruler: the council of the great houses
+    age: 60
+    lives_on: [sea trade, salt, loans]
+    people: hill
+    reach: 0.8
   aliases: [the League, merchant League]
 ---
 Rich, proud, and always buying. The League places Emberhold graduates in its great houses and lends money to families

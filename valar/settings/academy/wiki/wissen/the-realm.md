@@ -15,4 +15,6 @@ and soldiers and no money. The [League](/maechte/league.md) has money and ships 
 Law is the prince's on his land, the League's in its ports, the church's in matters of faith and over the gifted who belong to
 no college, the guild's over crystals. Where two claim a case, the stronger is right.
 
-What lies over the western sea and south of the [Ash Heath](/regionen/ash-heath.md) is known from travellers' tales only.
+The empty chair is the hill lands' quarrel. Behind the [Eastwall](/regionen/eastwall.md) and beyond the
+[Ash Heath](/regionen/ash-heath.md) other thrones rule, and few there could name a prince of the
+[Diet](/maechte/the-diet.md). What lies over the western sea is known from travellers' tales only.

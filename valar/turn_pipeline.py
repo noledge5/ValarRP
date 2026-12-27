@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, dice, hearing, queries, resolve, rules, schedule, speech, travel
+from valar import apply, continent, dice, hearing, queries, resolve, rules, schedule, speech, travel
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -99,6 +99,7 @@ from valar.models import (
     NoteDeed,
     NoteState,
     OpenPlace,
+    WakePlaces,
     SneakMove,
     Appoint,
     ChangeThread,
@@ -135,7 +136,7 @@ from valar.setting import LANGUAGE, SETTING, current_names, words
 from valar.texts import t
 from valar.turns import RequestIdConflict, stored_action
 from valar.ui import u
-from valar.wiki import Wiki, default_wiki, slug
+from valar.wiki import Wiki, default_wiki, proper_names, slug
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "storyteller.md"
 MAX_HARD = 4  # hard changes per call; more is a correction
@@ -325,6 +326,7 @@ CHANGE_FORMS = (
 )
 MAX_LORE = 2  # lines of lore per call (decision 289)
 MAX_NEW_PLACES, MAX_STORIES = 2, 2  # places out in the world and storylines per call (decision 361)
+MAX_WOKEN = 6  # towns of the continent that one turn's words wake (382)
 MAX_PLACES_LISTED = 40  # founded places in the list of places, the nearest first (361)
 MAX_CONDITIONS, MAX_STATES, MAX_DEEDS = 3, 3, 2  # decision 294
 
@@ -377,13 +379,17 @@ FLIES = re.compile(r"\b(?:fly|flies|mount|get\s+on|take\s+off|by|on)\b", re.IGNO
 FLOWN = ('They are on the broom and have not landed anywhere yet. Where they come down in your text, there goes a move with "by":'
          ' "broom"; if the flight fails, that may be on the way, or back where they started without a move.')
 TRAVELS = re.compile(r"\b(?:travel|journey|set\s+out|set\s+off|make\s+my\s+way|leave)\b", re.IGNORECASE)
-JOURNEY = ("The way to {place}, from the map: {told}. The journey is yours to tell, in as many turns as it deserves: weather,"
+JOURNEY = ("The way to {place}, from the map: {told}. When their words set out, they go in this turn: no scene before the start and"
+           " no obstacle made up at the door. The journey is yours to tell, in as many turns as it deserves: weather,"
            " inns, people, tiredness, what lies along the way. Hold to these distances. What they ride, drive or fly on they"
            " have, hire or borrow. Your text and the move end at the same spot, so decide how far they get. The whole way: one or"
            " two sentences to the days on the road, then the arrival, so that your last sentences play in {place}; with it the move"
            " to {place} with \"by\" and \"takes\". Never that move with a text that only sets out. Or a part of the way, where something happens that the player should"
            " answer: no move to {place}, but one to where they are now, as a new_place with \"away\" and \"direction\". If they only"
            " ask or plan, answer that.")
+ARRIVED = re.compile(r"\b(?:reach|arriv|enter|(?:ride|walk|roll|pull|come|sail|limp|stumble|stand|step)s?\s+(?:in|into|at|before|to|down|off|ashore|through)\b|at\s+last\b|finally\b|later\b"
+                     r"|gates?\s+of\b|into\s+(?:view|sight)\b|(?:rises?|lies)\s+(?:before|ahead|below)\b)", re.IGNORECASE)
+DAYS_TOLD = re.compile(r"\b(?:days|weeks?|nights?|month)\b", re.IGNORECASE)
 # measured: she had slapped him and run off, and a turn later stood beside him at the lake, where the game had her not (354)
 WALKS_WITH = (" {who} is asked along and thinks of the character: {attitude}. {who} decides as they are: whoever comes gets a joins"
               " change; whoever does not stays behind and is not at {place}.")
@@ -517,6 +523,7 @@ OWED_WORDS = re.compile(r"\b(?:debts?|money|owe|loan)\b", re.IGNORECASE)
 HEADS_PAST = ("It is after curfew: whether the character reaches {place} unseen is the die's, and the code rolls it. Tell only"
               " how they set out, nothing of the way or the arrival, and propose no roll.")
 OWN_ROOM = r"(?:common room|dormitory|dorm|room)"
+PASSES_KM = 40  # a way so long is told with what lies along it (decision 382)
 WORD_REACH = 120  # minutes on the way: so far a common word for a place ("the inn") means the written place (decision 316)
 PLACE_LEAD = re.compile(r"^(?:(?:in|into|at|on|to|towards?|by|near|outside|inside)\s+)?(?:(?:the|a|an|my|our)\s+)?")
 
@@ -600,6 +607,7 @@ class Storyteller(GameMaster):
         if self._status().open_roll is not None and self.content.timetable:
             raise RollFirst(t("roll_first"))  # the school's web page shows the die; text would only be refused (254)
         self._sought = self._at_hand = self._absent = self._door = self._unpaid = self._waits_at = self._past = self._sits_through = self._fetch = None  # what the words of this turn mean (_heads_for)
+        self._wake(request_id, "p", text)
         nights = self._night_first(request_id, text)
         waited = self._wait_until(request_id, text)
         session = self._session(request_id, text)  # a hearing, or the wish for one (343)
@@ -740,6 +748,7 @@ class Storyteller(GameMaster):
                                "rolled": reply.value.roll is not None}
             self.die_note = manifest["die"]
         changes = reply.value.changes
+        self._wake(request_id, "s", "\n".join([story, *_places_told(changes)]), told=True)
         changes = self._where_meant(tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in changes), text, story)
         changes = _things_meant(changes, "\n".join([*memory.history, text, story]))
         rolls = can_roll and reply.value.roll is not None
@@ -784,6 +793,7 @@ class Storyteller(GameMaster):
         if session is not None and session[0] == "refused":  # the player reads it, whatever the story made of it (343)
             applied.corrections.insert(0, t("not_happened", what=session[2]))
         ideas = _suggestions(reply.value.ideas)
+        story = self._with_arrival(story, applied.steps)
 
         turn = None
         if pleads:
@@ -942,6 +952,7 @@ class Storyteller(GameMaster):
         story = _unrepeated(_story(reply.value.text), told)
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
+        self._wake(request_id, "o", "\n".join([story, *_places_told(reply.value.changes)]), told=True)
         changes = self._where_meant(tuple(_as_said(change, "", reply.value.text) for change in reply.value.changes), "", story)
         changes = _things_meant(changes, "\n".join([*memory.history, prefix, story]))
         if any(effect.type == "enter_location" for effect in turn.effects):
@@ -1641,8 +1652,9 @@ class Storyteller(GameMaster):
         """The player's words set out for a place too far for one turn's walk: distance, times and dangers for the
         storyteller, who never works them out (decision 376)."""
         plain, here = SPEECH.sub(" ", text), self._status().location_id
-        for key, place in self.content.locations.items():
-            if key == here or place.parent_id or place.grown or not (
+        aims = self._aims(text)
+        for key, place in sorted(self.content.locations.items(), key=lambda pair: pair[0] in aims):  # a town before the land it lies in
+            if key == here or place.parent_id or place.grown or not (key in aims or
                     said_in.heads_for((place.name,), plain) or said_in.names_place((place.name,), plain) and (
                         travel.said(plain) != "foot" or TRAVELS.search(plain))):
                 continue
@@ -1650,8 +1662,73 @@ class Storyteller(GameMaster):
             if not told:
                 continue
             dangers = "; ".join(dict.fromkeys(r.danger for r in self.content.path(here, key) or () if r.danger))
-            return JOURNEY.replace("{place}", place.name).replace("{told}", told) + (f" On the way: {dangers}." if dangers else "")
+            told += (f". {place.name} is {aims[key]}" if key in aims else "") + self._passes(here, key, travel.said(plain)) + (
+                f". Dangers of the way: {dangers}" if dangers else "")
+            return JOURNEY.replace("{place}", place.name).replace("{told}", told)
         return ""
+
+    def _with_arrival(self, story: str, steps: list) -> str:
+        """Days on the road have passed and the character is elsewhere, but the story only set out: the player reads where
+        they are (measured with a small model: the text ended at the inn's bar, the character stood in Velm, 382)."""
+        plain = SPEECH.sub(" ", story)
+        for _, result in steps:
+            days = sum(effect.minutes for effect in result.effects if effect.type == "advance_time") / rules.MINUTES_PER_DAY
+            place = next((effect.location_id for effect in result.effects if effect.type == "enter_location"), None)
+            if result.status == "accepted" and place in self.content.locations and days > 0.9 and not _says(ARRIVED, plain):
+                name = self.content.locations[place].name
+                if _says(DAYS_TOLD, plain) and name in plain:
+                    return story
+                line = u("After {n} days you reach {place}.", n=round(days), place=name) if days > 1.5 else u("The next day you reach {place}.", place=name)
+                return f"{story[:NARRATION_CHARS - len(line) - 2]}\n\n{line}"
+        return story
+
+    def _wake(self, request_id: str, letter: str, text: str, told: bool = False) -> None:
+        """Towns of the continent that the player or the story names are known to the game from now on (decision 382)."""
+        earth, known = continent.of(self._content), self.content.locations
+        here = known.get(self._status().location_id)
+        if earth is None or here is None:
+            return
+        keys = [*earth.named(text, exact=told, near=here.point), *(() if told else self._aims(text))]
+        fresh = earth.asleep(keys, self.content)[:MAX_WOKEN]
+        if fresh:
+            self._soft(f"{request_id}/{letter}m", WakePlaces(places=tuple(fresh)))
+
+    def _aims(self, text: str) -> dict[str, str]:
+        """The player sets out for a land or a realm ("I travel to the Southlands"): the place that means, and what it is
+        there (decision 382)."""
+        earth, plain = continent.of(self._content), SPEECH.sub(" ", text)
+        far = _says(TRAVELS, plain) or travel.said(plain) != "foot"
+        if earth is None or not far and not _says(said_in.SETS_OUT, plain):
+            return {}
+        here, found = self.content.top(self._status().location_id), {}
+        for page in (self.wiki or default_wiki()).pages.values():
+            realm = page.game.realm
+            if page.type != "Region" and realm is None or page.page_id == self.content.locations[here].region:
+                continue
+            if not said_in.names_place(proper_names(page), plain):
+                continue
+            if realm is not None and realm.seat in self.content.locations and not far:
+                continue  # "I go to the League": its office in town, not its city five days away
+            title = re.sub(r"^The ", "the ", page.title)
+            if realm is not None:
+                key, what = realm.seat if realm.seat in self.content.locations else earth.seat(page.page_id), f"the seat of {title}"
+            else:
+                key, what = earth.first_town(self.content, here, page.page_id), f"the first town in {title} on this way"
+            if key is not None and key != here:
+                found[key] = what
+        return found
+
+    def _passes(self, here: str, goal: str, way: str) -> str:
+        """What lies along the way, for the storyteller (decision 382): towns with their distance, and the lands."""
+        earth = continent.of(self._content)
+        found = travel.road(self.content, here, goal, way) or travel.road(self.content, here, goal)
+        if earth is None or found is None or sum(self.content.route_length(route) for route in found[1]) < PASSES_KM * 1000:
+            return ""
+        names, regions = earth.along(self.content, here, found[1])
+        pages = (self.wiki or default_wiki()).pages
+        lands = [re.sub(r"^The ", "the ", pages[key].title) for key in regions if key in pages]
+        return ((". Along it, with the distance from here: " + ", ".join(f"{name} {travel.far(far)}" for name, far in names) if names else "")
+                + (". It leads through " + ", ".join(lands[1:]) if len(lands) > 1 else ""))
 
     def _place_said(self, said: str) -> str | None:
         """The one known place the player's words name to go to, now or later: the lake in "ob sie mit zum See geht"."""
@@ -2875,6 +2952,11 @@ def _to_morning(said: str) -> bool:
 
 def _names(name: str, text: str) -> bool:
     return re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE) is not None
+
+
+def _places_told(changes: tuple) -> list[str]:
+    """The places a reply's changes name, as they are written there."""
+    return [str(value) for change in changes for value in (getattr(change, field, None) for field in ("to", "near", "place", "name")) if value]
 
 
 def _things_meant(changes: tuple, told: str) -> tuple:

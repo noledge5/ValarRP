@@ -1826,3 +1826,32 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        story, not above the input, so the input stays one line on a phone (300 had removed buttons for want of room).
      - While one writes on a phone, tabs and icons make room for the story.
      - ComfyUI also paints the character's own face, once, where it is set up.
+
+382. **The continent, asleep and awake** (369 built; the author: one invented continent that lies quiet in the data until somebody
+     names it):
+     - `tools/make_continent.py` worked it out once from a fixed seed: 1,300 by 1,860 km in fields of 5 km, with coast, height,
+       rivers, seven new landscapes, 17 regions, 27 realms and powers, and 935 towns, harbours, inns, castles, mines and ruins, joined by
+       roads, paths and sea lanes. The result is a data file, the same in every game; it is not made anew.
+     - The wiki tells what lands, realms, beasts, plants and goods are like, about a hundred new pages tied to each other. The
+       data say where things lie. Every region has weather of its own for each season.
+     - A town sleeps until the player or the story names it. Then it is a place of the game like any other, with its point, its
+       roads, its ruler, its watch and its weather, and it is stored. An inn with a common sign is the one nearby. Where the
+       story founds a place with the name of a town, it is that town; nothing is founded in the sea.
+     - "I set out for the Southlands" or "I ride to King Ottokar" leads to the first town of that land on the way, or to the seat
+       of that realm. A land only spoken of is told of, and nothing wakes.
+     - For a journey the storyteller gets distance, direction, days on foot, on horseback, by coach and by ship, the towns along
+       the way and the lands it crosses. Ships sail day and night where there is water. The mountains of the east are crossed by
+       four passes only.
+     - Away from the college it also hears what lies round about within 60 km and how names sound there, so that a woman in Velm
+       is not called Rieke. Places more than ten days off, and the timetable of the college more than a day's walk off, are left out.
+     - If the character has travelled for days and the story only set out, the code adds one line: after how many days they are where.
+     - Measured on two free small models, six scenes each: before, "Velm" was unknown or a hamlet behind the wood, and a ship to the
+       Southlands landed at Sturmhagen; now 18 days to Velm, 16 to a harbour in the Southlands, with the right rulers and
+       names. At the college the storyteller reads word for word what it read before.
+     - Far from the college the map page draws the towns within 90 km and the roads between them, a tap fills the field; the
+       bell and the buttons no longer call to supper there.
+     - Open: the map of 375 to scale, with coast, heights and rivers from these data; five of the new landscapes have no picture yet.
+
+383. **A fresh start with the continent** (the author: "alles live, kill die Spielstände, ich will einen Neustart"). As 365: the app
+     sets every save from before schema 42 aside at its start (`spiel-v41-….db` stays in the data folder) and begins empty.
+     Nothing in the tables changes. Saved sheets, keys, settings, the engine room, the vault and painted pictures stay.

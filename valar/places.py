@@ -13,6 +13,9 @@ college, and from then on counts like a written one: small places grow off it, a
 
 The content of a game is the written content plus the places grown in it; `grown` builds it and keeps the last one per
 game until a place is added.
+
+Decision 382: the towns of the continent (continent.py) are kept in the same tables once they wake. Their point, land and
+roads come from the continent; a place founded in play lies on it too and takes its region and realm from there.
 """
 
 import math
@@ -20,6 +23,7 @@ import re
 import sqlite3
 import unicodedata
 
+from valar import continent
 from valar.content import MAP_LIMIT, Content, LocationDef, Route
 from valar.rules import TRAVEL_METERS_PER_HOUR
 from valar.setting import current_names
@@ -61,15 +65,25 @@ def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Conte
         return kept[2]
     locations = dict(content.locations)
     routes = list(content.routes)
+    earth = continent.of(content)
     for row in conn.execute("SELECT p.location_id, p.parent_id, p.name, p.description, s.x, s.y FROM grown_place p"
                             " LEFT JOIN grown_spot s USING (campaign_id, location_id) WHERE p.campaign_id = ? ORDER BY p.rowid", (campaign_id,)):
+        if earth is not None and row[0] in earth.sites:  # decision 382; the author's words for it win
+            locations[row[0]] = earth.place(row[0]).model_copy(update={"name": row[2], "description": row[3]})
+            continue
         parent = locations.get(row[1])
         if parent is None or row[0] in locations:  # the setting lost the place it hung off: it rests
             continue
         if row[4] is not None:  # decision 361
+            ground = earth.at(row[4], row[5]) if earth is not None else None
             locations[row[0]] = LocationDef(location_id=row[0], name=row[2], description=row[3], x=row[4], y=row[5],
                                             founded=True, like=parent.like if parent.founded else parent.location_id,
-                                            land=land_of(f"{row[2]} {row[3]}"))
+                                            land=land_of(f"{row[2]} {row[3]}", ground.land if ground else ""),
+                                            region=ground.region or None if ground else None, realm=ground.realm or None if ground else None)
+            if row[0].startswith(continent.PREFIX):  # a town the continent has lost since: it stays, by the nearest known place
+                near = min((key for key, place in content.locations.items() if place.parent_id is None),
+                           key=lambda key: math.dist(content.locations[key].point, (row[4], row[5])))
+                routes.append(Route(a=near, b=row[0], kind="path"))
             continue
         locations[row[0]] = LocationDef(location_id=row[0], name=row[2], description=row[3], x=parent.x, y=parent.y,
                                         parent_id=parent.location_id, indoors=parent.indoors, grown=True)
@@ -77,6 +91,10 @@ def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Conte
     for a, b, minutes in conn.execute("SELECT a, b, minutes FROM grown_way WHERE campaign_id = ? ORDER BY rowid", (campaign_id,)):
         if a in locations and b in locations:
             routes.append(Route(a=a, b=b, kind="path", minutes=minutes))
+    if earth is not None and any(key in earth.sites for key in locations):
+        more, roads = earth.woken(content.model_copy(update={"locations": locations}))
+        locations |= more
+        routes += roads
     built = content.model_copy(update={"locations": locations, "routes": tuple(routes)})
     if kept is not None:
         _bases.pop(id(kept[2]), None)
@@ -99,9 +117,10 @@ LAND_WORDS = {
 }
 
 
-def land_of(text: str) -> tuple[str, ...]:
+def land_of(text: str, beneath: str = "") -> tuple[str, ...]:
+    """The landscapes a description speaks of; where it names none, the land that lies there (`beneath`)."""
     found = tuple(land for land, words in LAND_WORDS.items() if re.search(rf"\b(?:{words})\b", text, re.IGNORECASE))
-    return found if set(found) - {"settlement"} else ("farmland", *found)
+    return found if set(found) - {"settlement"} else (beneath or "farmland", *found)
 
 
 def trailhead(content: Content, location_id: str) -> str:
@@ -131,8 +150,11 @@ def spot(content: Content, start: str, minutes: int, direction: str | None) -> t
     said = re.sub(r"[^a-z]", "", (direction or "").casefold())
     named = next((way for name, way in sorted(COMPASS.items(), key=lambda pair: -len(pair[0])) if name in said), None)
     if named is not None:
-        return point(named)
-    return max((point(way) for way in COMPASS.values()), key=lambda p: min(math.dist(p, other) for other in taken))
+        found = point(named)
+    else:
+        found = max((point(way) for way in COMPASS.values()), key=lambda p: min(math.dist(p, other) for other in taken))
+    earth = continent.of(content)
+    return found if earth is None else earth.ashore(at.point, found)  # decision 382: nothing is founded in the sea
 
 
 def least_minutes(content: Content, a: str, b: str) -> int:

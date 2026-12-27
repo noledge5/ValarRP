@@ -55,7 +55,7 @@ TYPES: dict[str, frozenset[str]] = {
     "Ereignis": frozenset({"occurs"}),
     "Brauch": frozenset({"occurs"}),
     "Person": frozenset(),
-    "Macht": frozenset(),
+    "Macht": frozenset({"region", "realm"}),
     "Wissen": frozenset(),
 }
 PLACE_TYPES = ("Region", "Landschaft", "Ort")
@@ -141,6 +141,21 @@ class SeasonDef(BaseModel):
         return self
 
 
+class RealmDef(BaseModel):
+    """A power with land of its own (decision 369): where it is ruled from, by whom, and what it lives on. The borders are
+    drawn from it once (tools/make_continent.py)."""
+
+    model_config = _STRICT
+
+    seat: str = Field(min_length=1, max_length=60)  # a page of type Ort, or the name of a town on the map
+    at: tuple[int, int] | None = None  # the seat in km east and north of the ferry landing, where it has no page
+    ruler: str = Field(min_length=1, max_length=80)
+    age: int = Field(ge=18, le=110)
+    lives_on: tuple[Annotated[str, Field(min_length=2, max_length=40)], ...] = ()
+    people: Annotated[str, Field(pattern=r"^[a-z]+$")]  # how names sound there (continent.json, peoples)
+    reach: float = Field(gt=0, le=3)  # how far its word carries, against the others
+
+
 class GameFields(BaseModel):
     """The block `valar` of a page: everything the code relies on."""
 
@@ -155,6 +170,7 @@ class GameFields(BaseModel):
     seasons: tuple[Season, ...] = ()  # a plant or an animal found only then; empty: all year (362)
     climate: dict[Season, SeasonDef] = {}  # of a region (362)
     item: ItemDef | None = None
+    realm: RealmDef | None = None  # of a power (369)
     knowledge: tuple[KnowledgeStage, ...] = ()
     template: NpcTemplate | None = None
     # Other names under which the page turns up in text (decision 137), e.g. “Guldenbretter”.
@@ -244,6 +260,10 @@ class Wiki:
         page = None
         founded = content.locations[content.top(location_id)]
         if founded.founded:  # it has no page of its own, but it lies in a region (decision 361)
+            if founded.region in self.pages:  # decision 382: by its point on the continent
+                regions = tuple(self.region_chain(founded.region))
+                land = tuple(self.pages[page_id] for page_id in founded.land if page_id in self.pages)
+                return Surroundings(None, regions, land, self._occurring(None, land, regions))
             if founded.like not in content.locations:
                 return Surroundings(None, (), (), ())
             around = self.surroundings(content, founded.like)
@@ -281,6 +301,12 @@ class Wiki:
 def plain_text(text: str) -> str:
     """Markdown links as plain text: [Glasgrund](/orte/glasgrund.md) → Glasgrund."""
     return re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+
+
+def proper_names(page: Page) -> tuple[str, ...]:
+    """The names a page has to itself, without an article: "Southlands", not "the far south" (decision 382)."""
+    names = (re.sub(r"^[Tt]he ", "", name) for name in (page.title, *page.game.aliases))
+    return tuple(dict.fromkeys(name for name in names if name != name.lower()))
 
 
 def flat_text(text: str) -> str:

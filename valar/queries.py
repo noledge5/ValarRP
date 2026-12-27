@@ -5,7 +5,7 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import climate, db, hearing, places, rules, schedule, search
+from valar import climate, db, hearing, places, rules, schedule, search, travel
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
@@ -302,7 +302,8 @@ def expectations(content: Content, game_minutes: int, location_id: str, circle_i
         ahead = start - minute
         return (f"in {ahead} min" if ahead < 60 else u("at {time}", time=f"{start // 60:02d}:{start % 60:02d}")), False
 
-    for entry in schedule.on_day(content, day) if content.timetable else []:
+    near = travel.near_home(content, location_id)
+    for entry in schedule.on_day(content, day) if content.timetable and near else []:
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         if end <= minute or start - minute > EXPECT_AHEAD or entry.location_id not in content.locations:
             continue
@@ -319,7 +320,7 @@ def expectations(content: Content, game_minutes: int, location_id: str, circle_i
         out.append(Expectation(what=a.what + (u(" with {who}", who=a.who) if a.who else ""), place=a.place,
                                location_id=names[a.place], when=u("now") if a.now else label, now=a.now,
                                here=names[a.place] == location_id, starts=start))
-    if content.curfew is not None and circle_id in content.circles:
+    if content.curfew is not None and circle_id in content.circles and near:
         start = schedule.minute_of(content.curfew[0])
         room = content.circles[circle_id].common_room
         on = schedule.curfew(content, minute)
@@ -464,6 +465,7 @@ def look(
 
     location = content.locations.get(location_id)
     place = around.location if around else None
+    ruled_by = place.game.ruled_by if place else content.locations[content.top(location_id)].realm if location is not None else None
     return LookResult(
         location_id=location_id,
         name=location.name if location else location_id,
@@ -477,8 +479,7 @@ def look(
         regions=[page.title for page in around.regions] if around else [],
         landscapes=[page.title for page in around.landscapes] if around else [],
         wealth=place.game.wealth if place else None,
-        ruled_by=(wiki.pages[place.game.ruled_by].title if place.game.ruled_by in wiki.pages else place.game.ruled_by)
-        if place and place.game.ruled_by else None,
+        ruled_by=(wiki.pages[ruled_by].title if ruled_by in wiki.pages else ruled_by) if ruled_by else None,
         known_here=known_here,
         things=things,
         npcs=[_npc_view(row, wiki, bonds).model_copy(update={"body": bodies.get(row["npc_id"], []),
