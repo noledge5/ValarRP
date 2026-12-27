@@ -27,6 +27,15 @@ everywhere. Adult life with its real things (ambition, money and class, sex and 
 power, debt, cheating). Kindness is real but earned and particular, never the default; violence is ugly and costly.
 _Avoid_: grimdark (not everyone is a monster), cosy (nobody is there to make the player feel good).
 
+**The way in**: The game begins as a student at the college and first of all simulates daily life there: lessons, meals,
+friends, rules. The college is the densest place of the world, written and coherent, so that it also teaches how the
+game plays. It is a beginning, not a boundary: the character may leave for good and live any other life, and the
+college goes on without them.
+_Avoid_: "the game" for the college; "tutorial" as something that must be finished.
+
+**Density**: How much of a place or person is set down before play. High at the college, thin everywhere else; what is
+thin gains depth through play, not in advance.
+
 ## The world
 
 **The big map**: Regions, towns, roads and powers of Valar, as written. It is the truth; play never adds to it.

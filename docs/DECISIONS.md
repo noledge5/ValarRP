@@ -1687,3 +1687,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Something shown or weighed stays the character's (measured: the focus crystal was gone from the belongings).
      - The line for spoken words asks for a plain answer first; "a lie, a dodge or a no" stood there as an equal choice.
      - Not cured with the smallest models: they still ask for the crystal a second time, and one made up a fee.
+
+368. **The college is the way in, not the bounds of the game** (the author, asked in an interview on the vision; first of
+     several answers). Sharpens 298 and 361:
+     - A game begins as a student, and daily life at the college is simulated first and more densely than anything else.
+     - The character may leave at any time and live another life; the world must hold up without the college.
+     - Everything else starts thin and gains depth through play.
+     - Other beginnings (another person, another place) may come later; nothing built now may rule them out.
+     - Everyone stays an adult, first-years from 18 (290 unchanged).
