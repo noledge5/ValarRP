@@ -158,6 +158,7 @@ valar/
   content.py     shape and checks of the content (places, routes, quests, starting kits)
   db.py          schema and connection
   resolve.py     reads state, returns effects; never writes
+  approach.py    how the character goes about a weighty roll: carefully, as said, all in, more charge (decision 389)
   apply.py       the only code that writes game state
   turns.py       submit_turn(): idempotency, revision, transaction
   queries.py     reads without a turn: look around, status

@@ -11,7 +11,7 @@ from tests.academy.test_climate import day
 from tests.academy.test_drift import YEAR, seen, stand
 from tests.academy.test_taking import put
 from tests.helpers import FakeTransport, chat
-from valar import cli, db, drift, drift_web, queries, webview
+from valar import cli, db, drift, drift_web, queries, turn_pipeline, webview
 from valar.models import LoseNpc, MoveRealm
 from valar.turns import stored_result
 
@@ -267,3 +267,29 @@ def test_an_older_save_gets_the_table(tmp_path):
     old.execute("PRAGMA user_version = 43")
     db.init_schema(old)
     assert old.execute("SELECT count(*) FROM realm_deed").fetchone()[0] == 0
+
+
+def test_after_a_roll_that_touches_the_realm_the_storyteller_is_asked_for_it(conn):
+    _, transport, _ = played(conn, "I talk the bailiff into opening the granary.", 20)
+    assert transport.requests[-1]["body"]["messages"][-1]["content"].endswith(turn_pipeline.REALM_ASKED)
+    assert turn_pipeline.REALM_ASKED not in transport.requests[0]["body"]["messages"][-1]["content"]  # not before the die
+
+
+def test_a_roll_for_a_knife_asks_nothing_about_the_realm(conn, monkeypatch):
+    monkeypatch.setitem(ROLL, "reason", "getting the knife cheaper")
+    _, transport, _ = played(conn, "I try to talk the smith down over his knife.", 20)
+    assert turn_pipeline.REALM_ASKED not in transport.requests[-1]["body"]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("said, meant", [
+    ({"what": "bread"}, "harvest"), ({"what": "safe roads"}, "order"), ({"what": "taxes"}, "treasury"), ({"what": "the ruler's power"}, "hold"),
+    ({"what": "peace", "why": "The robbers on the road were beaten."}, "order"),  # peace, but with no other realm: the roads
+])
+def test_a_model_may_name_what_changes_in_its_own_words(conn, said, meant):
+    result, _, _ = played(conn, "I talk the bailiff into opening the granary.", 20, OPENED | said)
+    assert not result.corrections and [done.what for done in drift.load(conn, CAMPAIGN).deeds] == [meant]
+
+
+def test_peace_between_lords_needs_to_be_with_somebody(conn):
+    played(conn, "I talk the bailiff into opening the granary.", 20, OPENED | {"what": "peace", "why": "The two lords swore a truce."})
+    assert drift.load(conn, CAMPAIGN).deeds == []

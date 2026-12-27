@@ -82,6 +82,9 @@ def test_status_shows_skills_scene_and_open_roll(conn, roll_scenario):
         "npc_roll": None,
         "stakes": (),
         "weighty": False,
+        "ways": (),
+        "cost": 0,
+        "held": 0,
     }
 
 

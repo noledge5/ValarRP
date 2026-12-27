@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TextIO
 
-from valar import apply, character, context, db, drift, gm, llm, places, queries, rules, turn_pipeline
+from valar import apply, approach, character, context, db, drift, gm, llm, places, queries, rules, turn_pipeline
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.models import (
@@ -42,7 +42,6 @@ from valar.models import (
     RecordFact,
     SubmitQuestItems,
     Sleep,
-    SubmitRoll,
     Talk,
     TurnResult,
 )
@@ -340,9 +339,10 @@ def parse(line: str, content: Content, status: queries.StatusResult, names: Name
                 raise InputError(u("LEVEL: scarce or gone; DURATION: day, week or month."))
             return Turn(_build(MarkScarcity, page_id=page_id, level=level, duration=duration, reason=" ".join(args[3:])))
         case "roll" | "wurf":
-            if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= 20:
+            rolled = approach.read(" ".join(["roll", *args]))
+            if rolled is None:
                 raise InputError(u("Roll: a whole number from 1 to 20, e.g. roll 14"))
-            return Turn(SubmitRoll(value=int(args[0])))
+            return Turn(rolled)
         case "deliver" | "abgeben":
             if args:
                 return Turn(_build(SubmitQuestItems, quest_id=args[0]))
@@ -450,12 +450,12 @@ class Session:
         if self.game_master is not None:
             stripped = line.strip()
             words = stripped.split()
-            roll = re.fullmatch(r"(?:roll|wurf)\s+(\d{1,2})", stripped, flags=re.IGNORECASE)
+            roll = approach.read(stripped)
             command_word = words[0].casefold() if words else ""
             if stripped.startswith("!"):
                 line = stripped[1:]
-            elif roll and 1 <= int(roll.group(1)) <= 20:
-                self.show_game_master(lambda request_id: self.game_master.roll(request_id, int(roll.group(1))))
+            elif roll is not None:
+                self.show_game_master(lambda request_id: self.game_master.roll(request_id, roll))
                 return True
             elif (
                 words and command_word not in MODEL_MODE_COMMANDS and command_word not in ROLL_WORDS
@@ -730,8 +730,12 @@ class Session:
                     f"d20 {check.die} {check.bonus:+d} = {check.total} against DC {check.dc}:"
                     + u(" {outcome}, {ticks} ticks{ups}", outcome=u(OUTCOME_TEXT[check.outcome]), ticks=check.ticks, ups=ups)
                 )
+            if approach.broken_off(check.way, check.outcome):  # decision 389
+                self.say(u("You broke off in time: nothing won, nothing lost."))
         for effect in result.effects:
             match effect.type:
+                case "wear":
+                    self.say(u("Giving everything has worn you out."))
                 case "set_realms":  # decision 388: that it counts, never how much
                     for deed in effect.world.deeds:
                         if deed.reach != "village":

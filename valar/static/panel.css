@@ -12,6 +12,7 @@
   overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--tafel);
   border-radius:1.1rem 1.1rem 0 0;box-shadow:0 0 0 100vmax rgba(18,22,34,.5);padding-bottom:env(safe-area-inset-bottom)}
 html.wurf-offen,html.wurf-offen body{overflow:hidden}
+html.wurf-offen .sohle{z-index:7}  /* above the head: after a short story it lay over the top of the sheet (389) */
 .wuerfel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45rem}
 .wuerfel button{min-height:3rem;padding:0;font-size:1.2rem;font-variant-numeric:tabular-nums;touch-action:manipulation;
   background:var(--kopfgrund);color:var(--schrift);border-color:transparent}

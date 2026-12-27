@@ -831,6 +831,9 @@ class App:
         roll = form.get("wurf").strip()
         text = form.get("eingabe").strip()
         opening = bool(form.get("einstieg"))
+        if roll:  # decision 389: how it is gone about, and the charge
+            way, charge = form.get("weg"), form.get("ladung")
+            roll += (f" {way}" if way in ("careful", "all_in") else "") + (f" +{charge}" if charge in ("1", "2", "3") else "")
         line = gm.OPENING_INPUT if opening else (f"wurf {roll}" if roll else text)
         if text and not roll and form.get("art") == "rede" and not text.startswith("!") and self.model_settings()[0]:
             line = webview.speech(text)  # speech instead of action (decision 192)

@@ -76,6 +76,7 @@ from valar.models import (
     SetBond,
     RemoveItems,
     Rest,
+    Wear,
     SetCircle,
     SetFollows,
     SetQuestStatus,
@@ -341,6 +342,9 @@ def apply_effects(
                 _create_campaign_page(conn, campaign_id, effect)
             case DayChange():
                 _day_change(conn, campaign_id, effect)
+            case Wear():
+                conn.execute("UPDATE player SET awake_since = MAX(0, awake_since - ?) WHERE campaign_id = ? AND player_id = ?",
+                             (effect.minutes, campaign_id, player_id))
             case Rest():
                 _rest(conn, campaign_id, player_id, effect)
             case AddScarcity():

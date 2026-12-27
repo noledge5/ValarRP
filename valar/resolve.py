@@ -6,7 +6,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import climate, continent, drift, hearing, places, rules, schedule, travel
+from valar import approach, climate, continent, drift, hearing, places, rules, schedule, travel
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
@@ -117,6 +117,8 @@ from valar.models import (
     RejectCode,
     RemoveItems,
     Rest,
+    Way,
+    Wear,
     RollConsequence,
     SetQuestStatus,
     Sleep,
@@ -600,7 +602,7 @@ def _resolve(
     wiki: Wiki | None,
 ) -> Resolution:
     open_roll = conn.execute(
-        "SELECT player_id, skill_id, dc, bonus, ticks_on_success, minutes, scene, on_success_json, cast_json"
+        "SELECT player_id, skill_id, dc, bonus, ticks_on_success, minutes, scene, on_success_json, npc_roll_json, cast_json"
         " FROM open_roll WHERE campaign_id = ? AND player_id = ?",
         (campaign_id, player_id),
     ).fetchone()
@@ -2274,6 +2276,18 @@ def campaign_page(campaign_id: str, row: sqlite3.Row) -> Page:
     )
 
 
+def _ways(conn: sqlite3.Connection, campaign_id: str, player_id: str, open_roll: sqlite3.Row,
+          consequences: tuple[RollConsequence, ...], cast: Cast | None) -> tuple[Way, ...]:
+    """How this roll can be gone about (decision 389), as the page showed it."""
+    held = None
+    if cast is not None:
+        player = _check_player(conn, campaign_id, player_id)
+        held = rules.charge_now(player["charge"], player["charge_at"], _game_minutes(conn, campaign_id),
+                                rules.charge_cap(player_attributes(conn, campaign_id, player_id)))
+    duel = conn.execute("SELECT 1 FROM duel WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone() is not None
+    return approach.offered(approach.weighty(open_roll["npc_roll_json"] is not None, consequences, cast, held), consequences, duel)
+
+
 def _resolve_submit_roll(
     conn: sqlite3.Connection,
     campaign_id: str,
@@ -2285,18 +2299,25 @@ def _resolve_submit_roll(
     if open_roll is None or open_roll["player_id"] != player_id:
         return Rejected("no_open_roll", "No check is open.")
 
-    # DC and bonus count as they were shown to the player when it opened.
-    total = action.value + open_roll["bonus"]
-    result = rules.outcome(action.value, total, open_roll["dc"])
+    consequences = CONSEQUENCES.validate_json(open_roll["on_success_json"])
+    cast = Cast.model_validate_json(open_roll["cast_json"]) if open_roll["cast_json"] else None
+    # decision 389: how the character goes about it, chosen before the die, where this roll offers it
+    ways = _ways(conn, campaign_id, player_id, open_roll, consequences, cast)
+    way = action.way if action.way in ways else "plain"
+    charge = min(action.charge, approach.CHARGE_MOST) if ways and cast is not None else 0
+    # DC and bonus count as they were when it opened.
+    bonus = open_roll["bonus"] + approach.bonus(way, charge)
+    total = action.value + bonus
+    result = approach.outcome(action.value, total, open_roll["dc"], way)
     gained = open_roll["ticks_on_success"] if result in ("success", "critical_success") else 0
 
     effects: list[Effect] = [ClearOpenRoll()]
     # The consequences as fixed when it opened. A level counts if the total reaches it;
     # the roll's own level counts on every success, on the natural 20 too. The stake counts by outcome.
     reach = max(total, open_roll["dc"])
-    for consequence in CONSEQUENCES.validate_json(open_roll["on_success_json"]):
+    for consequence in consequences:
         if isinstance(consequence, Stake):
-            effects += consequence.effects if result in consequence.outcomes else ()
+            effects += consequence.effects if result in consequence.outcomes and not approach.broken_off(way, result) else ()
         elif result in ("success", "critical_success") and (
             not isinstance(consequence, LearnKnowledge) or consequence.dc <= reach
         ):
@@ -2323,26 +2344,30 @@ def _resolve_submit_roll(
                 effects.append(GrantAttributePoints(points=levels))  # 1 attribute point per level
         # Only ticks given use the scene up, a failure does not (decision 58).
         effects.append(MarkSkillScene(skill_id=skill_id, scene=open_roll["scene"]))
-    if open_roll["cast_json"]:  # magic: drawn at every outcome, storm-burn when overdrawn (decision 255)
+    if cast is not None:  # magic: drawn at every outcome, storm-burn when overdrawn (decision 255)
         player = _check_player(conn, campaign_id, player_id)
-        effects += _cast_effects(conn, campaign_id, player, Cast.model_validate_json(open_roll["cast_json"]),
-                                 content, gained=gained)
+        effects += _cast_effects(conn, campaign_id, player, cast.model_copy(update={"cost": cast.cost + charge}), content, gained=gained)
+    if way == "all_in" and approach.ALL_IN_HOURS:
+        effects.append(Wear(minutes=60 * approach.ALL_IN_HOURS))
     # Time passes whatever the outcome (decisions 59, 60).
     # Where the outcome takes the character later than the roll lasts, the clock goes along (measured: they were on the
     # ferry before they had left, decision 343).
     now = _game_minutes(conn, campaign_id)
     spent = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))  # a collapse counts its own hours
     arrivals = [effect.arrived_at - now - spent for effect in effects if isinstance(effect, EnterLocation)]
-    effects.append(AdvanceTime(minutes=max(open_roll["minutes"], *arrivals, 0)))
+    minutes = open_roll["minutes"] * (2 if way == "careful" else 1)
+    effects.append(AdvanceTime(minutes=max(minutes, *arrivals, 0)))
 
     check = CheckResult(
         die=action.value,
-        bonus=open_roll["bonus"],
+        bonus=bonus,
         total=total,
         dc=open_roll["dc"],
         outcome=result,
         ticks=gained,
         skill_points=points,
         skill_id=open_roll["skill_id"],
+        way=way,
+        charge=charge,
     )
     return Accepted(effects, check)

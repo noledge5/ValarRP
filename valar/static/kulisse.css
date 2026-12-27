@@ -48,3 +48,23 @@ html:not(.js) .wurf-bild{height:9rem;border-radius:var(--ecke) var(--ecke) 0 0}
   .kulisse::after{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.4),#000 calc(50% - 24rem),#000 calc(50% + 24rem),rgba(0,0,0,.4));
     mask-image:linear-gradient(90deg,rgba(0,0,0,.4),#000 calc(50% - 24rem),#000 calc(50% + 24rem),rgba(0,0,0,.4))}
 }
+
+/* Decision 389: how the character goes about a weighty roll. One switch per question; only the chosen way says what it means. */
+.wege{border:0;margin:.9rem 0 0;padding:0;min-width:0;display:flex;flex-wrap:wrap;gap:.25rem}
+.wege legend{padding:0;margin:0 0 .4rem;font-weight:600}
+.wege input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.wege label{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;min-height:var(--tipp);padding:.25rem .4rem;text-align:center;
+  background:var(--kopfgrund);border-radius:var(--ecke);cursor:pointer;touch-action:manipulation}
+.wege input:checked+label{background:var(--knopf);color:var(--knopf-schrift);font-weight:600}
+.wege input:focus-visible+label{outline:2px solid var(--akzent);outline-offset:2px}
+.wurf .wege p{flex:1 0 100%;margin:.15rem 0 0;color:var(--leise);font-size:.9375rem;line-height:1.4}
+.wurf .wege p[class]{display:none}
+.wurf .wege [value=careful]:checked~.heisst-careful,.wurf .wege [value=plain]:checked~.heisst-plain,.wurf .wege [value=all_in]:checked~.heisst-all_in{display:block}
+.js .wurf-dialog:not(.schwebt) .wege{display:none}
+@media (max-width:860px){
+  /* the numbers have to fit under the choice: who looks on is a row of faces, the picture gives way */
+  .wurf-dialog.gross.schwebt:has(.wege) .wurf-bild{min-height:3.5rem}
+  .wurf-dialog:has(.wege) .wurf-leute li:not(.gegner) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .wurf-dialog:has(.wege) .wurf-leute{gap:.5rem;margin-top:.7rem}
+  .wurf-dialog:has(.wege) .wurf-feld{margin-top:.9rem}
+}

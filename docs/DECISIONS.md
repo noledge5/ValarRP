@@ -1976,7 +1976,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        is there, the twenty numbers. The die stays the player's own (244), difficulty and bonus stay hidden (296); that a roll is
        hard is therefore no reason for the page. Every other roll keeps the small sheet; a switch in the engine room keeps it for all.
        "Read the story first" now leaves one line with "Roll now", so that the story has the screen and no number lies under the finger.
-     - Not built: choosing an approach or the charge before the roll, as an early drawing had it. That is a new rule, not a look.
+     - Not built here: choosing an approach or the charge before the roll, as an early drawing had it. That is a new rule, not a look
+       (built with 389).
 
 388. **Deeds move the realms** (the last open point of 386; the author: "I can do what I want as a character, but the consequences are
      real"):
@@ -2007,3 +2008,27 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Published before the measurement with a real model was complete, by the author's decision: the free quota of the day was used up
        after one scene (robbers beaten on the road, `gemini-3.6-flash`: order better, felt in a town, 8 points, as meant). Owed: the other
        ten scenes, whether a model proposes such a change where a deed calls for it and nowhere else.
+
+389. **How to go about a weighty roll** (offered with 387, chosen by the author):
+     - Before a roll that weighs something (387) the player chooses on its page how the character goes about it. **As said**: the roll as it
+       always was, and what is set if nothing is chosen. **Carefully**: 2 less on the roll, twice the time, never brilliant and never a
+       disaster; missed by 6 or less the character breaks off in time, nothing is won and nothing is lost, but the storyteller is told that
+       this chance is gone for now. **All in**: 2 more on the roll, but every miss is as bad as it gets, and it tires like three more
+       hours awake.
+     - Magic on such a roll also takes 1, 2 or 3 more charge than it needs, 2 on the roll for each; beyond the charge held the storm-burn
+       threatens as ever (255).
+     - Reckoned for a roll that needs an 11: as said 50 of 100 won and 50 lost; carefully 40 won, 30 broken off, 30 lost; all in 60 won
+       and 40 lost at their worst. None of the three is the best one everywhere.
+     - Where there is no choice: everyday rolls, known formulas within the charge held, hearings (a verdict falls whatever comes). In a
+       duel nobody can go about it carefully: breaking off would only cost time there, which made it the better way in most duels.
+     - `approach.offered` alone says which ways a roll has; the page shows them, and the roll counts no other, whatever is sent.
+     - The storyteller reads how it was gone about in one or two plain sentences beside the roll; a roll as said reads word for word as
+       before. The history shows "Rolled: 14, carefully". Difficulty and bonus stay hidden (296); the page says in words what a way costs.
+     - On the page of the roll, people who only look on are now a row of faces on a phone, so that the numbers fit under the choice. After
+       a short story the head of the page lay over the top of that sheet; it no longer does.
+     - Engine room: a switch for the whole choice and five knobs for the numbers.
+     - Along with it, two findings of the measurement owed by 388: a time in the model's own words ("5 minutes") is understood instead of
+       asking for the whole reply again, and so is what changes in a realm ("bread" is the harvest, "peace" with no other realm the order
+       on the roads). After a roll that touches a realm the storyteller is asked for the change in one sentence of its own: in the long
+       list of forms alone a small model overlooked it. In 48 openings in four places only the one line of the realm form differs, and
+       only where that form is shown.

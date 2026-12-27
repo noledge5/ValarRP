@@ -132,6 +132,9 @@ what is done to them. The world may act *on* the character; the text then stops 
 **Harm**: What is done to a body lasts until it heals. Harm whose outcome is uncertain goes through a roll; death or
 maiming of the character only after a failed roll.
 
+**Approach**: How the character goes about something uncertain that weighs: carefully, as said, or all in. The player's to choose
+before the die, never the storyteller's.
+
 **Reputation**: What people say about the character, as opposed to what each person remembers. It travels through
 people who could plausibly have talked, not to everyone at once, and it shapes how strangers meet the character.
 
