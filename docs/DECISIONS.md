@@ -1855,3 +1855,27 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
 383. **A fresh start with the continent** (the author: "alles live, kill die Spielstände, ich will einen Neustart"). As 365: the app
      sets every save from before schema 42 aside at its start (`spiel-v41-….db` stays in the data folder) and begins empty.
      Nothing in the tables changes. Saved sheets, keys, settings, the engine room, the vault and painted pictures stay.
+
+384. **The true map** (375 and the author's own places of 369 built). One map takes the place of the painted ones of 345 and of the
+     drawing of 382:
+     - `valar/ground.py` knows for every point of Valar its height, water, land, region and realm: from the data of 382 on the
+       continent, from `settings/academy/plan.yaml` in metres round the college. Coasts, borders and hills between the fields of
+       5 km are worked out, always the same way. The page draws with the same reckoning (`static/gelaende.js`); a test in Node holds
+       the two together. Round every written or sleeping place land and realm stay as the data have them.
+     - The page draws it anew at every scale (`static/karte.js`), from the whole continent to 3 cm a pixel: relief with contour
+       lines, rivers, roads, borders in the colours of the realms, houses, the castle with its storeys, rooms, doors and tables; a
+       grid with coordinates, a scale bar, the character in red. Fingers, wheel, keys, buttons and a search move it; it fills the screen
+       if wanted. Without the script the region is still drawn as in 382.
+     - A tap says what lies there: coordinates (metres east and north of the ferry landing), height, land, region, realm, the three
+       nearest places, distance, and the time it takes on foot, on horseback, by coach or ship. The times come from the same sum the
+       game uses. Asking wakes no town. A button puts the sentence into the input field, as before.
+     - The author sets a place of their own on any dry point: name, kind, a few words. It belongs to the world, not to a game:
+       it is kept in `karte/orte.json` in the data folder, sleeps like the towns, has paths to the two nearest places, and is there after
+       a fresh start. Taken off again, it stays in the games that already know it. At most 200.
+     - The rooms of the college moved to where the plan has them, the five towers stand round the Gate Court. Times are reckoned
+       from distance and the metres climbed (`up`, a minute for ten metres); the hand-set ones are gone except for the two ferries.
+       Most ways in the castle still take a minute or two, the Storm Tower six.
+     - Secret places are on the map once the character saw the way there (345 still holds). Rooms without a name on the plan are
+       free for the story.
+     - An own `content.yaml` with the painted maps still loads; its `maps:` are ignored.
+     - Open: the painted landscape beneath, which 375 calls the last thing, if at all.

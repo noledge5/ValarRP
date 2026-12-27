@@ -43,6 +43,12 @@ _cache: dict[tuple[int, str], tuple[tuple, Content, Content]] = {}
 _bases: dict[int, tuple[Content, Content]] = {}  # id of a built content -> (it, the written content it grew from)
 
 
+def forget() -> None:
+    """The continent has changed (the author set a place on the map, 384): every game's content is built anew."""
+    _cache.clear()
+    _bases.clear()
+
+
 def grown(conn: sqlite3.Connection, campaign_id: str, content: Content) -> Content:
     """`content` with the places grown in this game. Unchanged when none grew; built again when one is added."""
     if any(location.grown or location.founded for location in content.locations.values()):

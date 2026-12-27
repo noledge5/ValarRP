@@ -8,6 +8,10 @@ lies round about and on the way.
 
 The roads between waking places run through sleeping ones: `woken` works out the quickest ways over the whole network and
 gives the content one route for each pair of waking neighbours, with its true length and what lies along it.
+
+Decision 384: what lies at a point is worked out by ground.py, as finely as the map shows it. The author's own places,
+set on the map by coordinates, are sites like the others (`site-own-<name>`), asleep in every game until somebody names
+them; `settle` puts them in.
 """
 
 import heapq
@@ -18,11 +22,14 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from valar import rules
-from valar.content import Content, LawDef, LocationDef, Route
+from valar import plan, rules
+from valar.content import CONTENT, Content, LawDef, LocationDef, Route
+from valar.ground import Ground as Lie
+from valar.ground import spread as _spread
 from valar.setting import SETTING
 
 PREFIX = "site-"
+OWN = "own-"  # after the prefix: a place of the author's own (384)
 WATCH = "-watch"  # the watch-house of a town, where its cell is
 KEEPS_LAW = ("city", "town", "harbour", "castle")
 TOWNS = ("city", "town", "harbour", "village")
@@ -52,6 +59,7 @@ class Site:
     seat: str = ""  # the realm that is ruled from here
     sea: bool = False
     river: bool = False
+    about: str = ""  # the author's words for a place of their own
 
 
 @dataclass(frozen=True)
@@ -64,13 +72,17 @@ class Ground:
 
 
 class Continent:
-    def __init__(self, data: dict) -> None:
+    def __init__(self, data: dict, own: tuple[dict, ...] = (), lie: Lie | None = None) -> None:
         self.data = data
+        self.written = {end[2:] for way in data["ways"] for end in way[:2] if end.startswith("w:")}
+        home = plan.of_setting()
+        self.lie = lie or Lie(data, None if home is None else home.home.model_dump(),
+                              [(round(raw["x"] * 1000), round(raw["y"] * 1000)) for raw in data["sites"].values()] +
+                              [place.point for place in CONTENT.locations.values() if place.parent_id is None and max(map(abs, place.point)) > 7000])
+        self.own = own
         self.sites = {PREFIX + key: Site(site_id=PREFIX + key, **{**{k: v for k, v in raw.items()}, "x": round(raw["x"] * 1000), "y": round(raw["y"] * 1000)})
                       for key, raw in data["sites"].items()}
         self.lands, self.regions, self.realms = data["lands"], data["regions"], data["realms"]
-        self.written = {end[2:] for way in data["ways"] for end in way[:2] if end.startswith("w:")}
-        self._rows = {name: [_spread(row) for row in data[name]] for name in ("land", "region", "realm")}
         self._names = {_key(site.name): key for key, site in self.sites.items()}
         # a name of one word is known in small letters too ("i ride to velm"); an inn only as it is written
         plain = sorted((re.escape(site.name) for site in self.sites.values() if not site.name.startswith("The ")), key=len, reverse=True)
@@ -84,17 +96,30 @@ class Continent:
             self._ways.setdefault(a, []).append((b, kind, points, False))
             self._ways.setdefault(b, []).append((a, kind, points, True))
         self._trees: dict[tuple, dict] = {}
+        for place in own:
+            self._join(self.sites[PREFIX + OWN + place["key"]])
+
+    def _join(self, site: Site) -> None:
+        """A path from a place of the author's own to the two nearest others that can be walked to; over water, if none can."""
+        ends = {key: (other.x, other.y) for key, other in self.sites.items() if key != site.site_id} | self.data.get("written", {})
+        near = sorted(ends, key=lambda key: math.dist(ends[key], (site.x, site.y)))[:12]
+        dry = [key for key in near if all(self.walkable(site.x + (ends[key][0] - site.x) * n / 9, site.y + (ends[key][1] - site.y) * n / 9)
+                                          for n in range(1, 9))][:2]
+        for key in dry or near[:1]:
+            kind = "water" if not dry else "path" if math.dist(ends[key], (site.x, site.y)) < 40_000 else "rough"
+            self._ways.setdefault(site.site_id, []).append((key, kind, (), False))
+            self._ways.setdefault(key, []).append((site.site_id, kind, (), True))
+
+    def walkable(self, x: float, y: float) -> bool:
+        ground = self.lie.at(x, y)
+        return ground is not None and not ground["water"]
 
     # --- what lies where ---
 
     def at(self, x: int, y: int) -> Ground | None:
         """The land, region and realm at a point in metres; None off the map."""
-        size = self.data["cell_km"] * 1000
-        col, row = (x - self.data["west"] * 1000) // size, (y - self.data["south"] * 1000) // size
-        if not (0 <= col < self.data["cols"] and 0 <= row < self.data["rows"]):
-            return None
-        land, region, realm = (self._rows[name][row][col] for name in ("land", "region", "realm"))
-        return Ground(self.lands.get(land, ""), self.regions.get(region, ""), self.realms.get(realm, ""))
+        found = self.lie.at(x, y)
+        return None if found is None else Ground(found["land"], found["region"], found["realm"])
 
     def ashore(self, start: tuple[int, int], point: tuple[int, int]) -> tuple[int, int]:
         """The point itself, or where it would lie in the water the nearest dry one round about, first at the same distance."""
@@ -128,6 +153,18 @@ class Continent:
         """The inns among `reach` that stand on a road between two of these places."""
         inns = [key for key in reach if self.sites[key].kind == "inn"]
         return [key for key in inns if sum(way[0] in shown or way[0] in inns for way in self._ways.get(key, ())) > 1]
+
+    def lines(self, written: dict[str, tuple[int, int]]) -> list[list]:
+        """Every road and sea lane of the continent, each once: [kind, [x, y, x, y, …]]; `written`: where the written places lie."""
+        ends = {key: (site.x, site.y) for key, site in self.sites.items()} | written
+        return [[kind, [n for point in (*([ends[a]] if a in ends else []), *points, *([ends[b]] if b in ends else [])) for n in point]]
+                for a in self._ways for b, kind, points, back in self._ways[a] if not back and (len(points) > 1 or a in ends and b in ends)]
+
+    def own_lines(self) -> list[list]:
+        """The paths to the author's own places."""
+        keys = {PREFIX + OWN + place["key"] for place in self.own}
+        ends = {key: (site.x, site.y) for key, site in self.sites.items()} | self.data.get("written", {})
+        return [[kind, [*ends[a], *ends[b]]] for a in self._ways for b, kind, _, back in self._ways[a] if not back and a in keys]
 
     def tracks(self, keys: set[str]) -> list[tuple[str, list[tuple[int, int]]]]:
         """The roads and sea lanes between these places, as (kind, line)."""
@@ -185,10 +222,12 @@ class Continent:
 
     def describe(self, site: Site) -> str:
         """A plain sentence from the data; the story fills in the rest."""
+        if site.about:
+            return site.about
         titles = self.data["titles"]
         what = {"city": "A city", "town": "A town", "village": "A village", "harbour": "A harbour town", "castle": "A castle with its village",
                 "abbey": "An abbey with its farms", "mine": "A mining settlement", "inn": "An inn on the road", "ruin": "A ruin, long left", "camp": "A camp of people who move on with the seasons",
-                "oasis": "An oasis with its gardens", "tower": "A watchtower" if not site.sea else "A lighthouse", "pass": "A pass over the Eastwall, with a toll-house and an inn"}[site.kind]
+                "oasis": "An oasis with its gardens", "place": "A place", "tower": "A watchtower" if not site.sea else "A lighthouse", "pass": "A pass over the Eastwall, with a toll-house and an inn"}[site.kind]
         if site.kind in TOWNS + ("mine", "oasis") and site.pop:
             what += f" of about {site.pop:,} people"
         if site.sea and site.kind not in ("harbour", "tower"):
@@ -339,17 +378,34 @@ def _the(title: str) -> str:
     return "the " + title[4:] if title.startswith("The ") else title if " " not in title else f"the {title}"
 
 
-def _spread(row: str) -> str:
-    return "".join(letter * int(count or 1) for count, letter in re.findall(r"(\d*)(\D)", row))
-
-
 @lru_cache(maxsize=1)
 def _loaded() -> Continent | None:
     path = Path(__file__).parent / "settings" / SETTING.name / "continent.json"
     return Continent(json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else None
 
 
+_settled: Continent | None = None  # with the author's own places
+
+
+def settle(own: list[dict], written: dict[str, tuple[int, int]]) -> None:
+    """Puts the author's own places on the continent (decision 384), as atlas.py keeps them; an empty list takes them off.
+    `written`: the points of the written places, which a path may lead to."""
+    global _settled
+    first = _loaded()
+    if first is None or not own:
+        _settled = None
+        return
+    keys = ("name", "kind", "x", "y", "people", "region", "land", "realm", "about")
+    sites = first.data["sites"] | {OWN + place["key"]: {**{k: place[k] for k in keys}, "x": place["x"] / 1000, "y": place["y"] / 1000} for place in own}
+    _settled = Continent({**first.data, "sites": sites, "written": written}, tuple(own), first.lie)
+
+
+def first() -> Continent | None:
+    """The continent as it was made, without the author's own places."""
+    return _loaded()
+
+
 def of(content: Content) -> Continent | None:
     """The continent the content's places lie on; None for a setting, or a test's content, without one."""
-    found = _loaded()
+    found = _settled or _loaded()
     return found if found is not None and found.written <= content.locations.keys() else None

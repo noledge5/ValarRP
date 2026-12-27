@@ -39,13 +39,13 @@ def test_a_village_somebody_names_lies_there_from_now_on(conn):
     [key] = [k for k, l in content.locations.items() if l.founded]
     village, town = content.locations[key], content.locations["sturmhagen"]
     assert village.name == "Birkenau" and village.x < town.x and village.y == town.y
-    assert content.path_minutes("sturmhagen_alehouse", key) == 182 and content.away(key)  # off the town, not off its inn
+    assert content.path_minutes("sturmhagen_alehouse", key) == 185 and content.away(key)  # off the town, not off its inn
     start = clock(conn)
     fake = FakeTransport(story("In the evening light you come to the first huts between the birches.",
                                [{"type": "move", "to": "Birkenau"}]))
     result = teller(conn, fake).play("t2", "I walk to Birkenau.")
     assert "Birkenau" in str(fake.requests[0]["body"]) and not result.corrections and here(conn) == key
-    assert clock(conn).game_minutes - start.game_minutes >= 182
+    assert clock(conn).game_minutes - start.game_minutes >= 185
     assert "Birkenau: A hamlet of charcoal burners in the birches." in seen(conn)
 
 

@@ -11,9 +11,9 @@ valar:
   aliases: [the shore, the grounds, the woods]
   landscapes: [lake-and-shore, old-forest]
 ---
-Below the crag a strip of black shingle runs west from the ferry landing to the Crystal Shoals, where the lake throws
-up storm crystals after a storm. Above the shore climb the pines of Blackpine Wood; north of the castle an old
-watchtower stands on the headland.
+Below the crag a strip of black shingle runs along the lake: west of the ferry landing the Shingle Shore, east of it
+the Crystal Shoals, where the lake throws up storm crystals after a storm. Above the western shore climb the pines of
+Blackpine Wood; north-east of the castle an old watchtower stands on the headland.
 
 ## Mood
 

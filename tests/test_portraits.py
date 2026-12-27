@@ -116,4 +116,4 @@ def test_a_film_is_sent_in_the_part_that_is_asked_for(data_dir, test_wiki):  # d
     assert part(f"bytes=5-{size * 2}") == (206, f"bytes 5-{size - 1}/{size}", size - 5)
     assert part(f"bytes={size}-") == (416, f"bytes */{size}", 0)
     assert part("bytes=9-3")[0] == 416 and part("items=1-2")[0] == 200
-    assert browser.get("/film/../web.py").code == 404 and browser.get("/karten/burg.webp").code == 200
+    assert browser.get("/film/../web.py").code == 404 and browser.get("/karte.css").code == 200

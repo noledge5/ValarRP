@@ -7,6 +7,7 @@ connection in read mode.
 
 import html
 import io
+import json
 import math
 import re
 from types import SimpleNamespace
@@ -14,7 +15,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import apply, cli, continent, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
+from valar import apply, atlas, cli, continent, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.icons import icon
@@ -1045,10 +1046,6 @@ def map_labels(spots: dict[str, tuple[float, float]], labels: dict[str, str], un
     return out
 
 
-MAP_SIZE = (1200, 897)  # units of a painted map (decision 345)
-MAP_DIR = Path(__file__).parent / "static" / "karten"
-
-
 def places_seen(session: cli.Session) -> set[str]:
     """Every place the character was at, and every place a way leads to from there: what they know the way to."""
     been = queries.places_been(session.conn, session.campaign_id, session.player_id)
@@ -1056,122 +1053,48 @@ def places_seen(session: cli.Session) -> set[str]:
     return been | {end for route in session.content.routes if route.a in been or route.b in been for end in (route.a, route.b)}
 
 
-NEAR_SPOT_M = 3000  # metres: nearer than this, a place without a mark of its own counts to the nearest one
-
-
-def spot_of(content, drawn, location_id: str) -> str | None:
-    """The place on a painted map a location belongs to: itself or the place it is in; on the open land else the
-    nearest one, if it is close by (364)."""
-    place: str | None = location_id
-    while place in content.locations:  # a place the world lost is on no map (365)
-        if place in drawn.spots:
-            return place
-        place = content.locations[place].parent_id
-    if drawn.inside or location_id not in content.locations:
-        return None
-    here = content.locations[location_id]
-    away, key = min((math.hypot(content.locations[key].x - here.x, content.locations[key].y - here.y), key) for key in drawn.spots)
-    return key if away <= NEAR_SPOT_M else None
-
-
-def is_on(content, drawn, location_id: str) -> bool:
-    place: str | None = location_id
-    while place in content.locations:
-        if place in drawn.spots:
-            return True
-        place = content.locations[place].parent_id
-    return False
-
-
-def way_text(minutes: int) -> str:
-    if travel.nights(minutes, travel.day_minutes("foot")):
-        return span(minutes)
-    return u("{minutes} min", minutes=minutes) if minutes < 90 else u("about {hours} h", hours=round(minutes / 60))
-
-
-def painted_map(session: cli.Session, drawn, seen: queries.LookResult, with_master: bool, known: set[str], been: set[str]) -> str:
-    """One painted map with its places (decision 345): red where the character is, a red ring one way from here, a dark
-    ring further off; paler where they have not been. A tap on a place fills only the input field."""
-    content = session.content
-    here = spot_of(content, drawn, seen.location_id)
-    near = {exit_.location_id for exit_ in seen.exits}
-    rooms = {circle.common_room: circle.name for circle in content.circles.values()}
-    spots = {key: at for key, at in drawn.spots.items() if key == here or not content.locations[key].secret or key in known}
-    width, height = MAP_SIZE
-    unit = 5.2
-    labels = {key: drawn.names.get(key) or rooms.get(key) or content.locations[key].name for key in spots}
-    if here in spots and here != seen.location_id and is_on(content, drawn, seen.location_id):
-        labels[here] += f" ({seen.name})"
-    order = sorted(spots, key=lambda key: (key != here, key not in near))
-    label_at = map_labels({key: spots[key] for key in order}, labels, unit, width, height)
-    lines = []
-    for route in content.routes if drawn.ways else ():
-        if route.a in spots and route.b in spots:
-            (ax, ay), (bx, by) = spots[route.a], spots[route.b]
-            lines.append(f'<path class="pfad" d="M{ax} {ay}L{bx} {by}"/><path class="pfad innen" d="M{ax} {ay}L{bx} {by}"/>')
-    marks = []
-    for key, (x, y) in spots.items():
-        minutes = None if key == here else content.path_minutes(seen.location_id, key)
-        kind = "hier" if key == here else "ziel" if key in near else "ort"
-        goes = minutes is not None and (key in near or rules.MULTI_HOP_MOVES)
-        fill = f' data-eingabe="{e(go_prompt(content.locations[key].name, with_master, key))}" role="button" tabindex="0"' if goes else ""
-        about = content.locations[key].name + (f", {way_text(minutes)}" if goes else "")
-        tx, ty = label_at[key]
-        marks.append(
-            f'<g class="karte-{kind}{" geht" if goes else ""}{"" if key in been or key == here else " fremd"}"{fill}><title>{e(about)}</title>'
-            f'<circle class="tipp" cx="{x}" cy="{y}" r="34"/><circle cx="{x}" cy="{y}" r="{13 if kind == "hier" else 10}"/>'
-            f'<text x="{tx:.0f}" y="{ty:.0f}" font-size="{unit * 4.2:.0f}">{e(labels[key])}</text></g>'
-        )
-    src = picture_url(MAP_DIR / f"{drawn.picture}.webp", f"/karten/{drawn.picture}.webp")
-    return (
-        f'<div class="karten-rahmen"{f" data-mitte={spots[here][0] / width:.3f}" if here in spots else ""}>'
-        f'<svg class="karte gemalt" viewBox="0 0 {width} {height}" role="img"'
-        f' aria-label="{e(u("Map: you are at {place}", place=seen.name))}"><image href="{e(src)}" width="{width}" height="{height}"/>'
-        f'{"".join(lines)}{"".join(marks)}</svg></div>'
-    )
-
-
-def render_painted_maps(session: cli.Session, with_master: bool) -> str:
-    """The painted maps, the smallest one the character is on open, the others folded (decision 345)."""
-    seen = session.look()
-    known = places_seen(session)
+def map_stand(session: cli.Session) -> dict:
+    """What this game puts on the map (decision 384): where the character is, the places the story knows, the ways."""
+    here = session.look().location_id
     been = queries.places_been(session.conn, session.campaign_id, session.player_id)
-    been |= {p for p in (session.content.start_location_id, seen.location_id) if p}
-    been |= {content_parent for place in list(been) if place in session.content.locations
-             and (content_parent := session.content.locations[place].parent_id)}
-    maps = session.content.maps
-    current = next((n for n, drawn in enumerate(maps) if is_on(session.content, drawn, seen.location_id)), len(maps) - 1)
-    beyond = ""
-    if seen.location_id in session.content.locations and not any(
-            spot_of(session.content, drawn, seen.location_id) for drawn in maps):  # decision 364: off the paintings
-        svg, roads = drawn_map(session, seen, with_master)
-        beyond, current = (f'<details class="karten-blatt" name="karte" open><summary>{u("Around {place}", place=e(seen.name))}</summary>'
-                           f'{svg}{roads}</details>'), None
-    sheets = "".join(
-        f'<details class="karten-blatt" name="karte"{" open" if n == current else ""}><summary>{e(drawn.title)}</summary>'
-        f'{painted_map(session, drawn, seen, with_master, known, been)}'
-        f'<button type="button" class="leise klein nur-js" data-karte-gross>{u("Show large")}</button></details>'
-        for n, drawn in enumerate(maps))
-    return (
-        f'<h2>{u("Map")}</h2>{beyond}{sheets}<p class="klein">{u("Red: you. Red ring: one way from here. Dark ring: further off. Pale: not been there yet.")}'
-        f' {u("Tap a place to fill the input field.")}</p>'
-        f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
-    )
+    been |= {p for p in (session.content.start_location_id, here) if p}
+    been |= {parent for place in list(been) if place in session.content.locations and (parent := session.content.locations[place].parent_id)}
+    return atlas.stand(session.content, here, places_seen(session), been)
 
 
-def render_map(session: cli.Session, with_master: bool) -> str:
-    """Map of the area from the content (decision 191): places, ways, position. Places within others stand in the list below.
+def map_point(session: cli.Session, x: int, y: int, place: str | None, storey: int | None, with_master: bool) -> dict | None:
+    """The card for a point or a place of the map, with the sentence its button puts in the input field."""
+    here = session.look().location_id
+    answer = atlas.about(session.content, here, x, y, place, storey, frozenset(places_seen(session)), session.wiki or default_wiki())
+    if answer is not None and answer["id"] and not answer["here"] and answer.get("ways"):
+        answer["go"] = go_prompt(answer["title"], with_master, answer["id"])
+    if answer is not None and not with_master:
+        answer.pop("words", None)  # the commands know places, not points
+    return answer
 
-    A tap on a place that can be reached only fills the input field."""
-    content = session.content
-    if content.maps:  # decision 345; the drawn one below serves a setting without paintings
-        return render_painted_maps(session, with_master)
+
+def render_map(session: cli.Session, with_master: bool, url: str = "") -> str:
+    """The one map (decisions 375 and 384): the script draws it into the frame, from the continent to the rooms of the
+    college. Without the script, and in a setting without a continent, the region as a plain drawing (191).
+
+    A tap only asks what lies there; its button only fills the input field."""
     seen = session.look()
-    svg, roads = drawn_map(session, seen, with_master)
+    svg, roads = drawn_map(session, seen, with_master) if seen.location_id in session.content.locations else ("", "")  # 365
+    ways = f'<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
+    found = atlas.sheet(session.content)
+    if found is not None and url:
+        def data(value: object) -> str:
+            return e(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
+
+        return (
+            f'<h2>{u("Map")}</h2><div class="atlas nur-js" data-atlas data-welt="/karte/welt.json?v={found[1]}" data-punkt="{e(url)}/punkt" data-ort="{e(url)}/ort"'
+            f' data-stand="{data(map_stand(session))}" data-arten="{data({key: u(name) for key, name in atlas.KINDS.items()})}"></div>'
+            f'<noscript>{svg}{roads}</noscript>'
+            f'<p class="klein nur-js">{u("Tap a point to see what lies there and how far it is. Two fingers or the wheel zoom.")}</p>{ways}'
+        )
     return (
         f'<h2>{u("Map")}</h2>{svg}<p class="klein">{u("North is up. Red: you; ringed: reachable from here.")}'
-        f'{u(" Tap a place to fill the input field.") if " data-eingabe=" in svg else ""}</p>'
-        f'{roads}<p class="etikett">{u("Ways from {place}:", place=e(seen.name))}</p>{render_exits(seen, with_master)}'
+        f'{u(" Tap a place to fill the input field.") if " data-eingabe=" in svg else ""}</p>{roads}{ways}'
     )
 
 
@@ -1369,7 +1292,7 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
         **sheet.panels(session, status),
         "status": render_status(session, status),
         "schau": render_look(session, with_master),
-        "karte": render_map(session, with_master),
+        "karte": render_map(session, with_master, url),
         "personen": render_people(session, status),
         "notizen": render_notes(session),
         "hilfe": render_more(with_master),

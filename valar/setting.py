@@ -284,20 +284,6 @@ def _own(name: str) -> Path | None:
     return folder / name if folder is not None and (folder / name).is_file() else None
 
 
-def with_maps(own: Any, shipped: dict) -> Any:
-    """The author's own content.yaml from before there were painted maps gets the shipped ones, with the places it still
-    has (decision 345)."""
-    if not isinstance(own, dict) or "maps" in own or not shipped.get("maps"):
-        return own
-    places = own.get("locations") or {}
-    maps = []
-    for drawn in shipped["maps"]:
-        spots = {key: at for key, at in drawn["spots"].items() if key in places}
-        if spots and drawn.get("inside", next(iter(spots))) in places:
-            maps.append({**drawn, "spots": spots, "names": {k: v for k, v in drawn.get("names", {}).items() if k in spots}})
-    return {**own, "maps": maps}
-
-
 @cache
 def load(name: str | None = None) -> Setting:
     """Loads a setting by folder name; without a name the one from VALAR_SETTING, else the default. The author's own
@@ -319,7 +305,7 @@ def load(name: str | None = None) -> Setting:
                     mine = yaml.safe_load(text)
                     if file_name == "rules.yaml":
                         RulesData.model_validate(mine)
-                    data[file_name] = with_maps(mine, data[file_name]) if file_name == "content.yaml" else mine
+                    data[file_name] = mine
                     OWN_LOADED[file_name] = text
                 except (OSError, yaml.YAMLError, ValidationError) as error:
                     OWN_PROBLEMS[file_name] = str(error)[:2000]

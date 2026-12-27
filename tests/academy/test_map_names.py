@@ -1,4 +1,4 @@
-"""A tap on the painted maps writes a sentence the game understands (decisions 345 and 359)."""
+"""The button on the map's card writes a sentence the game understands (decisions 345 and 359)."""
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, teller  # noqa: F401 (fixture)
 from tests.helpers import FakeTransport
