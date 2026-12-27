@@ -10,6 +10,7 @@ from valar.setting import SETTING
 _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 DifficultyId = Literal["DIFF-01", "DIFF-02", "DIFF-03", "DIFF-04", "DIFF-05", "DIFF-06", "DIFF-07"]
+Way = Literal["plain", "careful", "all_in"]  # decision 389
 Outcome = Literal["critical_success", "success", "near_miss", "failure", "fumble"]
 # Duration of a free attempt (decision 59); the code sets the minutes.
 AttemptDuration = Literal["moment", "hour", "half_day"]
@@ -649,6 +650,8 @@ class SubmitRoll(BaseModel):
 
     type: Literal["submit_roll"] = "submit_roll"
     value: int = Field(ge=1, le=20, strict=True)
+    way: Way = "plain"  # how the character goes about it (decision 389)
+    charge: int = Field(default=0, ge=0, le=9)  # magic: so much more than it needs
 
 
 Action = Annotated[
@@ -1107,6 +1110,15 @@ class Rest(BaseModel):
     awake_since: int = Field(ge=0)
 
 
+class Wear(BaseModel):
+    """Everything given at a roll (decision 389): tired as if awake so much longer."""
+
+    model_config = _STRICT
+
+    type: Literal["wear"] = "wear"
+    minutes: int = Field(gt=0)
+
+
 class AddScarcity(BaseModel):
     model_config = _STRICT
 
@@ -1501,6 +1513,7 @@ Effect = Annotated[
     | CreateCampaignPage
     | DayChange
     | Rest
+    | Wear
     | AddScarcity
     | AdjustAttribute
     | SetFollows
@@ -1607,6 +1620,8 @@ class CheckResult(BaseModel):
     ticks: int  # ticks this roll brought
     skill_points: int  # daraus entstandene Skill-Aufstiege
     skill_id: str | None = None  # the skill rolled (decision 256)
+    way: Way = "plain"  # decision 389
+    charge: int = 0  # magic: drawn beyond what it needs
 
 
 class TurnResult(BaseModel):

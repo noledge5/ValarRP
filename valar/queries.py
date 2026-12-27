@@ -5,10 +5,10 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import climate, db, hearing, places, rules, schedule, search, travel
+from valar import approach, climate, db, hearing, places, rules, schedule, search, travel
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
-from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll
+from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll, Way
 from valar.resolve import campaign_wiki, cup, known_formulas, pages_here, stages_for, teachable_formulas
 from valar.turns import UnknownCampaign
 from valar.ui import u
@@ -163,6 +163,9 @@ class OpenRollView(BaseModel):
     npc_roll: NpcRoll | None = None  # contest: the NPC's roll, its total is the DC
     stakes: tuple[str, ...] = ()  # the stake in words, trimmed already (decision 231)
     weighty: bool = False  # someone rolls against the character, or something can be lost: a page of its own (387)
+    ways: tuple[Way, ...] = ()  # how the player can go about it; none for an everyday roll (decision 389)
+    cost: int = 0  # magic: the charge it needs
+    held: int = 0  # magic: the charge the character holds
 
 
 class FormulaView(BaseModel):
@@ -664,6 +667,9 @@ def status(
     standing = hearing.standing(conn, campaign_id, player_id, today) if content.hearing is not None else "student"
     # decision 343: nothing on the timetable is meant for someone expelled
     school = content if standing != "expelled" else content.model_copy(update={"timetable": (), "curfew": None})
+    duel = next((f"{row[0]}, {row[1]} to {row[2]}" for row in conn.execute(
+        "SELECT n.name, d.wins, d.losses FROM duel d JOIN npc n ON n.campaign_id = d.campaign_id"
+        " AND n.npc_id = d.npc_id WHERE d.campaign_id = ? AND d.player_id = ?", (campaign_id, player_id))), None)
     return StatusResult(
         revision=revision,
         clock=_clock(game_minutes, content),
@@ -693,7 +699,7 @@ def status(
         ],
         inventory={row["item_id"]: row["quantity"] for row in inventory},
         quests={row["quest_id"]: row["status"] for row in quests},
-        open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content)) if open_roll else None,
+        open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content), duel is not None) if open_roll else None,
         condition=_condition(player, game_minutes, seed, content),
         circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
         agenda=agenda_lines(school, game_minutes) + [_appointment_line(a, content) for a in appointments],
@@ -705,9 +711,7 @@ def status(
         school=hearing.state_lines(conn, campaign_id, player_id, content, today, content.away(player["location_id"])),
         grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
         calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),
-        duel=next((f"{row[0]}, {row[1]} to {row[2]}" for row in conn.execute(
-            "SELECT n.name, d.wins, d.losses FROM duel d JOIN npc n ON n.campaign_id = d.campaign_id"
-            " AND n.npc_id = d.npc_id WHERE d.campaign_id = ? AND d.player_id = ?", (campaign_id, player_id))), None),
+        duel=duel,
         cup_winners=[(row[0], content.circles[row[1]].name) for row in conn.execute(
             "SELECT year, circle_id FROM cup_winner WHERE campaign_id = ? ORDER BY year", (campaign_id,))
             if row[1] in content.circles],
@@ -805,17 +809,18 @@ def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Conte
     )
 
 
-def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None) -> OpenRollView:
+def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None, duel: bool = False) -> OpenRollView:
     values = {key: row[key] for key in row.keys() if key not in ("npc_roll_json", "on_success_json", "cast_json")}
     npc_roll = NpcRoll.model_validate_json(row["npc_roll_json"]) if row["npc_roll_json"] else None
-    staked = [c for c in CONSEQUENCES.validate_json(row["on_success_json"]) if c.type == "stake"]
-    stakes = tuple(c.line() for c in staked)
-    weighty = npc_roll is not None or any({"failure", "fumble"} & set(c.outcomes) for c in staked)
+    consequences = CONSEQUENCES.validate_json(row["on_success_json"])
+    stakes = tuple(c.line() for c in consequences if c.type == "stake")
+    cast, held = None, magic.charge if magic else None
     if "cast_json" in row.keys() and row["cast_json"]:  # decision 255: the price of the magic, before the roll
         cast = Cast.model_validate_json(row["cast_json"])
-        stakes += (cast_line(cast, magic.charge if magic else None),)
-        weighty |= cast.formula_id is None or magic is not None and magic.charge < cast.cost  # raw, or more than one holds
-    return OpenRollView(**values, npc_roll=npc_roll, stakes=stakes, weighty=weighty)
+        stakes += (cast_line(cast, held),)
+        values |= {"cost": cast.cost, "held": held or 0}
+    weighty = approach.weighty(npc_roll is not None, consequences, cast, held)
+    return OpenRollView(**values, npc_roll=npc_roll, stakes=stakes, weighty=weighty, ways=approach.offered(weighty, consequences, duel))
 
 
 def cast_line(cast: Cast, charge: int | None) -> str:

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-from valar import apply, atlas, cli, continent, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
+from valar import apply, approach, atlas, cli, continent, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.icons import icon
@@ -74,7 +74,6 @@ ROLL_CARD_LINES = ("Open check:", "Opposed roll:", "Reason:", "Stake:", "Roll no
 # input in the mode speech (decision 192); older saves hold the German form
 SPEECH = re.compile(r"I say: “(.*)”|Ich sage: „(.*)“", re.S)
 AUTHOR_NOTE = "Author's note: "  # decision 275: the player as author, out of character
-ROLL_INPUT = re.compile(r"(?:wurf|roll) (\d+)")  # a roll as the session stores it
 
 e = html.escape
 
@@ -327,10 +326,10 @@ def render_exchange(
     cast: Iterable = (), edit: str = "", scene: str = "",
 ) -> str:
     """One exchange in the history: input, the model's narration, below it apart the hard consequences and the report button."""
-    roll = ROLL_INPUT.fullmatch(player_input)
+    roll = rolled(player_input)
     spoken = SPEECH.fullmatch(player_input)
     words = spoken and (spoken.group(1) if spoken.group(1) is not None else spoken.group(2))
-    said = u("Rolled: {number}", number=roll.group(1)) if roll else (f"“{words}”" if spoken else player_input)
+    said = roll or (f"“{words}”" if spoken else player_input)
     told = (
         '<div class="erzaehlung">' + render_narration(narration, cast) + "</div>"
         if narration else f'<p class="klein">{u("(no narration)")}</p>'
@@ -896,6 +895,39 @@ def _present(session: cli.Session, roll: queries.OpenRollView) -> str:
     return f'<ul class="wurf-leute" aria-label="{u("Who is there")}">{"".join(rows)}</ul>' if rows else ""
 
 
+def rolled(player_input: str) -> str:
+    """A roll in the history: its number, and how the character went about it (decision 389). Empty for anything else."""
+    roll = approach.read(player_input)
+    if roll is None:
+        return ""
+    return u("Rolled: {number}", number=roll.value) + {"careful": u(", carefully"), "all_in": u(", all in")}.get(roll.way, "") \
+        + (u(", +{count} charge", count=roll.charge) if roll.charge else "")
+
+
+def _choice(name: str, options: list[tuple[str, str]], chosen: str) -> str:
+    """Radio buttons that look like one switch; the inputs stand before the words on them, so that the page needs no script."""
+    return "".join(f'<input type="radio" name="{name}" value="{value}" id="{name}-{value}"{" checked" if value == chosen else ""}>'
+                   f'<label for="{name}-{value}">{e(text)}</label>' for value, text in options)
+
+
+def render_ways(roll: queries.OpenRollView) -> str:
+    """How the character goes about a weighty roll (decision 389): what it buys and what it costs, in words."""
+    if not roll.ways:
+        return ""
+    known = [("careful", u("Carefully"), u("Slower and harder, but a near miss costs nothing.")),
+            ("plain", u("As said"), u("Just the way you put it.")),
+            ("all_in", u("All in"), u("Better odds. It tires you, and a miss is at its worst."))]
+    ways = [entry for entry in known if entry[0] in roll.ways]
+    out = (f'<fieldset class="wege"><legend>{u("How do you go about it?")}</legend>'
+           + _choice("weg", [(key, name) for key, name, _ in ways], "plain")
+           + "".join(f'<p class="heisst-{key}">{e(what)}</p>' for key, _, what in ways) + "</fieldset>")
+    if roll.cost:
+        drawn = [(str(n), str(roll.cost + n)) for n in range(approach.CHARGE_MOST + 1)]
+        out += (f'<fieldset class="wege"><legend>{u("How much charge do you draw?")}</legend>' + _choice("ladung", drawn, "0")
+                + f'<p>{u("You hold {held}. More helps; past {held} you risk storm-burn.", held=roll.held)}</p></fieldset>')
+    return out
+
+
 def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_id: str, src: str = "") -> str:
     """The open check as a dialog (decision 296): what is tried, why and what is at stake; the player rolls their own
     d20 and types the number. Difficulty, bonus and the other side's total stay hidden; the die decides. A roll that
@@ -918,6 +950,7 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
         f'<p class="probe-titel" id="wurf-titel">{u("Roll:")} <strong>{e(name)}</strong></p>'
         f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}{there}</div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
+        f"{render_ways(roll)}"
         f'<p class="wurf-feld" id="wurf-frage">{u("Roll your d20, then tap the number.")}</p>'
         f'<div class="wuerfel" role="group" aria-labelledby="wurf-frage">{dice}</div>'
         f'<button type="button" class="wurf-spaeter nur-js" data-wurf-spaeter>{u("Read the story first")}</button>'

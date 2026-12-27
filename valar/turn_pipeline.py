@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, continent, dice, drift, hearing, queries, resolve, rules, schedule, speech, travel
+from valar import apply, approach, continent, dice, drift, hearing, queries, resolve, rules, schedule, speech, travel
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -305,7 +305,8 @@ CHANGE_FORMS = (
     ' realm for "peace", else null, "better": true or false, "reach": "village" or "town" or "realm", "why": "the deed in one plain'
     ' sentence, as people will tell it", "known": true if people know who did it}: only when what the character just did (done,'
     ' not planned or promised) changes how a realm stands: its bread, the safety of its roads, its money, how firmly its ruler'
-    ' sits, or its peace with another realm; reach: how far it is felt. The code decides how much. Never for school matters',
+    ' sits, or its peace with another realm. Food for the hungry, robbers beaten, a tax eased, a ruler shamed, two rulers brought to'
+    ' talk are such changes, beside any "deed" or "bond"; reach: how far it is felt. The code decides how much. Never for school matters',
     '- {"type": "ruler", "realm": "name", "fate": "dead" or "driven_out", "next": who rules now, "the character" or a name, or'
     ' null for the heir, "why": "one plain sentence, as people will tell it", "known": true if people know who did it}: only when'
     ' the character has just brought down the ruler of the realm they are in',
@@ -345,6 +346,12 @@ MAX_REALM_DEEDS = 2  # bread given out of the count's granary: the harvest bette
 REALM_WORDS = re.compile(r"\b(?:harvests?|granar(?:y|ies)|grain|famine|starv\w+|hungry|tax(?:es)?|tolls?|treasur\w+|robbers?|bandits?"
                          r"|rebel\w*|revolt\w*|uprising|war|wars|peace|treat(?:y|ies)|truce|allianc\w+|siege|army|armies|soldiers?|border"
                          r"|count|countess|duke|duchess|king|queen|prince|princess|margrav\w+|consuls?|throne|crown|realm|kingdom)\b", re.IGNORECASE)
+
+
+REALM_ASKED = ('What was just decided touches the realm. If bread ("harvest"), safe roads ("order"), taxes ("treasury"), the ruler\'s power'
+               ' ("hold") or the peace with another realm ("peace", "other") are now better or worse for the people there, "changes" must hold'
+               ' a "realm" change for it, beside any "deed"; if nothing changed for them, none.')
+AT_WAR = re.compile(r"\b(?:wars?|warring|truce|treat(?:y|ies)|arm(?:y|ies)|lords)\b", re.IGNORECASE)
 
 
 def _means_character(who: str, name: str) -> bool:
@@ -895,8 +902,8 @@ class Storyteller(GameMaster):
                 f' Propose the roll with that person as "against", tell only the run-up and stop before the hand or the blow'
                 " arrives. No roll only when they cannot resist at all (asleep, bound, senseless).")
 
-    def _roll(self, request_id: str, value: int) -> GmResult:
-        text = f"wurf {value}"
+    def _roll(self, request_id: str, action: SubmitRoll) -> GmResult:
+        text = approach.line(action)
         stored = self._stored(request_id, text)
         if stored is not None and stored.narration is not None:
             return self._replay_story(request_id, stored)
@@ -914,13 +921,14 @@ class Storyteller(GameMaster):
         laid = {against: opener[0]} if against and opener and body_act(opener[0]) and not status.duel else {}
         self._stolen = opener is not None and _says(STEAL_WORDS, SPEECH.sub(" ", opener[0])) and not laid
         self._robbed = against
-        turn = self._submit_step(request_id, "a", SubmitRoll(value=value), status.revision, None)
+        turn = self._submit_step(request_id, "a", action, status.revision, None)
         if turn.status == "rejected":
             return GmResult(request_id, None, turn)
         talk = skill in CONFESSION_SKILLS or not rules.SKILLS  # a secret is talked out of someone, never groped out
         confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk \
             and not (laid and HANDS_NO_FAVOUR) else None
-        return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid)
+        return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid,
+                             words=opener[0] if opener else "")
 
     def _realm_kinds(self, said: str, check: CheckResult | None) -> tuple[type[BaseModel], ...]:
         """Which changes to a realm this turn may propose (decision 388): where the words touch on such things, and out in the world
@@ -959,6 +967,7 @@ class Storyteller(GameMaster):
         confession: str | None = None,
         budget_warning: bool = False,
         laid: dict[str, str] | None = None,
+        words: str = "",
     ) -> GmResult:
         """The second call: narrate what the code decided about a roll (or routine), with its own changes."""
         action = stored_action(self.conn, self.campaign_id, turn.request_id)
@@ -975,7 +984,10 @@ class Storyteller(GameMaster):
             result.append(confession)
         if turn.check is not None and turn.check.skill_id is not None and rules.SKILLS[turn.check.skill_id].name == travel.BROOM_SKILL:
             result.append(FLOWN)
-        adapter, lines = self._reply_form(roll=False, said=f"{text}\n{probe or ''}", check=turn.check)
+        said = f"{text}\n{probe or ''}\n{words}"
+        adapter, lines = self._reply_form(roll=False, said=said, check=turn.check)
+        if turn.check is not None and turn.check.die is not None and _says(REALM_WORDS, said) and self._realm_kinds(said, turn.check):
+            lines.append(REALM_ASKED)  # measured: in the long list of forms alone a small model overlooked it (388)
         task = ["# Task", OUTCOME_TASK, *lines]
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Result of the code", *result, "", *task]),
@@ -1611,8 +1623,11 @@ class Storyteller(GameMaster):
                 realm = self._realm_meant(change.realm, world)
                 if realm not in world.rulers or not falls and change.what is None:
                     return None, t("no_realm", realm=change.realm) if change.realm else ""
-                other = self._realm_meant(change.other, world) if not falls and change.what == "peace" and change.other else ""
-                if not falls and change.what == "peace" and other in (None, "", realm):
+                what = "ruler" if falls else change.what
+                if what == "peace" and not change.other and not AT_WAR.search(change.why):
+                    what = "order"  # measured: robbers beaten were "peace", with no other realm
+                other = self._realm_meant(change.other, world) if what == "peace" and change.other else ""
+                if what == "peace" and other in (None, "", realm):
                     return None, t("no_realm", realm=change.other) if change.other else ""
                 roll = self._rolled
                 evidence = {"dc": roll.dc, "won": roll.outcome in SUCCESS,
@@ -1623,7 +1638,7 @@ class Storyteller(GameMaster):
                     follows = name if follows and _means_character(follows, name) else "" if placeholder(follows) else follows
                     return MoveRealm(realm=realm, what="ruler", reach="realm", fate=change.fate, next=follows,
                                      why=_clean(change.why)[:240], known=change.known, **evidence), ""
-                return MoveRealm(realm=realm, other=other, what=change.what, better=change.better, reach=change.reach,
+                return MoveRealm(realm=realm, other=other, what=what, better=change.better, reach=change.reach,
                                  why=_clean(change.why)[:240], known=change.known, **evidence), ""
             case FoundChange():  # decision 284: only as the win of a roll
                 if not getattr(self, "_won", False):

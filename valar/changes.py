@@ -223,13 +223,35 @@ class NoteChange(BaseModel):
     source: str | None = Field(default=None, max_length=80)
 
 
+PASSES = ("quarter_hour", "until_next", "until", "minutes", "hour")
+
+
+def _usable_time(said):
+    """"5 minutes", "half an hour": a time in the model's own words is one of the form's (measured: a small model wrote "5 minutes",
+    and the whole reply was asked for again). What says no time at all stays invalid."""
+    if not isinstance(said, str) or said in PASSES:
+        return said
+    words = said.casefold().replace("_", " ").replace("-", " ")
+    if "until" in words:
+        return "until_next" if "next" in words else "until"
+    if re.search(r"\bquarter|\bhalf\b", words):
+        return "quarter_hour" if "quarter" in words else "hour"
+    if "hour" in words:
+        return "hour"
+    number = re.search(r"\d+", words)
+    if "min" in words or "moment" in words or "second" in words:
+        count = int(number[0]) if number and "second" not in words else 0
+        return "minutes" if count < 12 else "quarter_hour" if count < 40 else "hour"
+    return said
+
+
 class TimePasses(BaseModel):
     """How long the turn takes when nothing else in it takes time (decision 254). "until_next": up to the next thing
     on the timetable, e.g. waiting for class or sitting through the feast."""
 
     model_config = _STRICT
     type: Literal["time"] = "time"
-    passes: Literal["minutes", "quarter_hour", "hour", "until_next", "until"] = "minutes"
+    passes: Annotated[Literal["minutes", "quarter_hour", "hour", "until_next", "until"], BeforeValidator(_usable_time)] = "minutes"
     at: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # with "until": a clock time today
 
 
@@ -417,6 +439,15 @@ def _one_of(*known: str, otherwise: str | None = None):
 Yes = Annotated[bool, BeforeValidator(lambda said: str(said).casefold() not in ("false", "no"))]  # null is no "no"
 
 
+CONDITIONS = {"harvest": r"harvest|bread|food|grain|corn|hunger|famine", "treasury": r"treasur|tax|toll|money|coin",
+              "order": r"order|road|robber|bandit|safe|secur|crime|law", "peace": r"peace|war\b|truce", "hold": r"\bhold|ruler|rule\b|power|authority|loyal"}
+
+
+def _usable_condition(said):
+    """What of the realm changes, also in the model's own words (measured: "bread" for the harvest)."""
+    return next((key for key, words in CONDITIONS.items() if re.search(words, str(said).casefold())), None)
+
+
 class RealmChange(BaseModel):
     """What the character did changes how a realm stands (decision 388); how far, the code reckons."""
 
@@ -424,7 +455,7 @@ class RealmChange(BaseModel):
     type: Literal["realm"] = "realm"
     realm: Annotated[str | None, _cut(80)] = None
     what: Annotated[Literal["harvest", "order", "treasury", "hold", "peace"] | None,
-                    _one_of("harvest", "order", "treasury", "hold", "peace")]
+                    BeforeValidator(_usable_condition)]
     other: Annotated[str | None, _cut(80)] = None
     better: Yes = True
     reach: Annotated[Literal["village", "town", "realm"], _one_of("village", "town", "realm", otherwise="village")] = "village"

@@ -130,10 +130,9 @@ class _Names:
 
 
 def _said(player_input: str) -> str:
-    roll = webview.ROLL_INPUT.fullmatch(player_input)
     if player_input == gm.OPENING_INPUT:
         return u("(the opening)")
-    return u("Rolled: {number}", number=roll.group(1)) if roll else player_input
+    return webview.rolled(player_input) or player_input
 
 
 def _row(kind: str, detail: str, fate: str, lines: list[str]) -> str:

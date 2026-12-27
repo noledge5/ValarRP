@@ -299,6 +299,15 @@ def _knobs() -> dict[str, Knob]:
              "When someone rolls against the character, something can be lost, or magic is drawn raw or beyond the charge"
              " held, the roll stands on a page of its own with the scene and who is there. Off: always the small sheet.", "387",
              (("valar.webview", "BIG_ROLLS"),), "bool"),
+        Knob("rule.ways", "Choose how to go about a weighty roll", turn, "Before such a roll the player chooses: carefully, as said or all in; with"
+             " magic also how much charge. Off: the roll is only rolled.", "389", (("valar.approach", "ON"),), "bool"),
+        Knob("rule.careful_malus", "Carefully: off the roll", turn, "", "389", (("valar.approach", "CAREFUL_MALUS"),), "int", 0, 10),
+        Knob("rule.careful_reach", "Carefully: missed by so much and still broken off", turn, "Nothing won, nothing lost.", "389",
+             (("valar.approach", "CAREFUL_REACH"),), "int", 0, 19),
+        Knob("rule.all_in_bonus", "All in: on the roll", turn, "", "389", (("valar.approach", "ALL_IN_BONUS"),), "int", 0, 10),
+        Knob("rule.all_in_hours", "All in: tired as if awake so many hours longer", turn, "", "389",
+             (("valar.approach", "ALL_IN_HOURS"),), "int", 0, 24),
+        Knob("rule.charge_bonus", "A point of charge more: on the roll", turn, "", "389", (("valar.approach", "CHARGE_BONUS"),), "int", 0, 10),
         Knob("rule.moving_places", "Moving places", "Pictures",
              "A few places move silently when the character arrives. A device set to less motion shows the still picture"
              " anyway.", "345", (("valar.webview", "FILMS"),), "bool"),

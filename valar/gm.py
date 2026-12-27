@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, context, days, night, places, queries, recall, rules, schedule, speech, vectors
+from valar import apply, approach, context, days, night, places, queries, recall, rules, schedule, speech, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -444,10 +444,10 @@ class GameMaster:
             self._embedder = vectors.embedder_for(self.client)
         return self._embedder
 
-    def roll(self, request_id: str, value: int) -> GmResult:
-        """The player enters their d20; without call A. A rejected roll is not narrated."""
+    def roll(self, request_id: str, value: int | SubmitRoll) -> GmResult:
+        """The player enters their d20, and how they go about it (decision 389); without call A. A rejected roll is not narrated."""
         day = self._status().clock.day
-        result = self._roll(request_id, value)
+        result = self._roll(request_id, value if isinstance(value, SubmitRoll) else SubmitRoll(value=value))
         self._after_turn(request_id, day, result)
         return result
 
@@ -529,14 +529,13 @@ class GameMaster:
             more = self._follow_ups(request_id)
         return self._narrate(request_id, text, turn, recorded=False, action=action, more=more, skipped=skipped)
 
-    def _roll(self, request_id: str, value: int) -> GmResult:
-        text = f"wurf {value}"
+    def _roll(self, request_id: str, action: SubmitRoll) -> GmResult:
+        text = approach.line(action)
         stored = self._stored(request_id, text)
         if stored is not None and stored.narration is not None:
             return self._replay(request_id, stored)
         if stored is not None:
             return self._narrate(request_id, text, self._replay_turn(stored.turn_request_id), recorded=True)
-        action = SubmitRoll(value=value)
         status = self._status()
         probe = status.open_roll.reason if status.open_roll else None
         against = status.open_roll.npc_roll.npc_id if status.open_roll and status.open_roll.npc_roll else None
@@ -1082,6 +1081,7 @@ class GameMaster:
                 lines.append(f"Routine, no roll: {OUTCOME_TEXT[c.outcome]}")
             else:
                 lines.append(f"Roll: d20 {c.die} {c.bonus:+d} = {c.total} against DC {c.dc}: {OUTCOME_TEXT[c.outcome]}")
+            lines += approach.told(c.way, c.outcome, c.charge)
             if c.outcome in FAILED:
                 lines.append("The character learns and gains nothing from it; no notes.")
         for effect in turn.effects:
@@ -1126,6 +1126,8 @@ class GameMaster:
                         " Ate a ration." if mine.ate else f" No ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
                     lines.append(f"Midnight: Day {effect.day}, weather: {effect.weather}.{food}")
+                case "wear":  # decision 389
+                    lines.append("Giving everything has worn the character out.")
                 case "rest":
                     lines.append("Slept." + (f" Still {rules.EXHAUSTION_NAMES[effect.debt]}." if effect.debt else " Rested."))
                 case "add_scarcity":
@@ -1193,7 +1195,7 @@ class GameMaster:
                 target = f" against {npcs.get(action.npc_id, action.npc_id)}" if isinstance(action, Contest) else ""
                 return f"check {skill}{target}: {action.reason}"
             case SubmitRoll():
-                return f"roll entered: {action.value}"
+                return f"roll entered: {action.value}" + ("" if action.way == "plain" else f", {action.way.replace('_', ' ')}")
             case JoinNpc():  # decision 252
                 return f"{npcs.get(action.npc_id, action.npc_id)} comes along"
             case LeaveNpc():
