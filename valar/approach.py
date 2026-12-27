@@ -7,7 +7,7 @@ charge than it needs. Everyday rolls and hearings know no such choice, and nobod
 import re
 
 from valar import rules
-from valar.models import Cast, CloseCharges, Outcome, RollConsequence, Stake, SubmitRoll, Way
+from valar.models import Cast, CloseCharges, CloseFinal, Outcome, RollConsequence, Stake, SubmitRoll, Way
 
 ON = True
 CAREFUL_MALUS = 2
@@ -43,12 +43,17 @@ def offered(heavy: bool, consequences: tuple[RollConsequence, ...], duel: bool) 
     """The ways this roll can be gone about; the page shows them, and the roll counts no other."""
     if not (ON and heavy) or _verdict(consequences):
         return ()
-    return ("plain", "all_in") if duel else ("careful", "plain", "all_in")  # whoever breaks off in a duel has yielded
+    # whoever breaks off in a duel has yielded, and an examination is not half sat (392)
+    return ("plain", "all_in") if duel or _has(consequences, CloseFinal) else ("careful", "plain", "all_in")
 
 
 def _verdict(consequences: tuple[RollConsequence, ...]) -> bool:
     """A verdict falls whatever the outcome: nobody breaks off a hearing."""
-    return any(isinstance(effect, CloseCharges) for part in consequences if isinstance(part, Stake) for effect in part.effects)
+    return _has(consequences, CloseCharges)
+
+
+def _has(consequences: tuple[RollConsequence, ...], kind: type) -> bool:
+    return any(isinstance(effect, kind) for part in consequences if isinstance(part, Stake) for effect in part.effects)
 
 
 def bonus(way: str, charge: int) -> int:

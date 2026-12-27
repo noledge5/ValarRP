@@ -16,7 +16,10 @@ from valar.db import DEFAULT_ATTRIBUTE
 from valar.rules import ATTRIBUTES
 from valar.models import (
     AddCharge,
+    AddOffers,
     CloseCharges,
+    CloseFinal,
+    SetOffer,
     ReopenCharges,
     SetStanding,
     AddCondition,
@@ -411,6 +414,20 @@ def apply_effects(
                              " VALUES (?, ?, ?, ?, ?) ON CONFLICT (campaign_id, player_id) DO UPDATE SET"
                              " standing = excluded.standing, since_day = excluded.since_day, until_day = excluded.until_day",
                              (campaign_id, player_id, effect.standing, effect.day, effect.until_day))
+            case CloseFinal():  # decision 392; a critical success also passes: the better result stands
+                conn.execute("INSERT INTO final_exam (campaign_id, player_id, day, result, again_day) VALUES (?, ?, ?, ?, ?)"
+                             " ON CONFLICT (campaign_id, player_id, day) DO UPDATE SET result = excluded.result, again_day = excluded.again_day",
+                             (campaign_id, player_id, effect.day, effect.result, effect.again_day))
+            case AddOffers():
+                conn.executemany("INSERT INTO offer (campaign_id, player_id, power, name, place, post, asks, why, claim, day, until_day)"
+                                 " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                 [(campaign_id, player_id, o.power, o.name, o.place, o.post, o.asks, o.why, o.claim, o.day, o.until_day)
+                                  for o in effect.offers])
+            case SetOffer():
+                cursor = conn.execute("UPDATE offer SET status = ?, status_day = ? WHERE campaign_id = ? AND player_id = ? AND offer_id = ?",
+                                      (effect.status, effect.day, campaign_id, player_id, effect.offer_id))
+                if cursor.rowcount != 1:
+                    raise ApplyError(f"there is no offer {effect.offer_id}")
             case SetDemerits():
                 conn.execute("UPDATE player SET demerits = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.demerits, campaign_id, player_id))

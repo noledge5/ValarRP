@@ -24,7 +24,7 @@ ash-heath: [burnt land, glass city wasteland, century storm site, southern ash, 
   pasture, bleak southern land, ruined landscape]
 bark-lichen: [grey beard-lichen, spruce lichen, famine flour, emergency bread, ash water soak, bleeding stopper, tree
   moss, ground lichen, bitter flour, starvation food, wound wad, forest moss, bark moss, survival food, ground bark,
-  medicinal moss, crude bandage]
+  medicinal moss, crude bandage, bleeding]
 bearded-vulture: [rust-red vulture, bone-eating bird, rock-dropping bird, red mud bather, corpse finder, lost guide
   bird, bone breaker, carrion bird, mountain scavenger, red scavenger, search bird, giant vulture, bone cruncher,
   feathered tracker, highland bird, odd-habited bird, carcass feeder]
@@ -36,7 +36,7 @@ biteroot: [knotted root, self-igniting root, mustard-scented root, skin-burning 
   hazard, oil source, burning tuber, wild incendiary, chemical root]
 bloodroot: [reddish root, bleed-stopping root, red-veined stem, damp shade plant, wound powder, iron-scented plant,
   spring-dug root, loft-dried herb, stinging root, coagulant plant, farm herb, medicinal tuber, forest floor root,
-  styptic plant, healing powder, red sap root, shade-grown herb]
+  styptic plant, healing powder, red sap root, shade-grown herb, bleeding, wound]
 blue-gentian: [mountain flower, bitter root, deep blue flower, stomach medicine, valley flower, schnapps ingredient,
   digestive liquor, bitter schnapps, flower digging, alpine plant, root herb, stomach settler, valley permit,
   conversation ender, gentian spirit]
@@ -48,7 +48,7 @@ bog: [wet ground, pathless ground, peat land, black pools, misty bog, sinking gr
 bog-adder: [dark viper, zigzag snake, peat snake, swamp viper, poisonous snake, snake bite, swollen leg, numbness, snake
   fever, thick gaiters, peat hazard, viper bite, hidden snake, marsh viper, reptile danger]
 bogberry: [dark berry, bog fruit, numbing berry, raw berry, honey sleeping draught, toothache remedy, sweet draught,
-  swimming head, numb tongue, boiled berries, sleep medicine, peat berry, wild fruit, pain reliever, foraged berry]
+  swimming head, numb tongue, boiled berries, sleep medicine, peat berry, wild fruit, pain reliever, foraged berry, sleep, toothache]
 brown-bear: [huge bear, rare bear, forest bear, mountain bear, bear cubs, animal carcass, hungry bear, winter bear, wild
   beast, dangerous animal, walker warning, bear tracks, massive beast, forest predator, rare predator]
 brown-hare: [long-eared hare, field hare, labourer meal, pot meat, poached hare, snaring hares, lord right, field
@@ -75,7 +75,7 @@ coral-houses: [southern island, island families, dive for pearls, take ships, is
   buyers, pirate island, buried at sea, reef navigators, southern pirates, pearl divers, ocean clan, island home,
   pirates, pirate]
 crowfoot: [poisonous herb, three-fingered leaves, yellow flowers, raises blisters, sap brings vomiting, cramps, hunter
-  poison, arrow poison, toxic plant, woodland poison, yellow bloom, toxic sap, wild herb, poisonous leaves]
+  poison, arrow poison, toxic plant, woodland poison, yellow bloom, toxic sap, wild herb, poisonous leaves, poison]
 crystal-guild: [crystal masters, charged crystals, crystal trade, weighs crystals, prices crystals, crystal taxes,
   farsight graduates, crystal assessors, smuggler hunters, guild merchants, crystal monopoly, magical stones, guild tax,
   crystal control, mineral guild, crystals, smugglers]
@@ -93,7 +93,7 @@ dornwacht: [indebted castle, sturmhagen hill, count's seat, mercenary gate, rebu
   castle garrison]
 dream-poppy: [violet poppy, dry eastern hills, pain-relieving milk, toothache drops, amputation drug, healers' book,
   addictive sap, eastern hills, painkiller, sleep flower, poppy milk, narcotic juice, soothing drops, hillside bloom,
-  medicinal sap]
+  medicinal sap, sleep, pain]
 eastwall: [great range, mountain range, dividing mountains, four passes, mountain tolls, unclimbed peaks, year-round
   ice, toll cantons, karsthold shafts, mountain barrier, high peaks, northern range, mountain route, pass toll, stone
   peaks]
@@ -112,7 +112,9 @@ feather-grass: [silver grass, waving steppe grass, drilling seeds, skin irritati
   grass, plains flora]
 fever-bark: [red bark, bitter bark, green reach tree, marsh fevers cure, ground bark, wine mixture, fever reducer,
   ringing ears side effect, dried tree bark, river houses remedy, secret medicine, bitter remedy, swamp sickness cure,
-  medicinal bark, herbal treatment]
+  medicinal bark, herbal treatment, fever]
+final-examination: [graduate, graduation, finals, leaving school, last exam, end of school, after school, finished drawer,
+  letters of the powers, offer of service, examiners, before the teachers, final test, ready to leave, diploma, career]
 formulas: [storm charge shapes, five magic effects, mind shapes, drawing sign, breath technique, gesture, steadying
   word, push and featherlift, ward palm, spark and warmth, calm and mend, storm-burn risk, spell primers, magic casting,
   spell book]
@@ -124,7 +126,7 @@ frost-hearths: [reindeer herders, northern barrens, winter camps, suolme, eterna
   herder families, arctic camp]
 frostthistle: [white thistle, snow flower, fever tea, storm-burn remedy, high altitude plant, harsh weather flower,
   expensive herb, mountain thistle, medicinal snow plant, pain reliever, solitary plant, winter flower, rare tea
-  ingredient, frozen bloom, healing thistle]
+  ingredient, frozen bloom, healing thistle, fever, storm-burn remedy, burn]
 fuersten: [valar princes, small principalities, crystal fields, counts and margraves, war-mages, albrecht von dornhagen,
   konrad of hohenbrück, dornwacht, hohenbrück castle, mercenaries, debt-ridden lords, diet assembly, reichenfurt,
   princess adela, land-owning nobles, war, dukes, princes, lords, nobility, nobles]
@@ -210,7 +212,7 @@ lamp-squid: [glowing squid, blue sea creature, hand-long squid, eastern ocean, f
   summer nights]
 lance-viper: [spear-headed snake, southern snake, rice field snake, venomous serpent, deadly bite, numbing poison, rat
   hunter, dyke snake, olive reptile, medical venom, murder poison, physician milking, stillwater ingredient, sudden
-  strike, cold numbness]
+  strike, cold numbness, poison]
 lantern-cities: [free harbours, eastern ports, lighthouse cities, rival ports, spice traders, southern trade, pepper
   ships, indigo trade, harbour council, city lighthouses, merchant ports, consul rotation, rival harbors, coastal
   league, lit ports]
@@ -224,7 +226,7 @@ league: [salt carriers, crystal carriers, merchant union, merchant cities, debt 
   graduates, realm debt, merchants, bank, loan, debt, money lenders, trade]
 linden-blossom: [honey-scented blossom, village linden, cough tea, bad dream remedy, linden flowers, village tree
   flowers, healing tea, forbidden picking, sweet flower, linden tea, fragrant bloom, tree blossoms, nightmare cure,
-  cough remedy, village harvest, cough]
+  cough remedy, village harvest, cough, cough]
 lindenheim: [old village, linden tree village, offering stones, village grove, farming village, closed community,
   generational farms, elder rule, church resistance, village taxes, traditional village, sacred grove, rural settlement,
   stubborn elders, storm village]
@@ -365,13 +367,13 @@ silberjoch: [free miners town, slope settlement, lawless mining town, log houses
   charter, mountain elders, mining community]
 silverleaf: [silvery herb, dry sunny slopes, aching joints remedy, mirror leaves, herb salve, fisherman remedy, lake
   medicine, medicinal plant, sun-loving herb, joint ointment, silvery foliage, herb women, healing leaves, alpine plant,
-  soothing balm]
+  soothing balm, salve, burns, joints]
 skarn: [sea kingdom, northern skerries, longships, fish-rich waters, inlet halls, shiphall, ruling queen, out-sailing,
   league peace, stockfish trade, whale oil, convoy protection, royal succession, ship-stone law, spoken law, raiders,
   sea raids, pirates]
 skerry-coast: [black cliffs, deep inlets, thousands of islets, cold north-west, kingdom of skarn, stockfish, whale oil,
   longships, north-west]
-sleepnettle: [grey nettle, sting, numb limb, dead arm, bone-setters, pain relief, poison, paralyzing plant]
+sleepnettle: [grey nettle, sting, numb limb, dead arm, bone-setters, pain relief, poison, paralyzing plant, numb]
 snow-owl: [white owl, barrens, nesting geese, lemming, letter carrier, bird of prey, winter bird]
 southern-silk: [light cloth, cool fabric, river kingdom, blue and yellow, naharat, velm, meerwacht, imported textile,
   expensive cloth]
@@ -381,7 +383,7 @@ spark-eel: [lake eel, electric eel, shock, five-pointed scar, fisherman injury, 
   fish]
 steppe-antelope: [pale antelope, swollen nose, drooping nose, herds, storm runners, winter air warmer, saiga]
 stillwater: [bitter medicine, milky medicine, viper venom, fever cure, cramp remedy, blue vial, poison, sehra, lance
-  viper, open hand]
+  viper, open hand, fever]
 stockfish: [dried cod, wind-dried fish, hard fish, skarn export, army rations, fast day food, preserved fish]
 storm-beasts: [storm charge, twisted animals, core stone, mist light, overdrawn creatures, guild monsters, monsters,
   monster, beasts]
@@ -472,7 +474,7 @@ whale-oil: [smokeless lamp oil, clear oil, northern sea product, meerwacht lamps
   seaborne fuel]
 white-lotus: [water lily, southern channels, night-blooming flower, calming tea, forgetful draught, burial flower,
   naharat floating plant, sedative petal, floating blossom, channel flower, sleepy tea, memorial plant, night lily,
-  peaceful herb, river blossom]
+  peaceful herb, river blossom, sleep, forget, calm]
 widowsreed: [tall lake reed, hollow stem, singing reed, roof thatch, basket material, natural pipe, humming reed bed,
   west wind music, kesselhaven hazard, storm sign reed, marsh plant, wind harp grass, lake vegetation, acoustic grass,
   thatched roof material]

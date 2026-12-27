@@ -146,7 +146,7 @@ def test_the_cup_shows_on_the_web_page(conn):
     setup(conn, "farsight_room", 14 * 60 + 40)
     conn.execute("INSERT INTO circle_points (campaign_id, circle_id, points) VALUES (?, 'farsight', 15)", (CAMPAIGN,))
     s = status(conn)
-    page = webview.render_status(SimpleNamespace(title=str, content=CONTENT), s)
+    page = webview.render_status(SimpleNamespace(title=str, content=CONTENT, conn=conn, campaign_id=CAMPAIGN, player_id=s.player_id), s)
     assert "<h3>Circle Cup</h3>" in page
     # decision 261: the whole day, what is over pale, the lesson on now marked
     assert '<li data-k="plan-0" class="vorbei">07:00–08:00 Breakfast (Storm Hall)</li>' in page

@@ -81,6 +81,15 @@ def test_questions_people_really_ask(said, wakes):
     assert wakes in brought(said)
 
 
+@pytest.mark.parametrize("said, wakes", [
+    ("I brew a draught against fever.", {"fever-bark", "stillwater"}), ("I brew a sleeping draught for Casimir.", {"dream-poppy", "bogberry"}),
+    ("I look for something that stops bleeding.", {"bloodroot", "bark-lichen"}), ("I need a poison that nobody can taste.", {"crowfoot", "lance-viper"}),
+    ("I brew a potion of invisibility from the venom of a snake from the south.", {"lance-viper"}),
+    ("I brew a potion.", set()), ("I mix a love potion for Lene.", set())])  # nothing written: the storyteller's own
+def test_whoever_brews_hears_what_grows_for_it(said, wakes):  # decision 392
+    assert wakes <= brought(said) and (wakes or not brought(said))
+
+
 def test_what_points_back_means_what_was_meant_before():
     before = "I look for a book about snakes whose venom makes medicine."
     assert brought("Where does it come from?", before) == {"lance-viper"} and brought("Where does it come from?") == set()

@@ -141,7 +141,7 @@ def absence(conn: sqlite3.Connection, campaign_id: str, player_id: str, content:
     """The night away to answer, if any, and what to keep of it: True answered, False back, None unchanged."""
     row = conn.execute("SELECT location_id, away_pressed, circle FROM player WHERE campaign_id = ? AND player_id = ?",
                        (campaign_id, player_id)).fetchone()
-    if row is None or not content.grounds or hearing.expelled(conn, campaign_id, player_id):  # nobody misses them (343)
+    if row is None or not content.grounds or not hearing.enrolled(conn, campaign_id, player_id):  # nobody misses them (343)
         return None, None
     if not content.away(row["location_id"]):
         return None, (False if row["away_pressed"] else None)
@@ -288,6 +288,6 @@ def ask(conn: sqlite3.Connection, client: ModelClient, campaign_id: str, player_
         return None if keep is None else [CloseNight(upto_deed=0, away=keep)]  # back: the next night away counts again
     reply = client.request(messages(deeds, persons, content, debts, away), ADAPTER, schema_name="night")
     # the school summons no one it has expelled, and the hearing is the summons (measured: two for one stab, 343)
-    if hearing.expelled(conn, campaign_id, player_id) or hearing.charges(conn, campaign_id, player_id, "called"):
+    if not hearing.enrolled(conn, campaign_id, player_id) or hearing.charges(conn, campaign_id, player_id, "called"):
         reply = replace(reply, value=reply.value.model_copy(update={"summons": ()}))
     return plan(reply.value, deeds, persons, content, day, debts, away, keep)

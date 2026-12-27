@@ -4,7 +4,7 @@ common: [the-realm, the-storms, church-of-the-first-storm, league, crystal-guild
   erststein, reichenfurt, sturmfels, storm-beasts]
 # what everybody who lives at the college knows
 school: [lakeshore, the-five-circles, the-trial-of-the-circles, ironwind, emberhold, wardstone, wellspring, farsight, formulas,
-  storm-burn, board-of-sturmfels, the-old-wing, kesselhaven, sturmsee]
+  storm-burn, board-of-sturmfels, the-old-wing, final-examination, kesselhaven, sturmsee]
 # learning: which skill teaches about which entries, by their type or by name (the better skill counts)
 learned:
   types:

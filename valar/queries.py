@@ -5,7 +5,7 @@ import sqlite3
 
 from pydantic import BaseModel, ConfigDict
 
-from valar import approach, climate, db, hearing, places, rules, schedule, search, travel
+from valar import approach, climate, db, graduation, hearing, places, rules, schedule, search, travel
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll, Way
@@ -387,7 +387,8 @@ class StatusResult(BaseModel):
     cup: list[tuple[str, int]] = []  # the Circle Cup, highest first (decision 256)
     appointments: list[AppointmentView] = []  # open ones, soonest first (decision 265)
     demerits: int = 0
-    standing: str = "student"  # or "probation", "expelled" (decision 343)
+    standing: str = "student"  # or "probation", "expelled" (decision 343), "graduate" (392)
+    schooling: graduation.Schooling = graduation.Schooling()  # the final examination and what came of it (decision 392)
     school: list[str] = []  # what the storyteller has to know of a charge, a probation or an expulsion
     grades: list[GradeView] = []  # this term (decision 266)
     calendar: list[str] = []  # school year, term, exams, holidays (decision 266)
@@ -665,8 +666,10 @@ def status(
     appointments = appointments_of(conn, campaign_id, player_id, game_minutes, content)
     today = rules.clock(game_minutes, content.start_minute_of_day)[0]
     standing = hearing.standing(conn, campaign_id, player_id, today) if content.hearing is not None else "student"
-    # decision 343: nothing on the timetable is meant for someone expelled
-    school = content if standing != "expelled" else content.model_copy(update={"timetable": (), "curfew": None})
+    schooling = graduation.schooling(conn, campaign_id, player_id, content, today)
+    # decision 343: nothing on the timetable is meant for someone expelled; who is done with school keeps the meals for a while (392)
+    meals = tuple(e for e in content.timetable if e.who == "everyone" and e.kind != "class") if schooling.bed_until else ()
+    school = content if standing not in hearing.OUT else content.model_copy(update={"timetable": meals, "curfew": None})
     duel = next((f"{row[0]}, {row[1]} to {row[2]}" for row in conn.execute(
         "SELECT n.name, d.wins, d.losses FROM duel d JOIN npc n ON n.campaign_id = d.campaign_id"
         " AND n.npc_id = d.npc_id WHERE d.campaign_id = ? AND d.player_id = ?", (campaign_id, player_id))), None)
@@ -708,9 +711,11 @@ def status(
         debts=debts_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0]),
         demerits=player["demerits"],
         standing=standing,
-        school=hearing.state_lines(conn, campaign_id, player_id, content, today, content.away(player["location_id"])),
-        grades=grades_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0], content),
-        calendar=schedule.calendar_lines(content, rules.clock(game_minutes, content.start_minute_of_day)[0]),
+        schooling=schooling,
+        school=hearing.state_lines(conn, campaign_id, player_id, content, today, content.away(player["location_id"]))
+        + graduation.state_lines(schooling, today),
+        grades=[] if standing == "graduate" else grades_of(conn, campaign_id, player_id, today, content),
+        calendar=schedule.calendar_lines(content, today)[standing == "graduate":],  # no school year of theirs any more
         duel=duel,
         cup_winners=[(row[0], content.circles[row[1]].name) for row in conn.execute(
             "SELECT year, circle_id FROM cup_winner WHERE campaign_id = ? ORDER BY year", (campaign_id,))

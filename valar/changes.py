@@ -520,14 +520,23 @@ class AbdicateChange(BaseModel):
 
 
 RULING = (DecreeChange, RepealChange, AbdicateChange)
+
+
+class OfferChange(BaseModel):
+    """The character answers a power that wants them (decision 392)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["offer"] = "offer"
+    of: Annotated[str | None, _cut(80)] = None
+    answer: Annotated[Literal["take", "decline", "leave", "pay"] | None, _one_of("take", "decline", "leave", "pay", otherwise=None)] = None
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
           | NewPlaceChange | StoryChange
           | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange | RealmChange | RulerChange
-          | DecreeChange | RepealChange | AbdicateChange)
+          | DecreeChange | RepealChange | AbdicateChange | OfferChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
         MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange, Buy,
-        SentenceChange, RealmChange, RulerChange, *RULING)  # become game turns with consequences
+        SentenceChange, RealmChange, RulerChange, *RULING, OfferChange)  # become game turns with consequences
 
 
 def _first_changes(value):

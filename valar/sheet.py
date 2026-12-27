@@ -64,7 +64,8 @@ def _condition(status: queries.StatusResult) -> str:
     if c.malus:
         lines.append(("malus", u("{malus} on every roll, from tiredness, hunger and weather", malus=_signed(c.malus))))
     if status.standing != "student":
-        lines.append(("standing", u("On probation at the academy") if status.standing == "probation" else u("Expelled from the academy")))
+        lines.append(("standing", {"probation": u("On probation at the academy"), "expelled": u("Expelled from the academy"),
+                                   "graduate": u("Done with school")}[status.standing]))
     if status.demerits:
         lines.append(("demerits", u("{count} demerits", count=status.demerits) if status.demerits > 1 else u("One demerit")))
     return _part("condition", u("Condition"), '<ul class="zeilen">' + "".join(f"<li{_key(k)}>{e(text)}</li>" for k, text in lines) + "</ul>")
@@ -92,6 +93,40 @@ def _rule(session: cli.Session, status: queries.StatusResult) -> str:
                      + (f'<ul class="zeilen">{around}</ul>' if around else "")
                      + (f'<h4>{u("What you have decreed")}</h4><ul class="habe">{standing}</ul>' if standing else ""))
     return _part("rule", u("Your rule"), "".join(parts), u("Say in the story what you decide. Somebody always pays for it.")) if parts else ""
+
+
+def _after_school(status: queries.StatusResult) -> str:
+    """The final examination passed, and who wants the character (decision 392). Answering is said, not clicked: a tap only fills in the words."""
+    now = status.schooling
+    if not now.result:
+        return ""
+
+    def capital(offer) -> str:
+        return e(_capital(offer.name))
+
+    def tap(offer, words: str, small: str) -> str:
+        return (f'<li><button type="button" class="nehmen" data-eingabe="{e(words)}"{_key(f"offer-{offer.offer_id}")}><span class="name">{capital(offer)}</span>'
+                f"<small>{small}</small></button></li>")
+
+    parts = [f'<p class="wozu">{e(u("Passed with distinction on day {day}.", day=now.day) if now.result == "distinction" else u("Passed on day {day}.", day=now.day))}'
+             + (" " + e(u("Your bed and your place at table are yours until day {day}.", day=now.bed_until)) if now.bed_until else "") + "</p>"]
+    if now.service is not None:
+        o = now.service
+        parts.append(f'<h4>{u("Your service")}</h4><ul class="habe">' + tap(o, u("I leave the service of {name}.", name=o.name), e(
+            f"{_capital(o.post)}. {o.place}. ") + e(u("In return: {asks}.", asks=o.asks)) + " " + u("Tap to leave it.")) + "</ul>")
+    if now.offers:
+        rows = "".join(tap(o, u("I accept the offer of {name}.", name=o.name), "<br>".join(filter(None, (
+            e(f"{_capital(o.post)}. {_capital(o.place)}."), e(u("In return: {asks}.", asks=o.asks)),
+            e(u("Why you: {why}.", why=o.why)) if not o.claim else "",
+            e(u("It paid {money} for your place at school and wants you, or the money.", money=rules.format_money(o.claim))) if o.claim else "",
+            e(u("Open until day {day}.", day=o.until_day)) if o.until_day else "")))) for o in now.offers)
+        parts.append(f'<h4>{u("Letters")}</h4><ul class="habe">{rows}</ul>')
+    if now.owed:
+        parts.append('<ul class="zeilen">' + "".join(
+            f"<li>{e(u('{name} wants {money} back for your place.', name=_capital(o.name), money=rules.format_money(o.claim)))}</li>" for o in now.owed) + "</ul>")
+    note = u("You need not answer. Tap a letter to put your yes into words, or say anything else.") if now.offers else (
+        u("Nobody has written to you.") if now.unasked else "")
+    return _part("after", u("After school"), "".join(parts), note)
 
 
 def _skills(status: queries.StatusResult) -> str:
@@ -180,7 +215,7 @@ def panels(session: cli.Session, status: queries.StatusResult) -> dict[str, str]
         return f'<div class="figurblatt"{tint}><header><h2>{e(title)}</h2>{below}</header>{body}</div>'
 
     return {
-        "bogen": sheet(status.name, _rule(session, status) + _attributes(status) + _condition(status) + _origin(session, status), f"<p>{e(who)}</p>{charge}"),
+        "bogen": sheet(status.name, _rule(session, status) + _after_school(status) + _attributes(status) + _condition(status) + _origin(session, status), f"<p>{e(who)}</p>{charge}"),
         "tasche": sheet(u("Bag"), _belongings(session, status)),
         "koennen": sheet(u("Skills"), _formulas(status) + _skills(status)),
     }

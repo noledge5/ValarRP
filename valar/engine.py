@@ -430,6 +430,12 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.decree", "A decree of the character's goes this far", world, "Points for whom it helps and from who pays, where the character rules;"
              " half by letter, half again where nobody obeys.", "391", (("valar.drift", "DECREE"),), "int", 1, 40),
         Knob("rule.decrees", "So many decrees stand at a time", world, "In one realm the character rules.", "391", (("valar.drift", "DECREES"),), "int", 1, 20),
+        Knob("rule.final_hard", "The final examination without marks in the first year", world, "0 trivial, 3 hard, 6 beyond extreme. Every finished year"
+             " makes it one step easier, good marks one, excellent ones two.", "392", (("valar.graduation", "HARDEST"),), "int", 0, 6),
+        Knob("rule.offer_enough", "A power writes from so many points", world, "Its Circle 2, the marks it looks for 1 or 2, a distinction 2, people who"
+             " speak for the character up to 2, deeds in the realm 2, the war 1.", "392", (("valar.graduation", "ENOUGH"),), "int", 0, 12),
+        Knob("rule.offers", "Letters after school, at most", world, "0: no power writes.", "392", (("valar.graduation", "MOST"),), "int", 0, 7),
+        Knob("rule.offer_days", "A letter stands open so many days", world, "", "392", (("valar.graduation", "LETTER_DAYS"),), "int", 1, 365),
         Knob("rule.news_km", "News travels so many km a day", world, "", "374, 386", (("valar.drift", "NEWS_KM"),), "int", 1, 500),
         Knob("rule.news_days", "People speak of it for so many days", world, "", "374, 386", (("valar.drift", "NEWS_DAYS"),), "int", 0, 365),
         Knob("rule.news_shown", "News of the realms named in the state", world, "0: the storyteller hears of them only when they are asked"

@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Literal
 
-from valar import climate, continent, drift, knowing, librarian, places, queries, rules, travel
+from valar import climate, continent, drift, hearing, knowing, librarian, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
@@ -760,7 +760,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     if seen.exits:
         close = [e for e in seen.exits if _close(e.minutes)] or sorted(seen.exits, key=lambda e: e.minutes)[:3]
         lines.append("Ways: " + ", ".join(_way(e) for e in close))
-    lines += _wider(seen, content, student=status.standing != "expelled")
+    lines += _wider(seen, content, student=status.standing not in hearing.OUT)
     if status.open_roll:
         roll = status.open_roll
         lines.append(

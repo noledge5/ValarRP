@@ -31,7 +31,7 @@ LOST = ("near_miss", "failure", "fumble")
 
 
 def standing(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: int) -> str:
-    """"student", "probation" or "expelled"; a probation ends by itself."""
+    """"student", "probation", "expelled" or "graduate"; a probation ends by itself."""
     row = conn.execute("SELECT standing, until_day FROM standing WHERE campaign_id = ? AND player_id = ?",
                        (campaign_id, player_id)).fetchone()
     if row is None or (row["standing"] == "probation" and row["until_day"] is not None and day > row["until_day"]):
@@ -42,6 +42,15 @@ def standing(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: in
 def expelled(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> bool:
     return conn.execute("SELECT 1 FROM standing WHERE campaign_id = ? AND player_id = ? AND standing = 'expelled'",
                         (campaign_id, player_id)).fetchone() is not None
+
+
+def enrolled(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> bool:
+    """A student of the college: neither expelled nor done with school (decision 392)."""
+    return conn.execute("SELECT 1 FROM standing WHERE campaign_id = ? AND player_id = ? AND standing IN ('expelled', 'graduate')",
+                        (campaign_id, player_id)).fetchone() is None
+
+
+OUT = ("expelled", "graduate")  # as `standing` says it
 
 
 def charges(conn: sqlite3.Connection, campaign_id: str, player_id: str, *statuses: str) -> list[sqlite3.Row]:
@@ -89,7 +98,7 @@ def note_offence(conn: sqlite3.Connection, campaign_id: str, player_id: str, act
     player = resolve._check_player(conn, campaign_id, player_id)
     if player is None:
         return resolve.Rejected("unknown_player", "There is no such character.")
-    if content.hearing is None or expelled(conn, campaign_id, player_id) or (
+    if content.hearing is None or not enrolled(conn, campaign_id, player_id) or (
             content.away(player["location_id"]) and not _school(conn, campaign_id, content, action.npc_id)):
         return resolve.Rejected("no_charge", "That is no matter for the school.")
     witnesses = [row[0] for row in conn.execute(
