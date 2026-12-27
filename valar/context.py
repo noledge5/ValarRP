@@ -9,18 +9,22 @@ import json
 import math
 import re
 import sqlite3
+import zlib
 from dataclasses import dataclass
 from typing import Literal
 
-import zlib
-
-from valar import climate, continent, places, queries, rules, travel
+from valar import climate, continent, knowing, librarian, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki
-from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, linked_pages, proper_names
+from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, proper_names
 
+# The heading over what the librarian brings (decisions 371 and 385)
+LIBRARY = ("From the library (true, and for you alone: the character knows of it only what somebody tells or shows them. In brackets, who"
+           " here can speak of it: who knows it tells it right, and so does a book in a library; hearsay is told vaguely, and where it is false in one thing they get one"
+           " thing wrong and believe it; the others say they never heard of it. Never mention an entry that does not fit the player's words."
+           " What the character is told goes into a note with the teller as source, hearsay as kind rumor)")
 WORLD_BUDGET = 2000  # tokens for world knowledge per turn (decision 138, proposal)
 MAX_OCCURRING = 6  # things at the place, common ones first
 MAX_FACTS = 8  # notes are the memory of the story (decision 158)
@@ -71,7 +75,7 @@ def estimate_tokens(text: str) -> int:
 class Item:
     """An entry of world knowledge in the context."""
 
-    section: str  # ort, figur, leute, notizen, genannt, gepaeck, vorkommen, verweis
+    section: str  # ort, figur, leute, notizen, genannt, gepaeck, vorkommen
     key: str  # page ID, or figur, npc:ID or fakt:N
     level: Level
     text: str
@@ -111,10 +115,9 @@ class TurnContext:
             "geschichten": "Stories under way in the world (true; the character knows only what they saw or heard; these"
                            " go on without them; what stood so for days has moved on when it comes up again)",
             "notizen": "The character's notes",
-            "genannt": "Mentioned",
+            "genannt": LIBRARY,
             "gepaeck": "Pack",
             "vorkommen": "Found here",
-            "verweis": "References",
             "schule": "School roster (these people exist; never introduce them as new)",
             "faeden": "Hidden threads (the character knows only their own notes; follow each thread's last line)",
             "gerede": "Talk of the castle (this happened; mention it only where someone would talk about it)",
@@ -289,7 +292,8 @@ def build_context(
         heard = [row[2] for row in words if row[0] in holders and row[1] != npc.npc_id][:MAX_HEARD]
         if heard:
             witnessed += " Has heard said of the character: " + " ".join(_sentence(line) for line in reversed(heard))
-        origin = f" From {npc.origin}." if npc.origin else ""  # decision 371
+        from_where = npc.origin or (member.origin if member else "")  # decision 371; a game begun before it has none written down
+        origin = f" From {from_where}." if from_where else ""
         line = f"{npc.name} ({role}): {npc.description}.{origin}{extra}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{beneath}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
@@ -360,9 +364,27 @@ def build_context(
     have = {page.page_id for page in named}
     named += [page for page in {page.page_id: page for page in lands}.values() if page.page_id not in have]
 
-    # 4. Pages named: whole, if there is room.
-    for page in named:
-        candidates.append(("genannt", page.page_id, _levels(page, known(page), full=True)))
+    # 4. The library (decision 385): the pages named and those the player's words mean, the first ones whole, each with who
+    # of the people here knows it (371).
+    persons = {word for name in (*(m.name for m in content.cast), *(npc.name for npc in seen.npcs), status.name)
+               for word in re.findall(r"\w+", name.casefold())} - FILLERS
+    here = {place.name for place in content.locations.values()} | {skill.name for skill in rules.SKILLS.values()}  # lessons too
+    found = librarian.search(world, player_input, _last_input(conn, campaign_id, player_id), named, persons, here)
+    shelf = [page for page in named if page.game.template is None][:MAX_NAMED] + [world.pages[hit.page_id] for hit in found]
+    folk = knowing.people(conn, campaign_id, sorted(present, key=lambda n: (not _name_said(present[n].name, player_input), n not in close)),
+                          world, content) if shelf else []
+    for number, page in enumerate(shelf):
+        who = knowing.line([(person.name, knowing.knows(campaign_id, person, page, world, content)) for person in folk])
+        levels = _levels(page, known(page), full=number < MAX_WHOLE)
+        if number < MAX_WHOLE:  # what it is and where stands in the description: without it nobody can place the entry
+            what = flat_text(page.description or "")
+            levels[0] = ("full", levels[0][1].replace(f"{page.title}: ", f"{page.title}: {what} " if what else f"{page.title}: ", 1)
+                         + _at_home(world, page, content) + _living(world, page))
+        candidates.append(("genannt", page.page_id, [(level, f"{text} {who}".strip()) for level, text in levels]))
+    candidates += [("genannt", page.page_id, _levels(page, known(page), full=True)) for page in named if page.game.template is not None]
+    missing = librarian.missing(world, player_input, persons | {npc.name for npc in seen.npcs} | _names(content, world))
+    if missing:
+        candidates.append(("genannt", "missing", [("full", missing)]))
 
     # 5. Things in the pack with a page of their own.
     for item_id in status.inventory:
@@ -376,11 +398,6 @@ def build_context(
     for thing in things[:MAX_OCCURRING]:
         page = world.pages[thing.page_id]
         candidates.append(("vorkommen", page.page_id, _levels(page, thing.known)))
-
-    # 7. Links one step far, from the place and from pages named.
-    for source in ([place] if place else []) + named:
-        for page_id in linked_pages(source, world):
-            candidates.append(("verweis", page_id, _levels(world.pages[page_id], known(world.pages[page_id]))))
 
     items, dropped, used, remaining = [], [], set(), budget
     for section, key, levels in candidates:
@@ -566,6 +583,44 @@ def _levels(page: Page, known: list[str], *, full: bool = False) -> list[tuple[L
     return levels
 
 
+MAX_LIVING = 5  # beasts and plants each named with a land
+
+
+def _at_home(world: Wiki, page: Page, content: Content) -> str:
+    """In which countries a beast, a plant or a thing is found: the player asks for "the south", not for its swamp."""
+    if page.type not in ("Tier", "Pflanze", "Gegenstand"):
+        return ""
+    lands = sorted(world.pages[region].title for region in knowing.spread(page, world, content) if region in world.pages)
+    return f" Found in: {', '.join(lands[:MAX_LIVING])}{' and elsewhere' if len(lands) > MAX_LIVING else ''}." if lands else ""
+
+
+def _living(world: Wiki, page: Page) -> str:
+    """What lives and grows in a land that was asked about, the common first: else the storyteller makes beasts up."""
+    if page.type not in ("Region", "Landschaft"):
+        return ""
+    found: dict[str, list[tuple[int, str]]] = {"Tier": [], "Pflanze": []}
+    for other in world.pages.values():
+        rarity = [FREQUENCIES.index(occurs.frequency) for occurs in other.game.occurs if occurs.where == page.page_id]
+        if other.type in found and rarity:
+            found[other.type].append((min(rarity), other.title))
+    return "".join(f" {label}: {', '.join(title for _, title in sorted(found[kind])[:MAX_LIVING])}."
+                   for kind, label in (("Tier", "Beasts there"), ("Pflanze", "Plants there")) if found[kind])
+
+
+def _last_input(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> str:
+    row = conn.execute("SELECT player_input FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
+                       (campaign_id, player_id)).fetchone()
+    return row[0] if row else ""
+
+
+def _names(content: Content, world: Wiki) -> set[str]:
+    """Every name the game knows."""
+    earth = continent.of(content)
+    return {*(place.name for place in content.locations.values()), *(m.name for m in content.cast), *(c.name for c in content.circles.values()),
+            *([site.name for site in earth.sites.values()] if earth else []),
+            *(name for page in world.pages.values() for name in (page.title, *page.game.aliases))}
+
+
 def mentioned(world: Wiki, text: str, lands: bool = False) -> list[Page]:
     """Pages whose title, ID or alias stands in the text as a whole word, in the order they appear. `lands`: the regions
     instead, by their own names only ("the Southlands", not "the south")."""
@@ -584,6 +639,7 @@ def mentioned(world: Wiki, text: str, lands: bool = False) -> list[Page]:
     return [page for _, _, page in sorted(found)]
 
 
+MAX_NAMED, MAX_WHOLE = 6, 3  # entries named that a turn brings, and how many entries come whole (385)
 MAX_STORIES_SHOWN = 6  # storylines in the state (decision 361)
 MAX_TOWNS_NAMED = 3  # towns of the continent whose line a turn's words bring (382)
 MAX_FOUNDED_AFIELD = 8  # founded places among the far ones, the nearest first (361)

@@ -116,6 +116,7 @@ def _create_member(conn: sqlite3.Connection, campaign_id: str, member, content: 
         location_id=schedule.where(content, member, day, minute), attributes=member.attributes,
         skills=member.skills, money_pennies=member.money_pennies, wants=member.wants, fears=member.fears,
         edges=edges_text("", member.temperament, member.lines, member.pull),  # decision 293
+        origin=member.origin,
     ))
     if member.secret:
         _set_secret(conn, campaign_id, SetSecret(npc_id=member.npc_id, text=member.secret))

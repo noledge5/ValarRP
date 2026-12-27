@@ -123,6 +123,7 @@ a.bewegt video.da{opacity:1}
 .f-taken .fluss-zeichen{color:var(--gut)}.f-refused .fluss-zeichen{color:var(--warn)}
 .f-nothing .fluss-urteil b{font-weight:500;color:var(--leise)}
 .st-selbst li,.st-schlecht ul li{padding:.25rem 0}
+.fluss-buch li{padding:.35rem 0}.fluss-buch li span:last-child:not(.klein){display:block;color:var(--leise);font-size:.9375rem}
 .fluss-balken{border-collapse:collapse;width:100%;max-width:34rem;margin:.3rem 0}
 .fluss-balken th{font-weight:500;text-align:left;padding:.15rem .6rem .15rem 0;width:42%}
 .fluss-balken td{padding:.15rem 0}

@@ -225,6 +225,9 @@ OWN_PROBLEMS: dict[str, str] = {}  # the author's data files that could not be u
 # Decision 359: the game is English again. What it was called while it was played in German stays known for older saves.
 OLDER_FILE = "older_names.yaml"
 WORDS_FILE = "words.yaml"
+WAKES_FILE = "wakes.yaml"
+KNOWING_FILE = "knowing.yaml"
+ORDINARY_FILE = "ordinary.yaml"
 OLDER_NAMES: dict[str, tuple[str, str]] = {}  # id of a place or person -> (its name now, its German name)
 
 
@@ -234,6 +237,28 @@ def words(kind: str, name: str | None = None) -> dict[str, tuple[str, ...]]:
     path = SETTINGS_DIR / (name or SETTING.name) / WORDS_FILE
     data = (_read(path) or {}).get(kind) or {} if path.is_file() else {}
     return {str(key): tuple(str(word) for word in found) for key, found in data.items()}
+
+
+@cache
+def wakes() -> dict[str, tuple[str, ...]]:
+    """Words by which an entry of the world can be meant without its name (decision 385): page id -> words."""
+    path = SETTINGS_DIR / SETTING.name / WAKES_FILE
+    data = _read(path) or {} if path.is_file() else {}
+    return {str(key): tuple(str(word) for word in found or ()) for key, found in data.items()}
+
+
+@cache
+def ordinary() -> tuple[str, ...]:
+    """Words of ordinary doings, which alone wake no entry of the world (decision 385)."""
+    path = SETTINGS_DIR / SETTING.name / ORDINARY_FILE
+    return tuple((_read(path) or {}).get("ordinary") or ()) if path.is_file() else ()
+
+
+@cache
+def knowing() -> dict:
+    """Who knows what by common knowledge, by living at the college and by learning (decision 371)."""
+    path = SETTINGS_DIR / SETTING.name / KNOWING_FILE
+    return _read(path) or {} if path.is_file() else {}
 
 
 @cache

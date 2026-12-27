@@ -1879,3 +1879,43 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        free for the story.
      - An own `content.yaml` with the painted maps still loads; its `maps:` are ignored.
      - Open: the painted landscape beneath, which 375 calls the last thing, if at all.
+
+385. **The librarian** (370 and 371 built):
+     - `valar/librarian.py` looks through the 195 entries of the world before the story is told: by name, and by the words somebody
+       uses who does not know the name. These words were written ahead for every entry (`settings/academy/wakes.yaml`), once, with a
+       small model, and read through. So a question by meaning costs no model, no key and no waiting (3 to 5 ms).
+     - Words of ordinary doings that also stand in entries ("the road", "a horse", "honey": `ordinary.yaml`) count half and wake
+       nothing by themselves. Found on the author's own scenes: with all words alike, a walk along a road brought ravens and deserts,
+       and a third of the sentences away from the college woke something needless.
+     - At most four entries come this way, beside those named. The first three are handed over whole, now with their first line, which
+       was missing: what it is and where it lives. Beasts, plants and goods come with the countries they are found in, a land
+       with what lives and grows there. The list of ties every turn carried ("References") is gone.
+     - "Where does it come from?" means what the last words meant. What is asked for and stands in no entry is named to the
+       storyteller as unwritten; what it settles then goes into the database by a lore change, as before.
+     - Measured on fixed sentences (`tests/academy/triggers.yaml`): 159 entries, each named, described without its name, or only
+       touched by something tied to it, and ordinary sentences that should wake nothing.
+       | | before (names only) | now |
+       |---|---|---|
+       | named | 148 of 159 | 159 of 159 |
+       | described | 0 of 159 | 112 of 159 |
+       | touched by a tie | 1 of 159 | 85 of 159 |
+       | ordinary, at the college | none | none of 179 |
+       | ordinary, elsewhere, written after the search was done | none | 11 of 168 |
+       A looser search found 136 described and 99 ties, but needless entries in a third of the ordinary sentences; nothing is to be
+       forced into a scene, so the stricter one stays. The tests hold these figures.
+     - **No second model.** A small model as librarian found more of what was described (74 of the first 80, the search 54) but
+       fewer ties (35 against 37), brought something needless for 31 of 84 ordinary sentences, and costs one to two seconds a turn
+       and a key. Not clearly better, so it stays out.
+     - `valar/knowing.py` settles who knows an entry: everybody (`knowing.yaml`), who comes from or lives where it is at home, who has
+       the skill for it (from 40), who lives within 100 km. For the others the way to it decides whether they have heard of it; a third
+       of the hearsay is false in one thing. The name of a country everybody has heard. The answer is the same every time in a
+       game. Behind each entry stands who of those present knows it, has it from hearsay, or never heard of it.
+     - The 22 written people have an origin now (`origin` in content.yaml); a game begun before gets it too.
+     - The engine room: the page of the turns shows what the librarian brought, by which words, and who could speak of it. The two
+       texts and three of the numbers can be changed there.
+     - Old against new with a free small model: the fourteen scenes of the bench hold 20 of 23 checks before and 21 of 23 now (a second
+       model ran out of its free quota after eight). "Which snake in the south has the most dangerous bite?", asked of the
+       warden: before, a snake of the storyteller's own making; now the lance viper, eight times of eight. A student without the
+       learning has never heard of it.
+     - What was played keeps its own index (283, 288): it belongs to one game, the world to all. Both are handed over
+       before the story. Its figure (41 of 60) is not better yet; it can only be measured on a longer real game.
