@@ -368,6 +368,7 @@ class StatusResult(BaseModel):
     attributes: dict[str, int]
     attribute_points: int
     level: int
+    level_ups: int = 0  # skill raises since the level began (decision 381)
     background: str  # soft state from creation
     keepsake: str
     skills: list[SkillView]  # only skills with a row of their own, by skill_id
@@ -673,6 +674,7 @@ def status(
         attributes=attributes,
         attribute_points=player["attribute_points"],
         level=rules.level(sum(row["ups"] for row in skills)),
+        level_ups=sum(row["ups"] for row in skills) % rules.SKILL_UPS_PER_LEVEL,
         background=player["background"],
         keepsake=player["keepsake"],
         family=player["family"],

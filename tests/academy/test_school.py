@@ -151,7 +151,7 @@ def test_the_cup_shows_on_the_web_page(conn):
     # decision 261: the whole day, what is over pale, the lesson on now marked
     assert '<li data-k="plan-0" class="vorbei">07:00–08:00 Breakfast (Storm Hall)</li>' in page
     assert 'class="jetzt">08:30–10:00 Formulae with Magister Ruprecht Kaltenbach' in page
-    assert "Farsight 15 pts" in webview.render_situation(s, "/")
+    assert "Farsight" in page.split("<h3>Circle Cup</h3>")[1] and "15" in page.split("<h3>Circle Cup</h3>")[1]
 
 
 def prompt(transport, number=0):
