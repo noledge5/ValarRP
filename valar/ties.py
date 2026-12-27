@@ -37,6 +37,7 @@ class Entry:
     text: str = ""
     new: bool = False  # it came up in play: the story made it, not the author
     names: tuple[str, ...] = ()  # folded: what else it is called
+    place: str = ""  # the location of the game it stands for, whose picture it wears
     notes: list[str] = field(default_factory=list)  # what the story added to it
     asleep: int = 0  # places of the continent that lie in it and that nobody has named yet
 
@@ -100,6 +101,7 @@ def _of_places(web: Web, content: Content, wiki: Wiki, known: set[str]) -> dict[
             entry_of[key] = page.page_id
         else:
             entry_of[key] = web.add(Entry(f"place:{key}", place.name, "place", _short(place.description), new=place.grown or place.founded)).key
+        web.entries[entry_of[key]].place = key
     earth = continent.of(content)
     for key, place in shown.items():
         mine = entry_of[key]

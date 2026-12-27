@@ -155,7 +155,9 @@ a.bewegt video.da{opacity:1}
   .reich summary{display:grid;grid-template-columns:auto 1fr}.reich summary>*{grid-column:2;margin:0}}
 /* Decision 387: what else a turn can show, painted by the author's ComfyUI. */
 .szene .werkzeug form button:not(.leise){min-height:var(--tipp)}
+.szene:has(.werkzeug){margin-bottom:-.4rem}
 .szene .melden form p{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .8rem}
+.szene .melden form p span{flex-basis:100%}
 .szene .melden form p button{padding:.3rem .8rem;border:1px solid var(--kante);border-radius:2rem;background:var(--tafel);color:var(--schrift)}
 .szene .melden form>button{margin-top:.6rem;padding:.4rem 1.1rem;border:1px solid var(--kante);background:var(--tafel);color:var(--akzent);font-weight:600}
 .gemalt{display:flex;align-items:center;gap:.8rem;margin:.6rem 0}

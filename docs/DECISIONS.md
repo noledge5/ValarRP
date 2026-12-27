@@ -1950,3 +1950,29 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        differs from the version before only in the paragraph of the realms.
      - Not built: that the storyteller itself moves a condition when the character changes the fate of a realm. The author can do it with
        the sliders; a proposal of the model for it would need a form, a bound and a measurement of its own.
+
+387. **The look, second part** (after 381; the author wanted the scene as backdrop, new pictures of scenes, people and creatures made in
+     play, and an overview of the databases and the world's knowledge "like Obsidian"):
+     - **The web of the world** (`valar/ties.py`, `ties_web.py`, `static/netz.js`), a page of the engine room, linked from "More":
+       every entry of the wiki, every place and person of the game, and what the story added (places, people, stories, truths), as
+       points tied by what they have to do with each other. A new game has 246 entries and 532 ties. A tap goes to an entry:
+       what it is tied to stands around it, the card beside it says how. Search, filters by kind, "Only from play"; what the story
+       came up with has a ring; the same entries stand below as plain lists. Secret places not yet seen, hidden threads and the
+       secrets, wishes and fears of people are left out. The towns that sleep in the data (369) are counted at their realm, not
+       drawn. The drawing is our own code, no library; three colours checked for colour-blind readers in light and dark, the kinds
+       also differ by shape.
+     - **Pictures made in play** (after 346): under a turn, beside "Paint this scene", "Paint something else" offers the people and
+       creatures the turn names that have no picture, the scene once more, and the player's own words. A turn holds up to four
+       pictures; none is painted over. In the web's card any person, place, creature, plant, thing or landscape without a
+       photograph that ships can be painted, and painted again. All of it needs the author's ComfyUI and is painted only when
+       asked for. Two new prompts in the engine room.
+     - **The scene behind the story**: the picture of the place, or the last scene painted there, lies behind the text under a veil of
+       paper. Measured with a wholly black and a wholly white picture: text at least 11 to 1, the small grey text at least 4.5 to 1,
+       in light and dark. Beside the text, on wide screens, the picture shows clearer. "Picture behind the story" under "More"
+       switches it off for this browser.
+     - **The page for weighty rolls**: when someone rolls against the character, something can be lost, or magic is drawn raw or beyond
+       the charge held, the roll fills the screen: the scene, what is tried, what is at stake, who holds against it and who else
+       is there, the twenty numbers. The die stays the player's own (244), difficulty and bonus stay hidden (296); that a roll is
+       hard is therefore no reason for the page. Every other roll keeps the small sheet; a switch in the engine room keeps it for all.
+       "Read the story first" now leaves one line with "Roll now", so that the story has the screen and no number lies under the finger.
+     - Not built: choosing an approach or the charge before the roll, as an early drawing had it. That is a new rule, not a look.

@@ -12,6 +12,7 @@ from valar.content import Content
 from valar.wiki import default_wiki
 
 MAX_SUBJECTS = 4  # people and creatures of a turn that are offered to be painted
+LOOK_BACK = 12  # turns in which a painted scene is looked for
 MAX_PEOPLE = 3  # more faces than this and an image model mixes them up
 MAX_MOMENT = 500  # characters of the narration
 MIN_MOMENT = 40  # below this the spoken words stay in: there is nothing else
@@ -74,6 +75,19 @@ def subjects(session, narration: str | None) -> list[tuple[str, str]]:
     living = [(f"welt/{page.page_id}", page.title) for page in context.mentioned(session.wiki or default_wiki(), told)
               if page.type in ("Tier", "Pflanze") and not webview.world_picture(page.page_id)]
     return (people + living)[:MAX_SUBJECTS]
+
+
+def backdrop(session, painter) -> str:
+    """The picture behind the story (decision 387): the last scene painted at the place where the character is now, else the
+    place itself. A picture in the player's own words may show anything and is left out."""
+    here = session.status().location_id
+    rows = session.conn.execute("SELECT request_id FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT ?",
+                                (session.campaign_id, session.player_id, LOOK_BACK)).fetchall()
+    for row in rows:
+        painted = [key for key in painter.scenes(row["request_id"]) if "words" not in (painter.about("szenen", key).get("fields") or {})]
+        if painted and place_at(session.conn, session.campaign_id, session.player_id, row["request_id"]) == here:
+            return webview.picture_url(painter.path("szenen", painted[-1]), f"/bild/szene/{painted[-1]}")
+    return webview.scene_picture(session.content, here)
 
 
 def fields(conn: sqlite3.Connection, content: Content, campaign_id: str, player_id: str, request_id: str, own_words: str = "") -> dict | None:

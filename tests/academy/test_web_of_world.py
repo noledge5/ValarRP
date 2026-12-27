@@ -119,11 +119,11 @@ def test_whom_a_turn_names_can_be_painted_under_it(conn, painting):  # decision 
                  (CAMPAIGN, turn, PLAYER, "Odo chases a snow owl from the rafters while a glass boar grunts outside."))
     browser = Browser(painting)
     box = json.loads(browser.get(f"/spiel/{PLAYER}/szene", f"zug={turn}").text)["szene"]
-    assert "Paint Odo Brack" in box and "Paint Snow owl" in box and "Glass boar" not in box and "style=" not in box
+    assert ">Odo Brack</button>" in box and ">Snow owl</button>" in box and "Glass boar" not in box and "style=" not in box
     browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "leute/odo_brack"})
     wait(painting.painter)
     done = json.loads(browser.get(f"/spiel/{PLAYER}/szene", f"zug={turn}&was=leute/odo_brack").text)["szene"]
-    assert '<figure class="gemalt">' in done and "/bild/odo_brack?v=" in done and "Paint Odo Brack" not in done
+    assert '<figure class="gemalt">' in done and "/bild/odo_brack?v=" in done and ">Odo Brack</button>" not in done
     assert browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "welt/skarn"}).code == 404
     browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "welt/snow-owl"})
     wait(painting.painter)

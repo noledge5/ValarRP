@@ -295,6 +295,10 @@ def _knobs() -> dict[str, Knob]:
              "The written people and places come with fixed pictures. On: your ComfyUI paints them too, and its picture is"
              " shown instead as soon as there is one. Off: ComfyUI paints only who and what the game invented.", "345",
              (("valar.webview", "OWN_FIRST"),), "bool"),
+        Knob("rule.big_rolls", "Weighty rolls fill the page", "Pictures",
+             "When someone rolls against the character, something can be lost, or magic is drawn raw or beyond the charge"
+             " held, the roll stands on a page of its own with the scene and who is there. Off: always the small sheet.", "387",
+             (("valar.webview", "BIG_ROLLS"),), "bool"),
         Knob("rule.moving_places", "Moving places", "Pictures",
              "A few places move silently when the character arrives. A device set to less motion shows the still picture"
              " anyway.", "345", (("valar.webview", "FILMS"),), "bool"),

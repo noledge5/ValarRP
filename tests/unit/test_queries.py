@@ -81,6 +81,7 @@ def test_status_shows_skills_scene_and_open_roll(conn, roll_scenario):
         "minutes": 60,
         "npc_roll": None,
         "stakes": (),
+        "weighty": False,
     }
 
 

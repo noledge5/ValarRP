@@ -30,33 +30,37 @@ WORDS = {
 PAINTED = {"person": "leute", "place": "orte", "land": "welt", "beast": "welt", "plant": "welt", "thing": "welt"}
 
 
-def picture_of(key: str, kind: str) -> tuple[str, str] | None:
+def picture_of(key: str, entry: ties.Entry) -> tuple[str, str] | None:
     """The kind and key of the picture an entry can have (valar.pictures), or None."""
-    return (PAINTED[kind], key.rpartition(":")[2]) if kind in PAINTED else None
+    own = entry.place if entry.kind == "place" else key.rpartition(":")[2]
+    return (PAINTED[entry.kind], own) if entry.kind in PAINTED and own else None
 
 
-def address(key: str) -> str:
+def address(key: str, entry: ties.Entry) -> str:
     """The address of an entry's picture as it is now, "" without one."""
-    kind, _, own = key.rpartition(":")
-    path, base = (webview.portrait(own), f"/bild/{own}") if kind == "person" else (webview.place_picture(own), f"/bild/ort/{own}")
-    if path is None:
-        return "" if kind else webview.world_picture(own)
-    return webview.picture_url(path, base)
+    aim = picture_of(key, entry)
+    if aim is None:
+        return ""
+    kind, own = aim
+    if kind == "welt":
+        return webview.world_picture(own)
+    path, base = (webview.portrait(own), f"/bild/{own}") if kind == "leute" else (webview.place_picture(own), f"/bild/ort/{own}")
+    return webview.picture_url(path, base) if path is not None else ""
 
 
-def _can_paint(key: str, kind: str, painter: pictures.Painter) -> bool:
+def _can_paint(key: str, entry: ties.Entry, painter: pictures.Painter) -> bool:
     """Would a painted picture be shown? A photograph that ships stays unless the author wants their own (345)."""
-    aim = picture_of(key, kind)
+    aim = picture_of(key, entry)
     if aim is None or not pictures.COMFY_URL:
         return False
-    return webview.OWN_FIRST or not address(key) or painter.picture(*aim) is not None
+    return webview.OWN_FIRST or not address(key, entry) or painter.picture(*aim) is not None
 
 
 def data(web: ties.Web, painter: pictures.Painter) -> str:
     """The web for the script: entries, and ties by the place of their ends in the list."""
     at = {key: number for number, key in enumerate(web.entries)}
     entries = [{"id": key, "name": one.name, "kind": one.kind, "text": one.text, "notes": one.notes, "new": one.new,
-                "asleep": u("{n} more places lie asleep here. They are on the map.", n=one.asleep) if one.asleep else "", "picture": address(key), "paint": _can_paint(key, one.kind, painter)}
+                "asleep": u("{n} more places lie asleep here. They are on the map.", n=one.asleep) if one.asleep else "", "picture": address(key, one), "paint": _can_paint(key, one, painter)}
                for key, one in web.entries.items()]
     return json.dumps({
         "kinds": {kind: {"group": group, "one": u(one), "many": u(many)} for kind, (group, one, many) in ties.KINDS.items()},

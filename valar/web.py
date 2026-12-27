@@ -104,6 +104,7 @@ STATIC = {
     "/karte.js": ("karte.js", "text/javascript; charset=utf-8"),
     "/gelaende.js": ("gelaende.js", "text/javascript; charset=utf-8"),
     "/netz.js": ("netz.js", "text/javascript; charset=utf-8"),  # decision 387: the web of the world
+    "/kulisse.css": ("kulisse.css", "text/css; charset=utf-8"),
     "/netz.css": ("netz.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
@@ -930,6 +931,7 @@ class App:
         url = play_url(player_id)
         body = f"""<main class="buehne"><div class="oben"><header class="lage" id="lage" data-teil="lage">{parts["lage"]}</header>
 {webview.render_nav(url, show, top=True)}</div>
+<div class="kulisse" data-teil="kulisse" aria-hidden="true">{parts["kulisse"]}</div>
 <div class="verlauf" id="verlauf"><div class="verlauf-innen" data-teil="verlauf">{parts["verlauf"]}</div></div>
 <div class="sohle"><div class="unten" id="unten" data-teil="unten">{parts["unten"]}</div>
 {webview.render_nav(url, show, top=False)}</div>
@@ -992,7 +994,8 @@ class App:
                 f"<button>{u('Fetch the narration')}</button></form>"
             )
         # decision 300: the roll is all that stands above the input; what one might do stands in the story (381)
-        roll = webview.render_roll(session, status.open_roll, url, new_id) if status.open_roll else ""
+        behind = scene.backdrop(session, self.painter)  # decision 387
+        roll = webview.render_roll(session, status.open_roll, url, new_id, behind) if status.open_roll else ""
         story += webview.render_ideas(session, status, with_master)
         draft = self.drafts.pop(player_id, None)  # decision 275: a taken-back input
         chosen = draft.kind if draft and draft.kind in ("rede", "regie") else "handlung"
@@ -1024,6 +1027,7 @@ class App:
         circle = next((key for key, c in session.content.circles.items() if c.name == status.circle), "")
         parts = {
             "lage": webview.render_situation(status, url, bell, circle),
+            "kulisse": webview.render_backdrop(behind),
             "verlauf": story,
             "unten": unten,
             "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
@@ -1373,7 +1377,7 @@ class App:
             known = webview.places_seen(session)
             web = ties.web_of(conn, session.content, session.wiki or default_wiki(), session.campaign_id, player_id, known)
             entry = web.entries.get(form.get("was"))
-            aim = ties_web.picture_of(form.get("was"), entry.kind) if entry is not None else None
+            aim = ties_web.picture_of(form.get("was"), entry) if entry is not None else None
             if aim is None:
                 raise HttpError("404 Not Found", u("There is no such entry."))
             if paint:
@@ -1381,7 +1385,7 @@ class App:
                     raise HttpError("409 Conflict", u("No ComfyUI address is set."))
                 self._paint_entry(session, *aim)
         failed = self.painter.last_problem.startswith("/".join(aim) + ":")
-        return Response("200 OK", json.dumps({"picture": ties_web.address(form.get("was")), "wartet": aim in self.painter.busy(),
+        return Response("200 OK", json.dumps({"picture": ties_web.address(form.get("was"), entry), "wartet": aim in self.painter.busy(),
                                               "fehler": u("That did not work. Is ComfyUI running?") if failed else ""}, ensure_ascii=False), JSON_TYPE)
 
     def _realms(self, conn: sqlite3.Connection, asked: str) -> tuple[dict[str, str], str, cli.Session, drift.World]:
@@ -2009,7 +2013,7 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><link rel="stylesheet" href="/karte.css"><script src="/lesen.js"></script><script src="/gelaende.js" defer></script><script src="/karte.js" defer></script><script src="/app.js" defer></script></head>
+<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><link rel="stylesheet" href="/karte.css"><link rel="stylesheet" href="/kulisse.css"><script src="/lesen.js"></script><script src="/gelaende.js" defer></script><script src="/karte.js" defer></script><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
 {body}</body></html>"""
 

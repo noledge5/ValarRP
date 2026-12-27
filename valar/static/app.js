@@ -177,6 +177,10 @@ function initPlay() {
         openRoll();
         toBottom(true);
       });
+      $("[data-wurf-jetzt]", sheet)?.addEventListener("click", () => {
+        rollLater = null;
+        openRoll();
+      });
     }
   }
 
@@ -373,7 +377,11 @@ function initPlay() {
     const before = snapshot();
     document.title = answer.titel + " · ValarRP";
     // Built and escaped by the server, as on loading the page; the CSP lets nothing in it run.
-    for (const [name, html] of Object.entries(answer.teile)) if (parts[name]) parts[name].innerHTML = html;
+    for (const [name, html] of Object.entries(answer.teile)) {
+      if (!parts[name] || (name === "kulisse" && parts[name].dataset.war === html)) continue; // the same scene stays as it is
+      parts[name].innerHTML = html;
+      if (name === "kulisse") parts[name].dataset.war = html;
+    }
     markChanges(before);
     startFilms();
     watchScenes();

@@ -24,12 +24,16 @@
     document.querySelector("meta[name=theme-color]").content = dark ? "#12161c" : "#fcfcf9";
   };
   light(read("valar-licht") === "dunkel");
+  root.dataset.kulisse = read("valar-kulisse") === "aus" ? "aus" : "an"; // decision 387: the picture behind the story
   document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("[data-schriftgrad], button[data-licht]");
+    const button = event.target.closest?.("[data-schriftgrad], button[data-licht], button[data-kulisse]");
     if (!button) return;
     if (button.dataset.schriftgrad) {
       root.dataset.schrift = Math.min(5, Math.max(1, Number(root.dataset.schrift) + Number(button.dataset.schriftgrad)));
       keep("valar-schrift", root.dataset.schrift);
+    } else if ("kulisse" in button.dataset) {
+      root.dataset.kulisse = root.dataset.kulisse === "aus" ? "an" : "aus";
+      keep("valar-kulisse", root.dataset.kulisse);
     } else {
       light(root.dataset.licht !== "dunkel");
       keep("valar-licht", root.dataset.licht);

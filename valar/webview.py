@@ -370,10 +370,9 @@ def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str]], 
     form = f'<form method="post" action="{e(url)}/szene" data-szene-malen><input type="hidden" name="zug" value="{e(turn)}">'
     first = "" if painted else f'{form}<button class="leise klein">{u("Paint this scene")}</button></form>'
     again = [("", u("This scene once more"))] if painted else []
-    named = "".join(f'<button class="leise klein" name="was" value="{e(key)}" formnovalidate>{e(name)}</button>'
-                    for key, name in [*again, *((key, u("Paint {name}", name=name)) for key, name in subjects)])
+    named = "".join(f'<button class="leise klein" name="was" value="{e(key)}" formnovalidate>{e(name)}</button>' for key, name in [*again, *subjects])
     return (f'<div class="szene">{shown}{problem}<div class="werkzeug">{first}<details class="melden"><summary>{u("Paint something else")}</summary>'
-            f'{form}{f"<p>{named}</p>" if named else ""}'
+            f'{form}{f"<p><span>{u('From this turn')}</span>{named}</p>" if named else ""}'
             f'<label>{u("In your own words")}<textarea name="worte" rows="2" maxlength="{MAX_PICTURE_WORDS}" required'
             f' placeholder="{u("What is to be seen? A person, a creature, a moment.")}"></textarea></label>'
             f'<button>{u("Paint")}</button></form></details></div></div>')
@@ -509,6 +508,8 @@ SAY = re.compile(
 
 MAX_PICTURE_WORDS = 400  # characters of the player's own words for a picture (387)
 OWN_FIRST = False  # decision 345: ComfyUI's pictures before the ones that ship, where both are there
+BIG_ROLLS = True  # decision 387: a roll that weighs something fills the page
+MAX_PRESENT = 4  # faces beside such a roll
 FILMS = True  # decision 345: a few places move when one arrives
 OWN_PICTURES: Path | None = None  # decision 302: DATEN/bilder, painted by ComfyUI; set by the web app
 
@@ -875,12 +876,33 @@ def render_consequences(lines: list[str]) -> str:
 # --- Eingabe ---
 
 
-def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_id: str) -> str:
+def render_backdrop(src: str) -> str:
+    """The picture behind the story (decision 387); a veil of paper over it keeps every line readable."""
+    return f'<img src="{e(src)}" alt="">' if src else ""
+
+
+def _present(session: cli.Session, roll: queries.OpenRollView) -> str:
+    """Who is there when it counts: whoever rolls against the character first, then who looks on, with small faces."""
+    here = sorted(session.look().npcs, key=lambda npc: not (roll.npc_roll and npc.npc_id == roll.npc_roll.npc_id))[:MAX_PRESENT]
+    rows = []
+    for npc in here:
+        face = portrait(npc.npc_id)
+        against = roll.npc_roll is not None and npc.npc_id == roll.npc_roll.npc_id
+        rows.append(f'<li{" class=gegner" if against else ""}>'
+                    + (f'<img src="{e(picture_url(face, f"/bild/{npc.npc_id}"))}" alt="">' if face is not None else "")
+                    + f"<span>{u('{name} rolls against you.', name=e(npc.name)) if against else e(npc.name)}</span></li>")
+    return f'<ul class="wurf-leute" aria-label="{u("Who is there")}">{"".join(rows)}</ul>' if rows else ""
+
+
+def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_id: str, src: str = "") -> str:
     """The open check as a dialog (decision 296): what is tried, why and what is at stake; the player rolls their own
-    d20 and types the number. Difficulty, bonus and the other side's total stay hidden; the die decides."""
+    d20 and types the number. Difficulty, bonus and the other side's total stay hidden; the die decides. A roll that
+    weighs something fills the page (decision 387): `src` is the picture of the scene, and who is there stands with it."""
+    large = roll.weighty and BIG_ROLLS
     name = rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id
     against = ""
-    if roll.npc_roll:
+    there = _present(session, roll) if large else ""
+    if roll.npc_roll and "class=gegner" not in there:
         who = {n.npc_id: n.name for n in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki)}
         against = f'<p class="klein">{u("{name} rolls against you.", name=e(who.get(roll.npc_roll.npc_id, roll.npc_roll.npc_id)))}</p>'
     stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # decision 231
@@ -888,14 +910,16 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
     # no return key, and the centred dialog sat behind it)
     dice = "".join(f'<button name="wurf" value="{n}">{n}</button>' for n in range(1, 21))
     return (
-        '<section class="wurf-dialog" data-wurf aria-labelledby="wurf-titel">'
-        f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
+        f'<section class="wurf-dialog{" gross" if large else ""}" data-wurf aria-labelledby="wurf-titel">'
+        + (f'<img class="wurf-bild" src="{e(src)}" alt="">' if large and src else "")
+        + f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
         f'<p class="probe-titel" id="wurf-titel">{u("Roll:")} <strong>{e(name)}</strong></p>'
-        f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}</div>'
+        f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}{there}</div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
         f'<p class="wurf-feld" id="wurf-frage">{u("Roll your d20, then tap the number.")}</p>'
         f'<div class="wuerfel" role="group" aria-labelledby="wurf-frage">{dice}</div>'
         f'<button type="button" class="wurf-spaeter nur-js" data-wurf-spaeter>{u("Read the story first")}</button>'
+        f'<button type="button" class="wurf-jetzt nur-js" data-wurf-jetzt>{u("Roll now")}</button>'  # on a phone: back to the numbers
         "</form></section>"
     )
 
@@ -1344,7 +1368,8 @@ def render_more(session: cli.Session, with_master: bool) -> str:
         f'<a href="/einstellungen">{u("Settings")}</a></p>'
         f'<div class="lesen nur-js"><p>{u("Text size")}</p><button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
         f'<button type="button" class="leise" data-schriftgrad="1" aria-label="{u("Larger text")}">A+</button>'
-        f'<button type="button" class="leise" data-licht>{u("Light or dark")}</button></div>'
+        f'<button type="button" class="leise" data-licht>{u("Light or dark")}</button>'
+        f'<button type="button" class="leise" data-kulisse>{u("Picture behind the story")}</button></div>'
         f"{render_help(with_master)}"
     )
 
