@@ -2004,5 +2004,6 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Schema 44 with the table `realm_deed`, written only by `apply.py`; a running game goes on.
      - Reckoned over 100 games, with one deed a week won against 14, beside no deed at all: a war ends after 3 weeks instead of 20, dear
        bread after 2 instead of 8, and the Count of Dornhagen falls after 5 instead of staying.
-     - Owed: a measurement with a real model, whether it proposes such a change where a deed calls for it and nowhere else. The free
-       quota of the day was used up. It comes before publishing.
+     - Published before the measurement with a real model was complete, by the author's decision: the free quota of the day was used up
+       after one scene (robbers beaten on the road, `gemini-3.6-flash`: order better, felt in a town, 8 points, as meant). Owed: the other
+       ten scenes, whether a model proposes such a change where a deed calls for it and nowhere else.
