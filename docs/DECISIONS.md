@@ -1851,3 +1851,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Far from the college the map page draws the towns within 90 km and the roads between them, a tap fills the field; the
        bell and the buttons no longer call to supper there.
      - Open: the map of 375 to scale, with coast, heights and rivers from these data; five of the new landscapes have no picture yet.
+
+383. **A fresh start with the continent** (the author: "alles live, kill die Spielstände, ich will einen Neustart"). As 365: the app
+     sets every save from before schema 42 aside at its start (`spiel-v41-….db` stays in the data folder) and begins empty.
+     Nothing in the tables changes. Saved sheets, keys, settings, the engine room, the vault and painted pictures stay.
