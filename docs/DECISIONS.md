@@ -1728,5 +1728,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      293 for people met in play:
      - At first a name, a trade, a sentence of origin, gender and a word on their temper. Wishes, fears, lines and pull come
        with repeated contact, from what happened between them and the character.
-     - What becomes of the secret everyone gets (239), the character's own hidden story (285) and the written threads (262)
-       is the next question to the author.
+     - Secrets and hidden stories: 373.
+
+373. **No secrets by rote** (the author, fourth answer of the interview: "A"). Ends 239 for people met in play and 285;
+     tightens 262 and 282:
+     - People met in play get no secret of themselves. Whatever they come to hide comes out of play.
+     - The character has no hidden story laid out for them.
+     - The written threads of the college stay but sleep: the storyteller learns of one only when the character looks into it
+       at the right place, with the right person or by the right words. No hint is given in passing.
+     - The line "Keeps a secret ... evades" goes from the sheets of people; it made everyone sound meaningful.
