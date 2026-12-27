@@ -523,12 +523,13 @@ function initPlay() {
   }
 
   // Decision 346: the scene is painted beside play; the box under the turn asks until the picture is there.
-  async function paintScene(form) {
-    const button = $("button", form);
+  async function paintScene(form, submitter) {
+    const button = submitter || $("button", form), data = new FormData(form);
+    if (submitter?.name) data.set(submitter.name, submitter.value); // the person or creature tapped (387)
     button.disabled = true;
     try {
       const response = await fetch(form.getAttribute("action"), {
-        method: "POST", body: new URLSearchParams(new FormData(form)),
+        method: "POST", body: new URLSearchParams(data),
         headers: { Accept: "application/json" }, credentials: "same-origin",
       });
       const answer = await response.json();
@@ -570,7 +571,7 @@ function initPlay() {
     const paint = event.target.closest("form[data-szene-malen]");
     if (paint) {
       event.preventDefault();
-      paintScene(paint);
+      paintScene(paint, event.submitter);
       return;
     }
     const report = event.target.closest("form[data-melden]");

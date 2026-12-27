@@ -2,10 +2,13 @@
 
 import json
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn  # noqa: F401 (fixture)
 from tests.academy.test_drift import stand
+from tests.test_pictures import FakeComfy, wait
 from tests.test_web import Browser
-from valar import places, ties, web
+from valar import pictures, places, ties, web, webview
 from valar.content import CONTENT
 from valar.wiki import default_wiki
 
@@ -80,3 +83,48 @@ def test_the_page_draws_it_and_lists_it_without_a_script(conn, tmp_path):
     assert browser.get("/werkstatt/welt", "figur=nobody").code == 404
     for name in ("/netz.js", "/netz.css"):
         assert browser.get(name).code == 200
+
+
+@pytest.fixture
+def painting(conn, tmp_path, monkeypatch):
+    app = web.App(tmp_path, campaign_id=CAMPAIGN)  # applies the engine room, so the address comes after it
+    monkeypatch.setattr(pictures, "COMFY_URL", "http://comfy.test:8188")
+    monkeypatch.setattr(pictures, "IDLE_S", 0.2)
+    app.painter.open = FakeComfy()
+    yield app
+    webview.OWN_PICTURES = None
+
+
+def test_an_entry_is_painted_from_its_card(conn, painting):
+    grow(conn)
+    browser = Browser(painting)
+    cards = {entry["id"]: entry for entry in json.loads(browser.get("/werkstatt/welt.json").text)["entries"]}
+    assert cards["person:odo_brack"]["paint"] and cards["sand-desert"]["paint"] and not cards["skarn"]["paint"]
+    assert not cards["glass-boar"]["paint"] and cards["glass-boar"]["picture"].startswith("/welt/")  # its photograph ships
+    for key, kind, own in (("person:odo_brack", "leute", "odo_brack"), ("sand-desert", "welt", "sand-desert"), ("place:red_heron", "orte", "red_heron")):
+        assert browser.post("/werkstatt/welt/bild", {"figur": PLAYER, "was": key}).code == 200
+        wait(painting.painter)
+        shown = json.loads(browser.get("/werkstatt/welt/bild", f"figur={PLAYER}&was={key}").text)
+        assert not shown["wartet"] and browser.get(shown["picture"].split("?")[0]).code == 200 and painting.painter.picture(kind, own)
+    assert "Sand desert, a landscape" in painting.painter.about("welt", "sand-desert")["prompt"]
+    for wrong in ("skarn", "nothing", "../x", ""):
+        assert browser.post("/werkstatt/welt/bild", {"figur": PLAYER, "was": wrong}).code == 404
+    assert "landscapes (1)" in browser.get("/werkstatt/bilder").text
+
+
+def test_whom_a_turn_names_can_be_painted_under_it(conn, painting):  # decision 387
+    grow(conn)
+    turn = "web-" + "d" * 32
+    conn.execute("INSERT INTO exchange (campaign_id, request_id, player_id, player_input, narration, chronicle) VALUES (?, ?, ?, 'I look.', ?, 'Day 1, 10:00: x')",
+                 (CAMPAIGN, turn, PLAYER, "Odo chases a snow owl from the rafters while a glass boar grunts outside."))
+    browser = Browser(painting)
+    box = json.loads(browser.get(f"/spiel/{PLAYER}/szene", f"zug={turn}").text)["szene"]
+    assert "Paint Odo Brack" in box and "Paint Snow owl" in box and "Glass boar" not in box and "style=" not in box
+    browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "leute/odo_brack"})
+    wait(painting.painter)
+    done = json.loads(browser.get(f"/spiel/{PLAYER}/szene", f"zug={turn}&was=leute/odo_brack").text)["szene"]
+    assert '<figure class="gemalt">' in done and "/bild/odo_brack?v=" in done and "Paint Odo Brack" not in done
+    assert browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "welt/skarn"}).code == 404
+    browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "welt/snow-owl"})
+    wait(painting.painter)
+    assert "/bild/welt/snow-owl?v=" in browser.get(f"/spiel/{PLAYER}").text  # the story shows it where it is named

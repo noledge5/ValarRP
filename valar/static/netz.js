@@ -234,14 +234,31 @@
     }
     const lists = [...groups].map(([said, others]) => make("div", { className: "netz-band" }, make("h3", { textContent: said }),
       make("p", {}, ...others.sort((a, b) => a.name.localeCompare(b.name)).map((one) => make("button", { type: "button", textContent: one.name, onclick: () => go(one) })))));
-    const picture = here.picture ? make("img", { src: here.picture, alt: "", loading: "lazy" }) : null;
+    const picture = here.picture ? make("img", { src: here.picture, alt: "" }) : null;
+    const brush = here.paint ? make("button", { type: "button", className: "leise", textContent: here.picture ? web.say.again : web.say.paint, onclick: () => paint(here, brush) }) : null;
     card.replaceChildren(...[picture, make("h2", { textContent: here.name }),
       make("p", { className: "klein" }, make("i", { className: `netz-zeichen ${kind.group} ${here.kind}` }), kind.one + (here.new ? `. ${web.say.new}` : "")),
       here.text ? make("p", { textContent: here.text }) : null,
       here.notes.length ? make("div", { className: "netz-band" }, make("h3", { textContent: web.say.added }), make("ul", {}, ...here.notes.map((note) => make("li", { textContent: note })))) : null,
       ...(lists.length ? lists : [make("p", { className: "klein", textContent: web.say.none })]),
-      here.asleep ? make("p", { className: "klein", textContent: here.asleep }) : null].filter(Boolean));
+      here.asleep ? make("p", { className: "klein", textContent: here.asleep }) : null, brush ? make("p", {}, brush) : null].filter(Boolean));
     card.scrollTop = 0;
+  }
+
+  // The author's ComfyUI paints an entry when asked to; the card asks until the picture is there.
+  async function paint(node, button, method = "POST") {
+    const asked = new URLSearchParams({ figur: root.dataset.figur, was: node.id });
+    button.disabled = true; button.textContent = web.say.painting;
+    let answer = {};
+    try {
+      const sent = await fetch(`/werkstatt/welt/bild${method === "GET" ? `?${asked}` : ""}`, { method, body: method === "GET" ? undefined : asked, headers: { Accept: "application/json" }, credentials: "same-origin" });
+      answer = await sent.json();
+    } catch { /* the button comes back below */ }
+    if (answer.wartet) return void setTimeout(() => paint(node, button, "GET"), 3000);
+    node.picture = answer.picture ?? node.picture;
+    if (here !== node) return;
+    fill();
+    if (answer.fehler) card.append(make("p", { className: "klein", role: "alert", textContent: answer.fehler }));
   }
 
   // --- fingers, mouse and keys ---

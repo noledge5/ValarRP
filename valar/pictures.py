@@ -35,6 +35,10 @@ PLACE_PROMPT = ("A wide photograph of {name}{within}, in a rough old country of 
 SCENE_PROMPT = ("A wide photograph of one moment as it happens, not posed. The place: {place}. {description} The light: {light}."
                 " {people} The main character, {character}, is seen from behind or in half profile, the face not shown. What"
                 " happens, from the story, only what can be seen of it: {moment} " + STYLE)  # decision 346
+WORDS_PROMPT = ("A photograph of this: {words} Taken in a rough old country of lakes, storms and stone, at or near {place}, in"
+                " {light}. {people} " + STYLE)  # decision 387: what the player asked for in words of their own
+WORLD_PROMPT = ("A photograph of {name}, {what}, seen whole and close in the place where it belongs, in a rough old country of"
+                " lakes, storms and stone. {description} No people. " + STYLE)  # decision 387
 WORKFLOW = json.dumps({
     "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "Krea2_Turbo_convrot_int8mixed.safetensors", "weight_dtype": "default"}},
     "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3-vl-4b-heretic_int8.safetensors", "type": "krea2", "device": "default"}},
@@ -54,13 +58,15 @@ WORKFLOW = json.dumps({
 }, indent=1)
 PLACEHOLDERS = {"prompt", "seed", "width", "height", "out_width", "out_height"}
 FIELDS = {"leute": {"name", "role", "description"}, "orte": {"name", "within", "description"},
-          "szenen": {"place", "description", "light", "people", "character", "moment"}}
-KINDS = {"leute": (1024, 1024), "orte": (1344, 768), "szenen": (1344, 768)}  # what is painted; kept smaller (PORTRAIT_PX, PLACE_PX)
+          "szenen": {"place", "description", "light", "people", "character", "moment"},
+          "worte": {"words", "place", "light", "people"}, "welt": {"name", "what", "description"}}
+KINDS = {"leute": (1024, 1024), "orte": (1344, 768), "szenen": (1344, 768), "welt": (1344, 768)}  # what is painted; kept smaller (PORTRAIT_PX, PLACE_PX)
 TIMEOUT = 300  # seconds a picture may take
 DOWN_SECONDS = 120  # after ComfyUI did not answer, nothing is asked of it for this long
 IDLE_S = 30  # the painter's thread ends when nobody asked for a picture this long
 MAX_TRIES = 3  # a picture that failed this often is not asked for again until a restart
 MAX_WAITING = 20
+MAX_SCENES = 4  # pictures one turn can hold (decision 387)
 
 
 class PictureError(Exception):
@@ -96,9 +102,11 @@ def check_prompt(kind: str) -> Callable[[str], str | None]:
     return check
 
 
-def prompt_for(kind: str) -> str:
-    """The prompt as it is now: the engine room may have changed it."""
-    return {"leute": PORTRAIT_PROMPT, "orte": PLACE_PROMPT, "szenen": SCENE_PROMPT}[kind]
+def prompt_for(kind: str, fields: dict) -> str:
+    """The prompt as it is now: the engine room may have changed it. A picture under a turn is painted from the turn, or
+    from the player's own words (decision 387)."""
+    wanted = {"leute": PORTRAIT_PROMPT, "orte": PLACE_PROMPT, "szenen": SCENE_PROMPT, "worte": WORDS_PROMPT, "welt": WORLD_PROMPT}
+    return wanted["worte" if kind == "szenen" and "words" in fields else kind].format(**fields)
 
 
 def fill(workflow: str, values: dict) -> dict:
@@ -125,8 +133,8 @@ def _size(kind: str) -> dict:
 
 @dataclass
 class Wish:
-    kind: str  # "leute", "orte" or "szenen"
-    key: str  # npc_id, location_id or the turn's request_id
+    kind: str  # one of KINDS
+    key: str  # npc_id, location_id, page_id, or the turn's request_id with -2, -3 for its further pictures
     prompt: str
     seed: int
     fields: dict | None = None  # what the prompt was filled from, so "paint again" can use the current prompt (303)
@@ -183,20 +191,37 @@ class Painter:
 
     def person(self, npc, *, again: bool = False) -> bool:
         fields = {"name": npc.name, "role": npc.template_title or "someone", "description": _sentence(npc.description)}
-        return self.ask("leute", npc.npc_id, PORTRAIT_PROMPT.format(**fields), again=again, fields=fields)
+        return self.ask("leute", npc.npc_id, again=again, fields=fields)
 
     def place(self, location_id: str, name: str, description: str, within: str = "", *, again: bool = False) -> bool:
         fields = {"name": name, "within": f" in {within}" if within else "", "description": _sentence(description)}
-        return self.ask("orte", location_id, PLACE_PROMPT.format(**fields), again=again, fields=fields)
+        return self.ask("orte", location_id, again=again, fields=fields)
+
+    def thing(self, page_id: str, name: str, what: str, description: str) -> bool:
+        """A beast, a plant, a thing or a landscape (decision 387), always because the player asked."""
+        return self.ask("welt", page_id, again=True, fields={"name": name, "what": what, "description": _sentence(description)})
+
+    def scenes(self, turn: str) -> list[str]:
+        """The keys of the pictures under a turn, in the order they were asked for."""
+        return [key for key in self._scene_keys(turn) if self.picture("szenen", key)]
+
+    @staticmethod
+    def _scene_keys(turn: str) -> list[str]:
+        return [turn, *(f"{turn}-{number}" for number in range(2, MAX_SCENES + 1))]
 
     def scene(self, turn: str, fields: dict) -> bool:
-        """One moment of the story (decision 346). The player asked for it: tried also after a failure."""
-        return self.ask("szenen", turn, prompt_for("szenen").format(**fields), again=True, fields=fields)
+        """One moment of the story (decision 346), or what the player's own words say (387), beside the pictures the turn
+        has. The player asked for it: tried also after a failure. One at a time."""
+        waiting = self.busy()
+        keys = self._scene_keys(turn)
+        free = [key for key in keys if not self.picture("szenen", key)]
+        return bool(free) and not any(("szenen", key) in waiting for key in keys) and self.ask("szenen", free[0], again=True, fields=fields)
 
-    def ask(self, kind: str, key: str, prompt: str, *, again: bool = False, fields: dict | None = None) -> bool:
+    def ask(self, kind: str, key: str, prompt: str = "", *, again: bool = False, fields: dict | None = None) -> bool:
         """Queue a picture; False when there is nothing to do (off, painted, waiting, ComfyUI down, given up)."""
         if not COMFY_URL or kind not in KINDS:
             return False
+        prompt = prompt or prompt_for(kind, fields or {})
         with self.lock:
             wish = (kind, key)
             if wish in self.waiting or len(self.waiting) >= MAX_WAITING:
@@ -215,12 +240,13 @@ class Painter:
         painted before the fields were kept uses the prompt it was painted from."""
         about = self.about(kind, key)
         prompt = about.get("prompt")
-        if isinstance(about.get("fields"), dict):
+        fields = about["fields"] if isinstance(about.get("fields"), dict) else None
+        if fields is not None:
             try:
-                prompt = prompt_for(kind).format(**about["fields"])
+                prompt = prompt_for(kind, fields)
             except (KeyError, IndexError, ValueError):
                 pass
-        return bool(prompt) and self.ask(kind, key, prompt, again=True)
+        return bool(prompt) and self.ask(kind, key, prompt, again=True, fields=fields)
 
     def forget(self, kind: str, key: str) -> None:
         for path in (self.path(kind, key), self.path(kind, key).with_suffix(".json")):

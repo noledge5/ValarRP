@@ -263,7 +263,7 @@ def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach
     for kind, key, about in painter.all():
         path = painter.path(kind, key)
         src = f"/werkstatt/bild/{kind}/{key}"
-        shown = {"orte": webview.place_picture, "leute": webview.portrait}.get(kind, lambda _: path)(key)
+        shown = {"orte": webview.place_picture, "leute": webview.portrait, "welt": webview.world_file}.get(kind, lambda _: path)(key)
         hidden = "" if shown == path else f'<span class="klein">{u("In play the fixed picture is shown.")}</span>'
         cards.append(
             f'<li class="werk-bild {kind}"><img src="{e(src)}?v={int(path.stat().st_mtime)}" alt="" loading="lazy">'
@@ -275,6 +275,7 @@ def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach
     people = [c for c in cards if ' leute"' in c]
     places = [c for c in cards if ' orte"' in c]
     scenes = [c for c in cards if ' szenen"' in c]
+    world = [c for c in cards if ' welt"' in c]
     return f"""<div class="blatt werkstatt">
 <p class="klein"><a href="/werkstatt">{u("Engine room")}</a> › <a href="/werkstatt#pictures">{u("Pictures")}</a></p>
 <h1>{u("Pictures")}</h1>
@@ -284,4 +285,5 @@ def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach
 {e(u("Last problem: {problem}", problem=painter.last_problem)) if painter.last_problem else ""}</p>
 <section><h2>{u("People ({n})", n=len(people))}</h2><ul class="werk-bilder">{"".join(people)}</ul></section>
 <section><h2>{u("Places ({n})", n=len(places))}</h2><ul class="werk-bilder">{"".join(places)}</ul></section>
+<section><h2>{u("Creatures, plants, things and landscapes ({n})", n=len(world))}</h2><ul class="werk-bilder">{"".join(world)}</ul></section>
 <section><h2>{u("Scenes ({n})", n=len(scenes))}</h2><ul class="werk-bilder">{"".join(scenes)}</ul></section></div>"""

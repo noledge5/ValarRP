@@ -354,9 +354,9 @@ class App:
             if found is None:
                 raise HttpError("404 Not Found", u("There is no such page."))
             return Response("200 OK", found[0], JSON_TYPE, cache=FONT_CACHE if query.get("v") == found[1] else "no-store")
-        painted = re.fullmatch(r"/bild/szene/([a-z0-9_\-]{1,60})", path)
-        if painted and method == "GET":  # decision 346
-            picture = self.painter.picture("szenen", painted.group(1))
+        painted = re.fullmatch(r"/bild/(szene|welt)/([a-z0-9_\-]{1,60})", path)
+        if painted and method == "GET":  # decisions 346 and 387
+            picture = self.painter.picture("szenen" if painted.group(1) == "szene" else "welt", painted.group(2))
             if picture is None:
                 raise HttpError("404 Not Found", "No such picture.")
             return Response("200 OK", picture.read_bytes(), "image/webp", cache="private, max-age=604800")
@@ -426,7 +426,7 @@ class App:
                 return self.report(player_id, form, as_json=asks_json(environ))
             if sub == "/szene":  # decision 346
                 return (self.paint_scene(player_id, form, as_json=asks_json(environ)) if method == "POST"
-                        else self.scene_state(player_id, query.get("zug")))
+                        else self.scene_state(player_id, query.get("zug"), query.get("was")))
             if sub == "/punkt" and method == "GET":  # decision 384
                 return self.map_point(player_id, query)
             if sub in ("/ort", "/ort/weg") and method == "POST":
@@ -964,7 +964,8 @@ class App:
             if steps_back else ""
         )
         story = webview.render_story(
-            session, url, undo=take_back, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id), scenes=lambda turn: self._scene(player_id, turn)
+            session, url, undo=take_back, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id),
+            scenes=lambda turn, told: self._scene(session, turn, told),
         )
         if not story:
             hint = u("Write what your character does or says.") if with_master else u("Without a game master the commands apply, e.g. look.")
@@ -1061,37 +1062,79 @@ class App:
         return redirect(play_url(player_id) + "?ok=geaendert")
 
     def paint_scene(self, player_id: str, form: Form, *, as_json: bool) -> Response:
-        """ComfyUI paints the moment of one turn (decision 346), beside play; the save stays as it is."""
-        turn = form.get("zug")
+        """ComfyUI paints the moment of one turn (decision 346), what the player's own words say, or someone or something the
+        turn names (387), beside play; the save stays as it is."""
+        turn, subject = form.get("zug"), form.get("was")
+        words = "" if subject else " ".join(form.get("worte").split())[:webview.MAX_PICTURE_WORDS]
         with closing(self._connect()) as conn:
             campaign_id = self._player(conn, player_id)
-            fields = scene.fields(conn, self.content, campaign_id, player_id, turn) if PICTURE_KEY.fullmatch(turn) else None
-        if fields is None:
-            raise HttpError("404 Not Found", u("There is no such turn."))
-        if not pictures.COMFY_URL:
-            raise HttpError("409 Conflict", u("No ComfyUI address is set."))
-        self.painter.scene(turn, fields)
+            fields = scene.fields(conn, self.content, campaign_id, player_id, turn, words) if PICTURE_KEY.fullmatch(turn) else None
+            if fields is None:
+                raise HttpError("404 Not Found", u("There is no such turn."))
+            if not pictures.COMFY_URL:
+                raise HttpError("409 Conflict", u("No ComfyUI address is set."))
+            if subject:
+                self._paint_subject(conn, player_id, turn, subject)
+            else:
+                self.painter.scene(turn, fields)
         if as_json:
-            return self.scene_state(player_id, turn)
+            return self.scene_state(player_id, turn, subject)
         return redirect(play_url(player_id) + "?ok=szene")
 
-    def scene_state(self, player_id: str, turn: str) -> Response:
-        """The scene under a turn as it is now: the button, "being painted" or the picture (decision 346)."""
+    def _paint_subject(self, conn: sqlite3.Connection, player_id: str, turn: str, subject: str) -> None:
+        """Only whom or what the turn offers is painted: the name in the form is not trusted."""
+        session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
+        told = conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
+                            (session.campaign_id, player_id, turn)).fetchone()["narration"]
+        if subject not in dict(scene.subjects(session, told)):
+            raise HttpError("404 Not Found", u("That is not in this turn."))
+        kind, key = subject.split("/")
+        self._paint_entry(session, kind, key)
+
+    def _paint_entry(self, session: cli.Session, kind: str, key: str) -> bool:
+        """Asks ComfyUI for a picture of a person, a place or a page of the wiki, as the game describes it."""
+        if kind == "leute":
+            npc = next((npc for npc in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki) if npc.npc_id == key), None)
+            return npc is not None and self.painter.person(npc, again=True)
+        if kind == "orte":
+            place = session.content.locations.get(key)
+            parent = session.content.locations.get(place.parent_id) if place and place.parent_id else None
+            return place is not None and self.painter.place(key, place.name, place.description, parent.name if parent else "", again=True)
+        found = (session.wiki or default_wiki()).pages.get(key)
+        what = {"Tier": "a creature", "Pflanze": "a plant", "Landschaft": "a landscape"}
+        return found is not None and self.painter.thing(key, found.title, what.get(found.type, "a thing"), ties.about(found))
+
+    def scene_state(self, player_id: str, turn: str, subject: str = "") -> Response:
+        """The pictures under a turn as they are now: the choice, "being painted" or the picture (decisions 346 and 387)."""
         with closing(self._connect()) as conn:
             campaign_id = self._player(conn, player_id)
-            known = conn.execute("SELECT 1 FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
+            known = conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
                                  (campaign_id, player_id, turn)).fetchone()
-        if known is None or not PICTURE_KEY.fullmatch(turn):
-            raise HttpError("404 Not Found", u("There is no such turn."))
-        return Response("200 OK", json.dumps({"szene": self._scene(player_id, turn), "wartet": ("szenen", turn) in self.painter.busy()},
-                                             ensure_ascii=False), JSON_TYPE)
+            if known is None or not PICTURE_KEY.fullmatch(turn):
+                raise HttpError("404 Not Found", u("There is no such turn."))
+            session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
+            box = self._scene(session, turn, known["narration"], subject)
+        return Response("200 OK", json.dumps({"szene": box, "wartet": " data-wartet>" in box}, ensure_ascii=False), JSON_TYPE)
 
-    def _scene(self, player_id: str, turn: str) -> str:
+    def _scene(self, session: cli.Session, turn: str, narration: str | None, subject: str = "") -> str:
         if not PICTURE_KEY.fullmatch(turn):
             return ""
-        failed = self.painter.last_problem.startswith(f"szenen/{turn}:")
-        return webview.render_scene(play_url(player_id), turn, self.painter.picture("szenen", turn),
-                                    waiting=("szenen", turn) in self.painter.busy(), failed=failed)
+        painted = [(key, self.painter.path("szenen", key), (self.painter.about("szenen", key).get("fields") or {}).get("words", ""))
+                   for key in self.painter.scenes(turn)]
+        busy = self.painter.busy()
+        kind, _, key = subject.partition("/")
+        done = ""
+        if subject and kind in ("leute", "welt") and PICTURE_KEY.fullmatch(key) and (kind, key) not in busy:
+            page_ = (session.wiki or default_wiki()).pages.get(key)
+            row = session.conn.execute("SELECT name FROM npc WHERE campaign_id = ? AND npc_id = ?", (session.campaign_id, key)).fetchone()
+            name = (row["name"] if row else "") if kind == "leute" else page_.title if page_ else ""
+            done = webview.painted_now(kind, key, name) if name else ""
+        problem = self.painter.last_problem.partition(":")[0]
+        return webview.render_scene(
+            play_url(session.player_id), turn, painted, asked=subject, done=done,
+            waiting=any(kind_ == "szenen" and (key_ == turn or key_.startswith(f"{turn}-")) for kind_, key_ in busy) or bool(subject) and (kind, key) in busy,
+            failed=problem.startswith(f"szenen/{turn}") or bool(subject) and problem == subject,
+            subjects=scene.subjects(session, narration) if pictures.COMFY_URL else ())
 
     def older_story(self, player_id: str, before: str) -> Response:
         """Older exchanges for the script, as finished HTML; only read."""
@@ -1102,7 +1145,7 @@ class App:
             with db.read_only(conn):
                 session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
                 story = webview.render_story(
-                    session, play_url(player_id), before=int(before), reports=self._reports(player_id), scenes=lambda turn: self._scene(player_id, turn)
+                    session, play_url(player_id), before=int(before), reports=self._reports(player_id), scenes=lambda turn, told: self._scene(session, turn, told)
                 )
         return Response("200 OK", json.dumps({"verlauf": story}, ensure_ascii=False), JSON_TYPE)
 
@@ -1320,8 +1363,26 @@ class App:
             players, player_id, session = self._game(conn, query.get("figur"))
             web = ties.web_of(conn, session.content, session.wiki or default_wiki(), session.campaign_id, player_id, webview.places_seen(session))
         if as_data:
-            return Response("200 OK", ties_web.data(web), JSON_TYPE)
+            return Response("200 OK", ties_web.data(web, self.painter), JSON_TYPE)
         return Response("200 OK", page(u("The web of the world"), ties_web.page(web, player_id, players)))
+
+    def world_picture(self, form: Form, *, paint: bool) -> Response:
+        """The picture of one entry, painted on request by the author's ComfyUI: its address and whether it is being painted."""
+        with closing(self._connect()) as conn:
+            _, player_id, session = self._game(conn, form.get("figur"))
+            known = webview.places_seen(session)
+            web = ties.web_of(conn, session.content, session.wiki or default_wiki(), session.campaign_id, player_id, known)
+            entry = web.entries.get(form.get("was"))
+            aim = ties_web.picture_of(form.get("was"), entry.kind) if entry is not None else None
+            if aim is None:
+                raise HttpError("404 Not Found", u("There is no such entry."))
+            if paint:
+                if not pictures.COMFY_URL:
+                    raise HttpError("409 Conflict", u("No ComfyUI address is set."))
+                self._paint_entry(session, *aim)
+        failed = self.painter.last_problem.startswith("/".join(aim) + ":")
+        return Response("200 OK", json.dumps({"picture": ties_web.address(form.get("was")), "wartet": aim in self.painter.busy(),
+                                              "fehler": u("That did not work. Is ComfyUI running?") if failed else ""}, ensure_ascii=False), JSON_TYPE)
 
     def _realms(self, conn: sqlite3.Connection, asked: str) -> tuple[dict[str, str], str, cli.Session, drift.World]:
         players, player_id, session = self._game(conn, asked)
@@ -1371,12 +1432,14 @@ class App:
             return self.turns_page(query)
         if path in ("/werkstatt/welt", "/werkstatt/welt.json") and method == "GET":  # decision 387
             return self.world_web(query, as_data=path.endswith(".json"))
+        if path == "/werkstatt/welt/bild":
+            return self.world_picture(query if method == "GET" else form, paint=method == "POST")
         if path == "/werkstatt/reiche":  # decision 386
             return self.realms_page(query) if method == "GET" else self.move_realms(form)
         if path == "/werkstatt/bilder" and method == "GET":  # decision 302
             body = engine_web.pictures_page(self.painter, notice=notice, reach=_comfy_answers())
             return Response("200 OK", page(u("Pictures · Engine room"), body))
-        picture = re.fullmatch(r"/werkstatt/bild/(leute|orte|szenen)/([a-z0-9_\-]{1,60})", path)
+        picture = re.fullmatch(r"/werkstatt/bild/(leute|orte|szenen|welt)/([a-z0-9_\-]{1,60})", path)
         if picture and method == "GET":  # the painted one itself, also where a fixed one is shown in play (345)
             painted = self.painter.picture(*picture.groups())
             if painted is None:

@@ -8,7 +8,7 @@ import json
 from collections.abc import Mapping
 from urllib.parse import quote
 
-from valar import ties, webview
+from valar import pictures, ties, webview
 from valar.ui import u
 
 e = html.escape
@@ -27,32 +27,43 @@ WORDS = {
 }
 
 
-def _picture(key: str) -> str:
+PAINTED = {"person": "leute", "place": "orte", "land": "welt", "beast": "welt", "plant": "welt", "thing": "welt"}
+
+
+def picture_of(key: str, kind: str) -> tuple[str, str] | None:
+    """The kind and key of the picture an entry can have (valar.pictures), or None."""
+    return (PAINTED[kind], key.rpartition(":")[2]) if kind in PAINTED else None
+
+
+def address(key: str) -> str:
+    """The address of an entry's picture as it is now, "" without one."""
     kind, _, own = key.rpartition(":")
-    if kind == "person":
-        path, base = webview.portrait(own), f"/bild/{own}"
-    elif kind == "place":
-        path, base = webview.place_picture(own), f"/bild/ort/{own}"
-    elif not kind:
-        path, base = webview.place_picture(own), f"/bild/ort/{own}"
-        if path is None:
-            return webview.world_picture(own)
-    else:
-        return ""
-    return webview.picture_url(path, base) if path is not None else ""
+    path, base = (webview.portrait(own), f"/bild/{own}") if kind == "person" else (webview.place_picture(own), f"/bild/ort/{own}")
+    if path is None:
+        return "" if kind else webview.world_picture(own)
+    return webview.picture_url(path, base)
 
 
-def data(web: ties.Web) -> str:
+def _can_paint(key: str, kind: str, painter: pictures.Painter) -> bool:
+    """Would a painted picture be shown? A photograph that ships stays unless the author wants their own (345)."""
+    aim = picture_of(key, kind)
+    if aim is None or not pictures.COMFY_URL:
+        return False
+    return webview.OWN_FIRST or not address(key) or painter.picture(*aim) is not None
+
+
+def data(web: ties.Web, painter: pictures.Painter) -> str:
     """The web for the script: entries, and ties by the place of their ends in the list."""
     at = {key: number for number, key in enumerate(web.entries)}
     entries = [{"id": key, "name": one.name, "kind": one.kind, "text": one.text, "notes": one.notes, "new": one.new,
-                "asleep": u("{n} more places lie asleep here. They are on the map.", n=one.asleep) if one.asleep else "", "picture": _picture(key)}
+                "asleep": u("{n} more places lie asleep here. They are on the map.", n=one.asleep) if one.asleep else "", "picture": address(key), "paint": _can_paint(key, one.kind, painter)}
                for key, one in web.entries.items()]
     return json.dumps({
         "kinds": {kind: {"group": group, "one": u(one), "many": u(many)} for kind, (group, one, many) in ties.KINDS.items()},
         "words": {what: [u(out), u(back)] for what, (out, back) in WORDS.items()},
         "entries": entries, "ties": [[at[a], at[b], what] for (a, b), what in web.ties.items()],
-        "say": {"new": u("Came up in play"), "added": u("Added in play"), "none": u("Nothing is tied to it yet."), "nothing": u("Nothing by that name.")},
+        "say": {"new": u("Came up in play"), "added": u("Added in play"), "none": u("Nothing is tied to it yet."), "nothing": u("Nothing by that name."),
+                "paint": u("Paint a picture"), "again": u("Paint another picture instead"), "painting": u("Your ComfyUI is painting …")},
     }, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -75,7 +86,7 @@ def page(web: ties.Web, player_id: str, players: Mapping[str, str]) -> str:
 <h1>{u("The web of the world")}</h1>
 <p>{u(ABOUT)}</p>
 {f'<p class="werk-sprung">{pick}</p>' if pick else ""}
-<section class="netz nur-js" data-netz="/werkstatt/welt.json?figur={e(quote(player_id))}" aria-label="{u("The web of the world")}">
+<section class="netz nur-js" data-netz="/werkstatt/welt.json?figur={e(quote(player_id))}" data-figur="{e(player_id)}" aria-label="{u("The web of the world")}">
 <div class="netz-kopf"><div class="netz-suche"><input type="search" placeholder="{u("Find an entry")}" aria-label="{u("Find an entry")}" autocomplete="off"><ul hidden></ul></div>
 <button type="button" class="leise" data-ganz hidden>{u("The whole web")}</button></div>
 <div class="netz-arten" role="group" aria-label="{u("What is shown")}">{chips}<button type="button" data-neu aria-pressed="false"{"" if new else " disabled"}><i class="netz-zeichen neu"></i>{u("Only from play")} <span>{new}</span></button></div>

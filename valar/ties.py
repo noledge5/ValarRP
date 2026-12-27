@@ -60,7 +60,7 @@ def _short(text: str) -> str:
     return text if len(text) <= MAX_TEXT else text[:MAX_TEXT].rsplit(" ", 1)[0] + " …"
 
 
-def _about(page: Page) -> str:
+def about(page: Page) -> str:
     """The description and the first paragraph of a page."""
     first = next((block for block in page.body.split("\n\n") if block.strip() and not block.lstrip().startswith("#")), "")
     return _short(f"{page.description} {plain_text(first)}")
@@ -70,7 +70,7 @@ def _of_pages(web: Web, wiki: Wiki, hidden: set[str]) -> None:
     for key, page in wiki.pages.items():
         kind = ("realm" if page.game.realm else "order") if page.type == "Macht" else OF_PAGE.get(page.type)
         if kind and _fold(page.title) not in hidden:
-            web.add(Entry(key, page.title, kind, _about(page), names=tuple(filter(None, map(_fold, (page.title, *proper_names(page), *page.game.aliases))))))
+            web.add(Entry(key, page.title, kind, about(page), names=tuple(filter(None, map(_fold, (page.title, *proper_names(page), *page.game.aliases))))))
     for key, page in wiki.pages.items():
         if key not in web.entries:
             continue
