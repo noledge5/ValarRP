@@ -94,3 +94,9 @@ def test_the_reason_is_kept_with_the_turn(conn):
          told("She frowns and lowers her book.", die={"open": True, "costs": True, "why": "it is a lie"}, roll=ROLL))
     kept = [json.loads(row[0]) for row in conn.execute("SELECT context_json FROM turn WHERE context_json IS NOT NULL")]
     assert any(one.get("die", {}).get("why") == "it is a lie" for one in kept)
+
+
+def test_picking_up_ones_own_quill_is_no_theft():  # measured: the die for a theft from the desk
+    from valar.turn_pipeline import TAKE_WORDS
+    assert not TAKE_WORDS.search("I pick up my quill and take notes.") and TAKE_WORDS.search("I pick up the brass globe.")
+    assert dice.ruling("I leaf through a book on herbs.").answer == "no"

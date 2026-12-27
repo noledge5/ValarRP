@@ -34,7 +34,7 @@ DARES = (  # someone resists, or the body or the hands are put to a test: the di
 PLAIN = (  # what anyone does without a second thought; every act of the sentence must be one of these
     "go", "walk", "run", "head", "stroll", "wander", "return", "come", "leave", "enter", "arrive", "turn", "stop", "stay", "wait", "stand", "sit",
     "lie down", "lean", "rest", "sleep", "wake", "get up", "get dressed", "dress", "wash", "bathe", "shave", "comb", "yawn", "stretch",
-    "look", "watch", "see", "listen", "smell", "glance", "stare", "gaze", "peer", "admire", "read", "write", "sketch", "draw a", "count", "eat", "drink", "taste",
+    "look", "watch", "see", "listen", "smell", "glance", "stare", "gaze", "peer", "admire", "read", "leaf through", "browse", "write", "sketch", "draw a", "count", "eat", "drink", "taste",
     "chew", "sip", "breakfast", "cook", "make tea", "pour", "light", "blow out", "say", "tell", "ask", "answer", "reply", "talk", "chat", "speak", "greet", "thank",
     "apologise", "apologize", "introduce", "call", "whisper", "mumble", "sigh", "laugh", "smile", "grin", "nod", "shrug", "wave", "bow", "frown",
     "wink", "blush", "cry", "sing", "hum", "whistle", "give", "hand", "show", "offer", "pay", "buy", "order", "pack", "unpack", "put", "lay", "place",

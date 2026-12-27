@@ -24,8 +24,8 @@ def here(conn):
 
 
 @pytest.mark.parametrize("said, minutes", [
-    ("two hours", 120), ("half a day", 240), ("3 days' walk", 1440), ("20 minutes", 20), (3, 180), ("half an hour", 30),
-    ("an hour and a half", 90), ("a week", 3360), (None, None), ("none", None), ("0", None),
+    ("two hours", 120), ("half a day", 180), ("3 days' walk", 1080), ("40 km", 480), ("20 minutes", 20), (3, 180), ("half an hour", 30),
+    ("an hour and a half", 90), ("a week", 2520), (None, None), ("none", None), ("0", None),
 ])
 def test_how_far_as_people_say_it(said, minutes):
     assert changes.MoveTo(to="x", away=said).away == minutes

@@ -5,6 +5,7 @@ Valar 1: the names come from the start region Rauhenau (decision 85). Positions,
 quest are test values, not fixed world content. The ID constants below belong to the setting "valar1".
 """
 
+import heapq
 from typing import Annotated, Literal
 
 import yaml
@@ -340,6 +341,9 @@ class ThreadDef(BaseModel):
     year: int = Field(default=1, ge=1)  # the school year from which the secret exists (decisions 281, 282)
 
 
+_WAYS: dict[tuple[int, int], tuple] = {}  # the ways out of every place, for the last few contents (Content._kept)
+
+
 class Content(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -533,42 +537,77 @@ class Content(BaseModel):
         route = self.route_between(origin, destination)
         return None if route is None else self.route_time(route)
 
+    def _neighbours(self) -> dict[str, list[tuple[str, Route, int]]]:
+        """Every place's ways out, worked out once for this set of routes (a map of thousands of places, decision 369).
+        A copy with other routes or places (places grown in play) works out its own."""
+        return self._kept()[2]
+
+    def _kept(self) -> tuple:
+        mine = (id(self.routes), id(self.locations))
+        kept = _WAYS.get(mine)  # it holds both, so no other object can have taken their ids
+        if kept is None:
+            ways: dict[str, list[tuple[str, Route, int]]] = {}
+            for route in self.routes:
+                minutes = self.route_time(route)
+                ways.setdefault(route.a, []).append((route.b, route, minutes))
+                ways.setdefault(route.b, []).append((route.a, route, minutes))
+            kept = (self.routes, self.locations, ways, {})
+            while len(_WAYS) >= 8:
+                _WAYS.pop(next(iter(_WAYS)))
+            _WAYS[mine] = kept
+        return kept
+
+    def distances(self, origin: str) -> dict[str, int]:
+        """Minutes on foot from here to every place that can be reached."""
+        _, _, ways, known = self._kept()
+        if origin not in known:
+            if len(known) >= 64:
+                known.clear()
+            best, todo = {origin: 0}, [(0, origin)]
+            while todo:
+                minutes, here = heapq.heappop(todo)
+                if minutes > best[here]:
+                    continue
+                for neighbour, _, step in ways.get(here, ()):
+                    if minutes + step < best.get(neighbour, 1 << 60):
+                        best[neighbour] = minutes + step
+                        heapq.heappush(todo, (minutes + step, neighbour))
+            known[origin] = best
+        return known[origin]
+
     def path_minutes(self, origin: str, destination: str) -> int | None:
-        """Shortest travel time over any number of routes (Dijkstra), or None if unreachable (decision 254)."""
-        best = {origin: 0}
+        """Shortest walking time over any number of routes, or None if unreachable (decision 254)."""
+        return self.distances(origin).get(destination)
+
+    def quickest(self, origin: str, destination: str, takes=None) -> tuple[int, list[Route]] | None:
+        """Minutes and routes of the quickest way. `takes`: what a route takes by another way of travelling, None where
+        there is no way through (decision 376)."""
+        ways = self._neighbours()
+        best: dict[str, int] = {origin: 0}
+        came: dict[str, tuple[str, Route]] = {}
         todo = [(0, origin)]
         while todo:
-            todo.sort()
-            minutes, here = todo.pop(0)
+            minutes, here = heapq.heappop(todo)
             if here == destination:
-                return minutes
-            if minutes > best.get(here, minutes):
+                routes = []
+                while here != origin:
+                    here, route = came[here]
+                    routes.append(route)
+                return minutes, routes[::-1]
+            if minutes > best[here]:
                 continue
-            for neighbour, step in self.exits(here):
-                if minutes + step < best.get(neighbour, 1 << 60):
+            for neighbour, route, step in ways.get(here, ()):
+                step = step if takes is None else takes(route)
+                if step is not None and minutes + step < best.get(neighbour, 1 << 60):
                     best[neighbour] = minutes + step
-                    todo.append((minutes + step, neighbour))
+                    came[neighbour] = (here, route)
+                    heapq.heappush(todo, (minutes + step, neighbour))
         return None
 
     def path(self, origin: str, destination: str) -> list[Route] | None:
         """The routes of the quickest way (decision 298), [] when already there, None when unreachable."""
-        best: dict[str, tuple[int, list[Route]]] = {origin: (0, [])}
-        todo = [(0, origin)]
-        while todo:
-            todo.sort()
-            minutes, here = todo.pop(0)
-            if here == destination:
-                return best[here][1]
-            if minutes > best[here][0]:
-                continue
-            for route in self.routes:
-                if here not in (route.a, route.b):
-                    continue
-                neighbour, step = (route.b if here == route.a else route.a), self.route_time(route)
-                if minutes + step < best.get(neighbour, (1 << 60,))[0]:
-                    best[neighbour] = (minutes + step, [*best[here][1], route])
-                    todo.append((minutes + step, neighbour))
-        return None
+        found = self.quickest(origin, destination)
+        return None if found is None else found[1]
 
     def fare(self, origin: str, destination: str) -> int:
         """What the way costs to cross (decision 298): the ferry and the like, on the direct route or the quickest way."""
@@ -609,13 +648,7 @@ class Content(BaseModel):
 
     def exits(self, origin: str) -> list[tuple[str, int]]:
         """All places that can be reached from `origin`, with travel time, in the order of the content."""
-        result = []
-        for route in self.routes:
-            if origin == route.a:
-                result.append((route.b, self.route_time(route)))
-            elif origin == route.b:
-                result.append((route.a, self.route_time(route)))
-        return result
+        return [(neighbour, minutes) for neighbour, _, minutes in self._neighbours().get(origin, ())]
 
 
 def _content() -> Content:

@@ -50,9 +50,9 @@ def test_the_ferry_costs_its_fare_and_without_it_the_way_is_shut(conn):
 def test_the_storyteller_sees_the_ways_the_law_and_what_lies_further_afield(conn):
     at(conn, "kesselhaven")
     text = seen(conn)
-    assert "Ferry Landing (25 min, 2 Pfennig; the lake in a storm)" in text
+    assert "Ferry Landing (25 min, 2.5 km NW, 2 Pfennig; the lake in a storm)" in text
     assert "Law here: the Kesselhaven watch" in text and "Away from the college" in text
-    assert "Further afield (on foot, by the roads): " in text and "Hohenbrück (" in text
+    assert "Further afield (on foot, by the roads; distance as the crow flies): " in text and "Hohenbrück (" in text
 
 
 def test_a_fine_is_paid_and_what_cannot_be_paid_is_sat_out_in_the_cell(conn):
@@ -130,7 +130,7 @@ def test_the_painted_maps_open_where_the_character_is(conn):  # decision 345
     at(conn, "kesselhaven_inn")
     (castle, lake, land), open_ = _maps(conn)
     assert open_ == [1] and "karte-hier" not in castle and "Kesselhaven (Drowned Bell)" in lake
-    assert "Lindenheim, about " in land  # the way there, over several roads
+    assert "Lindenheim, " in land  # the way there, over several roads
     at(conn, "sturmhagen")
     assert _maps(conn)[1] == [2]
 

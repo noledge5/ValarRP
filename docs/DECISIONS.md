@@ -1778,3 +1778,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The code settles what is plain either way by the player's words and the situation. Only what is left goes to the
        storyteller as a question with these three points, and its answer is kept with the turn.
      - Measured on a fixed set of sentences with the right answer, in the tests and against the free models.
+
+378. **Journeys are told, not computed** (the author: journeys are to be less a mechanic than something the storyteller tells,
+     drawing on guidelines from the world's knowledge and checking coordinates). Changes 376:
+     - The usual days, what a journey costs, who flies and what a storm does to a broom are a page of the world's knowledge
+       (Travelling), woken like any other. Nothing is refused by a rule: no limit of range, no charge drawn, no fare worked out.
+     - The code gives the storyteller the position in metres, the distances and the usual times to the place in question.
+     - The storyteller tells the journey, over as many turns as it deserves, and says how long it took. The code only checks
+       that against the map: from half the usual time to four times as long (or two days more) it stands, beyond that it is held to the nearest
+       bound, and the storyteller is told.
+     - Broom flying stays a skill of the character; flying in bad weather is a matter for the die (377).

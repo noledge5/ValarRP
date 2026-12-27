@@ -13,5 +13,6 @@
 * [The realm](the-realm.md) - Who holds what in Valar, and who needs whom.
 * [The storms](the-storms.md) - Where magic comes from, and how people live with it.
 * [The Trial of the Circles](the-trial-of-the-circles.md) - The ceremony at the opening feast where each first-year is assigned to a Circle.
+* [Travelling](travelling.md) - How people get about in Valar, how far in a day, and what it costs them.
 * [Wardstone](wardstone.md) - The Circle of Shield, steady and loyal, head Brother Hartig.
 * [Wellspring](wellspring.md) - The Circle of Lifeflow, kind and stubborn, head Mother Holm.

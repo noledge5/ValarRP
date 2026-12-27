@@ -5,7 +5,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import climate, hearing, places, rules, schedule
+from valar import climate, hearing, places, rules, schedule, travel
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
@@ -725,8 +725,6 @@ def _game_minutes(conn: sqlite3.Connection, campaign_id: str) -> int:
     ).fetchone()["game_minutes"]
 
 
-MARCH, CAMP = 10 * 60, 14 * 60  # minutes: a day on the road, and the evening and night after it (361)
-
 
 def _resolve_move(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Move, content: Content, *, unseen: bool = False
@@ -741,16 +739,20 @@ def _resolve_move(
         return Rejected("unknown_location", "There is no such place.")
     if action.destination_id == player["location_id"]:
         return Rejected("already_there", "The character is already there.")
-    minutes = content.route_minutes(player["location_id"], action.destination_id)
-    if minutes is None and rules.MULTI_HOP_MOVES:
-        minutes = content.path_minutes(player["location_id"], action.destination_id)
-    if minutes is None:
+    here_id = player["location_id"]
+    if content.route_between(here_id, action.destination_id) is None and not rules.MULTI_HOP_MOVES:
         return Rejected("not_connected", "No way leads straight there from here.")
     # The weather of the day of departure lengthens the journey (decision 101).
-    if content.away(action.destination_id) or content.away(player["location_id"]) or not content.grounds:  # not from hall to hall
-        minutes = rules.travel_minutes_in(minutes, _weather_today(conn, campaign_id, content, player["location_id"]))
-    camps, last_leg = divmod(minutes - 1, MARCH)  # decision 361: a long way has nights in it
-    minutes += camps * CAMP
+    outside = content.away(action.destination_id) or content.away(here_id) or not content.grounds  # not from hall to hall
+    weather = _weather_today(conn, campaign_id, content, here_id).travel if outside or action.way == "broom" else 1.0
+    journey = travel.plan(content, here_id, action.destination_id, action.way, weather)  # decision 376: with its nights
+    if journey is None:
+        return Rejected("not_connected", f"No way leads there {travel.NAMES[action.way]}.")
+    minutes, camps, last_leg = journey.minutes, journey.camps, journey.last_leg
+    if outside and action.told is not None:  # the storyteller tells the journey; the map keeps it honest (decision 378)
+        minutes = travel.settled(journey, action.told)
+        camps = minutes // rules.MINUTES_PER_DAY
+        last_leg = min(last_leg, minutes)
 
     # Arriving begins a new scene (decision 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
@@ -759,7 +761,7 @@ def _resolve_move(
     if guarded is not None:  # a lock or the curfew patrol stands between (decision 256)
         return guarded
     # decision 298: the ferry and the toll are paid on the way; without the money the way is closed
-    fare = content.fare(player["location_id"], action.destination_id)
+    fare = journey.fare
     money = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
                          (campaign_id, player_id)).fetchone()[0]
     if fare > money:
@@ -774,7 +776,7 @@ def _resolve_move(
         [
             *([PayMoney(pennies=fare)] if fare else []),
             AdvanceTime(minutes=minutes),
-            *([Rest(debt=0, awake_since=arrived_at - last_leg - 1)] if camps else []),
+            *([Rest(debt=0, awake_since=arrived_at - last_leg)] if camps else []),
             EnterLocation(location_id=action.destination_id, arrived_at=arrived_at),
             *(MoveNpc(npc_id=row["npc_id"], location_id=action.destination_id) for row in companions),
         ]

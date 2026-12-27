@@ -149,7 +149,7 @@ def test_a_journey_to_the_coast_and_its_weather(conn):
 
 def test_far_places_are_named_in_days(conn):
     put(conn, "sturmhagen")
-    assert "Reichenfurt (5 days)" in seen(conn)
+    assert "Reichenfurt (7 days" in seen(conn)
 
 
 def test_off_the_painted_maps_the_region_is_drawn(conn):
@@ -158,6 +158,6 @@ def test_off_the_painted_maps_the_region_is_drawn(conn):
         return webview.render_map(cli.Session(conn, io.StringIO(), player_id=PLAYER, campaign_id=CAMPAIGN), True)
 
     far = page("meerwacht")
-    assert "Around Meerwacht" in far and "Grauwerder" in far and "5 days" in far
+    assert "Around Meerwacht" in far and "Grauwerder" in far and " days" in far
     assert far.count('class="karte-hier') == 1  # only on the drawn one, not on the paintings
     assert "Around" not in page("sturmhagen") and "Around" not in page("library")

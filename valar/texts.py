@@ -11,6 +11,7 @@ TEXTS: dict[str, str] = {
     "found_not_won": "“{item}” into the pack (found things come into the pack only as the win of a roll)",
     "failed_gives": "{who} gives nothing, the attempt failed",
     "no_place": "go to “{to}” (there is no such place)",
+    "way_took": "{place} is {far} away: {way} it took {took}, not what the story said",
     "not_in_pack": "hand over “{item}” (not in the pack)",
     "no_circle": "join “{name}” (there is no such Circle)",
     "unknown_change": "unknown change",

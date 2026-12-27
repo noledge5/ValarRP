@@ -71,7 +71,8 @@ def _hours(value):
 
 
 Hours = Annotated[int, BeforeValidator(_hours)]
-_WALK_UNITS = (("week", 7 * 8 * 60), ("day", 8 * 60), ("min", 1), ("hour", 60))  # a day's walk is eight hours
+# a day's walk is thirty kilometres (376), a kilometre twelve minutes
+_WALK_UNITS = (("week", 7 * 6 * 60), ("day", 6 * 60), ("min", 1), ("hour", 60), ("km", 12), ("kilomet", 12), ("mile", 19))
 
 
 def _walk(value):
@@ -114,6 +115,24 @@ DIFFICULTY_WORDS = {
 # --- What the model may propose ---
 
 
+def _elapsed(value):
+    """Time that went by on a journey, in minutes: "three days" is two nights and a day's road."""
+    if value is None or isinstance(value, bool):
+        return None
+    walked = _walk(value)
+    said = str(value).casefold()
+    if walked is None or not re.search(r"day|week|month|night", said):
+        return walked
+    many = _walk(re.sub(r"(?:days?|weeks?|months?|nights?)", "hours", said)) / 60  # the count alone
+    days = many * (7 if "week" in said else 30 if "month" in said else 1)
+    return max(1, round(360 * days if days < 1 else (days - 1) * 24 * 60 + 8 * 60))
+
+
+def _cut(limit: int):
+    """A text kept to its length instead of failing the whole reply (decision 297)."""
+    return BeforeValidator(lambda value: value[:limit] if isinstance(value, str) else value)
+
+
 class MoveTo(BaseModel):
     model_config = _STRICT
     type: Literal["move"] = "move"
@@ -125,6 +144,9 @@ class MoveTo(BaseModel):
     # decision 361: a place of its own out in the world: how far on foot from `near`, and which way
     away: Walk = None
     direction: str | None = Field(default=None, max_length=40)
+    # decision 378: how they travel, if not on foot, and how long the story says it took
+    by: Annotated[str | None, _cut(30)] = None
+    takes: Annotated[int | None, BeforeValidator(_elapsed), WithJsonSchema({"anyOf": [{"type": "string"}, {"type": "null"}]})] = None
 
 
 class Joins(BaseModel):
@@ -168,11 +190,6 @@ class HandOver(BaseModel):
 class GoToSleep(BaseModel):
     model_config = _STRICT
     type: Literal["sleep"] = "sleep"
-
-
-def _cut(limit: int):
-    """A text kept to its length instead of failing the whole reply (decision 297)."""
-    return BeforeValidator(lambda value: value[:limit] if isinstance(value, str) else value)
 
 
 class NewPerson(BaseModel):

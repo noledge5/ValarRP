@@ -110,6 +110,10 @@ skills:
     name: Locks and Latches
     attributes: [DEX, INT]
     group: Mischief
+  SKILL-407:  # decision 376: how far a broom carries, and how one fares in bad weather
+    name: Broom Flying
+    attributes: [DEX, WIS]
+    group: Body
 locked_skills: {}
 perception_skill: SKILL-404
 contest_pairs:

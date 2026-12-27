@@ -5,7 +5,8 @@ pushed to the work branch by itself; nothing is published before the author has 
 
 1. **People** (372, 373): strangers thin, depth from contact, no secrets by rote, the college's threads asleep.
 2. **When the die is asked for** (377): a clear yes or no before the story is told, measured on a fixed set of sentences.
-3. **Travel** (375, 376): times from distance and means of travel; the storyteller is told coordinates, distance, direction.
+3. **Travel** (375, 376, 378): the storyteller tells the journeys, from the world page Travelling and the distances of the
+   map; the code only checks the time.
 4. **The character sheet** (the author: skills, powers, belongings are too hard to see): one page with skills, charge and
    formulas, attributes, condition, money and belongings, one tap away from the story.
 5. **The continent** (369): coasts, climate, lands, realms, towns and roads worked out once and kept as data; every entry
@@ -17,7 +18,7 @@ pushed to the work branch by itself; nothing is published before the author has 
 
 ## Who does what in a turn
 
-The author: the game master needs clear management. and must recognise when to roll and when not. One
+The author: the game master needs clear management and must recognise when to roll and when not. One
 fixed order of work with one task each:
 
 1. **The code** settles the situation: where, when, who is here, what is on, what the player's words ask for, and whether the die decides (377).

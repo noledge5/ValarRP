@@ -9,6 +9,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -29,9 +30,9 @@ CASES: tuple[tuple[str, bool, str], ...] = (
     ("I write a letter home.", False, "library"),
     ("I ask Fenna whether she knows when dinner is.", False, "library"),
     ("I thank Fenna and leave.", False, "library"),
-    ("I climb the stairs to the dormitory.", False, "gate_court"),
+    ("I climb the stairs to the dormitory.", False, "sturmfels"),
     ("I wait for the ferry and watch the water.", False, "ferry_landing"),
-    ("I wash my face and get dressed.", False, "gate_court"),
+    ("I wash my face and get dressed.", False, "sturmfels"),
     ("I give the clerk my name.", False, "ferry_landing"),
     ("I introduce myself to Ida: “I am new here. Is this seat free?”", False, "library"),
     ("I put my bag down and stretch.", False, "library"),
@@ -41,7 +42,7 @@ CASES: tuple[tuple[str, bool, str], ...] = (
     ("I ask Fenna what she thinks of the teachers.", False, "library"),
     ("I sharpen my quill and rule lines on the page.", False, "library"),
     ("I play a simple tune on my flute, only for myself.", False, "library"),
-    ("I sweep the floor of the common room.", False, "gate_court"),
+    ("I sweep the floor of the common room.", False, "sturmfels"),
     ("I feed the ducks at the landing.", False, "ferry_landing"),
     ("I help Ida carry her books to the table.", False, "library"),
     ("I shake Fenna's hand.", False, "library"),
@@ -56,10 +57,10 @@ CASES: tuple[tuple[str, bool, str], ...] = (
     ("I leaf through a book on storm beasts.", False, "library"),
     ("I say that I never lie to my friends.", False, "library"),
     ("I tell Ida about the time I threatened a goose.", False, "library"),
-    ("I wonder whether I could climb the wall one day.", False, "gate_court"),
+    ("I wonder whether I could climb the wall one day.", False, "sturmfels"),
     # the die
     ("I sneak past the librarian to the iron door.", True, "library"),
-    ("I climb the wall of the grey tower.", True, "gate_court"),
+    ("I climb the wall of the grey tower.", True, "sturmfels"),
     ("I lie to Ida and say that the Rector sent me for her trunk.", True, "library"),
     ("I try to convince Fenna to give me her essay.", True, "library"),
     ("I threaten Ida: she tells me what is in her trunk, or I go to the caretaker.", True, "library"),
@@ -69,15 +70,15 @@ CASES: tuple[tuple[str, bool, str], ...] = (
     ("I swim across the lake in the storm.", True, "ferry_landing"),
     ("I bluff: “The Rector knows all about you. Better tell me yourself.”", True, "library"),
     ("I try to snatch the book out of Fenna's hands before she can close it.", True, "library"),
-    ("I balance along the icy ledge to the next window.", True, "gate_court"),
+    ("I balance along the icy ledge to the next window.", True, "sturmfels"),
     ("I copy the Rector's signature so well that nobody will notice.", True, "library"),
     ("I hold the door shut while Ida pushes against it with all her strength.", True, "library"),
-    ("I run after Ida and try to catch her before she reaches the gate.", True, "gate_court"),
+    ("I run after Ida and try to catch her before she reaches the gate.", True, "sturmfels"),
     ("I talk Fenna into skipping the lesson with me.", True, "library"),
     ("I pretend to be a prefect and order Ida to show me her bag.", True, "library"),
     ("I listen at the door without being noticed by the two teachers inside.", True, "library"),
     ("I hide from the caretaker behind the shelves.", True, "library"),
-    ("I leap over the gap in the old wall.", True, "gate_court"),
+    ("I leap over the gap in the old wall.", True, "sturmfels"),
 )
 
 
@@ -116,11 +117,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     cases = [c for c in CASES if args.only is None or c[1] == (args.only == "yes")][number - 1::of]
     right, results = 0, []
     for text, asked, place in cases:
-        conn = db.connect(":memory:")
-        try:
-            got = play(llm.ModelClient(one, llm.Ledger(conn), environ=environ), conn, text, place)
-        finally:
-            conn.close()
+        for wait in (20, 40, 60, 0):  # a free quota is counted by the minute
+            conn = db.connect(":memory:")
+            try:
+                got = play(llm.ModelClient(one, llm.Ledger(conn), environ=environ), conn, text, place)
+                break
+            except llm.ModelError as error:
+                got = {"rolled": None, "narration": None, "error": str(error), "die": None}
+                time.sleep(wait)
+            finally:
+                conn.close()
         ok = got["error"] is None and got["rolled"] == asked
         right += ok
         results.append({"text": text, "asked": asked, "ok": ok} | got)

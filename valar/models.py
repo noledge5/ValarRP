@@ -14,7 +14,7 @@ Outcome = Literal["critical_success", "success", "near_miss", "failure", "fumble
 # Duration of a free attempt (decision 59); the code sets the minutes.
 AttemptDuration = Literal["moment", "hour", "half_day"]
 # Kind of way of a connection; it decides the travel speed (decision 76).
-RouteKind = Literal["road", "path", "rough"]
+RouteKind = Literal["road", "path", "rough", "water"]  # water: a boat, day and night (376)
 # How often something occurs (decision 88), from common to very rare. The numbers come with 1e.
 Frequency = Literal["common", "uncommon", "rare", "very_rare"]
 # The setting's attributes (Valar 1: ATTR-01 to ATTR-06), like rules.ATTRIBUTES (decision 249).
@@ -78,6 +78,9 @@ class Move(BaseModel):
     destination_id: str = Field(min_length=1)
     # who comes for the duel fought there: set by the code, no model is shown it (decision 337)
     along: SkipJsonSchema[str | None] = Field(default=None, min_length=1)
+    # how they travel and how long the story says it took, in minutes (decision 378): set by the code
+    way: SkipJsonSchema[Literal["foot", "cart", "horse", "coach", "ship", "broom"]] = "foot"
+    told: SkipJsonSchema[int | None] = Field(default=None, gt=0, le=1_000_000)
 
 
 class SneakMove(BaseModel):

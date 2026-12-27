@@ -14,11 +14,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades
+from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.models import TurnResult
-from valar.resolve import MARCH
 from valar.setting import said_bare
 from valar.turns import stored_result
 from valar.ui import u
@@ -958,7 +957,7 @@ def is_on(content, drawn, location_id: str) -> bool:
 
 
 def way_text(minutes: int) -> str:
-    if minutes > 2 * MARCH:
+    if travel.nights(minutes, travel.day_minutes("foot")):
         return span(minutes)
     return u("{minutes} min", minutes=minutes) if minutes < 90 else u("about {hours} h", hours=round(minutes / 60))
 

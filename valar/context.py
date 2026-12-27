@@ -14,11 +14,11 @@ from typing import Literal
 
 import zlib
 
-from valar import climate, places, queries, rules
+from valar import climate, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
-from valar.resolve import MARCH, THREAD_TRUTH_AFTER, campaign_wiki
+from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki
 from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, linked_pages
 
 WORLD_BUDGET = 2000  # tokens for world knowledge per turn (decision 138, proposal)
@@ -576,13 +576,16 @@ def span(minutes: int) -> str:
     """A travel time as people say it: "25 min", "4 h 35 min"."""
     if minutes < 120:
         return f"{minutes} min"
-    if minutes > 2 * MARCH:  # decision 364: with the nights on the way
-        return f"{math.ceil(minutes / MARCH)} days"
+    if nights := travel.nights(minutes, travel.day_minutes("foot")):  # decision 364
+        return f"{nights + 1} days"
     return f"{minutes // 60} h" + (f" {minutes % 60} min" if minutes % 60 else "")
 
 
+NEAR_M = 100  # metres: closer by, the way needs no distance
+
+
 def _way(e: queries.Exit) -> str:
-    extra = [span(e.minutes)] + ([rules.format_money(e.fare_pennies)] if e.fare_pennies else [])
+    extra = [span(e.minutes)] + ([f"{travel.far(e.distance_m)} {e.direction or ''}".strip()] if e.distance_m >= NEAR_M else []) + ([rules.format_money(e.fare_pennies)] if e.fare_pennies else [])
     return f"{e.name} ({', '.join(extra)}" + (f"; {e.danger})" if e.danger else ")")
 
 
@@ -598,6 +601,9 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
     if student and content.away(seen.location_id):
         lines.append("Away from the college: missed classes count as absence, and a night away is noticed.")
     here = content.top(seen.location_id)
+    at = content.locations[here]
+    lines.append(f"Position on the map (metres east and north of the ferry landing): {content.locations[seen.location_id].x},"
+                 f" {content.locations[seen.location_id].y}")
     near = {e.location_id for e in seen.exits} | {here}
     far, founded = [], []
     for location_id, location in content.locations.items():
@@ -605,10 +611,13 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
             continue
         minutes = content.path_minutes(here, location_id)
         if minutes is not None:
-            (founded if location.founded else far).append((minutes, location.name))
+            where = f"{travel.far(round(math.dist(at.point, location.point)))} {rules.compass(at.point, location.point) or ''}".strip()
+            (founded if location.founded else far).append((minutes, location.name, where))
     if far := sorted(far)[:MAX_AFIELD] + sorted(founded)[:MAX_FOUNDED_AFIELD]:
-        lines.append("Further afield (on foot, by the roads): " + ", ".join(
-            f"{name} ({span(minutes)})" for minutes, name in sorted(far)))
+        lines.append("Further afield (on foot, by the roads; distance as the crow flies): " + ", ".join(
+            f"{name} ({span(minutes)}, {where})" for minutes, name, where in sorted(far)))
+        lines.append(f"A day's travel: on foot or by cart {travel.FOOT_KM} km, on horseback {travel.HORSE_KM}, by mail coach"
+                     f" {travel.COACH_KM}, by ship {travel.SHIP_KM}.")
     return lines
 
 
