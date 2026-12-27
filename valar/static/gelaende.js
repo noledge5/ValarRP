@@ -227,14 +227,87 @@
     shallow: [38, 60, 78], deep: [20, 34, 50], shore: [138, 164, 182], ink: [205, 196, 180], snow: [168, 176, 186], crown: 0.72,
   };
 
+  // The landscape itself, painted: every land has its own colours and its own grain (crowns of trees, dunes, fields, pools).
+  // The grain hangs on fixed waves in metres, so that it stays where it is when the map comes nearer.
+  const GRAIN = [3, 8, 22, 60, 160, 430, 1160, 3100, 8400, 23000, 62000, 170000];
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const WOODS = { f: [[70, 94, 56], [118, 138, 78], [160, 164, 104]], n: [[58, 80, 68], [92, 112, 86], [134, 136, 110]], r: [[36, 76, 48], [76, 120, 64], [104, 140, 76]] };
+  const FIELDS = [[204, 188, 118], [176, 178, 100], [146, 160, 86], [216, 202, 146], [168, 142, 100], [190, 184, 108], [132, 148, 80], [200, 180, 124]];
+  const [HEDGE, ROCK, CLIFF, SCREE, ALP, FIR] = [[96, 112, 66], [150, 139, 127], [104, 96, 92], [178, 168, 154], [142, 150, 98], [84, 102, 72]];
+
+  function painter(ground, mpp) {
+    let first = 0;
+    while (first < GRAIN.length - 3 && GRAIN[first] < mpp * 2.6) first++;
+    const [w1, w2, w3, w4] = [0, 1, 2, 3].map((k) => GRAIN[Math.min(GRAIN.length - 1, first + k)]);
+    const dune = [90, 640, 4200, 26000].find((wave) => wave > mpp * 7) || 26000;
+    return (letter, x, y, h, tilt) => {
+      const a = noise(x, y, w1, 71), b = noise(x, y, w2, 72), c = noise(x, y, w3, 73);
+      if (WOODS[letter]) {
+        const [dark, light, open] = WOODS[letter];
+        const far = noise(x, y, w4, 74), out = mix(dark, light, step(-0.9, 1, a * 0.5 + b * 0.5 + c * 0.4 + far * 0.35));
+        return mix(out, open, step(0.46, 0.78, c * 0.8 + b * 0.3 + a * 0.15 + far * 0.35) * (letter === "r" ? 0.35 : 0.75)); // clearings
+      }
+      switch (letter) {
+        case "F": {
+          let out;
+          if (mpp < 60) {
+            const fx = x + noise(x, y, 4100, 91) * 420, fy = y + noise(x, y, 4100, 92) * 420;
+            const across = floor(fx / 760), turned = hash(across, floor(fy / 760), 90) & 1; // blocks of fields, ploughed one way or the other
+            const u = (turned ? fy : fx) / 250, v = (turned ? fx : fy) / 105, iu = floor(u), iv = floor(v), seen = step(60, 24, mpp);
+            const k = hash(iu + across * 7, iv, 93 + turned), own = FIELDS[k & 7];
+            out = mix([184, 178, 112], mix(own, FIELDS[(k >>> 4) & 7], ((k >>> 8) & 3) / 6), seen);
+            if (mpp < 14) {
+              const rim = Math.min((u - iu) * 250, (1 - u + iu) * 250, (v - iv) * 105, (1 - v + iv) * 105); // hedges
+              out = mix(out, HEDGE, step(5 + mpp * 0.6, 1.5, rim) * 0.75);
+              if (mpp < 3) { const f = 1 + 0.05 * Math.sin((turned ? fx : fy) * 0.9); out = [out[0] * f, out[1] * f, out[2] * f]; } // furrows
+            }
+          } else out = mix([176, 172, 104], [204, 192, 130], step(-0.6, 0.6, a * 0.6 + b * 0.6));
+          return mix(out, mix(WOODS.f[0], WOODS.f[1], 0.45 + a * 0.6), step(0.5, 0.64, c * 0.85 + b * 0.35 + a * 0.12) * 0.9); // copses
+        }
+        case "g": {
+          const streak = noise(x + y * 0.35, y * 2.8, w2, 74);
+          return mix(mix([186, 178, 110], [152, 158, 92], step(-0.5, 0.6, c + b * 0.4)), [212, 198, 134], step(0, 0.9, streak * 0.8 + a * 0.4));
+        }
+        case "t": return mix(mix([196, 170, 120], [172, 146, 98], step(-0.6, 0.6, c + b * 0.4)), [110, 112, 70], step(0.18, 0.5, a + b * 0.35 - 0.12) * 0.75);
+        case "d": {
+          const way = (x * 0.42 + y * 0.9) / dune + noise(x, y, dune * 3.6, 75) * 1.5 + noise(x, y, dune * 1.1, 76) * 0.28, at = way - floor(way);
+          const face = at < 0.72 ? at / 0.72 : (1 - at) / 0.28, sand = mix([200, 160, 106], [238, 208, 152], face * 0.8 + 0.1 + b * 0.12);
+          const bare = step(0.42, 0.75, noise(x, y, w4, 74) + b * 0.3 + a * 0.2);
+          return mix(sand, mix([176, 136, 96], [196, 156, 112], 0.5 + a * 0.6), bare);
+        }
+        case "G": { // glassy flats between the heath, a glint here and there
+          const far = noise(x, y, w4, 74), flat = step(0.05, 0.5, c * 0.7 + far * 0.6 + b * 0.25);
+          return mix(mix(mix([128, 146, 128], [150, 164, 140], step(-0.6, 0.6, a * 0.5 + b * 0.5)), [178, 204, 202], flat * 0.85), [236, 247, 246], step(0.52, 0.8, a * 0.8 + b * 0.35) * flat);
+        }
+        case "h": {
+          const far = noise(x, y, w4, 74), out = mix(mix([146, 130, 104], [122, 116, 86], step(-0.8, 0.8, c * 0.5 + b * 0.4 + a * 0.3 + far * 0.4)), [146, 116, 124], step(0, 0.9, b * 0.6 + a * 0.45 + far * 0.5) * 0.6); // heather
+          return mix(out, [88, 96, 94], step(0.62, 0.74, a * 0.2 + b * 0.35 + far * 0.85) * 0.6);
+        }
+        case "c": return mix(mix([206, 208, 204], [228, 232, 232], step(-0.4, 0.6, b)), [156, 154, 146], step(0.1, 0.6, c + a * 0.5) * 0.7);
+        case "b": return mix(mix([126, 128, 88], [152, 144, 98], step(-0.5, 0.6, a * 0.6 + c * 0.5)), [66, 84, 86], step(0.3, 0.46, b + a * 0.3) * 0.85); // pools
+        case "e": return mix(mix([112, 150, 88], [152, 176, 104], step(-0.6, 0.6, a * 0.5 + c * 0.6)), [104, 146, 158], step(0.1, 0.045, Math.abs(noise(x, y, w3 * 1.4, 77) + b * 0.12)) * 0.85); // arms of the river
+        case "s": return mix(mix([206, 196, 156], [172, 176, 120], step(-0.5, 0.5, c + a * 0.4)), [138, 146, 92], step(0.3, 0.7, b) * 0.6);
+        case "l": return mix(mix([142, 162, 104], [172, 182, 124], step(-0.6, 0.6, a * 0.5 + b * 0.5)), WOODS.f[0], step(0.45, 0.62, c + b * 0.3) * 0.75);
+        default: { // mountains: woods and meadows below, then scree and rock; cliffs where it is steep
+          let out = mix(ROCK, SCREE, step(-0.5, 0.7, b + a * 0.4));
+          const low = step(1500, 700, h + c * 420);
+          if (low > 0) out = mix(out, mix(ALP, FIR, step(-0.15, 0.25, b + a * 0.5 - 0.1)), low * step(1.5, 0.7, tilt) * 0.85);
+          return mix(out, CLIFF, step(0.75, 1.7, tilt + a * 0.35) * 0.75);
+        }
+      }
+    };
+  }
+
   // Paints a square of the map: `x`, `y` its north-west corner in metres, `mpp` metres to a pixel, `size` pixels a side;
-  // `realms`: with the borders, each side in the colour of its realm (`hues`), as in old atlases.
+  // `land`: the painted landscape instead of the plain drawing; `realms`: with the borders, each side in the colour of its realm (`hues`), as in old atlases.
   const RIM = 5;
-  function paint(ground, { x: x0, y: y0, mpp, size, dark, realms, hues }) {
-    const colours = dark ? DARK : LIGHT, wide = size + 2 * RIM, least = mpp * 2, bordered = realms && mpp > 45;
+  function paint(ground, { x: x0, y: y0, mpp, size, dark, realms, hues, land }) {
+    const colours = dark && !land ? DARK : LIGHT, wide = size + 2 * RIM, least = mpp * 2, bordered = realms && mpp > 45;
     const high = new Float32Array(wide * wide), out = new Uint8ClampedArray(size * size * 4);
     const share = new Float32Array(wide * wide), red = new Float32Array(wide * wide), green = new Float32Array(wide * wide), blue = new Float32Array(wide * wide);
     const wooded = new Uint8Array(wide * wide), rules = new Uint8Array(wide * wide);
+    const kind = land && new Uint8Array(wide * wide), under = land && new Uint8Array(wide * wide), over = land && new Float32Array(wide * wide);
+    const brush = land && painter(ground, mpp), ragged = land && GRAIN.filter((wave) => wave >= mpp * 4 && wave > 50 && wave < 24000).slice(0, 4), votes = {};
     const homeNear = ground.home && Math.hypot(Math.max(x0 - ground.home.centre[0], ground.home.centre[0] - x0 - size * mpp, 0), Math.max(ground.home.centre[1] - y0, y0 - size * mpp - ground.home.centre[1], 0)) < ground.home.reach[1];
     const { i: ci, w: cw } = ground.c;
     for (let r = 0; r < wide; r++) {
@@ -264,6 +337,22 @@
               sum += weight;
               if (cw[k] > best) { best = cw[k]; letter = ground.land[ci[k]]; }
             }
+            if (land && sum) { // where two lands meet, the border frays
+              let one = letter, two = "", most = 0, next = 0;
+              for (let k = 0; k < 4; k++) if (!ground.wet[ci[k]] && ground.land[ci[k]] !== letter) { two = "?"; break; }
+              if (two) {
+                for (const key in votes) delete votes[key];
+                for (let k = 0; k < 4; k++) if (!ground.wet[ci[k]]) votes[ground.land[ci[k]]] = (votes[ground.land[ci[k]]] || 0) + cw[k];
+                for (const key in votes) {
+                  let vote = votes[key];
+                  for (let k = 0; k < ragged.length; k++) vote += noise(x, y, ragged[k], 80 + (key.charCodeAt(0) & 63)) * Math.min(0.17, ragged[k] / 5200);
+                  if (vote > most) { next = most; two = one; most = vote; one = key; } else if (vote > next || two === "?" || two === one) { next = vote; two = key; }
+                }
+                over[n] = step(Math.min(0.1, Math.max(0.012, mpp * 0.0012)), 0, most - next) * 0.5;
+                under[n] = two.charCodeAt(0);
+                letter = one;
+              }
+            }
             if (sum) { cr /= sum; cg /= sum; cb /= sum; } else { letter = "s"; [cr, cg, cb] = colours.s; }
           } else h = ground.land[ci[cw.indexOf(Math.max(...cw))]] === "~" ? wideHeight : 0;
         }
@@ -277,8 +366,9 @@
           cb += (colour[2] - cb) * much;
           if (home > 0.5) {
             s = shore < 0 ? 0.5 + shore / 900 : Math.min(1, 0.5 + shore / 300 + 1e-6);
+            if (land) { under[n] = (letter || own).charCodeAt(0); over[n] = 1 - much; }
             letter = own;
-          }
+          } else if (land && letter && much > 0) { under[n] = own.charCodeAt(0); over[n] = much; }
         }
         if (mpp < 45 && (letter === "f" || letter === "n" || letter === "r" || letter === "b")) { // round a town the wood is cleared
           for (const [tx, ty, clear] of ground.calm.get(ground.number(x, y)) || []) {
@@ -290,6 +380,7 @@
         }
         high[n] = h;
         share[n] = s;
+        if (land) kind[n] = letter ? letter.charCodeAt(0) : 0;
         if (s < 0.5) {
           const deep = step(0, 0.42, 0.5 - s);
           cr = colours.shallow[0] + (colours.deep[0] - colours.shallow[0]) * deep;
@@ -316,13 +407,35 @@
         const n = (r + RIM) * wide + c + RIM, o = (r * size + c) * 4;
         let cr = red[n], cg = green[n], cb = blue[n];
         const s = share[n];
+        if (land) {
+          const x = x0 + (c + 0.5) * mpp, y = y0 - (r + 0.5) * mpp;
+          if (s < 0.5) {
+            const deep = step(0, 0.42, 0.5 - s), swell = noise(x, y, GRAIN.find((wave) => wave > mpp * 26) || 170000, 78) * 0.07 + (mpp < 12 ? noise(x * 0.5 + y, y - x * 0.2, Math.max(9, mpp * 5), 79) * 0.03 : 0);
+            const f = 1 + swell * (0.4 + deep);
+            cr = (142 - 82 * deep) * f; cg = (186 - 74 * deep) * f; cb = (184 - 42 * deep) * f;
+          } else {
+            const gx = high[n + 1] - high[n - 1], gy = high[n - wide] - high[n + wide], ex = gx * lift, ey = gy * lift, tilt = Math.hypot(ex, ey);
+            let own = brush(String.fromCharCode(kind[n] || 115), x, y, high[n], tilt);
+            if (over[n] > 0.02 && under[n]) own = mix(own, brush(String.fromCharCode(under[n]), x, y, high[n], tilt), over[n]);
+            [cr, cg, cb] = own;
+            const cold = 9 - (y / 1000) * (y > 0 ? 0.0142 : 0.0165) - high[n] * 0.0055;
+            const snow = step(-4.4, -7.8, cold + noise(x, y, 5000, 95) * 1.2 + noise(x, y, Math.max(60, mpp * 5), 96) * 1.6 + Math.max(0, tilt - 0.7) * 2.6);
+            if (snow > 0) { cr += (246 - cr) * snow; cg += (249 - cg) * snow; cb += (251 - cb) * snow; }
+            const shade = (0.62 * ex - 0.62 * ey + 0.95) / Math.sqrt(ex * ex + ey * ey + 1), lit = shade - 0.95; // light from the north-west, warm; shadows cool
+            if (lit < 0) { const f = Math.max(0.42, 1 + lit * 0.55), g = 1 - f; cr = cr * f + 34 * g; cg = cg * f + 42 * g; cb = cb * f + 78 * g; }
+            else { const f = Math.min(0.5, lit * 0.85); cr += (255 - cr) * f; cg += (250 - cg) * f; cb += (232 - cb) * f * 0.85; }
+          }
+          if (dark) { cr = cr * 0.44 + 4; cg = cg * 0.47 + 6; cb = cb * 0.54 + 14; } // by moonlight
+        }
         const sx = share[n + 1] - share[n - 1], sy = share[n - wide] - share[n + wide], steepShore = Math.hypot(sx, sy) / 2;
         const edge = steepShore > 1e-9 ? Math.abs(s - 0.5) / steepShore : 9;
         if (s >= 0.5) {
           const gx = high[n + 1] - high[n - 1], gy = high[n - wide] - high[n + wide], ex = gx * lift, ey = gy * lift;
-          const shade = (0.62 * ex - 0.62 * ey + 0.95) / Math.sqrt(ex * ex + ey * ey + 1); // the light falls from the north-west
-          const f = dark ? 0.52 + shade * 0.5 : 0.5 + Math.min(1.24, Math.max(0.1, shade)) * 0.53;
-          cr *= f; cg *= f; cb *= f + (1 - f) * 0.12;
+          if (!land) {
+            const shade = (0.62 * ex - 0.62 * ey + 0.95) / Math.sqrt(ex * ex + ey * ey + 1); // the light falls from the north-west
+            const f = dark ? 0.52 + shade * 0.5 : 0.5 + Math.min(1.24, Math.max(0.1, shade)) * 0.53;
+            cr *= f; cg *= f; cb *= f + (1 - f) * 0.12;
+          }
           const x = x0 + (c + 0.5) * mpp, y = y0 - (r + 0.5) * mpp;
           if (wooded[n]) {
             if (mpp < 4.5) { // every tree
@@ -337,7 +450,7 @@
               }
               const crown = step(1.12, 0.9, near) * step(4.5, 3, mpp), t = colours.crown * (0.9 + tone * 0.2) * (1 - side * 0.22);
               cr *= 1 + (t - 1) * crown; cg *= 1 + (t * 1.03 - 1) * crown; cb *= 1 + (t - 1) * crown;
-            } else if (mpp < 220) {
+            } else if (mpp < 220 && !land) {
               const t = 1 + noise(x, y, Math.max(26, mpp * 3.2), 98) * 0.13;
               cr *= t; cg *= t; cb *= t;
             }
@@ -352,7 +465,7 @@
               cr += (hue[0] + up - cr) * k; cg += (hue[1] + up - cg) * k; cb += (hue[2] + up - cb) * k;
             }
           }
-          if (lines) {
+          if (lines && !land) {
             const slope = Math.hypot(gx, gy) / 2;
             if (slope > 0.004 * lines) {
               const bold = lines * 5, away = Math.abs(high[n] - Math.round(high[n] / lines) * lines) / slope;
@@ -361,11 +474,11 @@
               cr += (colours.ink[0] - cr) * k; cg += (colours.ink[1] - cg) * k; cb += (colours.ink[2] - cb) * k;
             }
           }
-        } else if (edge < 12) { // the shallows, lighter in rings as on old charts
+        } else if (edge < 12 && !land) { // the shallows, lighter in rings as on old charts
           const ring = step(12, 0, edge) * 0.22;
           cr += (colours.shallow[0] * (dark ? 1.35 : 1.12) - cr) * ring; cg += (colours.shallow[1] * (dark ? 1.35 : 1.1) - cg) * ring; cb += (colours.shallow[2] * (dark ? 1.3 : 1.08) - cb) * ring;
         }
-        const k = step(1.25, 0.35, edge) * 0.85;
+        const k = step(1.25, 0.35, edge) * (land ? 0.4 : 0.85);
         if (k > 0) { cr += (colours.shore[0] - cr) * k; cg += (colours.shore[1] - cg) * k; cb += (colours.shore[2] - cb) * k; }
         out[o] = cr; out[o + 1] = cg; out[o + 2] = cb; out[o + 3] = 255;
       }

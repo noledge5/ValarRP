@@ -16,7 +16,8 @@
 
   let root, canvas, ctx, sheet, ground, stand = null, slot = null;
   let view = null, storey = 0, picked = null, dirty = false, flight = null, glide = null, wide = 0, tall = 0, scale = 1;
-  let realms = true, setting = false, hover = null, asked = 0;
+  const KEPT = "valar-landschaft";
+  let realms = true, land = kept() !== "aus", setting = false, hover = null, asked = 0;
   const parts = {};
   const tiles = new Map(), waiting = new Set(), workers = [];
   const towns = new Map();
@@ -43,12 +44,24 @@
     svg.append(line);
     return svg;
   };
+  function kept(value) { // the choice stays in this browser, where it may keep something
+    try {
+      if (value !== undefined) localStorage.setItem(KEPT, value);
+      return localStorage.getItem(KEPT);
+    } catch {
+      return null;
+    }
+  }
   const dark = () => document.documentElement.dataset.licht === "dunkel";
   const colours = () => dark()
     ? { ink: "#eceef2", halo: "rgba(18,22,28,.82)", soft: "#a7afbc", water: "#8fc0e0", river: "#4f7e9e", road: "#d8b98e", path: "#b79d7c", me: "#ff8f82", been: "#aebcff", paper: "#1a202a",
         grid: "rgba(236,238,242,.13)", house: "#8d7f74", houseLine: "#2b2622", wall: "#e3ddd2", floor: "#2c313b", hall: "#252a33", open: "#3a3d40", faint: "rgba(227,221,210,.2)", shade: "#3d3937", mine: "#f0c383", roof: "#6c6670" }
     : { ink: "#1d2330", halo: "rgba(253,253,250,.86)", soft: "#59616f", water: "#24597f", river: "#5b91b3", road: "#7a4a26", path: "#8a6a48", me: "#b3261e", been: "#2f3e8f", paper: "#ffffff",
         grid: "rgba(29,35,48,.13)", house: "#8f6f5b", houseLine: "#4a372b", wall: "#33302f", floor: "#fbf8f1", hall: "#eee8db", open: "#dcd6c8", faint: "rgba(51,48,47,.16)", shade: "#b1a697", mine: "#8a5410", roof: "#5c5a63" };
+
+  // on the painted landscape rivers, roads and the names of the waters stand out more
+  const shades = () => ({ ...colours(), ...(land ? (dark() ? { river: "#6ba3c9", water: "#d3e6f3", road: "#e2c49a", soft: "#ccd3dd" }
+    : { river: "#2b6a92", water: "#0f3c5c", road: "#663410", path: "#5f4024", soft: "#39404c", lake: "#eef6fa" }) : {}) });
 
   // --- where things are on the screen ---
 
@@ -141,7 +154,7 @@
     redraw();
   }
   function drawRelief() {
-    const { level, mpp } = tileSet(), side = TILE * mpp, mood = `${dark() ? "d" : "h"}${realms ? "r" : ""}`;
+    const { level, mpp } = tileSet(), side = TILE * mpp, mood = `${dark() ? "d" : "h"}${realms ? "r" : ""}${land ? "l" : ""}`;
     const first = Math.floor(wx(0) / side), last = Math.floor(wx(wide) / side), top = Math.ceil(wy(0) / side), bottom = Math.ceil(wy(tall) / side);
     const missing = [];
     ctx.imageSmoothingEnabled = true;
@@ -169,7 +182,7 @@
     missing.sort((a, b) => a.far - b.far);
     for (const { key, x, y } of missing) {
       if (waiting.has(key)) continue;
-      const order = { key, x, y, mpp, size: TILE, dark: dark(), realms, hues };
+      const order = { key, x, y, mpp, size: TILE, dark: dark(), realms, hues, land };
       if (workers.length) {
         const free = workers.find((worker) => worker.busy < 2);
         if (!free) break;
@@ -491,7 +504,7 @@
     }
     if (sheet.home && m > 1.1 && m < 60) {
       const [cx, cy] = sheet.home.centre;
-      nameOver(sheet.home.water, sx(cx + 1200), sy(cy - 200), Math.min(24, Math.max(13, 260 / m)), { colour: c.water, italic: true, weight: 500, spacing: 1.5, halo: "rgba(255,255,255,0)" });
+      nameOver(sheet.home.water, sx(cx + 1200), sy(cy - 200), Math.min(24, Math.max(13, 260 / m)), { colour: c.lake || c.water, italic: true, weight: 500, spacing: 1.5, halo: "rgba(255,255,255,0)" });
     }
     // where the character is
     if (!close || me.storey === null || me.storey === storey) {
@@ -597,7 +610,7 @@
       hold();
       if (Math.hypot(glide.x, glide.y) < 0.4) glide = null;
     }
-    const c = colours();
+    const c = shades();
     parts.storeys.hidden = !(sheet.plan && view.mpp < PLAN_FROM && castleNear());
     boxes = [parts.finder, parts.tools, parts.storeys, parts.jumps].filter((part) => !part.hidden).map((part) => [part.offsetLeft - 4, part.offsetTop - 4, part.offsetLeft + part.offsetWidth + 4, part.offsetTop + part.offsetHeight + 4]);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -903,8 +916,15 @@
       redraw();
     });
     parts.realms.setAttribute("aria-pressed", "true");
+    parts.land = button("Painted landscape", drawn("M2.500 19L9 7l4.500 8M11 19l5-7.500L21.500 19zM17.500 4.500a1.800 1.800 0 100 3.600 1.800 1.800 0 000-3.600z"), () => {
+      land = !land;
+      kept(land ? "an" : "aus");
+      parts.land.setAttribute("aria-pressed", String(land));
+      redraw();
+    });
+    parts.land.setAttribute("aria-pressed", String(land));
     const tools = parts.tools = make("div", { class: "atlas-knoepfe" }, button("Closer", drawn("M12 5v14M5 12h14"), () => fly(view.x, view.y, view.mpp / 2.2)), button("Farther", drawn("M5 12h14"), () => fly(view.x, view.y, view.mpp * 2.2)),
-      button("Where I am", drawn("M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4M12 7a5 5 0 100 10 5 5 0 000-10z"), findMe), parts.realms, parts.full);
+      button("Where I am", drawn("M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4M12 7a5 5 0 100 10 5 5 0 000-10z"), findMe), parts.land, parts.realms, parts.full);
     parts.storeys = make("div", { class: "atlas-ebenen", role: "group", "aria-label": "Storey", hidden: true });
     parts.jumps = make("div", { class: "atlas-sprung", role: "group", "aria-label": "How much of Valar" },
       ...[["all", "Valar"], ["about", "Round about"], ["lake", "Storm Lake"], ["castle", "College"]].map(([key, title]) => make("button", { type: "button", "data-sprung": key, onclick: () => jump(key) }, title)));
