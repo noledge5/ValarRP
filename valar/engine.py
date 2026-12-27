@@ -204,8 +204,9 @@ def _texts() -> dict[str, Text]:
              "376", *_attribute("valar.turn_pipeline", "JOURNEY"), check=_not_empty),
         Text("prompt.library", "From the library", "Prompts",
              "The heading over the entries of the world that the player's words touch: how the storyteller may use them, and"
-             " what people know. It must stay one line.", "371, 385", *_attribute("valar.context", "LIBRARY"),
-             check=lambda text: _not_empty(text) or ("One line only." if "\n" in text.strip() else None)),
+             " what people know. It must stay one line and begin with \"From the library\": the page of the turns finds it by that.", "371, 385", *_attribute("valar.context", "LIBRARY"),
+             check=lambda text: _not_empty(text) or ("One line only." if "\n" in text.strip() else None if text.startswith("From the library")
+                                                     else "It must begin with: From the library")),
         Text("prompt.unwritten", "Nothing is written about it", "Prompts",
              "Told to the storyteller when the player asks for something of the world that stands in no entry.", "370, 385",
              *_attribute("valar.librarian", "UNWRITTEN"), check=_not_empty),

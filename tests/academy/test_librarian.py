@@ -195,6 +195,13 @@ def test_a_crowd_is_told_in_few_words():
     assert knowing.line([("A", "wrong"), ("B", "no")]) == "[Hearsay, false in one thing: A; Never heard of it: B]"
 
 
+def test_the_heading_can_be_reworded_but_stays_findable():
+    from valar import engine
+    text = engine._texts()["prompt.library"]
+    assert text.check(context.LIBRARY) is None and text.check("From the library (true)") is None
+    assert text.check("From the library\n# People") and text.check("Entries") and text.check(" ")
+
+
 def test_looking_things_up_writes_nothing(conn):
     before = conn.total_changes
     context.build_context(conn, campaign_id=CAMPAIGN, player_id=PLAYER, player_input="I ask about Skarn and its longships.")
