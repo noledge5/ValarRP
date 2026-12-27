@@ -48,7 +48,8 @@ WEIGHTY = re.compile(
     r"\b(?:try|tries|attempt|manage|risk|dare|secretly|unnoticed|unseen|without\s+(?:being|anyone|anybody|him|her|them|making)|quietly|stealthily"
     r"|as\s+fast\s+as|for\s+my\s+life|away\s+from\s+(?:him|her|them|the)|race|fire|storm|ice|icy|rope|ledge|roof|cliff|cellar\s+window|window|poison\w*"
     r"|traps?|blood\w*|wound\w*|locked|guards?|patrol|hidden|secret\w*|beasts?|wolf|wolves|bear|horse|broom|knife|dagger|sword|weapon"
-    r"|lend|loan|borrow|let\s+me|allow|permission|hid(?:e|es|ing)|excuse\s+me\s+from|discount|cheaper|for\s+free|confess|admit|truth|lie|alibi|pretend\w*|fake|bribe)\b",
+    r"|lend|loan|borrow|let\s+me|allow|permission|hid(?:e|es|ing)|excuse\s+me\s+from|discount|cheaper|for\s+free|confess|admit|truth|lie|alibi|pretend\w*|fake|bribe"
+    r"|rebel\w*|enem(?:y|ies)|besieg\w+|conspir\w+|mutin\w+)\b",  # "I open the gate to the rebels" (388)
     re.IGNORECASE)
 # a claim may be a lie, a wish may cost the other something: only the storyteller knows
 CLAIMS = re.compile(r"^(?:(?:say|tell|claim|answer|reply|explain)\b.*\bthat\b|(?:ask|tell|order|invite|call)\b.*\b(?:to|into)\s+[a-z]+|talk\b.*\binto\b)",

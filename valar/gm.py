@@ -29,6 +29,7 @@ from valar.models import (
     Appoint,
     ChangeThread,
     LoseNpc,
+    MoveRealm,
     FindNpc,
     Duel,
     GivePoints,
@@ -1085,6 +1086,8 @@ class GameMaster:
                 lines.append("The character learns and gains nothing from it; no notes.")
         for effect in turn.effects:
             match effect.type:
+                case "set_realms":  # decision 388
+                    lines += effect.said
                 case "enter_location":
                     lines.append(f"Arrived: {self.content.locations[effect.location_id].name}")
                 case "add_items":
@@ -1209,6 +1212,8 @@ class GameMaster:
                 return f"change how it goes: {action.text}"
             case FindNpc():  # decision 284
                 return f"find {npcs.get(action.npc_id, action.npc_id)} again: {action.why}"
+            case MoveRealm():  # decision 388
+                return action.why.rstrip(".")
             case LoseNpc():  # decision 282
                 return f"{npcs.get(action.npc_id, action.npc_id)} {'dies' if action.how == 'dead' else 'vanishes'}: {action.why}"
             case Appoint():  # decision 265

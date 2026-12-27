@@ -409,13 +409,48 @@ class DeedChange(BaseModel):
     text: str = Field(min_length=1, max_length=200)
 
 
+def _one_of(*known: str, otherwise: str | None = None):
+    """A word of the form, wherever it stands in what the model wrote; a word the form does not know costs no turn."""
+    return BeforeValidator(lambda said: next((word for word in known if word in str(said).casefold()), otherwise))
+
+
+Yes = Annotated[bool, BeforeValidator(lambda said: str(said).casefold() not in ("false", "no"))]  # null is no "no"
+
+
+class RealmChange(BaseModel):
+    """What the character did changes how a realm stands (decision 388); how far, the code reckons."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["realm"] = "realm"
+    realm: Annotated[str | None, _cut(80)] = None
+    what: Annotated[Literal["harvest", "order", "treasury", "hold", "peace"] | None,
+                    _one_of("harvest", "order", "treasury", "hold", "peace")]
+    other: Annotated[str | None, _cut(80)] = None
+    better: Yes = True
+    reach: Annotated[Literal["village", "town", "realm"], _one_of("village", "town", "realm", otherwise="village")] = "village"
+    why: Annotated[str, _cut(240)] = Field(min_length=1)
+    known: Yes = True
+
+
+class RulerChange(BaseModel):
+    """A ruler falls to the character (decision 388): offered only after a roll that was hard enough, won in the realm."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["ruler"] = "ruler"
+    realm: Annotated[str | None, _cut(80)] = None
+    fate: Annotated[Literal["dead", "driven_out"], _one_of("dead", "driven_out", otherwise="driven_out")] = "driven_out"
+    next: Annotated[str | None, _cut(80)] = None
+    why: Annotated[str, _cut(240)] = Field(min_length=1)
+    known: Yes = True
+
+
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
           | NewPlaceChange | StoryChange
-          | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange)
+          | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange | RealmChange | RulerChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
         MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange, Buy,
-        SentenceChange)  # become game turns with consequences
+        SentenceChange, RealmChange, RulerChange)  # become game turns with consequences
 
 
 def _first_changes(value):

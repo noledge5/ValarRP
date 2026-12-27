@@ -3,7 +3,7 @@
 What the interview of December 2026 settled (decisions 368 to 376), in the order it is built. Each package is tested and
 pushed to the work branch by itself; nothing is published before the author has agreed.
 
-Built and published: 1 to 8 (384, 385, 386) and the light look (381). Built: 9 (387).
+Built and published: 1 to 9 (384 to 387) and the light look (381). Built after them: the character's deeds move the realms (388).
 
 1. **People** (372, 373): strangers thin, depth from contact, no secrets by rote, the college's threads asleep.
 2. **When the die is asked for** (377): a clear yes or no before the story is told, measured on a fixed set of sentences.
@@ -28,7 +28,10 @@ fixed order of work with one task each:
    the world reaches the storyteller.
 3. **The storyteller** tells what happens and proposes changes. It decides nothing about numbers, rolls, time or distance.
 4. **The code** checks the reply against the database before the player sees consequences: people who are not here, places
-   and powers that do not exist, facts against the world. It applies, trims or refuses, and says so.
+   and powers that do not exist, facts against the world. It applies, trims or refuses, and says so. Names that only the prose
+   says are not checked. Looked at in December 2026: 536 stories kept from earlier measurements hold 11 made-up names of people and places
+   that were written down nowhere (a name that opens a sentence was not counted). The memory keeps every story: five of five such names came back when they were said again sixty
+   turns later. A check of its own waits until play shows that it is needed.
 5. **The code** writes down what is new, so that the next turn can find it.
 
 The engine room shows for every turn what the storyteller was given, from where, what it proposed and what became of it

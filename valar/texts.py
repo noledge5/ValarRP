@@ -15,6 +15,7 @@ TEXTS: dict[str, str] = {
     "not_in_pack": "hand over “{item}” (not in the pack)",
     "no_circle": "join “{name}” (there is no such Circle)",
     "unknown_change": "unknown change",
+    "no_realm": "something changes in “{realm}” (there is no such realm)",
     "gone_needs_failure": "“{who}” dies or vanishes (only as the price of a failed roll)",
     "found_needs_win": "“{who}” is found again (only as the win of a roll)",
     "as_told": "as told",

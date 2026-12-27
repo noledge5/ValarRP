@@ -1946,10 +1946,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The story, with a free model: with a war, dear bread and closed roads going on, none of nine ordinary scenes (a meal,
        homework, "how was your day") brought them up; asked about home, the baker, the coach and the border the people told what
        stood in the state. The off-the-rails bench is still owed: the free quota of the day ended it after 2 of 14 scenes (5 of 5
-       checks, the published version 4 of 5). The author decided to publish without it. Over 48 openings of a game the state
+       checks, the published version 4 of 5). The author decided to publish without it. Played afterwards with another free model:
+       three greetings in the court stayed greetings, and asked who rules in Skarn the Rector named the dead queen, the
+       new king and the quarrel over the throne, as the state had it. Over 48 openings of a game the state
        differs from the version before only in the paragraph of the realms.
-     - Not built: that the storyteller itself moves a condition when the character changes the fate of a realm. The author can do it with
-       the sliders; a proposal of the model for it would need a form, a bound and a measurement of its own.
+     - Not built here: that the storyteller itself moves a condition when the character changes the fate of a realm (built with 388).
 
 387. **The look, second part** (after 381; the author wanted the scene as backdrop, new pictures of scenes, people and creatures made in
      play, and an overview of the databases and the world's knowledge "like Obsidian"):
@@ -1976,3 +1977,33 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        hard is therefore no reason for the page. Every other roll keeps the small sheet; a switch in the engine room keeps it for all.
        "Read the story first" now leaves one line with "Roll now", so that the story has the screen and no number lies under the finger.
      - Not built: choosing an approach or the charge before the roll, as an early drawing had it. That is a new rule, not a look.
+
+388. **Deeds move the realms** (the last open point of 386; the author: "I can do what I want as a character, but the consequences are
+     real"):
+     - The storyteller proposes what was done and for whom: `realm` (harvest, order on the roads, treasury, the ruler's hold, or peace
+       with another realm; better or worse; felt in a village, a town or the whole realm; one sentence as people will tell it; whether
+       they know whose doing it was) and `ruler` (dead or driven out, and who rules then: the heir, somebody named, or the character).
+       It never says how much.
+     - How far a deed goes, the code reckons (`drift.granted`): 2 points without a roll; with a roll won against 14 (hard) 11, against 16
+       (very hard) 14, against 20 (extreme) 20, five more for a natural 20. A lost roll helps nobody and can only make things worse, by 5. A
+       deed felt in a village moves 3 at most, in a town 8; from outside the realm 3. All deeds of seven days together move one condition
+       by 30 at most. Nothing is applied while the die is still open.
+     - What comes of it follows from the thresholds of the drift, at once: a war ends or begins, bread grows cheap or dear, a ruler
+       without hold is driven out. A ruler falls to a single deed only after a roll won against 16 in that realm, against 14 where there is
+       unrest. Who takes a realm without being its heir begins with little hold, unsafe roads and, after a death, a quarrel over the
+       rule. The character may rule; the dice of the week do not kill them, but they can be driven out like anybody.
+     - People speak of it: the character's deeds come first among the news of a realm, elsewhere once word has had time to arrive, for
+       four weeks; the realm's entry keeps the last two. A ruler met in play as a person is dead in both books.
+     - The player reads "Dornhagen will remember this." and, where something followed at once, the sentence people say. Never a number.
+     - The form is shown only where the player's words touch on such things (a realm, its ruler, war, harvest, tolls) and after a roll
+       out in the world. In 30 of 30 ordinary scenes in three places of the college the storyteller reads word for word the same as before.
+     - "I open the castle gate for the rebels" counted as an everyday doing without a die (377). Words of rebellion and of enemies are
+       now for the storyteller to weigh.
+     - Engine room: "How the realms stand" lists what the character changed, with the numbers; three knobs (0 for the week switches deeds
+       off). An author's own version of the change forms has to take over the two new lines.
+     - Schema 44 with the table `realm_deed`, written only by `apply.py`; a running game goes on.
+     - Reckoned over 100 games, with one deed a week won against 14, beside no deed at all: a war ends after 3 weeks instead of 20, dear
+       bread after 2 instead of 8, and the Count of Dornhagen falls after 5 instead of staying.
+     - Published before the measurement with a real model was complete, by the author's decision: the free quota of the day was used up
+       after one scene (robbers beaten on the road, `gemini-3.6-flash`: order better, felt in a town, 8 points, as meant). Owed: the other
+       ten scenes, whether a model proposes such a change where a deed calls for it and nowhere else.

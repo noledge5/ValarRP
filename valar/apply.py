@@ -36,6 +36,7 @@ from valar.models import (
     SetDuel,
     SetThreadOutcome,
     SetNpcGone,
+    SetRealms,
     SetNpcBack,
     AwardPoints,
     SetAppointment,
@@ -371,6 +372,8 @@ def apply_effects(
             case SetThreadOutcome():  # decision 267
                 conn.execute("INSERT OR REPLACE INTO thread_outcome (campaign_id, thread, day, text) VALUES (?, ?, ?, ?)",
                              (campaign_id, effect.thread, effect.day, effect.text))
+            case SetRealms():  # decision 388
+                _world(conn, campaign_id, effect.world)
             case SetNpcGone():  # decision 282
                 conn.execute("UPDATE npc SET gone = ?, gone_why = ?, location_id = ?, follows = NULL"
                              " WHERE campaign_id = ? AND npc_id = ?",
@@ -855,6 +858,9 @@ def _world(conn: sqlite3.Connection, campaign_id: str, moved: WorldDrift) -> Non
                      [(campaign_id, realm, ruler.name, ruler.age, ruler.since) for realm, ruler in moved.rulers.items()])
     conn.executemany("INSERT OR REPLACE INTO world_happening (campaign_id, kind, realm, other, day, ended, who) VALUES (?, ?, ?, ?, ?, ?, ?)",
                      [(campaign_id, h.kind, h.realm, h.other, h.day, h.ended, h.who) for h in moved.happenings])
+    conn.executemany("INSERT INTO realm_deed (campaign_id, day, realm, other, what, shift, reach, text, known)"
+                     " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     [(campaign_id, d.day, d.realm, d.other, d.what, d.shift, d.reach, d.text, int(d.known)) for d in moved.deeds])
 
 
 def set_world(conn: sqlite3.Connection, campaign_id: str, moved: WorldDrift) -> None:

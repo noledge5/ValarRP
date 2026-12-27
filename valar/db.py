@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 43
+SCHEMA_VERSION = 44
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
@@ -761,6 +761,18 @@ CREATE TABLE IF NOT EXISTS world_happening (
 """
 SCHEMA += DRIFT
 MIGRATIONS[42] = DRIFT
+# decision 388: what the character did to the realms
+REALM_DEEDS = """
+CREATE TABLE IF NOT EXISTS realm_deed (
+    deed_id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id), day INTEGER NOT NULL,
+    realm TEXT NOT NULL, other TEXT NOT NULL DEFAULT '',
+    what TEXT NOT NULL CHECK (what IN ('harvest', 'order', 'treasury', 'hold', 'peace', 'ruler')),
+    shift INTEGER NOT NULL CHECK (shift BETWEEN -100 AND 100), reach TEXT NOT NULL CHECK (reach IN ('village', 'town', 'realm')),
+    text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 240), known INTEGER NOT NULL DEFAULT 1 CHECK (known IN (0, 1))
+) STRICT;
+"""
+SCHEMA += REALM_DEEDS
+MIGRATIONS[43] = REALM_DEEDS
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

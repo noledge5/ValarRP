@@ -74,6 +74,10 @@ treasury, a ruler's hold, peace or war), each somewhere between good and bad. Th
 other, so that what happens has a past one can follow.
 _Avoid_: "events" for these (an event is what happens when a condition has gone far enough).
 
+**Deed on a realm**: What the character does that changes a condition of the realm: grain for the hungry, a peace talked into being, a
+gate opened to rebels. The storyteller says what was done, the rules say how far it goes, and people speak of it.
+_Avoid_: "deed" alone where it may be mistaken for what bystanders saw the character do.
+
 **Roaming**: All of Valar is reachable. Travel costs real time, money and risk; leaving the college counts as
 absence, and the college answers it.
 

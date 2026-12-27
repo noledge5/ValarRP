@@ -7,7 +7,7 @@ With a roll the text stops at the run-up; after the player's d20 a second call n
 roll, so its outcome is narrated right away.
 
 Step IDs under the turn's request_id: `/p` new people, `/x` hard changes, `/t` time, `/l` learning a formula,
-`/a` the roll, `/n` notes, `/h` memory and attitude, `/o` the place; the outcome call uses the same letters after `b` (`/bx1`).
+`/r` deeds that move a realm, `/a` the roll, `/n` notes, `/h` memory and attitude, `/o` the place; the outcome call uses the same letters after `b` (`/bx1`).
 Everything it reads, writes and sends is English (decision 359).
 """
 
@@ -49,6 +49,8 @@ from valar.changes import (
     BorrowChange,
     Buy,
     SentenceChange,
+    RealmChange,
+    RulerChange,
     ConditionChange,
     DeedChange,
     StateChange,
@@ -104,6 +106,7 @@ from valar.models import (
     Appoint,
     ChangeThread,
     LoseNpc,
+    MoveRealm,
     FindNpc,
     Duel,
     GivePoints,
@@ -298,6 +301,14 @@ CHANGE_FORMS = (
     ' failed roll the code decided, when the failure costs someone their life or they are lost',
     '- {"type": "found", "who": "name", "why": "one sentence"}: someone who vanished is found again, only as the win of'
     ' a roll the code decided',
+    '- {"type": "realm", "realm": "name", "what": "harvest" or "order" or "treasury" or "hold" or "peace", "other": the second'
+    ' realm for "peace", else null, "better": true or false, "reach": "village" or "town" or "realm", "why": "the deed in one plain'
+    ' sentence, as people will tell it", "known": true if people know who did it}: only when what the character just did (done,'
+    ' not planned or promised) changes how a realm stands: its bread, the safety of its roads, its money, how firmly its ruler'
+    ' sits, or its peace with another realm; reach: how far it is felt. The code decides how much. Never for school matters',
+    '- {"type": "ruler", "realm": "name", "fate": "dead" or "driven_out", "next": who rules now, "the character" or a name, or'
+    ' null for the heir, "why": "one plain sentence, as people will tell it", "known": true if people know who did it}: only when'
+    ' the character has just brought down the ruler of the realm they are in',
     '- {"type": "duel", "with": "name" or null}: a formal duel with someone here begins (both agree, wands out);'
     ' null: the character yields a duel that is on',
     '- {"type": "time", "passes": "minutes" or "quarter_hour" or "hour" or "until_next" or "until", "at": "HH:MM" or'
@@ -329,6 +340,11 @@ MAX_NEW_PLACES, MAX_STORIES = 2, 2  # places out in the world and storylines per
 MAX_WOKEN = 6  # towns of the continent that one turn's words wake (382)
 MAX_PLACES_LISTED = 40  # founded places in the list of places, the nearest first (361)
 MAX_CONDITIONS, MAX_STATES, MAX_DEEDS = 3, 3, 2  # decision 294
+MAX_REALM_DEEDS = 2  # bread given out of the count's granary: the harvest better, the treasury worse (388)
+# words that touch how a realm stands: only then, or after a roll out in the world, is the form for it shown (388)
+REALM_WORDS = re.compile(r"\b(?:harvests?|granar(?:y|ies)|grain|famine|starv\w+|hungry|tax(?:es)?|tolls?|treasur\w+|robbers?|bandits?"
+                         r"|rebel\w*|revolt\w*|uprising|war|wars|peace|treat(?:y|ies)|truce|allianc\w+|siege|army|armies|soldiers?|border"
+                         r"|count|countess|duke|duchess|king|queen|prince|princess|margrav\w+|consuls?|throne|crown|realm|kingdom)\b", re.IGNORECASE)
 
 
 def _means_character(who: str, name: str) -> bool:
@@ -626,7 +642,7 @@ class Storyteller(GameMaster):
         ruled = self._die(text, magic=magic, grasps=grasps, session=session is not None) if can_roll else None
         die = ruled.answer if ruled is not None and ruled.answer != "no" else ""
         adapter, lines = self._reply_form(roll=can_roll and (ruled is None or ruled.answer != "no"), must_roll=magic, grasps=grasps,
-                                          speaks=speaks, die=die)
+                                          speaks=speaks, die=die, said=text)
         form = len(lines)  # what follows are the hints of this turn
         appointment = self._appointment(text) if can_roll else None
         struck = self._struck(text) if can_roll and not magic else ""
@@ -737,7 +753,7 @@ class Storyteller(GameMaster):
             if not (magic or grasps or die) or error.code != "invalid_reply":
                 raise
             # decision 256: a model that will not roll for magic still gets its turn, without the rule
-            adapter, plain = self._reply_form(roll=can_roll, speaks=speaks)
+            adapter, plain = self._reply_form(roll=can_roll, speaks=speaks, said=text)
             lines = plain + lines[form:]  # with all the hints of this turn (decision 333)
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
@@ -906,6 +922,30 @@ class Storyteller(GameMaster):
             and not (laid and HANDS_NO_FAVOUR) else None
         return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid)
 
+    def _realm_kinds(self, said: str, check: CheckResult | None) -> tuple[type[BaseModel], ...]:
+        """Which changes to a realm this turn may propose (decision 388): where the words touch on such things, and out in the world
+        after any roll; the fall of a ruler only after one that was hard enough."""
+        world, where = drift.load(self.conn, self.campaign_id), self._status().location_id
+        if not world.rulers or not drift.DEED_WEEK:
+            return ()
+        if not (check is not None and self.content.away(where) or _says(REALM_WORDS, said) or drift.spoken_of(world, said)):
+            return ()
+        realm = drift.home(drift.realm_at(self.content, where))
+        falls = realm in world.rulers and check is not None and check.die is not None and drift.topples(
+            world, realm, near=True, dc=check.dc, won=check.outcome in SUCCESS)
+        return (RealmChange, RulerChange) if falls else (RealmChange,)
+
+    def _realm_meant(self, given: str | None, world: drift.World) -> str | None:
+        """The realm a name means: its own, that of a town in it, or the one the character is in."""
+        here = drift.home(drift.realm_at(self.content, self._status().location_id))
+        if not given or placeholder(given):
+            return here
+        found = match(given, {realm: drift.called(realm) for realm in world.rulers}) or match(
+            given, {realm: default_wiki().pages[realm].title for realm in world.rulers})
+        if found is None and (place := self._place_named(given)) is not None:
+            found = drift.home(drift.realm_at(self.content, place))
+        return found
+
     def _outcome(
         self,
         request_id: str,
@@ -935,7 +975,7 @@ class Storyteller(GameMaster):
             result.append(confession)
         if turn.check is not None and turn.check.skill_id is not None and rules.SKILLS[turn.check.skill_id].name == travel.BROOM_SKILL:
             result.append(FLOWN)
-        adapter, lines = self._reply_form(roll=False)
+        adapter, lines = self._reply_form(roll=False, said=f"{text}\n{probe or ''}", check=turn.check)
         task = ["# Task", OUTCOME_TASK, *lines]
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Result of the code", *result, "", *task]),
@@ -1055,7 +1095,7 @@ class Storyteller(GameMaster):
                 pass
         here, attitudes = self._here()
         if rolling:  # what the die decides has not happened yet (measured: a theft in everybody's mouth that failed, 336)
-            changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange)) and not (
+            changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange, RealmChange, RulerChange)) and not (
                 isinstance(c, HandOver) and not any(len(w) > 3 and w.casefold() in said.casefold() for w in c.item.split())))
         hours = next((c.passes for c in changes if isinstance(c, TimePasses)), "minutes")
         plain = SPEECH.sub(" ", said)
@@ -1063,7 +1103,7 @@ class Storyteller(GameMaster):
         self._sold = None if rolling or failed or not said_in.SELLS.search(plain) else self._handed_over(changes)
         hard = []
         counted = company = 0
-        learning = []
+        learning, deeds = [], []
         for change in changes:  # joins and leaves of nobody known here are narration, not changes (measured)
             if isinstance(change, (Joins, Leaves)) and match(change.who, here) is None:
                 continue
@@ -1077,12 +1117,15 @@ class Storyteller(GameMaster):
             counted += 1
             if counted > MAX_HARD:
                 out.corrections.append(t("too_much", what=_describe(change)))
+            elif isinstance(change, (RealmChange, RulerChange)):  # last: where the story ends up counts for them (388)
+                deeds.append(change)
             elif isinstance(change, LearnSpell):  # learning comes after the waiting (measured, decision 255)
                 learning.append(change)
             else:
                 hard.append(change)
         self._said = said
         self._won = succeeded  # decision 284: a vanished person is found only as the win of a roll
+        self._rolled = check if check is not None and check.die is not None else None  # what a deed hung on (388)
         # decision 297: a loan is the only way a lender's money moves in a reply (measured: a roll's stake, a receive and
         # a borrow from Casimir in one reply paid three times and recorded one debt)
         self._taken = {}
@@ -1192,7 +1235,22 @@ class Storyteller(GameMaster):
         span = next((c.passes for c in changes if isinstance(c, TimePasses)), None)
         until = next((c.at for c in changes if isinstance(c, TimePasses)), None)
         if out.opened is not None:
-            learning = []
+            learning = deeds = []
+        for change in deeds[MAX_REALM_DEEDS:]:
+            out.corrections.append(t("too_much", what=_describe(change)))
+        for number, change in enumerate(deeds[:MAX_REALM_DEEDS], start=1):  # decision 388
+            action, problem = self._hard_action(change, here, failed, title)
+            if action is None:
+                out.corrections += [t("not_happened", what=problem)] if problem else []
+                continue
+            try:
+                result = self._submit_step(request_id, f"{letter}r{number}", action, self._status().revision, manifest)
+            except RequestIdConflict:
+                continue
+            manifest = None
+            out.steps.append((action, result))
+            if result.status == "rejected":
+                out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
         if appointment is not None and check is None and out.opened is None:
             manifest = self._keep(request_id, letter, out, appointment, manifest)
             here, attitudes = self._here()
@@ -1547,6 +1605,26 @@ class Storyteller(GameMaster):
                 if npc_id is None:
                     return None, t("not_here", who=change.who)
                 return LoseNpc(npc_id=npc_id, how=change.how, why=_clean(change.why)[:200]), ""
+            case RealmChange() | RulerChange():  # decision 388: what and for whom; how far it goes `drift` reckons
+                world = drift.load(self.conn, self.campaign_id)
+                falls = isinstance(change, RulerChange)
+                realm = self._realm_meant(change.realm, world)
+                if realm not in world.rulers or not falls and change.what is None:
+                    return None, t("no_realm", realm=change.realm) if change.realm else ""
+                other = self._realm_meant(change.other, world) if not falls and change.what == "peace" and change.other else ""
+                if not falls and change.what == "peace" and other in (None, "", realm):
+                    return None, t("no_realm", realm=change.other) if change.other else ""
+                roll = self._rolled
+                evidence = {"dc": roll.dc, "won": roll.outcome in SUCCESS,
+                            "critical": roll.outcome in ("critical_success", "fumble")} if roll is not None else {}
+                name = self._status().name
+                if falls:
+                    follows = _clean(change.next or "")[:80]
+                    follows = name if follows and _means_character(follows, name) else "" if placeholder(follows) else follows
+                    return MoveRealm(realm=realm, what="ruler", reach="realm", fate=change.fate, next=follows,
+                                     why=_clean(change.why)[:240], known=change.known, **evidence), ""
+                return MoveRealm(realm=realm, other=other, what=change.what, better=change.better, reach=change.reach,
+                                 why=_clean(change.why)[:240], known=change.known, **evidence), ""
             case FoundChange():  # decision 284: only as the win of a roll
                 if not getattr(self, "_won", False):
                     return None, t("found_needs_win", who=change.who)
@@ -2781,20 +2859,22 @@ class Storyteller(GameMaster):
     # --- the reply form and the record ---
 
     def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                    grasps: bool = False, speaks: bool = False, die: str = ""):
+                    grasps: bool = False, speaks: bool = False, die: str = "", said: str = "", check: CheckResult | None = None):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
         choosing = bool(self.content.circles) and self.conn.execute(
             "SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id)
         ).fetchone()["circle"] is None
-        if kinds is None and (not choosing or not rules.FORMULAS):  # the Circle is chosen once (254); no magic: no learn
+        offered = self._realm_kinds(said, check) if kinds is None else ()
+        if kinds is None and (not choosing or not rules.FORMULAS or len(offered) < 2):  # the Circle is chosen once (254); no magic: no learn
             kinds = tuple(model for model in Change.__args__
                           if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
                           and not (model is CirclePoints and not self.content.circles)
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
-                          and not (model is DuelChange and not rules.FORMULAS))
+                          and not (model is DuelChange and not rules.FORMULAS)
+                          and not (model in (RealmChange, RulerChange) and model not in offered))
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks, grasps=grasps, die=die)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
@@ -2902,7 +2982,7 @@ class Storyteller(GameMaster):
         soft = lambda kind: tuple(r for r in groups.get(kind, []) if r.status != "rejected")  # noqa: E731
         return GmResult(
             request_id, stored.narration, (groups.get("a") or [None])[-1], soft("n"), replayed=True, npcs=soft("p"),
-            more=tuple(groups.get("x", [])), bonds=soft("h"), place=soft("o"),
+            more=(*groups.get("x", []), *groups.get("r", [])), bonds=soft("h"), place=soft("o"),
             corrections=tuple(row["corrections"].splitlines()) if row and row["corrections"] else (),
         )
 
