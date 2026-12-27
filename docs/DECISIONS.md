@@ -1789,7 +1789,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        bound, and the storyteller is told.
      - Broom flying stays a skill of the character; flying in bad weather is a matter for the die (377).
 
-379. **The character sheet** (the author: skills, powers, the sheet and the inventory were too hard to see, and should be nicer).
+379. **The character sheet** (now three pages of the panel, 381) (the author: skills, powers, the sheet and the inventory were too hard to see, and should be nicer).
      - One page over the story, opened by the button Character beside the name, on the phone as well: attributes, condition,
        charge, formulas, money and belongings, every skill with what it adds to the d20 and how far it has grown, origin.
      - A tap on a formula or a thing puts it into the player's words; nothing is used by the tap itself.
@@ -1797,7 +1797,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The Status tab keeps the day: money, condition, timetable, grades, the Circle Cup. The rest moved to the sheet.
      - It is the first page in the look the author chose (the Stage); the others follow with the package Look.
 
-380. **The new look everywhere** (the author: text more readable, everything much better, on every screen). The whole app takes the
+380. **The new look everywhere** (dark look, tabs and type replaced by 381) (the author: text more readable, everything much better, on every screen). The whole app takes the
      look chosen with 379, and replaces the parchment of 185:
      - One strong thing: the picture of the place where the character is, with its name, the hour and the weather, beside the
        story; it changes as they move. On the phone it is the head of the page. A place without a picture shows the place it
@@ -1808,3 +1808,21 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A turn longer than the screen opens at its beginning, not at its end.
      - A speaker's name has the colour of their Circle; a bare "Name says:" before their words is left out, the name stands there.
      - On the phone every page of the side panel is one tap from the head.
+
+381. **The light look** (the author, with a picture of a phone: "something like this, change the UI in that direction"; much better and
+     on every screen). Replaces the dark look of 380 and the sheet over the story of 379, and takes back part of 300:
+     - A light page in one sans-serif, Source Sans 3. Dark stays as a switch of the reader (More), kept in the browser with
+       the text size.
+     - The head: the character's face (a picture where there is one, else the initials in the colour of the Circle), name, place, day and
+       hour, and the values a turn changes: charge, rest and level as lines, and money in its two largest coins.
+     - Every page of the panel has an icon or a tab. On a phone Story, Character, Day, People and Map stand on top, Bag, Skills,
+       Log, Place and More at the bottom, and the panel opens between them; on a computer both stand left of the story and the panel right.
+       The sheet became the pages Character, Bag and Skills. A dot marks a page with news.
+     - The place is a card in the story, name above picture: at the beginning and wherever the character arrives.
+     - Spoken words stand in a bubble beside the speaker's face, with the name in the colour of the Circle and who they are.
+     - Under the last turn up to four coloured buttons say what one might do. The code makes them from who is here (whoever spoke last),
+       what is due elsewhere, the character's skills and the formulas there is charge for; the skill changes from turn to turn. A
+       tap only fills the field, and anything else can be written as before. No chances are shown (296). They stand in the
+       story, not above the input, so the input stays one line on a phone (300 had removed buttons for want of room).
+     - While one writes on a phone, tabs and icons make room for the story.
+     - ComfyUI also paints the character's own face, once, where it is set up.

@@ -41,13 +41,15 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from socketserver import ThreadingMixIn
+from types import SimpleNamespace
 from urllib.parse import parse_qs, quote, urlsplit
 from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, sheet, speech, templates, turn_pipeline, vault, webview
+from valar import apply, backup, character, cli, db, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
+from valar.icons import icon
 from valar.setting import SETTING
 from valar.turns import RequestIdConflict
 from valar.ui import u
@@ -910,13 +912,14 @@ class App:
             parts, title = self.play_parts(conn, player_id, **kwargs)
         if as_json:
             return Response("200 OK", json.dumps({"titel": title, "teile": parts}, ensure_ascii=False), JSON_TYPE)
-        body = f"""<div class="buehne"><div class="kulisse" data-teil="ort">{parts["ort"]}</div><main class="chat">
-<header class="lage" id="lage" data-teil="lage">{parts["lage"]}</header>
+        show = kwargs.get("show") if kwargs.get("show") in webview.TABS else "status"
+        url = play_url(player_id)
+        body = f"""<main class="buehne"><div class="oben"><header class="lage" id="lage" data-teil="lage">{parts["lage"]}</header>
+{webview.render_nav(url, show, top=True)}</div>
 <div class="verlauf" id="verlauf"><div class="verlauf-innen" data-teil="verlauf">{parts["verlauf"]}</div></div>
-<div class="unten" id="unten" data-teil="unten">{parts["unten"]}</div>
-</main>
-<aside class="seite" id="seite" aria-label="{u("Character and surroundings")}" data-teil="seite">{parts["seite"]}</aside></div>
-<dialog class="bogen" id="sheet" aria-labelledby="sheet-name" data-teil="bogen"{" open" if kwargs.get("show") == sheet.SHOW else ""}>{parts["bogen"]}</dialog>"""
+<div class="sohle"><div class="unten" id="unten" data-teil="unten">{parts["unten"]}</div>
+{webview.render_nav(url, show, top=False)}</div>
+<aside class="seite" id="seite" tabindex="-1" aria-label="{u("Character and surroundings")}" data-teil="seite">{parts["seite"]}</aside></main>"""
         return Response("200 OK", page(title, body, "seite-spiel"))
 
     def play_parts(
@@ -938,8 +941,16 @@ class App:
         url = play_url(player_id)
         new_id = new_request_id()
 
+        steps_back = rewind.count(self.db_path, player_id)
+        take_back = (
+            f'<details class="melden zurueck"><summary>{u("Take back ({count})", count=steps_back)}</summary>'
+            f'<form method="post" action="{e(url)}/zurueck"><input type="hidden" name="request_id" value="{new_request_id()}">'
+            f'<p class="klein">{u(TAKE_BACK_HELP)}</p>'
+            f"<button>{u('Take back the last input')}</button></form></details>"
+            if steps_back else ""
+        )
         story = webview.render_story(
-            session, url, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id), scenes=lambda turn: self._scene(player_id, turn)
+            session, url, undo=take_back, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id), scenes=lambda turn: self._scene(player_id, turn)
         )
         if not story:
             hint = u("Write what your character does or says.") if with_master else u("Without a game master the commands apply, e.g. look.")
@@ -965,12 +976,13 @@ class App:
                 f'<input type="hidden" name="eingabe" value="{e(last["player_input"])}">'
                 f"<button>{u('Fetch the narration')}</button></form>"
             )
-        # decision 300: no suggestion buttons; the roll is all that stands above the input
-        roll_or_ideas = webview.render_roll(session, status.open_roll, url, new_id) if status.open_roll else ""
+        # decision 300: the roll is all that stands above the input; what one might do stands in the story (381)
+        roll = webview.render_roll(session, status.open_roll, url, new_id) if status.open_roll else ""
+        story += webview.render_ideas(session, status, with_master)
         draft = self.drafts.pop(player_id, None)  # decision 275: a taken-back input
         chosen = draft.kind if draft and draft.kind in ("rede", "regie") else "handlung"
         placeholders = {
-            "handlung": u("What does your character do?"),
+            "handlung": u("What do you do?"),
             "rede": u("What does your character say?"),
             "regie": u("A note to the game master, out of character"),
         }
@@ -980,34 +992,26 @@ class App:
             '<div class="art" role="radiogroup" aria-label="' + u("Kind of input") + '">' + "".join(
                 f'<label><input type="radio" name="art" value="{key}"{" checked" if key == chosen else ""}'
                 f' data-platzhalter="{e(placeholders[key])}"><span>{u(label)}</span></label>'
-                for key, label in (("handlung", "Action"), ("rede", "Speech"), ("regie", "Note"))
+                for key, label in (("handlung", "Do"), ("rede", "Say"), ("regie", "Note"))
             ) + "</div>"
             if with_master else ""
         )
-        steps_back = rewind.count(self.db_path, player_id)
-        take_back = (
-            f'<details class="melden zurueck"><summary>{u("Take back ({count})", count=steps_back)}</summary>'
-            f'<form method="post" action="{e(url)}/zurueck"><input type="hidden" name="request_id" value="{new_request_id()}">'
-            f'<p class="klein">{u(TAKE_BACK_HELP)}</p>'
-            f"<button>{u('Take back the last input')}</button></form></details>"
-            if steps_back else ""
-        )
+        switch = (  # on a phone one button in place of the three words (decision 381)
+            f'<button type="button" class="art-wechsel nur-js" data-art-wechsel>{"".join(map(icon, placeholders))}</button>' if with_master else "")
         # decision 300: what is expected is a bell in the head, opened on a tap (296 put it above the input)
         bell = "" if status.open_roll else webview.render_expected(status, url, new_id, with_master)
-        unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{roll_or_ideas}
+        unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{roll}
 <form method="post" action="{e(url)}" data-zug class="eingabe">
-<input type="hidden" name="request_id" value="{new_id}">{kind}
+<input type="hidden" name="request_id" value="{new_id}">{kind}{switch}
 <textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="{u("Input")}" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
-<button>{u("Send")}</button>
-</form>{take_back}"""
-        picture = webview.scene_picture(session.content, status.location_id)
+<button class="senden" aria-label="{u("Send")}">{icon("senden")}<span>{u("Send")}</span></button>
+</form>"""
+        circle = next((key for key, c in session.content.circles.items() if c.name == status.circle), "")
         parts = {
-            "lage": webview.render_situation(status, url, bell, picture),
-            "ort": webview.render_place(status, picture),
+            "lage": webview.render_situation(status, url, bell, circle),
             "verlauf": story,
             "unten": unten,
             "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
-            "bogen": sheet.render(session, status),
         }
         return parts, status.name
 
@@ -1220,6 +1224,10 @@ class App:
         for npc in seen.npcs:
             if wanted("leute", npc.npc_id, webview.portrait(npc.npc_id)):
                 self.painter.person(npc)
+        me = session.status()  # decision 381: the player's own face beside their name
+        if wanted("leute", me.player_id, webview.portrait(me.player_id)):
+            self.painter.person(SimpleNamespace(npc_id=me.player_id, name=me.name, template_title=f"adult {me.gender or 'student'}, student of magic",
+                                                description=me.background))
         if wanted("orte", seen.location_id, webview.place_picture(seen.location_id)):
             parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
             self.painter.place(seen.location_id, seen.name, seen.description, parent.name if parent else "")
@@ -1822,11 +1830,11 @@ def _with_ok(url: str, ok: str) -> str:
 def page(title: str, body: str, kind: str = "seite-blatt") -> str:
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark"><meta name="theme-color" content="#0f161c">
+<meta name="color-scheme" content="light dark"><meta name="theme-color" content="#fcfcf9">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/symbol-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><script src="/lesen.js"></script><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
 {body}</body></html>"""

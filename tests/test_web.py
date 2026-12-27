@@ -384,7 +384,7 @@ def test_3_a_missing_narration_is_fetched_with_the_same_request_id(game_db, data
 # --- 4: queries and playing without a model ---
 
 
-@pytest.mark.parametrize(("show", "expected"), [("schau", "Ways:"), ("status", "Money:"), ("notizen", "Nothing noted"), ("hilfe", "Commands:")])
+@pytest.mark.parametrize(("show", "expected"), [("schau", "Ways:"), ("status", "Money:"), ("notizen", "Nothing noted"), ("hilfe", ">Commands<")])
 def test_4_queries_are_no_turns(game_db, data_dir, test_wiki, show, expected):
     browser = Browser(make_app(data_dir, test_wiki))
     before = dump_state(game_db)
@@ -674,12 +674,12 @@ def test_9_a_turn_as_json_brings_the_parts_of_the_page(game_db, data_dir, test_w
 
     assert page.code == 200 and page.headers["Content-Type"].startswith("application/json")
     assert "default-src 'none'" in page.headers["Content-Security-Policy"] and page.headers["Cache-Control"] == "no-store"
-    assert set(answer["teile"]) == {"lage", "ort", "verlauf", "unten", "seite", "bogen"} and answer["titel"]
+    assert set(answer["teile"]) == {"lage", "verlauf", "unten", "seite"} and answer["titel"]
     story = answer["teile"]["verlauf"]
     narration, consequences = story.split('<ul class="folgen"')
     assert "Du trittst hinaus in den Schlamm." in narration and "Arrived" not in narration
     assert "Arrived: Sturmhagen. New scene." in consequences  # hard consequences apart from the narration
-    assert "Sturmhagen" in answer["teile"]["lage"] and '<p class="ort">Sturmhagen</p>' in answer["teile"]["ort"] and location(game_db) == BOOMTOWN
+    assert "Sturmhagen" in answer["teile"]["lage"] and location(game_db) == BOOMTOWN
     assert Page("", {}, answer["teile"]["unten"]).request_id() not in (form.request_id(),)  # neues Formular
 
 
@@ -761,9 +761,11 @@ def test_9_the_side_bar_shows_state_look_notes_and_help(game_db, data_dir, test_
     page = browser.get(f"/spiel/{PLAYER}", "zeige=schau")
 
     tabs = dict(re.findall(r'<section class="tafel" data-tafel="(\w+)"( hidden)?>', page.text))
-    assert tabs == {"status": " hidden", "schau": "", "karte": " hidden", "personen": " hidden", "notizen": " hidden", "hilfe": " hidden"}
+    assert tabs == {key: "" if key == "schau" else " hidden" for key in webview.TABS}
+    links = re.findall(r'<a [^>]*data-reiter="(\w+)"([^>]*)>', page.text)  # decision 381: two navs lead to all of them
+    assert {key for key, _ in links} == {*webview.TABS, "story"} and [key for key, rest in links if "aktiv" in rest] == ["schau"]
     assert 'data-eingabe="I go to Sturmhagen."' in page.text  # a way as a button, only fills the input field
-    assert "Money:" in page.text and "STR" in page.text and "Nothing noted yet." in page.text and "Commands:" in page.text
+    assert "Money:" in page.text and "STR" in page.text and "Nothing noted yet." in page.text and ">Commands<" in page.text
 
 
 def test_a_name_is_not_said_twice_and_wears_its_circle():
@@ -781,11 +783,11 @@ def test_9_static_files_come_from_a_fixed_list(game_db, data_dir, test_wiki):
     browser = Browser(make_app(data_dir, test_wiki))
 
     script = browser.get("/app.js")
-    font = browser.get("/schrift/literata-latin-wght-normal.woff2")
+    font = browser.get("/schrift/source-sans-3-latin-wght-normal.woff2")
 
     assert script.code == 200 and script.headers["Content-Type"].startswith("text/javascript")
     assert font.code == 200 and font.headers["Content-Type"] == "font/woff2" and "max-age" in font.headers["Cache-Control"]
-    for path in ("/schrift/gibtsnicht.woff2", "/schrift/../web.py", "/schrift/OFL-literata.txt", "/static/app.js"):
+    for path in ("/schrift/gibtsnicht.woff2", "/schrift/../web.py", "/schrift/OFL-source-sans-3.txt", "/static/app.js"):
         assert browser.get(path).code == 404
     assert "url(/schrift/" in browser.get("/stil.css").text and "http" not in browser.get("/stil.css").text
 
@@ -970,7 +972,7 @@ def test_the_status_panel_shows_circle_and_timetable_and_hides_hunger_when_meals
 
     monkeypatch.setattr(rules, "MEALS_PROVIDED", False)
     panel, chips = webview.render_status(session, status), webview.render_situation(status, "/spiel/x")
-    assert '<dt>Circle:</dt><dd data-k="circle">Ember</dd>' in panel and '<span data-k="circle">Circle: Ember</span>' in chips
+    assert '<dt>Circle:</dt><dd data-k="circle">Ember</dd>' in panel
     assert '<h3>Timetable</h3><ul class="punkte agenda"><li data-k="agenda-0">Now: Lecture</li>' in panel
     assert '<li data-k="agenda-1">Next: Supper</li><li data-k="agenda-2">Curfew at 22:00</li></ul>' in panel
     assert '<dt>Hunger:</dt><dd data-k="hunger">Peckish</dd>' in panel and '<span class="warn" data-k="hunger">Peckish</span>' in chips
@@ -978,7 +980,7 @@ def test_the_status_panel_shows_circle_and_timetable_and_hides_hunger_when_meals
     monkeypatch.setattr(rules, "MEALS_PROVIDED", True)
     panel, chips = webview.render_status(session, status), webview.render_situation(status, "/spiel/x")
     assert "Hunger" not in panel and "Peckish" not in panel and "Peckish" not in chips
-    assert '<dd data-k="erschoepfung">Weary (' in panel and '<span class="warn" data-k="erschoepfung">Weary</span>' in chips
+    assert '<dd data-k="erschoepfung">Weary (' in panel and "Weary</span>" in chips
 
     plain = webview.render_status(session, base)
     assert "Circle" not in plain and "Timetable" not in plain

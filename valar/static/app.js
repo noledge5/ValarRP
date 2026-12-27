@@ -105,45 +105,47 @@ function initPlay() {
   const parts = {};
   for (const el of $$("[data-teil]")) parts[el.dataset.teil] = el;
   const side = parts.seite;
-  let tab = ($("[data-reiter].aktiv", side) || {}).dataset?.reiter || "status";
+  let tab = ($(".seite-spiel nav [data-reiter].aktiv") || {}).dataset?.reiter || "status";
   let busy = false;
   let reveal = null;
+  const narrow = window.matchMedia("(max-width: 860px)");
+  narrow.addEventListener("change", () => markTabs());
 
   const fresh = new Set(); // tabs with something new, until opened
 
+  // Decision 381: the pages of the panel stand in two navs. On a phone the panel covers the story, so "Story" is a
+  // page there too, and nothing in the panel counts as seen while it is closed.
+  function panelShown() {
+    return !narrow.matches || side.classList.contains("offen");
+  }
+
   function markTabs() {
-    for (const link of $$("[data-reiter]", side)) link.classList.toggle("hat-neues", fresh.has(link.dataset.reiter));
-    for (const link of $$("[data-bogen-auf]")) link.classList.toggle("hat-neues", fresh.has("bogen"));
-    for (const link of $$("[data-seite-auf]", parts.lage)) link.classList.toggle("hat-neues", fresh.has(link.dataset.seiteAuf));
+    const now = panelShown() ? tab : "story";
+    if (panelShown()) fresh.delete(tab);
+    for (const link of $$("nav [data-reiter]")) {
+      const on = link.dataset.reiter === now;
+      link.classList.toggle("aktiv", on);
+      if (on) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+      link.classList.toggle("hat-neues", fresh.has(link.dataset.reiter));
+    }
   }
 
   function showTab(name) {
     tab = name;
-    fresh.delete(name);
     markTabs();
-    for (const link of $$("[data-reiter]", side)) {
-      const on = link.dataset.reiter === name;
-      link.classList.toggle("aktiv", on);
-      if (on) link.setAttribute("aria-current", "true");
-      else link.removeAttribute("aria-current");
-    }
     for (const panel of $$("[data-tafel]", side)) panel.hidden = panel.dataset.tafel !== name;
     centreMaps();
   }
 
-  // Decision 379: the character sheet over the story
-  function openSheet() {
-    fresh.delete("bogen");
-    markTabs();
-    openSide(false);
-    if (parts.bogen.open) parts.bogen.close();
-    parts.bogen.showModal();
-    parts.bogen.scrollTop = 0;
-  }
-
   function openSide(open) {
     side.classList.toggle("offen", open);
-    if (open) ($("[data-reiter].aktiv", side) || side).focus();
+    document.documentElement.classList.toggle("tafel-offen", open);
+    if (open) {
+      side.scrollTop = 0;
+      side.focus({ preventScroll: true });
+    }
+    markTabs();
   }
 
   function input() {
@@ -186,6 +188,8 @@ function initPlay() {
     const choice = $(`.art input[value=${next}]`, parts.unten);
     if (!choice) return;
     choice.checked = true;
+    input().form.dataset.modus = next;
+    $("[data-art-wechsel]", parts.unten)?.setAttribute("aria-label", t("Kind of input: {kind}", { kind: choice.parentElement.textContent.trim() }));
     input().placeholder = choice.dataset.platzhalter;
   }
 
@@ -194,7 +198,6 @@ function initPlay() {
     area.style.height = Math.min(area.scrollHeight + 2, window.innerHeight * 0.4) + "px";
   }
 
-  const narrow = window.matchMedia("(max-width: 860px)");
 
   // On a phone the whole page scrolls, on a computer only the story.
   function toBottom(instant = false) {
@@ -210,9 +213,10 @@ function initPlay() {
   // Decision 380: a turn longer than the screen is shown from its beginning, where reading starts, not from its end.
   function toNewest() {
     const last = $$(".wechsel", parts.verlauf).pop();
-    const head = narrow.matches ? parts.lage.offsetHeight : 0;
-    const room = narrow.matches ? window.innerHeight - head - parts.unten.offsetHeight : $("#verlauf").clientHeight;
-    if (!last || last.offsetHeight < room - 16) return toBottom();
+    const head = narrow.matches ? $(".oben").offsetHeight : 0;
+    const room = narrow.matches ? window.innerHeight - head - $(".sohle").offsetHeight : $("#verlauf").clientHeight;
+    const height = last ? parts.verlauf.lastElementChild.getBoundingClientRect().bottom - last.getBoundingClientRect().top : 0;
+    if (!last || height < room - 16) return toBottom();
     last.style.scrollMarginTop = `${head + 12}px`;
     last.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
   }
@@ -248,7 +252,7 @@ function initPlay() {
     thinking.className = "denkt";
     thinking.textContent = retry ? t("Fetching the narration") : t("The game master is thinking");
     article.append(thinking);
-    $(".leer", parts.verlauf)?.remove();
+    for (const el of $$(".leer, .ideen, .zurueck", parts.verlauf)) el.remove();
     parts.verlauf.append(article);
     toBottom();
     return article;
@@ -312,6 +316,7 @@ function initPlay() {
     if (!story || calm.matches) return;
     // a spoken part with its portrait appears when the typing reaches it (decision 273); the end restores the markup
     const paragraphs = $$("p", story).map((p) => [p, p.textContent, p.innerHTML, p.closest(".rede")]);
+    story.style.minHeight = `${story.offsetHeight}px`; // the room the whole text needs, so that the page opens at the turn's beginning
     for (const [p, , , block] of paragraphs) {
       p.replaceChildren();
       if (block) block.hidden = true;
@@ -323,6 +328,7 @@ function initPlay() {
         p.innerHTML = markup;
         if (block) block.hidden = false;
       }
+      story.style.minHeight = "";
       reveal = null;
     };
     const step = () => {
@@ -336,14 +342,14 @@ function initPlay() {
         shown = 0;
       }
       if (index < paragraphs.length) requestAnimationFrame(step);
-      else reveal = null;
+      else finish();
     };
     reveal = finish;
     requestAnimationFrame(step);
   }
 
   function keyed() {
-    return $$("[data-k]", parts.lage).concat($$("[data-k]", side), $$("[data-k]", parts.bogen));
+    return $$("[data-k]", parts.lage).concat($$("[data-k]", side));
   }
 
   // What changed? Compare elements with data-k, before and after.
@@ -358,8 +364,7 @@ function initPlay() {
       if (before.get(el.dataset.k) === el.textContent) continue;
       el.classList.add("geaendert");
       const panel = el.closest("[data-tafel]");
-      if (panel && panel.hidden) fresh.add(panel.dataset.tafel);
-      if (parts.bogen.contains(el)) fresh.add("bogen");
+      if (panel && (panel.hidden || !panelShown())) fresh.add(panel.dataset.tafel);
     }
   }
 
@@ -577,7 +582,14 @@ function initPlay() {
     const form = event.target.closest("form[data-zug]");
     if (!form) return;
     event.preventDefault();
+    if (narrow.matches && !window.matchMedia("(hover: hover)").matches) document.activeElement?.blur?.(); // the keyboard makes room for the answer
     send(form, event.submitter);
+  });
+
+  // While one writes on a phone, head and foot are smaller. A tap on a button must not take the focus from the field: they
+  // would grow back under the finger, and the tap would hit something else.
+  document.addEventListener("mousedown", (event) => {
+    if (document.activeElement === input() && event.target.closest("button, a, summary, label, [data-eingabe]")) event.preventDefault();
   });
 
   document.addEventListener("keydown", (event) => {
@@ -634,28 +646,19 @@ function initPlay() {
     const link = target.closest("[data-reiter]");
     if (link) {
       event.preventDefault();
+      if (link.dataset.reiter === "story") {
+        openSide(false);
+        return;
+      }
       showTab(link.dataset.reiter);
-      return;
-    }
-    if (target.closest("[data-bogen-auf]")) {
-      event.preventDefault();
-      openSheet();
-      return;
-    }
-    if (target === parts.bogen) { // the ground around the sheet
-      parts.bogen.close();
-      return;
-    }
-    const way = target.closest("[data-seite-auf]");
-    if (way) {
-      event.preventDefault();
-      showTab(way.dataset.seiteAuf);
       side.scrollTop = 0;
-      openSide(true);
+      if (narrow.matches) openSide(true);
       return;
     }
-    if (target.closest("[data-seite-zu]")) {
-      openSide(false);
+    if (target.closest("[data-art-wechsel]")) {
+      const kinds = $$(".art input", parts.unten).map((choice) => choice.value);
+      setMode(kinds[(kinds.indexOf(mode) + 1) % kinds.length]);
+      input().focus();
       return;
     }
     const older = target.closest("[data-aelter]");
@@ -678,15 +681,14 @@ function initPlay() {
       grow(area);
       openSide(false);
       area.focus();
+      area.setSelectionRange(area.value.length, area.value.length);
       return;
     }
-    if (side.classList.contains("offen") && !side.contains(target)) openSide(false);
     if (reveal && parts.verlauf.contains(target)) reveal();
   });
 
   watchScenes();
   showTab(tab);
-  if (parts.bogen.open) openSheet();
   openRoll();
   if (location.hash === "#seite" && narrow.matches) openSide(true);
   else if (narrow.matches) toBottom(true);

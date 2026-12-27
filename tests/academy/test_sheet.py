@@ -1,4 +1,4 @@
-"""The character sheet (decision 379). Runs with VALAR_SETTING=academy."""
+"""The character sheet (decisions 379 and 381). Runs with VALAR_SETTING=academy."""
 
 import io
 import re
@@ -9,7 +9,7 @@ from valar import cli, rules, sheet
 
 def shown(conn):
     session = cli.Session(conn, io.StringIO(), player_id=PLAYER, campaign_id=CAMPAIGN)
-    return sheet.render(session, session.status())
+    return "".join(sheet.panels(session, session.status()).values())
 
 
 def item_of(page, key):

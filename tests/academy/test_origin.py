@@ -28,7 +28,7 @@ def test_a_student_comes_from_a_family_the_storyteller_knows(conn):
     assert status.family == "old_house"
     text = context.build_context(conn, campaign_id=CAMPAIGN, player_id=player_id).render()
     assert "Family: Old house. An old dynasty of drawers." in text
-    assert "<p>Old house</p>" in sheet.render(session(conn, player_id), status)
+    assert "<p>Old house</p>" in sheet.panels(session(conn, player_id), status)["bogen"]
 
 
 def test_an_unknown_family_is_refused_and_none_is_fine(conn):

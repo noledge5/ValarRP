@@ -1,22 +1,23 @@
 /* Decision 296 and 299: the roll as a sheet at the bottom of the screen with twenty numbers to tap; no keyboard and no
    native modal (measured on an iPhone: the number pad has no return key, and the centred dialog hid behind it). */
 .wurf-dialog{margin:0 0 .9rem}
-.wurf{padding:1.2rem 1.4rem 1.3rem;background:var(--feld);border-radius:var(--ecke)}
+.wurf{padding:1.2rem 1.3rem 1.2rem}
 .wurf p{margin:.35rem 0}
-.wurf .probe-titel{margin:0 0 .5rem;color:var(--leise)}
-.wurf .probe-titel strong{display:block;font-family:var(--titel);font-weight:500;font-size:2rem;line-height:1.1;color:var(--schrift)}
+.wurf .probe-titel{margin:0 0 .4rem;color:var(--leise)}
+.wurf .probe-titel strong{display:block;font-size:1.5rem;line-height:1.2;color:var(--schrift)}
 .wurf .einsatz{color:var(--leise)}
 .wurf .wurf-feld{margin:1rem 0 .6rem;font-weight:600}
-.wurf-dialog.schwebt{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0 auto;max-width:36rem;max-height:88vh;
-  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--feld);
-  border-radius:.6rem .6rem 0 0;box-shadow:0 0 0 100vmax rgba(5,8,11,.72);padding-bottom:env(safe-area-inset-bottom)}
+.wurf-dialog:not(.schwebt){background:var(--feld);border-radius:var(--ecke)}
+.wurf-dialog.schwebt{position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0 auto;max-width:38rem;max-height:88vh;
+  overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--tafel);
+  border-radius:1.1rem 1.1rem 0 0;box-shadow:0 0 0 100vmax rgba(18,22,34,.5);padding-bottom:env(safe-area-inset-bottom)}
 html.wurf-offen,html.wurf-offen body{overflow:hidden}
 .wuerfel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45rem}
-.wuerfel button{min-height:3rem;padding:0;font-size:1.25rem;font-variant-numeric:tabular-nums;touch-action:manipulation;
-  background:var(--nacht);color:var(--schrift);border-color:var(--kante)}
-.wuerfel button:hover,.wuerfel button:active{background:var(--licht);border-color:var(--licht);color:var(--nacht)}
+.wuerfel button{min-height:3rem;padding:0;font-size:1.2rem;font-variant-numeric:tabular-nums;touch-action:manipulation;
+  background:var(--kopfgrund);color:var(--schrift);border-color:transparent}
+.wuerfel button:hover,.wuerfel button:active{background:var(--knopf);border-color:var(--knopf);color:var(--knopf-schrift)}
 @media (min-width:600px){.wuerfel{grid-template-columns:repeat(10,minmax(0,1fr))}}
-.wurf-dialog .wurf-spaeter{display:inline-flex;margin-top:.8rem;background:none;border:0;padding:0;font-weight:400;color:var(--licht);text-decoration:underline;text-underline-offset:.2em}
+.wurf-dialog .wurf-spaeter{display:inline-flex;margin-top:.6rem;background:none;border:0;padding:0;font-weight:400;color:var(--akzent);text-decoration:underline;text-underline-offset:.2em}
 .wurf-dialog:not(.schwebt) .wurf-spaeter{display:none}
 /* Decision 300: what is expected is a bell in the head with a count; a tap opens the list. Red when something is
    due now somewhere else. */
@@ -24,17 +25,16 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 .glocke>summary{list-style:none;display:inline-flex;align-items:center;justify-content:center;gap:.3rem;min-width:var(--tipp);min-height:var(--tipp);color:var(--schrift)}
 .glocke>summary::-webkit-details-marker{display:none}
 .glocke .zahl{font-weight:600;font-variant-numeric:tabular-nums}
-.glocke.jetzt>summary{color:var(--eigen)}
+.glocke.jetzt>summary{color:var(--warn)}
 .erwartet{position:absolute;z-index:20;right:0;top:calc(100% + .3rem);width:min(27rem,calc(100vw - 2rem));padding:1.1rem 1.3rem;
-  background:var(--feld);border-radius:var(--ecke);box-shadow:0 .8rem 2.5rem rgba(0,0,0,.6)}
+  background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke);box-shadow:0 .8rem 2.5rem rgba(18,22,34,.25)}
 .erwartet>p{margin:0 0 .6rem}
 .erwartet ul{list-style:none;margin:0;padding:0;display:grid;gap:.8rem}
 .erwartet li{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.erwartet li.jetzt b{color:var(--eigen)}
+.erwartet li.jetzt b{color:var(--warn)}
 .erwartet form{margin:0}
 .erwartet button{padding:.3rem .9rem;white-space:nowrap}
 @media (max-width:860px){
-  .lage .glocke{grid-row:1;grid-column:2;position:static}
   .lage .erwartet{left:var(--rand);right:var(--rand);width:auto;top:100%}
 }
 
@@ -48,7 +48,7 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 .werk-liste li p{margin:.15rem 0 0}
 .werk-liste a{font-family:var(--text);font-weight:600}
 .werk-eigen,.werk-zahl{display:inline-block;margin-left:.4rem;padding:0 .45rem;border-radius:.6rem;font:600 .875rem/1.6 var(--text);
-  vertical-align:middle;background:var(--eigen);color:var(--nacht)}
+  vertical-align:middle;background:var(--eigen);color:var(--tafel)}
 .werk-zahl{background:var(--feld);color:var(--schrift)}
 .werk-text{width:100%;box-sizing:border-box;font:.9375rem/1.55 var(--mono);
   tab-size:2;white-space:pre-wrap;resize:vertical;min-height:8rem}
@@ -78,17 +78,18 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 .werk-bild p{margin:.2rem 0}
 
 /* decision 304: a place's photograph under the chapter line when the character arrives */
-.kapitel-bild{display:block;width:100%;height:auto;margin:0 0 1.4rem;border-radius:var(--ecke)}
+.kapitel-bild{display:block;width:100%;height:auto;margin:0 0 1.1rem;border-radius:var(--ecke)}
 
 /* Decision 309: a click shows any picture large. */
 a.gross{display:block;flex:none;line-height:0;cursor:zoom-in}
 dialog.bild-gross{padding:0;border:0;background:transparent;max-width:94vw;max-height:94vh;overflow:visible;cursor:zoom-out}
-dialog.bild-gross::backdrop,dialog.karte-gross::backdrop{background:rgba(5,8,11,.86)}
+dialog.bild-gross::backdrop,dialog.karte-gross::backdrop{background:rgba(18,22,34,.82)}
 dialog.bild-gross img{display:block;width:min(94vw,64rem);max-height:94vh;height:auto;object-fit:contain;border-radius:var(--ecke)}
 
 /* Decision 345: painted maps with the places on them; places that move */
 .karten-blatt{margin:.6rem 0;overflow:hidden}
-.karten-blatt>summary{min-height:var(--tipp);padding:.5rem 0;font-weight:600}
+.karten-blatt>summary{min-height:var(--tipp);padding:.55rem 0;font-weight:600}
+.karten-rahmen{border-radius:var(--ecke)}
 .karten-rahmen{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 .karte.gemalt{min-width:40rem;margin:0;border:0;background:#e9dcc0}
 .karte.gemalt circle{fill:#f6ecd6;stroke:#2b2119;stroke-width:2.2px}
@@ -103,7 +104,7 @@ dialog.bild-gross img{display:block;width:min(94vw,64rem);max-height:94vh;height
 .karte.gemalt .geht:focus{outline:none;opacity:1}
 .karte.gemalt .pfad{fill:none;stroke:#f6ecd6;stroke-width:4.5px;stroke-linecap:round;vector-effect:non-scaling-stroke;opacity:.75}
 .karte.gemalt .pfad.innen{stroke:#5a4632;stroke-width:2px;stroke-dasharray:5 5;opacity:1}
-a.bewegt{position:relative;margin:0 0 1.4rem}
+a.bewegt{position:relative;overflow:hidden}
 a.bewegt .kapitel-bild{margin:0}
 a.bewegt video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:var(--ecke);opacity:0;transition:opacity .6s}
 a.bewegt video.da{opacity:1}
@@ -117,7 +118,7 @@ dialog.karte-gross .karten-rahmen{border-radius:var(--ecke);max-height:94dvh;ove
 .erzaehlung .gesicht .bild{transform:scale(1.35);transform-origin:50% 22%}
 .szene{margin:.5rem 0 .8rem}
 .szene form button{border:0;background:none;font-size:.9375rem;padding:0}
-.szene form button:hover{color:var(--licht)}
+.szene form button:hover{color:var(--akzent)}
 .szene[data-wartet] p{padding:1.6rem 1rem;text-align:center;border:1px dashed var(--kante);border-radius:var(--ecke)}
 /* decision 347: how a turn went, as a line of stations */
 .werk-zuege a{font-weight:600}
@@ -128,18 +129,18 @@ dialog.karte-gross .karten-rahmen{border-radius:var(--ecke);max-height:94dvh;ove
   background:var(--feld);border:2px solid var(--leise);z-index:1}
 .station::after{content:"";position:absolute;left:calc(.4rem + 6px);top:.6rem;bottom:-.5rem;width:2px;background:var(--kante)}
 .station:last-child::after{display:none}
-.station.st-du::before{background:var(--licht);border-color:var(--licht)}
+.station.st-du::before{background:var(--akzent);border-color:var(--akzent)}
 .station.st-prueft::before,.station.st-selbst::before{border-radius:2px;background:var(--schrift);border-color:var(--schrift)}
 .station.st-schlecht::before{border-color:var(--warn)}
 .fluss h3{margin:0;font:700 1rem/1.5 var(--text)}
 .fluss h3 small{font-weight:500;color:var(--leise)}
-.fluss h4{margin:.8rem 0 .2rem;font:600 .85rem/1.4 var(--text)}
+.fluss h4{margin:.8rem 0 .2rem;font:600 .9375rem/1.4 var(--text)}
 .station>p{margin:.1rem 0}
-.station details{margin:.15rem 0;font-size:.9rem}
-.station summary{cursor:pointer;color:var(--licht);padding:.2rem 0}
+.station details{margin:.15rem 0;font-size:.9375rem}
+.station summary{cursor:pointer;color:var(--akzent);padding:.2rem 0}
 .fluss-liste li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.2rem 1.2rem;padding:.4rem 0;border-top:1px solid var(--kante)}
 .fluss-liste li:first-child{border-top:0}
-.fluss-urteil span:not(.fluss-zeichen),.st-selbst li span{display:block;color:var(--leise);font-size:.9rem}
+.fluss-urteil span:not(.fluss-zeichen),.st-selbst li span{display:block;color:var(--leise);font-size:.9375rem}
 .fluss-urteil .fluss-zeichen{display:inline-block;width:1.2em;font-weight:700}
 .f-taken .fluss-zeichen{color:var(--gut)}.f-refused .fluss-zeichen{color:var(--warn)}
 .f-nothing .fluss-urteil b{font-weight:500;color:var(--leise)}

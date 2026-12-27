@@ -1,25 +1,38 @@
-// Decision 380: the reader's text size, set before the page is drawn so that nothing jumps. Five steps, 2 is the usual.
+// Decisions 380 and 381: the reader's text size (five steps, 2 is the usual) and light or dark, set before the page is drawn
+// so that nothing jumps. Both are kept in this browser; without storage they hold for the page.
 "use strict";
 (() => {
   const root = document.documentElement;
-  const read = () => {
+  const read = (key) => {
     try {
-      const step = Number(localStorage.getItem("valar-schrift"));
-      return step >= 1 && step <= 5 ? step : 2;
+      return localStorage.getItem(key);
     } catch {
-      return 2;
+      return null;
     }
   };
-  root.dataset.schrift = read();
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("[data-schriftgrad]");
-    if (!button) return;
-    const step = Math.min(5, Math.max(1, Number(root.dataset.schrift) + Number(button.dataset.schriftgrad)));
-    root.dataset.schrift = step;
+  const keep = (key, value) => {
     try {
-      localStorage.setItem("valar-schrift", step);
+      localStorage.setItem(key, value);
     } catch {
-      // without storage it holds for this page
+      // see above
+    }
+  };
+  const step = Number(read("valar-schrift"));
+  root.dataset.schrift = step >= 1 && step <= 5 ? step : 2;
+  const light = (dark) => {
+    root.dataset.licht = dark ? "dunkel" : "hell";
+    document.querySelector("meta[name=theme-color]").content = dark ? "#12161c" : "#fcfcf9";
+  };
+  light(read("valar-licht") === "dunkel");
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-schriftgrad], button[data-licht]");
+    if (!button) return;
+    if (button.dataset.schriftgrad) {
+      root.dataset.schrift = Math.min(5, Math.max(1, Number(root.dataset.schrift) + Number(button.dataset.schriftgrad)));
+      keep("valar-schrift", root.dataset.schrift);
+    } else {
+      light(root.dataset.licht !== "dunkel");
+      keep("valar-licht", root.dataset.licht);
     }
   });
 })();

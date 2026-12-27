@@ -17,6 +17,7 @@ from pathlib import Path
 from valar import apply, cli, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
+from valar.icons import icon
 from valar.models import TurnResult
 from valar.setting import said_bare
 from valar.turns import stored_result
@@ -29,7 +30,9 @@ MAX_STORY_EXCHANGES = 200  # without the script: this far “Older turns” reac
 # decision 296 (replaces 280's grouping): attitudes are hidden; the People tab groups by where someone is
 PLACES_OF_PEOPLE = {1: "Here", 0: "Elsewhere", -9: "Dead or vanished"}
 GONE_GROUP = -9  # decision 282
-TABS = {"status": "Status", "schau": "Look", "karte": "Map", "personen": "People", "notizen": "Notes", "hilfe": "Help"}
+TABS = {"bogen": "Character", "status": "Day", "personen": "People", "karte": "Map",
+        "tasche": "Bag", "koennen": "Skills", "notizen": "Log", "schau": "Place", "hilfe": "More"}
+TOP_TABS = ("bogen", "status", "personen", "karte")  # beside "Story" on a phone; the others stand at the bottom (381)
 # Hard consequences: lines of the session that begin like this get a label; the line itself stays whole.
 CONSEQUENCE_LABELS = (
     ("Arrived:", "Place"),
@@ -90,37 +93,70 @@ BELL = ('<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focu
         ' 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/></svg>')
 
 
-def render_situation(status: queries.StatusResult, url: str, bell: str = "", picture: str = "") -> str:
-    """Head of the chat: name and the hard values that can change with every turn."""
+def bar(key: str, name: str, words: str, value: float | None = None) -> str:
+    """One of the values in the head: an icon, the words and, where it can run out or fill up, a line."""
+    line = "" if value is None else (
+        f'<svg class="strich" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="weg" width="100" height="4"/>'
+        f'<rect class="stand" width="{max(0, min(100, round(100 * value)))}" height="4"/></svg>')
+    return f'<li class="w-{name}"{key_attr(key)}><span>{icon(name)}{words}</span>{line}</li>'
+
+
+SHORT_COINS = {"Gulden": "G", "Groschen": "Gr", "Pfennig": "Pf"}
+
+
+def short_money(pennies: int) -> str:
+    """"4 G 1 Gr" for the head, the two largest coins; to the last one in the bag and on the day's page."""
+    parts = [part.split(" ", 1) for part in rules.format_money(pennies).split(", ")[:2]]
+    return " ".join(f"{count} {SHORT_COINS.get(name, name)}" for count, name in parts)
+
+
+def face(key: str, name: str, circle: str = "") -> str:
+    """The character's own picture where there is one, else their initials in the colour of their Circle."""
+    if (painted := portrait(key)) is not None:
+        return f'<img class="ich-bild" src="{e(picture_url(painted, f"/bild/{key}"))}" alt="">'
+    words = [word for word in name.split() if word[:1].isupper()] or [name]
+    letters = words[0][:1] + (words[-1][:1] if len(words) > 1 else "")
+    return f'<span class="ich-bild"{f' data-circle="{e(circle)}"' if circle else ""} aria-hidden="true">{e(letters)}</span>'
+
+
+def render_situation(status: queries.StatusResult, url: str, bell: str = "", circle: str = "") -> str:
+    """The head (decision 381): who one is, where and when, and the values that change with a turn."""
     c = status.condition
-    # what changes soonest comes first: on a phone the row runs out of the screen (decision 380)
-    chips = [(None, u("Day {day}, {time}", day=status.clock.day, time=e(status.clock.time)))]
+    bars = []
     if status.magic is not None:  # decision 255
-        chips.append(("charge", sheet.CRYSTAL.format(cls="") + u("Charge {charge}/{cap}", charge=status.magic.charge, cap=status.magic.cap)))
-    chips += [("geld", e(rules.format_money(status.money_pennies))), ("wetter", e(c.weather))]
-    if status.circle:  # the academy (decision 254)
-        chips.append(("circle", u("Circle: {circle}", circle=e(status.circle))))
-    own = next((p for name, p in status.cup if name == status.circle), None)
-    if own is not None:  # decision 256
-        chips.append(("cup", u("{circle} {points} pts", circle=e(status.circle), points=own)))
+        bars.append(bar("charge", "ladung", '<i class="wort">' + u("Charge") + f"</i> {status.magic.charge}/{status.magic.cap}",
+                        status.magic.charge / max(1, status.magic.cap)))
+    bars += [  # rested in the morning, spent after the last of the hours that count (decision 101)
+        bar("erschoepfung", "ruhe", e(c.exhaustion_name), 1 - max(c.awake_hours / rules.EXHAUSTION_HOURS[-1], c.exhaustion / rules.MAX_STAGE)),
+        bar("stufe", "stufe", u("Level {level}", level=status.level), status.level_ups / rules.SKILL_UPS_PER_LEVEL),
+        bar("geld", "geld", e(short_money(status.money_pennies))),
+    ]
     warn = []
     if status.magic is not None and status.magic.burn:
         warn.append(("burn", u("Storm-burn −{burn}", burn=status.magic.burn)))
     if c.hunger and not rules.MEALS_PROVIDED:  # the academy feeds everyone
         warn.append(("hunger", e(c.hunger_name)))
-    if c.exhaustion:
-        warn.append(("erschoepfung", e(c.exhaustion_name)))
     if c.malus:
         warn.append(("malus", u("Malus {malus}", malus=signed(c.malus))))
     if status.open_roll:
         warn.append(("probe", u("Roll pending")))
-    spans = "".join(f"<span{key_attr(k)}>{text}</span>" for k, text in chips)
-    spans += "".join(f'<span class="warn"{key_attr(k)}>{text}</span>' for k, text in warn)
-    ways = "".join(f'<a class="seite-auf" href="{e(url)}?zeige={key}#seite" data-seite-auf="{key}">{u(label)}</a>'
-                   for key, label in TABS.items())  # on a phone, where the side panel is not beside the story
-    small = f'<img class="lage-bild" src="{e(picture)}" alt="">' if picture else ""
-    return (f'{small}<h1>{e(status.name)}</h1><p class="hier"{key_attr("ort")}>{e(status.location_name)}</p>{bell}'
-            f'<nav class="wege" aria-label="{u("Pages")}">{sheet_link(url)}{ways}</nav><p class="chips">{spans}</p>')
+    spans = "".join(f'<span class="warn"{key_attr(k)}>{text}</span>' for k, text in warn)
+    return (
+        f'<a class="ich" href="{e(url)}?zeige=bogen#seite" data-reiter="bogen" aria-label="{u("Character")}">{face(status.player_id, status.name, circle)}</a>'
+        f'<div class="wer-wo"><h1>{e(status.name)}</h1>'
+        f'<p><b{key_attr("ort")}>{e(status.location_name)}</b>, {u("day {day}, {time}", day=status.clock.day, time=e(status.clock.time))}'
+        f'<span class="wetter"{key_attr("wetter")}>. {e(c.weather)}</span>{spans}</p></div>'
+        f'{bell}<ul class="werte">{"".join(bars)}</ul>'
+    )
+
+
+def render_nav(url: str, show: str, top: bool) -> str:
+    """The pages of the panel as icons with a word: beside the story on a computer, above and below it on a phone."""
+    keys = TOP_TABS if top else tuple(key for key in TABS if key not in TOP_TABS)
+    links = [f'<a class="zur-geschichte" href="{e(url)}" data-reiter="story">{icon("story")}<span>{u("Story")}</span></a>'] if top else []
+    links += [f'<a href="{e(url)}?zeige={key}#seite" data-reiter="{key}"' + (' class="aktiv" aria-current="true"' if key == show else "")
+              + f'>{icon(key)}<span>{u(TABS[key])}</span></a>' for key in keys]
+    return f'<nav class="{"haupt" if top else "fuss"}" aria-label="{u("Pages") if top else u("More pages")}">{"".join(links)}</nav>'
 
 
 def scene_picture(content, location_id: str) -> str:
@@ -136,11 +172,77 @@ def scene_picture(content, location_id: str) -> str:
     return world_picture(LAND_STANDS_IN.get(best[0], best[0])) if best else ""
 
 
-def render_place(status: queries.StatusResult, picture: str) -> str:
-    """The place beside the story (decision 380): its picture, its name, the hour and the weather."""
-    image = f'<img src="{e(picture)}" alt="">' if picture else ""
-    return (f'{image}<p class="ort">{e(status.location_name)}</p><p>{u("Day {day}, {time}", day=status.clock.day, time=e(status.clock.time))}. '
-            f"{e(status.condition.weather)}</p>")
+def place_card(location_id: str, title: str, image: str) -> str:
+    """The place as a card in the story (decision 381): its name and its picture."""
+    return f'<section class="ort-karte"><h2 class="kapitel"><span>{e(title)}</span></h2>{image}</section>'
+
+
+def first_card(session: cli.Session, location_id: str) -> str:
+    place = session.content.locations.get(location_id)
+    return place_card(location_id, place.name, place_image(location_id, place.name, "kapitel-bild", land=place.land)) if place else ""
+
+
+# --- What one might do (decision 381) ---
+
+# skill: icon, colour, what the button says, what it writes into the field; {who} is the one who spoke last here
+WITH_PEOPLE = {
+    "SKILL-301": ("rede", "blau", "Win {who} over", "I try to win {who} over."),
+    "SKILL-304": ("suchen", "blau", "Find out what {who} holds back", "I try to find out what {who} is holding back."),
+    "SKILL-302": ("maske", "rot", "Tell {who} a lie", "I tell {who} something that is not true: "),
+    "SKILL-303": ("handlung", "rot", "Put {who} under pressure", "I put {who} under pressure."),
+    "SKILL-405": ("maske", "gruen", "Take something from {who} unnoticed", "I try to take something from {who} without being noticed."),
+}
+ANYWHERE = {
+    "SKILL-404": ("suchen", "gruen", "Take a closer look around", "I take a closer look around."),
+    "SKILL-403": ("maske", "gruen", "Slip away unseen", "I try to slip away without being seen."),
+    "SKILL-105": ("koennen", "violett", "Feel for magic here", "I feel for magic in this place."),
+    "SKILL-203": ("handlung", "violett", "Read the sky", "I look at the sky and try to read the weather."),
+    "SKILL-206": ("suchen", "gruen", "Look for tracks", "I look for the tracks of animals."),
+}
+MAX_IDEAS = 4
+
+
+def render_ideas(session: cli.Session, status: queries.StatusResult, with_master: bool) -> str:
+    """Up to four things one might do now, under the last turn: made by the code from who is here, what is due and what the
+    character is good at. A tap only fills the field; anything else can be written as before."""
+    if not with_master or status.open_roll or status.location_id not in session.content.locations:
+        return ""
+    last = session.conn.execute(
+        "SELECT exchange_id, narration FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
+        (session.campaign_id, session.player_id)).fetchone()
+    if last is None or not last["narration"]:
+        return ""
+    turn, told = last["exchange_id"], voices.unmarked(last["narration"])
+    known = {s.skill_id: s.value for s in status.skills if s.value}
+
+    def told_at(name: str) -> int:
+        return max((told.rfind(part) for part in name.split() if part not in NAME_SKIP), default=-1)
+
+    here = sorted(session.look().npcs, key=lambda npc: -told_at(npc.name))
+    spoke = [_named(name.strip(), here)[0] for name in voices.ANY_MARK.findall(last["narration"])]  # the last one to speak, if still here
+    who = next((npc.name for npc in here if spoke and npc.npc_id == spoke[-1]), "")
+    who = who or (here[0].name if here and (len(here) == 1 or told_at(here[0].name) >= 0) else "")
+    ideas = []
+    if who:
+        first = next((part for part in who.split() if part not in NAME_SKIP), who)
+        ideas.append(("rede", "blau", u("Talk"), u("Say something to {who}", who=who), f"{first}, ", "rede"))
+    due = next((x for x in status.expected if not x.here), None)
+    if due is not None:
+        ideas.append(("gehen", "gelb", u("Way"), u("Go to {place}: {what}", place=due.place, what=due.what), go_prompt(due.place, True), "handlung"))
+    for table in ((WITH_PEOPLE,) if who else ()) + (ANYWHERE,):
+        able = [key for key in table if key in known and key in rules.SKILLS] or ["SKILL-404"] * (table is ANYWHERE and "SKILL-404" in rules.SKILLS)
+        if able:
+            key = able[turn % len(able)]  # another one each turn, the same one after a reload
+            sign, tone, label, text = table[key]
+            ideas.append((sign, tone, u(rules.SKILLS[key].name), u(label, who=who), u(text, who=who), "handlung"))
+    ready = [f for f in status.magic.formulas if f.cost <= status.magic.charge] if status.magic is not None else []
+    if ready:
+        formula = ready[turn % len(ready)]
+        ideas.append(("ladung", "violett", u("Magic"), u("Cast {formula}", formula=formula.name), u("I cast {formula}.", formula=formula.name), "handlung"))
+    rows = "".join(
+        f'<li><button type="button" class="idee t-{tone}" data-eingabe="{e(text)}" data-art="{kind}">{icon(sign)}<span><b>{e(skill)}</b> {e(label)}</span></button></li>'
+        for sign, tone, skill, label, text, kind in ideas[:MAX_IDEAS])
+    return f'<ul class="ideen nur-js" aria-label="{u("What you might do")}">{rows}</ul>' if rows else ""
 
 
 # --- Verlauf ---
@@ -157,11 +259,12 @@ def render_story(
     limit: int = STORY_EXCHANGES,
     reports: Reports | None = None,
     scenes: Callable[[str], str] | None = None,
+    undo: str = "",
 ) -> str:
     """The exchanges before `before` (else the newest), oldest first, with hard consequences and chapters.
 
     The turn `current` shows the session's output as it just came; earlier turns show their stored consequences.
-    With `reports` every turn gets a report button (decision 206)."""
+    With `reports` every turn gets a report button (decision 206). `undo` stands among the last turn's tools (381)."""
     rows = session.conn.execute(
         "SELECT exchange_id, request_id, player_input, turn_request_id, narration FROM exchange"
         " WHERE campaign_id = ? AND player_id = ? AND (? IS NULL OR exchange_id < ?) ORDER BY exchange_id DESC LIMIT ?",
@@ -171,11 +274,12 @@ def render_story(
     reported = reports.reported([row["request_id"] for row in rows]) if reports else {}
     story, shown = [], False
     people = speaking_people(session)
+    apart = bool(output)  # the session's output comes as an entry of its own, below the last turn
     pictured: set[str] = set()  # decision 363
     for row in reversed(rows):
         turn = stored_result(session.conn, session.campaign_id, row["turn_request_id"]) if row["turn_request_id"] else None
         if output is not None and row["request_id"] == current:
-            consequences, shown = consequence_lines(output, row["narration"]), True
+            consequences, shown, apart = consequence_lines(output, row["narration"]), True, False
         else:
             consequences = history_lines(session, row["request_id"], turn)
         report = (
@@ -187,7 +291,8 @@ def render_story(
             if reports and row["narration"] else ""
         )
         story.append(
-            render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current, report=report,
+            render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current,
+                            report=report + (undo if row is rows[0] and not apart and before is None else ""),
                             cast=people, edit=edit, scene=named_images(session, row["narration"], pictured)
                             + (scenes(row["request_id"]) if scenes and row["narration"] else ""))
         )
@@ -195,6 +300,11 @@ def render_story(
         story.append(render_chapter(session, last))
     if output and not shown:  # without a game master, commands, errors: the session's output as an entry of its own
         story.append(render_output(said, output))
+    if undo and (apart or not rows):
+        story.append(f'<div class="werkzeug">{undo}</div>')
+    moved = any('class="kapitel"' in part for part in story)
+    if story and rows and (not more or (not moved and before is None)):  # decision 381: a story begins with its place
+        story.insert(0, first_card(session, session.content.start_location_id if moved or before else session.status().location_id))
     if more and before is None:  # decision 264: a returning player reads the last day's summary first
         diary = days.journal(session.conn, session.campaign_id, session.player_id)
         if diary:
@@ -301,7 +411,7 @@ def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
         parts.append(place.name)
         # decision 304: the place's photograph in the story itself; decision 345: a few of them move
         shown = place_image(place.location_id, place.name, "kapitel-bild", moving=True, land=place.land)
-    return f'<h2 class="kapitel"><span>{e(" · ".join(parts))}</span></h2>{shown}' if parts else ""
+    return place_card(places[-1] if places else "", ": ".join(parts), shown) if parts else ""
 
 
 def render_output(said: str | None, output: str) -> str:
@@ -625,7 +735,7 @@ def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
     return next((who for kind, _, who in dialogue_parts(paragraph, cast) if kind == "speech"), None)
 
 
-def render_speech(text: str, who: tuple[str, str] | None, circle: str = "") -> str:
+def render_speech(text: str, who: tuple[str, str] | None, circle: str = "", role: str = "") -> str:
     """A spoken part set apart from the prose: the portrait, the name, the words (decision 273)."""
     if who is None:
         picture, name = '<span class="bild leer" aria-hidden="true"></span>', ""
@@ -637,6 +747,8 @@ def render_speech(text: str, who: tuple[str, str] | None, circle: str = "") -> s
         picture = (f'<a class="gross gesicht" href="{e(src)}" target="_blank" aria-label="{e(who[1])}">'  # decision 309
                    f'<img class="bild" src="{e(src)}" alt="{e(who[1])}" width="56" height="56"></a>')
         name = f'<b class="wer">{e(who[1])}</b>'
+    if name and role:  # decision 381: who they are, beside the name
+        name += f' <small class="rolle">{e(role)}</small>'
     words, pos = [], 0
     for start, end in quotes(text):  # decision 306: a short tag in the box is quieter than the words
         if text[pos:start].strip():
@@ -657,12 +769,12 @@ def only_names(text: str, who: tuple[str, str] | None) -> bool:
 
 def render_paragraph(text: str, cast: Iterable = (), before: str = "") -> str:
     cast = list(cast)
-    circles = {member.npc_id: getattr(member, "circle", None) or "" for member in cast}
+    known = {member.npc_id: (getattr(member, "circle", None) or "", getattr(member, "role", "")) for member in cast}
     parts = list(dialogue_parts(text, cast, before))
     shown = []
     for n, (kind, part, who) in enumerate(parts):
         if kind == "speech":
-            shown.append(render_speech(part, who, circles.get(who[0], "") if who else ""))
+            shown.append(render_speech(part, who, *known.get(who[0], ("", "")) if who else ()))
         elif not (n + 1 < len(parts) and parts[n + 1][0] == "speech" and only_names(part, parts[n + 1][2])):
             shown.append(f"<p>{emphasis(e(part))}</p>")
     return "".join(shown)
@@ -677,9 +789,18 @@ def render_narration(narration: str, cast: Iterable = ()) -> str:
 
 def speaking_people(session: cli.Session) -> list:
     """Everyone who may speak: the cast and the people met in this campaign; a portrait exists only for the cast."""
+    content = session.content
     rows = session.conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (session.campaign_id,)).fetchall()
-    known = {member.npc_id for member in session.content.cast}
-    return list(session.content.cast) + [SimpleNamespace(npc_id=r["npc_id"], name=r["name"]) for r in rows if r["npc_id"] not in known]
+    year = schedule.year_of(content, session.status().clock.day)[0] if content.cast else 1
+
+    def role(member) -> str:  # "Emberhold, first-year": the Circle, and the first thing their title says
+        title = schedule.title_in_year(member.title, year).split(",")[0] if member.title else ""
+        circle = content.circles[member.circle].name if member.circle in content.circles else ""
+        return ", ".join(part for part in (circle if circle not in title else "", title) if part)
+
+    cast = [SimpleNamespace(npc_id=m.npc_id, name=m.name, circle=m.circle, role=role(m)) for m in content.cast]
+    known = {member.npc_id for member in cast}
+    return cast + [SimpleNamespace(npc_id=r["npc_id"], name=r["name"]) for r in rows if r["npc_id"] not in known]
 
 
 def emphasis(escaped: str) -> str:
@@ -773,11 +894,6 @@ def render_expected(status: queries.StatusResult, url: str, new_id: str, with_ma
 # --- Seitenleiste ---
 
 
-def sheet_link(url: str) -> str:
-    """Opens the character sheet (decision 379); without the script the page comes back with it open."""
-    return f'<a class="bogen-auf" href="{e(url)}?zeige={sheet.SHOW}" data-bogen-auf>{u("Character")}</a>'
-
-
 def render_status(session: cli.Session, status: queries.StatusResult) -> str:
     c = status.condition
     fields = [("geld", u("Money"), rules.format_money(status.money_pennies))]
@@ -827,9 +943,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         for quest, state in status.quests.items()
     )
     return (
-        f'<h2>{e(status.name)}</h2><p class="klein">{u("Level {level}", level=status.level)}, {e(status.location_name)}</p>'
-        f'<dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
-        + agenda
+        f'<h2>{u("Day {day}", day=status.clock.day)}</h2>' + agenda
+        + f'<h3>{u("How things stand")}</h3><dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + (f'<h3>{u("Grades")}</h3><ul class="liste">{grades}</ul>' if grades else "")
         + (f'<h3>{u("Circle Cup")}</h3><ul class="liste">{cup}</ul>' if cup else "")
         + (f'<h3>{u("Quests")}</h3><ul class="liste">{quests}</ul>' if quests else "")
@@ -1133,6 +1248,12 @@ def drawn_map(session: cli.Session, seen: queries.LookResult, with_master: bool)
     )
 
 
+def small_face(npc_id: str) -> str:
+    painted = portrait(npc_id)
+    return ('<span class="bild" aria-hidden="true"></span>' if painted is None
+            else f'<img class="bild" src="{e(picture_url(painted, f"/bild/{npc_id}"))}" alt="" loading="lazy">')
+
+
 def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     """All known NPCs: who, where, how described and what is noted about them."""
     people = queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki, player_id=session.player_id)
@@ -1158,8 +1279,8 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
             tags = f"{u('dead') if npc.gone == 'dead' else u('vanished')}, " + ", ".join(p for p in (role, circle) if p)
         group = GONE_GROUP if npc.gone else (1 if npc.location_id == status.location_id else 0)
         groups.setdefault(group, []).append(
-            f'<li{key_attr("npc-" + npc.npc_id)}><b>{e(npc.name)}</b> <small>{e(tags)}</small><br>{e(npc.description)}'
-            + (f'<ul class="punkte">{known}</ul>' if known else "") + "</li>"
+            f'<li{key_attr("npc-" + npc.npc_id)}>{small_face(npc.npc_id)}<div><b>{e(npc.name)}</b> <small>{e(tags)}</small><p>{e(npc.description)}</p>'
+            + (f'<ul class="punkte">{known}</ul>' if known else "") + "</div></li>"
         )
     if not groups:
         return f"<h2>{u('People')}</h2><p>{u('You have not met anyone yet.')}</p>"
@@ -1210,45 +1331,49 @@ def render_notes(session: cli.Session) -> str:
 
 def render_help(with_master: bool) -> str:
     intro = f"<p>{e(u(cli.MODEL_HELP))}</p>" if with_master else f"<p>{u('Without a game master these commands apply directly.')}</p>"
-    return f'<h2>{u("Help")}</h2>{intro}<pre class="hilfe">{e(u(cli.HELP))}</pre>'
+    rows = []  # a command, and what it does beside it or on the lines below
+    for line in u(cli.HELP).splitlines()[1:]:
+        command, _, text = line.strip().partition("  ")
+        if line.startswith("  ") and line[2:3].strip():
+            rows.append([command, text.strip()])
+        elif rows:
+            rows[-1][1] = f"{rows[-1][1]} {line.strip()}".strip()
+    listed = "".join(f"<dt>{e(command)}</dt><dd>{e(text)}</dd>" for command, text in rows)
+    return f'<h2>{u("Help")}</h2>{intro}<h3>{u("Commands")}</h3><dl class="hilfe">{listed}</dl>'
 
 
 def render_side(session: cli.Session, status: queries.StatusResult, url: str, show: str, with_master: bool) -> str:
-    """Side bar with tabs. Without the script links switch; the script marks tabs with news."""
-    tabs = "".join(
-        f'<a href="{e(url)}?zeige={key}#seite" data-reiter="{key}"'
-        + (' class="aktiv" aria-current="true"' if key == show else "")
-        + f">{u(label)}</a>"
-        for key, label in TABS.items()
-    )
+    """The panel beside the story, one page at a time; the links to them stand in the two navs (decision 381). The
+    script marks pages with news."""
     panels = {
+        **sheet.panels(session, status),
         "status": render_status(session, status),
         "schau": render_look(session, with_master),
         "karte": render_map(session, with_master),
         "personen": render_people(session, status),
         "notizen": render_notes(session),
-        "hilfe": render_help(with_master),
+        "hilfe": render_more(with_master),
     }
     body = "".join(
         f'<section class="tafel" data-tafel="{key}"{"" if key == show else " hidden"}>{panel}</section>'
         for key, panel in panels.items()
     )
+    return body
+
+
+def render_more(with_master: bool) -> str:
+    """Everything that is not the game itself: the reader's text size and light, the other pages, the commands."""
     return (
-        f'<nav class="reiter" aria-label="{u("Side panel")}">{tabs}</nav>'
-        f'<button type="button" class="schliessen nur-js" data-seite-zu aria-label="{u("Close")}">×</button>{body}'
-        f'<p class="seite-fuss"><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a>'
-        f'<a href="/einstellungen">{u("Settings")}</a></p>'  # reachable on a phone
-        f"{text_size()}"
+        f'<h2>{u("More")}</h2><p class="mehr-wege"><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine room")}</a>'
+        f'<a href="/einstellungen">{u("Settings")}</a></p>'
+        f'<div class="lesen nur-js"><p>{u("Text size")}</p><button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
+        f'<button type="button" class="leise" data-schriftgrad="1" aria-label="{u("Larger text")}">A+</button>'
+        f'<button type="button" class="leise" data-licht>{u("Light or dark")}</button></div>'
+        f"{render_help(with_master)}"
     )
 
 
 # --- Hilfen ---
-
-
-def text_size() -> str:
-    """The reader's text size (decision 380), kept in the browser by lesen.js."""
-    return (f'<p class="schriftgrad nur-js">{u("Text size")} <button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
-            f'<button type="button" class="leise" data-schriftgrad="1" aria-label="{u("Larger text")}">A+</button></p>')
 
 
 def speech(text: str) -> str:

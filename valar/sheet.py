@@ -1,5 +1,5 @@
-"""The character sheet (decision 379): what the character can do, how they are and what they carry, on one page over the
-story. Built by the server like every part of the page; it opens as a dialog and works without the script by its address."""
+"""The character sheet (decisions 379 and 381): who the character is, what they carry and what they can do, as three pages of
+the panel beside the story. Built by the server like every part of the page."""
 
 import html
 from collections.abc import Iterable
@@ -11,7 +11,6 @@ from valar.ui import u
 from valar.wiki import default_wiki
 
 e = html.escape
-SHOW = "sheet"  # ?zeige=sheet opens it without the script
 CRYSTAL = '<svg aria-hidden="true" class="kristall{cls}" viewBox="0 0 15 24"><path d="M7.5 1 14 8 11 22 4 22 1 8Z"/></svg>'
 MOST_DRAWN = 24  # crystals side by side; a larger store is told in numbers
 
@@ -35,8 +34,8 @@ def _line(value: int, most: int = 100) -> str:
             f'<rect class="stand" width="{max(0, min(value, most))}" height="4"/></svg>')
 
 
-def _part(key: str, title: str, body: str, note: str = "", cls: str = "teil") -> str:
-    return (f'<section class="{cls}" id="sheet-{key}"><h3>{title}</h3>'
+def _part(key: str, title: str, body: str, note: str = "") -> str:
+    return (f'<section class="teil" id="sheet-{key}"><h3>{title}</h3>'
             + (f'<p class="wozu">{note}</p>' if note else "") + body + "</section>")
 
 
@@ -86,7 +85,7 @@ def _skills(status: queries.StatusResult) -> str:
             f"<b>{_signed(bonus)}</b>{_line(value)}<small>{e(grown)}</small><small class=\"von\">{e(of)}</small></li>")
     columns = "".join(f"<div><h4>{e(u(group))}</h4><ul class=\"koennen\">{''.join(rows)}</ul></div>" for group, rows in groups.items())
     return _part("skills", u("Skills"), f'<div class="gruppen">{columns}</div>',
-                 u("The number on the right is added to your d20. The line grows when a roll teaches you something."), "teil breit")
+                 u("The number on the right is added to your d20. The line grows when a roll teaches you something."))
 
 
 def _formulas(status: queries.StatusResult) -> str:
@@ -120,7 +119,7 @@ def _belongings(session: cli.Session, status: queries.StatusResult) -> str:
         f'<li{_key(f"debt-{n}")}>' + e(u("You owe {name} {money}, due on day {day}", name=d.name, money=rules.format_money(d.owed), day=d.due_day)
                                         + (u(" ({days} days late)", days=d.overdue) if d.overdue else "")) + "</li>"
         for n, d in enumerate(status.debts))
-    return _part("belongings", u("Belongings"), f'<p class="geld"{_key("geld")}>{e(rules.format_money(status.money_pennies))}</p>'
+    return _part("belongings", u("Money and belongings"), f'<p class="geld"{_key("geld")}>{e(rules.format_money(status.money_pennies))}</p>'
                  + (f'<ul class="zeilen">{debts}</ul>' if debts else "")
                  + (f'<ul class="habe">{"".join(rows)}</ul>' if rows else f'<p>{u("Your pack is empty.")}</p>'))
 
@@ -138,7 +137,8 @@ def _origin(session: cli.Session, status: queries.StatusResult) -> str:
     return _part("origin", u("Where you come from"), body) if body else ""
 
 
-def render(session: cli.Session, status: queries.StatusResult) -> str:
+def panels(session: cli.Session, status: queries.StatusResult) -> dict[str, str]:
+    """The pages Character, Bag and Skills, by the key of their tab."""
     m = status.magic
     circle = next((key for key, c in session.content.circles.items() if c.name == status.circle), "")
     who = u("{circle}, level {level}", circle=status.circle, level=status.level) if status.circle else u("Level {level}", level=status.level)
@@ -146,12 +146,13 @@ def render(session: cli.Session, status: queries.StatusResult) -> str:
     if m is not None:
         told = u("{charge} of {cap} charge, one back every {minutes} minutes", charge=m.charge, cap=m.cap, minutes=m.regen_minutes)
         charge = f'<div class="ladung"{_key("charge")}><span class="kristalle" aria-hidden="true">{_crystals(m.charge, m.cap)}</span><p>{told}</p></div>'
-    jumps = [("skills", u("Skills")), *([("formulas", u("Formulas"))] if m is not None else []), ("belongings", u("Belongings"))]
-    return (
-        f'<div class="leiste"><nav aria-label="{u("Parts of the sheet")}">' + "".join(f'<a href="#sheet-{key}">{label}</a>' for key, label in jumps)
-        + f'</nav><form method="dialog"><button class="zu">{u("Close")}</button></form></div>'
-        f'<div class="blatt-innen"{f' data-circle="{e(circle)}"' if circle else ""}><header><div><h2 id="sheet-name">{e(status.name)}</h2><p>{e(who)}</p></div>{charge}'
-        "</header>"
-        f'<div class="spalten"><div>{_attributes(status)}{_condition(status)}{_origin(session, status)}</div>'
-        f'<div>{_formulas(status)}{_belongings(session, status)}</div>{_skills(status)}</div></div>'
-    )
+
+    def sheet(title: str, body: str, below: str = "") -> str:
+        tint = f' data-circle="{e(circle)}"' if circle else ""
+        return f'<div class="figurblatt"{tint}><header><h2>{e(title)}</h2>{below}</header>{body}</div>'
+
+    return {
+        "bogen": sheet(status.name, _attributes(status) + _condition(status) + _origin(session, status), f"<p>{e(who)}</p>{charge}"),
+        "tasche": sheet(u("Bag"), _belongings(session, status)),
+        "koennen": sheet(u("Skills"), _formulas(status) + _skills(status)),
+    }
