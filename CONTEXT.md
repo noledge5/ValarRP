@@ -78,6 +78,9 @@ _Avoid_: "events" for these (an event is what happens when a condition has gone 
 gate opened to rebels. The storyteller says what was done, the rules say how far it goes, and people speak of it.
 _Avoid_: "deed" alone where it may be mistaken for what bystanders saw the character do.
 
+**Decree**: What a character who rules decides for their realm, said in the player's own words. It helps somebody and
+somebody pays for it; it is done once or stands until it is taken back.
+
 **Roaming**: All of Valar is reachable. Travel costs real time, money and risk; leaving the college counts as
 absence, and the college answers it.
 
