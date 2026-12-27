@@ -365,8 +365,8 @@ def make_game_master(pipeline: str, conn: sqlite3.Connection, client: ModelClien
 
 WALK_WORDS = (r"(?:go|walk|run|head|hurry|stroll|climb|sneak|creep|return|wander|march|stride|ride|slip|set out|make my way|lead|take|follow)")
 TALK_WORDS = re.compile(r"\?|[“”„\"][^“”„\"]{2,}[“”\"]|\b(?:ask|asks|tell|tells|say|says|(?:talk|speak|whisper|call|shout|lie|apologi[sz]e) (?:to|with)|answer|reply|promise|beg|greet|thank)\b", re.IGNORECASE)
-REPLIES = ('The player\'s words speak to someone. First decide in "answer" who answers and their very words (an answer, a lie,'
-           ' a dodge or a no; "" when they really stay silent), true to what they know and remember. Then tell the story up'
+REPLIES = ('The player\'s words speak to someone. First decide in "answer" who answers and their very words (mostly just a'
+           ' plain answer to what was asked; a lie, a dodge or a no only with a reason; "" when they really stay silent), true to what they know and remember. Then tell the story up'
            ' to these words and what comes with them; never stop before them. Only where you propose a roll does the story'
            ' end before the answer.')
 HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"

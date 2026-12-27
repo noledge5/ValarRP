@@ -1678,3 +1678,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        74 to 92 words a turn down to 50 to 71, the evening by the fire from 56 to 91 down to 39 to 67.
        A blow, an insult and mockery still have the same consequences. The smallest model still slips a look or a hand in now
        and then. Not measured: the author's own model.
+
+367. **The author's round at the ferry** (sent in after 366; by its length and its many memories played with the old rules). Played
+     again with the same words: 35 to 80 words a turn in place of about 100 to 170. What still jammed is mended:
+     - Whoever is asked to explain something explains it, and a formality is done in one turn. In the round the desk at the
+       jetty asked for the same things over eight turns and never explained the weighing.
+     - "I answer honestly" is told from the facts in the context; nothing about the character or their family is made up.
+     - Something shown or weighed stays the character's (measured: the focus crystal was gone from the belongings).
+     - The line for spoken words asks for a plain answer first; "a lie, a dodge or a no" stood there as an equal choice.
+     - Not cured with the smallest models: they still ask for the crystal a second time, and one made up a fee.
