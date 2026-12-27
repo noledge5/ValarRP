@@ -1716,3 +1716,17 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - A second, small model as librarian is tried against the search alone on that set. It costs a call a turn, so it is
        switched on only if it clearly finds more, and after the author has agreed to time and cost.
      - Where nothing is found, the storyteller is told so, and what it then sets down goes into the database.
+
+371. **People know what fits them, and may be wrong** (the author, third answer of the interview):
+     - Every person has an origin. Origin, trade and learning decide which entries about the world they know.
+     - Beyond that they do not know, or pass on hearsay that may be false. The code decides which of the two, and marks
+       hearsay for the storyteller as such; the storyteller never presents it as the world's truth.
+     - A note keeps who said it.
+
+372. **One of many, and strangers are thin** (the author: "I do not need super deep NPCs ... a character becomes more
+     layered when I have to do with them ... I do not want the feeling that I am the main character of a film"). Changes
+     293 for people met in play:
+     - At first a name, a trade, a sentence of origin, gender and a word on their temper. Wishes, fears, lines and pull come
+       with repeated contact, from what happened between them and the character.
+     - What becomes of the secret everyone gets (239), the character's own hidden story (285) and the written threads (262)
+       is the next question to the author.

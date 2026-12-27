@@ -76,13 +76,27 @@ selling, gambling or theft; how tight it is follows the character's family and c
 
 ## People
 
+**One of many**: What the character is to the world: an ordinary person among others. Nobody has waited for them, and
+nobody has a message, a warning or a promise for them without a reason of their own.
+_Avoid_: hero, chosen one, protagonist (of the world; the player still decides everything the character does).
+
+**Stranger**: A person as first met: a name, a trade and at most a sentence on where they come from. Wishes, fears and
+edges come with contact, and grow out of what happened between them and the character.
+
+**Origin**: Where a person comes from. With their trade and learning it decides what they can know of the world.
+
+**Hearsay**: What a person says of the world without knowing it. It may be wrong, and the game knows that it may; what
+someone does not know at all, they say they do not know.
+_Avoid_: "hallucination" for it (that is the storyteller making things up unasked).
+
 **Temperament**: How a person meets what is done to them: fights back, holds a grudge, reports it, flees, crumbles,
 shrugs it off. Kindness is a temperament, not a debt to the player: a kind person hurt reacts as a hurt kind person.
 _Avoid_: "personality" for the sheet's flavour text.
 
 **Edges**: What a person's sheet must say besides flavour, wishes and fears: their temperament, their lines (what
 they will not stand for, and what they will do anyway) and their pull (what draws them to someone, what puts them
-off). A person without edges is filled in as pleasant; every person has them, written or grown in play.
+off). A person without edges is filled in as pleasant; everyone the character has to do with gets them, written or grown
+in play.
 
 **Gender**: Every person has one, the character included (set at creation and kept as a fact); who a person is
 drawn to is part of their pull. Valar outside the college is a period society with hard expectations of men and
