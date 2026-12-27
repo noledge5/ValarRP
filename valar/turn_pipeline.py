@@ -387,8 +387,9 @@ JOURNEY = ("The way to {place}, from the map: {told}. When their words set out, 
            " to {place} with \"by\" and \"takes\". Never that move with a text that only sets out. Or a part of the way, where something happens that the player should"
            " answer: no move to {place}, but one to where they are now, as a new_place with \"away\" and \"direction\". If they only"
            " ask or plan, answer that.")
-ARRIVED = re.compile(r"\b(?:reach|arriv|enter|(?:ride|walk|roll|pull|come|sail|limp|stumble|stand)s?\s+(?:in|into|at|before|to)\b|at\s+last\b|finally\b|later\b"
+ARRIVED = re.compile(r"\b(?:reach|arriv|enter|(?:ride|walk|roll|pull|come|sail|limp|stumble|stand|step)s?\s+(?:in|into|at|before|to|down|off|ashore|through)\b|at\s+last\b|finally\b|later\b"
                      r"|gates?\s+of\b|into\s+(?:view|sight)\b|(?:rises?|lies)\s+(?:before|ahead|below)\b)", re.IGNORECASE)
+DAYS_TOLD = re.compile(r"\b(?:days|weeks?|nights?|month)\b", re.IGNORECASE)
 # measured: she had slapped him and run off, and a turn later stood beside him at the lake, where the game had her not (354)
 WALKS_WITH = (" {who} is asked along and thinks of the character: {attitude}. {who} decides as they are: whoever comes gets a joins"
               " change; whoever does not stays behind and is not at {place}.")
@@ -1669,11 +1670,14 @@ class Storyteller(GameMaster):
     def _with_arrival(self, story: str, steps: list) -> str:
         """Days on the road have passed and the character is elsewhere, but the story only set out: the player reads where
         they are (measured with a small model: the text ended at the inn's bar, the character stood in Velm, 382)."""
+        plain = SPEECH.sub(" ", story)
         for _, result in steps:
             days = sum(effect.minutes for effect in result.effects if effect.type == "advance_time") / rules.MINUTES_PER_DAY
             place = next((effect.location_id for effect in result.effects if effect.type == "enter_location"), None)
-            if result.status == "accepted" and place in self.content.locations and days > 0.9 and not _says(ARRIVED, story):
+            if result.status == "accepted" and place in self.content.locations and days > 0.9 and not _says(ARRIVED, plain):
                 name = self.content.locations[place].name
+                if _says(DAYS_TOLD, plain) and name in plain:
+                    return story
                 line = u("After {n} days you reach {place}.", n=round(days), place=name) if days > 1.5 else u("The next day you reach {place}.", place=name)
                 return f"{story[:NARRATION_CHARS - len(line) - 2]}\n\n{line}"
         return story

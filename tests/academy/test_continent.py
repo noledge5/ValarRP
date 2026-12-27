@@ -266,20 +266,18 @@ def test_far_away_the_page_knows_the_towns_round_about_and_no_bells(conn):
     assert session.status().expected and "Corova" not in webview.render_map(session, True)
 
 
-def test_a_journey_told_only_as_a_start_gets_the_arrival(conn, monkeypatch):
+@pytest.mark.parametrize("told, arrived", [  # each as a free small model told it
+    ("You lead a brown mare out of the stable and turn her head to the south.", False),
+    ("The ferryman watches as you lead your horse onto the vessel. “Eighteen days to Velm, if the weather holds,” he says, and you leave the college behind.", False),
+    ("The mail coach rumbles for fifteen days through the towns. You step down at the station near the harbour, stiff-legged.", True),
+    ("The road takes eighteen days through the Weald. Beyond the last hills stands Velm, white over the water.", True),
+    ("Eighteen days later you ride into Velm.", True)])
+def test_a_journey_told_only_as_a_start_gets_the_arrival(conn, monkeypatch, told, arrived):
     stand(conn, "kesselhaven", 200_000)
     fair(conn, monkeypatch)
     move = {"type": "move", "to": "Velm", "by": "horse", "takes": "18 days"}
-    start = story("You lead a brown mare out of the stable and turn her head to the south.", changes=[move])
-    assert teller(conn, FakeTransport(start, NIGHT)).play("t1", "I travel to Velm on horseback.").narration.endswith("days you reach Velm.")
-
-
-def test_a_journey_told_to_its_end_stays_as_it_is(conn, monkeypatch):
-    stand(conn, "kesselhaven", 200_000)
-    fair(conn, monkeypatch)
-    text = "Three days later the coach rolls into Reichenfurt, and everybody climbs down stiffly."
-    done = story(text, changes=[{"type": "move", "to": "Reichenfurt", "by": "mail coach", "takes": "3 days"}])
-    assert teller(conn, FakeTransport(done, NIGHT)).play("t1", "I take the mail coach to Reichenfurt.").narration == text
+    narration = teller(conn, FakeTransport(story(told, changes=[move]), NIGHT)).play("t1", "I travel to Velm on horseback.").narration
+    assert (narration == told) if arrived else narration.endswith("days you reach Velm.")
 
 
 def test_a_town_is_not_woken_beside_a_place_of_the_same_name(conn):
