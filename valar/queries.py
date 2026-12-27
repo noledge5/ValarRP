@@ -162,6 +162,7 @@ class OpenRollView(BaseModel):
     minutes: int
     npc_roll: NpcRoll | None = None  # contest: the NPC's roll, its total is the DC
     stakes: tuple[str, ...] = ()  # the stake in words, trimmed already (decision 231)
+    weighty: bool = False  # someone rolls against the character, or something can be lost: a page of its own (387)
 
 
 class FormulaView(BaseModel):
@@ -807,10 +808,14 @@ def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Conte
 def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None) -> OpenRollView:
     values = {key: row[key] for key in row.keys() if key not in ("npc_roll_json", "on_success_json", "cast_json")}
     npc_roll = NpcRoll.model_validate_json(row["npc_roll_json"]) if row["npc_roll_json"] else None
-    stakes = tuple(c.line() for c in CONSEQUENCES.validate_json(row["on_success_json"]) if c.type == "stake")
+    staked = [c for c in CONSEQUENCES.validate_json(row["on_success_json"]) if c.type == "stake"]
+    stakes = tuple(c.line() for c in staked)
+    weighty = npc_roll is not None or any({"failure", "fumble"} & set(c.outcomes) for c in staked)
     if "cast_json" in row.keys() and row["cast_json"]:  # decision 255: the price of the magic, before the roll
-        stakes += (cast_line(Cast.model_validate_json(row["cast_json"]), magic.charge if magic else None),)
-    return OpenRollView(**values, npc_roll=npc_roll, stakes=stakes)
+        cast = Cast.model_validate_json(row["cast_json"])
+        stakes += (cast_line(cast, magic.charge if magic else None),)
+        weighty |= cast.formula_id is None or magic is not None and magic.charge < cast.cost  # raw, or more than one holds
+    return OpenRollView(**values, npc_roll=npc_roll, stakes=stakes, weighty=weighty)
 
 
 def cast_line(cast: Cast, charge: int | None) -> str:

@@ -177,6 +177,10 @@ function initPlay() {
         openRoll();
         toBottom(true);
       });
+      $("[data-wurf-jetzt]", sheet)?.addEventListener("click", () => {
+        rollLater = null;
+        openRoll();
+      });
     }
   }
 
@@ -373,7 +377,11 @@ function initPlay() {
     const before = snapshot();
     document.title = answer.titel + " · ValarRP";
     // Built and escaped by the server, as on loading the page; the CSP lets nothing in it run.
-    for (const [name, html] of Object.entries(answer.teile)) if (parts[name]) parts[name].innerHTML = html;
+    for (const [name, html] of Object.entries(answer.teile)) {
+      if (!parts[name] || (name === "kulisse" && parts[name].dataset.war === html)) continue; // the same scene stays as it is
+      parts[name].innerHTML = html;
+      if (name === "kulisse") parts[name].dataset.war = html;
+    }
     markChanges(before);
     startFilms();
     watchScenes();
@@ -523,12 +531,13 @@ function initPlay() {
   }
 
   // Decision 346: the scene is painted beside play; the box under the turn asks until the picture is there.
-  async function paintScene(form) {
-    const button = $("button", form);
+  async function paintScene(form, submitter) {
+    const button = submitter || $("button", form), data = new FormData(form);
+    if (submitter?.name) data.set(submitter.name, submitter.value); // the person or creature tapped (387)
     button.disabled = true;
     try {
       const response = await fetch(form.getAttribute("action"), {
-        method: "POST", body: new URLSearchParams(new FormData(form)),
+        method: "POST", body: new URLSearchParams(data),
         headers: { Accept: "application/json" }, credentials: "same-origin",
       });
       const answer = await response.json();
@@ -570,7 +579,7 @@ function initPlay() {
     const paint = event.target.closest("form[data-szene-malen]");
     if (paint) {
       event.preventDefault();
-      paintScene(paint);
+      paintScene(paint, event.submitter);
       return;
     }
     const report = event.target.closest("form[data-melden]");

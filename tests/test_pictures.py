@@ -188,6 +188,19 @@ def test_a_scene_is_painted_from_the_turn_when_asked(tmp_path, test_wiki, monkey
         state = json.loads(browser.get("/spiel/grete-mueller/szene", f"zug={turn}").text)
         assert not state["wartet"] and f"/bild/szene/{turn}?v=" in state["szene"]
         assert browser.get(f"/bild/szene/{turn}").code == 200 and "Scenes (1)" in browser.get("/werkstatt/bilder").text
+        again = browser.post("/spiel/grete-mueller/szene", {"zug": turn, "worte": "A grey  heron on\nthe wall"}, headers={"HTTP_ACCEPT": "application/json"})
+        assert again.code == 200  # decision 387: the player's own words, as a second picture beside the first
+        wait(app.painter)
+        own = app.painter.about("szenen", f"{turn}-2")["prompt"]
+        assert "A grey heron on the wall." in own and "gathers between the stones" not in own and app.painter.scenes(turn) == [turn, f"{turn}-2"]
+        state = json.loads(browser.get("/spiel/grete-mueller/szene", f"zug={turn}").text)["szene"]
+        assert state.count("<img") == 2 and 'alt="A grey heron on the wall."' in state and "This scene once more" in state
+        assert browser.post("/spiel/grete-mueller/szene", {"zug": turn, "was": "leute/nobody"}).code == 404
+        for _ in range(4):
+            browser.post("/spiel/grete-mueller/szene", {"zug": turn})
+            wait(app.painter)
+        assert len(app.painter.scenes(turn)) == pictures.MAX_SCENES
+        assert "<form" not in json.loads(browser.get("/spiel/grete-mueller/szene", f"zug={turn}").text)["szene"]
         for wrong in ("web-" + "c" * 32, "../x", ""):
             assert browser.post("/spiel/grete-mueller/szene", {"zug": wrong}).code == 404
         comfy.down = True

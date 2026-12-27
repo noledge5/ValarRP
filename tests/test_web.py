@@ -675,7 +675,7 @@ def test_9_a_turn_as_json_brings_the_parts_of_the_page(game_db, data_dir, test_w
 
     assert page.code == 200 and page.headers["Content-Type"].startswith("application/json")
     assert "default-src 'none'" in page.headers["Content-Security-Policy"] and page.headers["Cache-Control"] == "no-store"
-    assert set(answer["teile"]) == {"lage", "verlauf", "unten", "seite"} and answer["titel"]
+    assert set(answer["teile"]) == {"lage", "kulisse", "verlauf", "unten", "seite"} and answer["titel"]
     story = answer["teile"]["verlauf"]
     narration, consequences = story.split('<ul class="folgen"')
     assert "Du trittst hinaus in den Schlamm." in narration and "Arrived" not in narration

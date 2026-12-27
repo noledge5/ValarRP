@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from valar import apply, atlas, cli, continent, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
@@ -259,7 +260,7 @@ def render_story(
     before: int | None = None,
     limit: int = STORY_EXCHANGES,
     reports: Reports | None = None,
-    scenes: Callable[[str], str] | None = None,
+    scenes: Callable[[str, str], str] | None = None,
     undo: str = "",
 ) -> str:
     """The exchanges before `before` (else the newest), oldest first, with hard consequences and chapters.
@@ -295,7 +296,7 @@ def render_story(
             render_exchange(row["player_input"], row["narration"], consequences, newest=row["request_id"] == current,
                             report=report + (undo if row is rows[0] and not apart and before is None else ""),
                             cast=people, edit=edit, scene=named_images(session, row["narration"], pictured)
-                            + (scenes(row["request_id"]) if scenes and row["narration"] else ""))
+                            + (scenes(row["request_id"], row["narration"]) if scenes and row["narration"] else ""))
         )
         last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # chapter after the last step
         story.append(render_chapter(session, last))
@@ -348,20 +349,43 @@ def render_exchange(
     )
 
 
-def render_scene(url: str, turn: str, picture: Path | None, *, waiting: bool, failed: bool = False) -> str:
-    """The moment of a turn painted by the author's ComfyUI (decision 346): the picture, "being painted", or the button
-    where a ComfyUI is set. The script swaps this box; without it the picture is there on the next load."""
+def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str]], *, waiting: bool, failed: bool = False,
+                 subjects: Iterable[tuple[str, str]] = (), asked: str = "", done: str = "") -> str:
+    """The pictures the author's ComfyUI painted under a turn (decision 346), and what else can be painted where a ComfyUI
+    is set (387): the moment, whoever the turn names that has no picture (`subjects`), or the player's own words. `painted`:
+    key, file and words of each. `asked`: the person or creature being painted; `done`: its picture. The script swaps this
+    box; without it the picture is there on the next load."""
+    painted = list(painted)
+    shown = "".join(
+        f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(words or u("Painted scene"))}">'
+        f'<img class="kapitel-bild" src="{e(src)}" alt="{e(words or u("Painted scene"))}" loading="lazy"></a>'
+        for key, path, words in painted for src in (picture_url(path, f"/bild/szene/{key}"),)) + done
     if waiting:
-        return f'<div class="szene" data-szene="{e(url)}/szene?zug={e(turn)}" data-wartet><p class="klein" role="status">{u("Your ComfyUI is painting this scene …")}</p></div>'
-    if picture is not None:
-        src = picture_url(picture, f"/bild/szene/{turn}")
-        return (f'<div class="szene"><a class="gross" href="{e(src)}" target="_blank" aria-label="{u("Painted scene")}">'
-                f'<img class="kapitel-bild" src="{e(src)}" alt="{u("Painted scene")}" loading="lazy"></a></div>')
-    if not pictures.COMFY_URL:
-        return ""
+        query = f"zug={quote(turn)}" + (f"&was={quote(asked)}" if asked else "")
+        return (f'<div class="szene" data-szene="{e(url)}/szene?{e(query)}" data-wartet>{shown}'
+                f'<p class="klein" role="status">{u("Your ComfyUI is painting …")}</p></div>')
+    if not pictures.COMFY_URL or len(painted) >= pictures.MAX_SCENES:
+        return f'<div class="szene">{shown}</div>' if shown else ""
     problem = f'<p class="klein">{u("That did not work. Is ComfyUI running? The reason stands in the engine room under Pictures.")}</p>' if failed else ""
-    return (f'<div class="szene">{problem}<form method="post" action="{e(url)}/szene" data-szene-malen>'
-            f'<input type="hidden" name="zug" value="{e(turn)}"><button class="leise klein">{u("Paint this scene")}</button></form></div>')
+    form = f'<form method="post" action="{e(url)}/szene" data-szene-malen><input type="hidden" name="zug" value="{e(turn)}">'
+    first = "" if painted else f'{form}<button class="leise klein">{u("Paint this scene")}</button></form>'
+    again = [("", u("This scene once more"))] if painted else []
+    named = "".join(f'<button class="leise klein" name="was" value="{e(key)}" formnovalidate>{e(name)}</button>' for key, name in [*again, *subjects])
+    return (f'<div class="szene">{shown}{problem}<div class="werkzeug">{first}<details class="melden"><summary>{u("Paint something else")}</summary>'
+            f'{form}{f"<p><span>{u('From this turn')}</span>{named}</p>" if named else ""}'
+            f'<label>{u("In your own words")}<textarea name="worte" rows="2" maxlength="{MAX_PICTURE_WORDS}" required'
+            f' placeholder="{u("What is to be seen? A person, a creature, a moment.")}"></textarea></label>'
+            f'<button>{u("Paint")}</button></form></details></div></div>')
+
+
+def painted_now(kind: str, key: str, name: str) -> str:
+    """The small picture that tells the player that whom they asked for is painted (decision 387)."""
+    path, base = (portrait(key), f"/bild/{key}") if kind == "leute" else (_painted("welt", key), f"/bild/welt/{key}")
+    if path is None:
+        return ""
+    src = picture_url(path, base)
+    return (f'<figure class="gemalt"><a class="gross" href="{e(src)}" target="_blank" aria-label="{e(name)}"><img src="{e(src)}" alt=""></a>'
+            f'<figcaption>{e(name)}</figcaption></figure>')
 
 
 def render_edit(url: str, turn: str, narration: str, request_id: str) -> str:
@@ -482,7 +506,10 @@ SAY = re.compile(
 )
 
 
+MAX_PICTURE_WORDS = 400  # characters of the player's own words for a picture (387)
 OWN_FIRST = False  # decision 345: ComfyUI's pictures before the ones that ship, where both are there
+BIG_ROLLS = True  # decision 387: a roll that weighs something fills the page
+MAX_PRESENT = 4  # faces beside such a roll
 FILMS = True  # decision 345: a few places move when one arrives
 OWN_PICTURES: Path | None = None  # decision 302: DATEN/bilder, painted by ComfyUI; set by the web app
 
@@ -523,9 +550,15 @@ def place_film(location_id: str) -> Path | None:
 LAND_STANDS_IN = {"mountains": "high-moor", "north-forest": "old-forest", "cold-barrens": "high-moor"}  # a landscape without a photograph of its own
 
 
+def world_file(page_id: str) -> Path | None:
+    """The picture of a landscape, a beast, a plant or a thing: the photograph that ships (363), else ComfyUI's (387)."""
+    photo, own = WORLD_DIR / f"{page_id}.webp", _painted("welt", page_id)
+    return own if own is not None and (OWN_FIRST or not photo.is_file()) else photo if photo.is_file() else None
+
+
 def world_picture(page_id: str) -> str:
-    path = WORLD_DIR / f"{page_id}.webp"
-    return picture_url(path, f"/welt/{page_id}.webp") if path.is_file() else ""
+    path = world_file(page_id)
+    return picture_url(path, f"/welt/{page_id}.webp" if path.parent == WORLD_DIR else f"/bild/welt/{page_id}") if path is not None else ""
 
 
 def world_image(page_id: str, name: str, css: str) -> str:
@@ -843,12 +876,33 @@ def render_consequences(lines: list[str]) -> str:
 # --- Eingabe ---
 
 
-def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_id: str) -> str:
+def render_backdrop(src: str) -> str:
+    """The picture behind the story (decision 387); a veil of paper over it keeps every line readable."""
+    return f'<img src="{e(src)}" alt="">' if src else ""
+
+
+def _present(session: cli.Session, roll: queries.OpenRollView) -> str:
+    """Who is there when it counts: whoever rolls against the character first, then who looks on, with small faces."""
+    here = sorted(session.look().npcs, key=lambda npc: not (roll.npc_roll and npc.npc_id == roll.npc_roll.npc_id))[:MAX_PRESENT]
+    rows = []
+    for npc in here:
+        face = portrait(npc.npc_id)
+        against = roll.npc_roll is not None and npc.npc_id == roll.npc_roll.npc_id
+        rows.append(f'<li{" class=gegner" if against else ""}>'
+                    + (f'<img src="{e(picture_url(face, f"/bild/{npc.npc_id}"))}" alt="">' if face is not None else "")
+                    + f"<span>{u('{name} rolls against you.', name=e(npc.name)) if against else e(npc.name)}</span></li>")
+    return f'<ul class="wurf-leute" aria-label="{u("Who is there")}">{"".join(rows)}</ul>' if rows else ""
+
+
+def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_id: str, src: str = "") -> str:
     """The open check as a dialog (decision 296): what is tried, why and what is at stake; the player rolls their own
-    d20 and types the number. Difficulty, bonus and the other side's total stay hidden; the die decides."""
+    d20 and types the number. Difficulty, bonus and the other side's total stay hidden; the die decides. A roll that
+    weighs something fills the page (decision 387): `src` is the picture of the scene, and who is there stands with it."""
+    large = roll.weighty and BIG_ROLLS
     name = rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id
     against = ""
-    if roll.npc_roll:
+    there = _present(session, roll) if large else ""
+    if roll.npc_roll and "class=gegner" not in there:
         who = {n.npc_id: n.name for n in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki)}
         against = f'<p class="klein">{u("{name} rolls against you.", name=e(who.get(roll.npc_roll.npc_id, roll.npc_roll.npc_id)))}</p>'
     stakes = "".join(f'<p class="einsatz">{e(line)}</p>' for line in roll.stakes)  # decision 231
@@ -856,14 +910,16 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
     # no return key, and the centred dialog sat behind it)
     dice = "".join(f'<button name="wurf" value="{n}">{n}</button>' for n in range(1, 21))
     return (
-        '<section class="wurf-dialog" data-wurf aria-labelledby="wurf-titel">'
-        f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
+        f'<section class="wurf-dialog{" gross" if large else ""}" data-wurf aria-labelledby="wurf-titel">'
+        + (f'<img class="wurf-bild" src="{e(src)}" alt="">' if large and src else "")
+        + f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
         f'<p class="probe-titel" id="wurf-titel">{u("Roll:")} <strong>{e(name)}</strong></p>'
-        f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}</div>'
+        f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}{there}</div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
         f'<p class="wurf-feld" id="wurf-frage">{u("Roll your d20, then tap the number.")}</p>'
         f'<div class="wuerfel" role="group" aria-labelledby="wurf-frage">{dice}</div>'
         f'<button type="button" class="wurf-spaeter nur-js" data-wurf-spaeter>{u("Read the story first")}</button>'
+        f'<button type="button" class="wurf-jetzt nur-js" data-wurf-jetzt>{u("Roll now")}</button>'  # on a phone: back to the numbers
         "</form></section>"
     )
 
@@ -1295,7 +1351,7 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
         "karte": render_map(session, with_master, url),
         "personen": render_people(session, status),
         "notizen": render_notes(session),
-        "hilfe": render_more(with_master),
+        "hilfe": render_more(session, with_master),
     }
     body = "".join(
         f'<section class="tafel" data-tafel="{key}"{"" if key == show else " hidden"}>{panel}</section>'
@@ -1304,14 +1360,16 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
     return body
 
 
-def render_more(with_master: bool) -> str:
+def render_more(session: cli.Session, with_master: bool) -> str:
     """Everything that is not the game itself: the reader's text size and light, the other pages, the commands."""
     return (
-        f'<h2>{u("More")}</h2><p class="mehr-wege"><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine room")}</a>'
+        f'<h2>{u("More")}</h2><p class="mehr-wege"><a href="/">{u("Characters")}</a><a href="/werkstatt/welt?figur={e(session.player_id)}">{u("The web of the world")}</a>'
+        f'<a href="/werkstatt">{u("Engine room")}</a>'
         f'<a href="/einstellungen">{u("Settings")}</a></p>'
         f'<div class="lesen nur-js"><p>{u("Text size")}</p><button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
         f'<button type="button" class="leise" data-schriftgrad="1" aria-label="{u("Larger text")}">A+</button>'
-        f'<button type="button" class="leise" data-licht>{u("Light or dark")}</button></div>'
+        f'<button type="button" class="leise" data-licht>{u("Light or dark")}</button>'
+        f'<button type="button" class="leise" data-kulisse>{u("Picture behind the story")}</button></div>'
         f"{render_help(with_master)}"
     )
 

@@ -1,0 +1,50 @@
+/* Decision 387: the scene behind the story, under a veil of paper that keeps every line readable: light, the picture is lifted
+   (its black becomes a middle grey) and 84 parts paper lie over it, dark 88; so even the small grey text keeps 4.5 to 1 over the
+   darkest and the brightest spot. Beside the column of text, where there is room, the picture shows clearer. And the page for a
+   roll that weighs something. */
+.buehne{isolation:isolate}
+.kulisse{grid-column:2;grid-row:2/4;position:relative;z-index:-1;overflow:hidden}
+.kulisse img{display:block;width:100%;height:100%;object-fit:cover;filter:contrast(.75) brightness(1.5) saturate(1.6)}
+.kulisse::after{content:"";position:absolute;inset:0;background:var(--grund);opacity:.84}
+html[data-licht=dunkel] .kulisse img{filter:none}
+html[data-licht=dunkel] .kulisse::after{opacity:.88}
+html[data-kulisse=aus] .kulisse{display:none}
+.wurf-bild{display:block;width:100%;object-fit:cover}
+html:not(.js) .wurf-bild{height:9rem;border-radius:var(--ecke) var(--ecke) 0 0}
+.wurf-leute{display:flex;flex-wrap:wrap;gap:.5rem 1.1rem;list-style:none;margin:1rem 0 0;padding:0;color:var(--leise);font-size:.9375rem;line-height:1.3}
+.wurf-leute li{display:flex;align-items:center;gap:.5rem}
+.wurf-leute img{width:2rem;height:2rem;object-fit:cover;border-radius:50%}
+.wurf-leute .gegner{flex-basis:100%;gap:.8rem;color:var(--schrift);font-size:1.0625rem;font-weight:600}
+.wurf-leute .gegner img{width:3.4rem;height:3.4rem}
+.wurf-dialog.gross.schwebt{inset:0;max-width:none;max-height:none;margin:0;border-radius:0;box-shadow:none;background:var(--grund);display:flex;flex-direction:column}
+.wurf-dialog.gross.schwebt .wurf-bild{flex:1 1 8rem;min-height:7rem;max-height:46vh;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.wurf-dialog.gross.schwebt .wurf{flex:none;width:100%;max-width:42rem;margin:0 auto;padding:.4rem var(--rand) 1rem}
+.wurf-dialog.gross .probe-titel strong{font-size:2rem}
+.wurf-dialog.gross .grund{font-size:1.125rem}
+.wurf-dialog.gross .einsatz{color:var(--schrift)}
+.wurf-dialog .wurf-jetzt{display:none}
+/* "Read the story first" leaves one line above the input; the story gets the screen, and no number lies under the finger */
+.js .wurf-dialog:not(.schwebt){margin-bottom:.5rem}
+.js .wurf-dialog:not(.schwebt) .wurf{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.4rem .5rem .4rem .9rem}
+.js .wurf-dialog:not(.schwebt) :is(.wurf-bild,.grund,.einsatz,.klein,.wurf-leute,.wurf-feld,.wuerfel){display:none}
+.js .wurf-dialog:not(.schwebt) .probe-titel{margin:0}
+.js .wurf-dialog:not(.schwebt) .probe-titel strong{display:inline;font-size:1.0625rem}
+.js .wurf-dialog:not(.schwebt) .wurf-jetzt{display:inline-flex}
+@media (max-width:860px){
+  .kulisse{position:fixed;top:var(--kopfhoehe);bottom:0;left:0;right:0}
+}
+@media (max-width:860px) and (max-height:740px){  /* the twenty numbers fit without scrolling */
+  .wurf-dialog.gross.schwebt .wurf-bild{min-height:0;flex-basis:0}
+  .wurf-dialog.gross.schwebt .wurf-leute li:not(.gegner){display:none}
+}
+@media (max-width:860px) and (max-height:480px){.wurf-dialog.gross.schwebt .wurf-bild{display:none}}
+@media (min-width:861px){
+  .wurf-dialog.gross.schwebt{flex-direction:row}
+  .wurf-dialog.gross.schwebt .wurf-bild{flex:1 1 50%;width:50%;height:100%;max-height:none;-webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent)}
+  .wurf-dialog.gross.schwebt .wurf{flex:1 1 50%;max-width:46rem;margin:auto;padding:2rem 3.5rem}
+  .wurf-dialog.gross .wuerfel{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media (min-width:1400px){  /* room beside the text */
+  .kulisse::after{-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,.4),#000 calc(50% - 24rem),#000 calc(50% + 24rem),rgba(0,0,0,.4));
+    mask-image:linear-gradient(90deg,rgba(0,0,0,.4),#000 calc(50% - 24rem),#000 calc(50% + 24rem),rgba(0,0,0,.4))}
+}

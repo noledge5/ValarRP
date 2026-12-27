@@ -5,10 +5,14 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Iterable
 
-from valar import queries, speech, webview
+from valar import context, queries, speech, webview
 from valar.content import Content
+from valar.wiki import default_wiki
 
+MAX_SUBJECTS = 4  # people and creatures of a turn that are offered to be painted
+LOOK_BACK = 12  # turns in which a painted scene is looked for
 MAX_PEOPLE = 3  # more faces than this and an image model mixes them up
 MAX_MOMENT = 500  # characters of the narration
 MIN_MOMENT = 40  # below this the spoken words stay in: there is nothing else
@@ -50,28 +54,63 @@ def place_at(conn: sqlite3.Connection, campaign_id: str, player_id: str, request
     return row[0] if row else None
 
 
-def fields(conn: sqlite3.Connection, content: Content, campaign_id: str, player_id: str, request_id: str) -> dict | None:
-    """What the scene prompt is filled with, or None when the turn is not there or has no narration."""
+def named(people: Iterable, told: str) -> list:
+    """The people a text names by any part of their name, in its order."""
+    found = []
+    for npc in people:
+        words = [name for name in npc.name.split() if name not in webview.NAME_SKIP and len(name) > 2]
+        here = re.search(r"\b(?:" + "|".join(map(re.escape, words)) + r")\b", told) if words else None
+        if here:
+            found.append((here.start(), npc))
+    return [npc for _, npc in sorted(found, key=lambda one: one[0])]
+
+
+def subjects(session, narration: str | None) -> list[tuple[str, str]]:
+    """Who and what a turn names that has no picture yet (decision 387): the picture's kind and key, and the name."""
+    if not narration:
+        return []
+    told = speech.unmarked(narration)
+    people = [(f"leute/{npc.npc_id}", npc.name) for npc in named(queries.npcs(session.conn, campaign_id=session.campaign_id), told)
+              if webview.portrait(npc.npc_id) is None]
+    living = [(f"welt/{page.page_id}", page.title) for page in context.mentioned(session.wiki or default_wiki(), told)
+              if page.type in ("Tier", "Pflanze") and not webview.world_picture(page.page_id)]
+    return (people + living)[:MAX_SUBJECTS]
+
+
+def backdrop(session, painter) -> str:
+    """The picture behind the story (decision 387): the last scene painted at the place where the character is now, else the
+    place itself. A picture in the player's own words may show anything and is left out."""
+    here = session.status().location_id
+    rows = session.conn.execute("SELECT request_id FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT ?",
+                                (session.campaign_id, session.player_id, LOOK_BACK)).fetchall()
+    for row in rows:
+        painted = [key for key in painter.scenes(row["request_id"]) if "words" not in (painter.about("szenen", key).get("fields") or {})]
+        if painted and place_at(session.conn, session.campaign_id, session.player_id, row["request_id"]) == here:
+            return webview.picture_url(painter.path("szenen", painted[-1]), f"/bild/szene/{painted[-1]}")
+    return webview.scene_picture(session.content, here)
+
+
+def fields(conn: sqlite3.Connection, content: Content, campaign_id: str, player_id: str, request_id: str, own_words: str = "") -> dict | None:
+    """What the scene prompt is filled with, or None when the turn is not there or has no narration. With `own_words` the
+    player says what is to be seen (decision 387); the turn gives the place, the light and the looks of whom they name."""
     row = conn.execute("SELECT narration, chronicle FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
                        (campaign_id, player_id, request_id)).fetchone()
     if row is None or not row["narration"]:
         return None
     here = content.locations.get(place_at(conn, campaign_id, player_id, request_id) or "")
     hour = re.match(r"Day \d+, (\d{1,2}):\d\d", row["chronicle"] or "")
-    told = speech.unmarked(row["narration"])
-    named = []
-    for npc in queries.npcs(conn, campaign_id=campaign_id):
-        words = [name for name in npc.name.split() if name not in webview.NAME_SKIP and len(name) > 2]
-        found = re.search(r"\b(?:" + "|".join(map(re.escape, words)) + r")\b", told) if words else None
-        if found:
-            named.append((found.start(), npc))
-    people = [f"{npc.name}: {npc.description.rstrip('.')}." for _, npc in sorted(named, key=lambda one: one[0])[:MAX_PEOPLE]]
+    told = own_words or speech.unmarked(row["narration"])
+    people = [f"{npc.name}: {npc.description.rstrip('.')}." for npc in named(queries.npcs(conn, campaign_id=campaign_id), told)[:MAX_PEOPLE]]
     gender = conn.execute("SELECT gender FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()[0]
     parent = content.locations.get(here.parent_id) if here is not None and here.parent_id else None
+    place = (here.name + (f" in {parent.name}" if parent else "")) if here else "the academy"
+    shining = light(int(hour.group(1))) if hour else "natural light"
+    if own_words:
+        return {"words": own_words.rstrip(".") + ".", "place": place, "light": shining, "people": " ".join(people)}
     return {
-        "place": (here.name + (f" in {parent.name}" if parent else "")) if here else "the academy",
+        "place": place,
         "description": here.description.rstrip(".") + "." if here and here.description else "",
-        "light": light(int(hour.group(1))) if hour else "natural light",
+        "light": shining,
         "people": " ".join(people),
         "character": f"an adult {gender or 'student'}",
         "moment": moment(row["narration"]),

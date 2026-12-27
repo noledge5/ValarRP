@@ -250,6 +250,13 @@ def _texts() -> dict[str, Text]:
              " (of the place), {light} (by the hour), {people} (up to three who are named in it, with their looks),"
              " {character} (yours) and {moment} (the narration without the spoken words).", "346",
              *_attribute("valar.pictures", "SCENE_PROMPT"), check=pictures.check_prompt("szenen")),
+        Text("pictures.words", "A picture in your own words", "Pictures",
+             "The text ComfyUI paints from when you write under a turn what you want to see: {words}, {place} and {light} (of the"
+             " turn) and {people} (up to three you name, with their looks).", "387",
+             *_attribute("valar.pictures", "WORDS_PROMPT"), check=pictures.check_prompt("worte")),
+        Text("pictures.world", "A creature, a plant, a thing or a landscape", "Pictures",
+             "The text ComfyUI paints an entry of the world from: {name}, {what} (e.g. creature, plant) and {description}.", "387",
+             *_attribute("valar.pictures", "WORLD_PROMPT"), check=pictures.check_prompt("welt")),
         Text("pictures.workflow", "The ComfyUI workflow", "Pictures",
              "ComfyUI's API format (in ComfyUI: Workflow, Export (API)), pasted whole. Placeholders: \"{prompt}\" in the"
              " text node, and \"{seed}\", \"{width}\", \"{height}\", \"{out_width}\", \"{out_height}\" as whole"
@@ -288,6 +295,10 @@ def _knobs() -> dict[str, Knob]:
              "The written people and places come with fixed pictures. On: your ComfyUI paints them too, and its picture is"
              " shown instead as soon as there is one. Off: ComfyUI paints only who and what the game invented.", "345",
              (("valar.webview", "OWN_FIRST"),), "bool"),
+        Knob("rule.big_rolls", "Weighty rolls fill the page", "Pictures",
+             "When someone rolls against the character, something can be lost, or magic is drawn raw or beyond the charge"
+             " held, the roll stands on a page of its own with the scene and who is there. Off: always the small sheet.", "387",
+             (("valar.webview", "BIG_ROLLS"),), "bool"),
         Knob("rule.moving_places", "Moving places", "Pictures",
              "A few places move silently when the character arrives. A device set to less motion shows the still picture"
              " anyway.", "345", (("valar.webview", "FILMS"),), "bool"),
