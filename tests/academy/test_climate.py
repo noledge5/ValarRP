@@ -99,8 +99,7 @@ def test_an_animal_named_brings_its_page(conn):
 def test_every_landscape_has_a_photograph_and_a_founded_place_shows_that_of_its_land():  # decision 363
     lands = {page.page_id for page in WIKI.pages.values() if page.type == "Landschaft"}
     shipped = {path.stem for path in webview.WORLD_DIR.glob("*.webp")}
-    unseen = {"sand-desert", "thorn-scrub", "rainforest", "river-delta", "grass-steppe"}  # none that would not mislead (382)
-    assert {webview.LAND_STANDS_IN.get(land, land) for land in lands - unseen} <= shipped <= set(WIKI.pages) - unseen
+    assert {webview.LAND_STANDS_IN.get(land, land) for land in lands} <= shipped <= set(WIKI.pages)
     shown = webview.place_image("g_birkenau", "Birkenau", "ort-bild", land=("old-forest", "settlement"))
     assert "/welt/old-forest.webp" in shown and "/welt/old-forest.webp" in web.STATIC
     assert "/welt/settlement.webp" in webview.place_image("g_x", "Dunnow", "ort-bild", land=("farmland", "settlement"))

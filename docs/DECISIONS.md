@@ -1850,7 +1850,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        names. At the college the storyteller reads word for word what it read before.
      - Far from the college the map page draws the towns within 90 km and the roads between them, a tap fills the field; the
        bell and the buttons no longer call to supper there.
-     - Open: the map of 375 to scale, with coast, heights and rivers from these data; five of the new landscapes have no picture yet.
+     - Open: the map of 375 to scale, with coast, heights and rivers from these data (384); five of the new landscapes have no picture yet (390).
 
 383. **A fresh start with the continent** (the author: "alles live, kill die Spielstände, ich will einen Neustart"). As 365: the app
      sets every save from before schema 42 aside at its start (`spiel-v41-….db` stays in the data folder) and begins empty.
@@ -1878,7 +1878,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Secret places are on the map once the character saw the way there (345 still holds). Rooms without a name on the plan are
        free for the story.
      - An own `content.yaml` with the painted maps still loads; its `maps:` are ignored.
-     - Open: the painted landscape beneath, which 375 calls the last thing, if at all.
+     - Open: the painted landscape beneath, which 375 calls the last thing, if at all (390).
 
 385. **The librarian** (370 and 371 built):
      - `valar/librarian.py` looks through the 195 entries of the world before the story is told: by name, and by the words somebody
@@ -2032,3 +2032,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        on the roads). After a roll that touches a realm the storyteller is asked for the change in one sentence of its own: in the long
        list of forms alone a small model overlooked it. In 48 openings in four places only the one line of the realm form differs, and
        only where that form is shown.
+
+390. **A painted landscape beneath the map** (the last thing of 375; "go on" after 389, the author's order):
+     - Beneath names, roads and borders the map now shows the land as a bird might see it: woods with clearings, fields with
+       hedges, furrows and copses, steppe, scrub, dunes, heather and bog pools, the arms of a delta, rock, scree and snow, sea and lakes with
+       their depths. In the dark look the same land lies by moonlight.
+     - It is reckoned, not a picture laid beneath: `static/gelaende.js` paints it from the same ground the game reckons with, so that it
+       is true to every coordinate and sharp at every scale, costs nothing and needs no download. What a wood looks like in
+       detail is only looks: land, water, height and way are answered as before.
+     - A button beside "Realms and borders" turns it off; the choice stays in the browser. Without it the drawing of 384 is as it was,
+       point for point (32 of 32 squares compared). A test in Node paints every land, by day and by night, and holds the seams together.
+     - Time until the map stands still, in a browser on this computer: 0.3 to 0.8 seconds more than the drawing. Not measured on a real phone.
+     - The five landscapes without a photograph have one: sand desert, thorn scrub, rainforest, river delta, steppe
+       (Nano Banana 3, 2.5 credits, asked before). Mountains, northern forest and cold barrens still borrow the picture of a kindred land.
+     - Along with it, found while measuring 388: a plea for peace, mercy or pardon, a word before a ruler, council or court, and a riot
+       are no longer everyday talk without a die (377); whether one is rolled is again the storyteller's call.

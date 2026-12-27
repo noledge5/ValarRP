@@ -170,6 +170,7 @@ valar/
   geo.py         map as GeoJSON
   pictures.py    pictures from the author's ComfyUI; scene.py turns one moment of the story into words for it
   ground.py      height, water, land and realm at any point of Valar (decision 384); static/gelaende.js is its twin
+                 and paints the landscape beneath the map (390)
   plan.py        the college in metres: storeys and rooms, from settings/<name>/plan.yaml
   ties.py        every entry of the world and what play added, with their ties (decision 387); ties_web.py and static/netz.js draw it
   atlas.py       the map: what the page draws, what lies at a point, the author's own places

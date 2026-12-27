@@ -50,7 +50,8 @@ WEIGHTY = re.compile(
     r"|traps?|blood\w*|wound\w*|locked|guards?|patrol|hidden|secret\w*|beasts?|wolf|wolves|bear|horse|broom|knife|dagger|sword|weapon"
     r"|lend|loan|borrow|let\s+me|allow|permission|hid(?:e|es|ing)|excuse\s+me\s+from|discount|cheaper|for\s+free|confess|admit|truth|lie|alibi|pretend\w*|fake|bribe"
     r"|rebel\w*|enem(?:y|ies)|besieg\w+|conspir\w+|mutin\w+|riot\w*|revolt\w*|uprising"  # "I open the gate to the rebels" (388)
-    r"|for\s+peace|peace\s+(?:with|between)|truce|treat(?:y|ies)|mercy|pardon|plead\w*|(?:speak|appear|stand|kneel)\s+before)\b",  # a word before a lord (390)
+    r"|for\s+peace|peace\s+(?:with|between)|truce|treat(?:y|ies)|mercy|pardon|plead\w*"  # a word before a lord (390)
+    r"|before\s+(?:the\s+)?(?:king|queen|duke|duchess|prince|princess|count|countess|margrave|baron|lord|lady|abbot|abbess|bishop|doge|judge|court|council|assembly|throne)s?)\b",
     re.IGNORECASE)
 # a claim may be a lie, a wish may cost the other something: only the storyteller knows
 CLAIMS = re.compile(r"^(?:(?:say|tell|claim|answer|reply|explain)\b.*\bthat\b|(?:ask|tell|order|invite|call)\b.*\b(?:to|into)\s+[a-z]+|talk\b.*\binto\b)",
