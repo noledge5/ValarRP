@@ -15,7 +15,7 @@ import json
 import random
 import re
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -2177,14 +2177,15 @@ class Storyteller(GameMaster):
         lines += [purses] if (purses := self._purses(head if away else weeks.STUDIES.sub(" ", head))) else []
         lines += [WEEKS_TAIL.format(tail=tail)] if tail else []
         lines += ["", "# Now", f"It is day {status.clock.day}, {status.clock.time}; the character is here: {status.location_name}.", NOW, text]
-        ideas, warning, changes = (), False, ()
+        ideas, warning, changes, failed = (), False, (), None
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
             story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
             self._wake(request_id, "s", story, told=True)
             changes = tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in reply.value.changes)
             ideas, warning = _suggestions(reply.value.ideas), reply.budget_warning
-        except ModelError:
+        except ModelError as error:
+            failed = error
             story = " ".join([*weeks.report(effects, content, self.player_id)[:1], u("It is {day}, in the morning, and you are at {place}.",
                               day=schedule.weekday_name(content, status.clock.day), place=status.location_name)]
                              + ([u("Then this: {why}.", why=time.why.rstrip("."))] if time.why else [])) if days else u(
@@ -2196,7 +2197,7 @@ class Storyteller(GameMaster):
         self._weeks_worked = 0
         applied.steps[:0] = steps
         self._record_story(request_id, text, None, story[:NARRATION_CHARS], applied, [])
-        return self._result(request_id, story[:NARRATION_CHARS], None, applied, ideas, warning)
+        return replace(self._result(request_id, story[:NARRATION_CHARS], None, applied, ideas, warning), error=failed)
 
     def _night_first(self, request_id: str, said: str) -> tuple[list, str] | None:
         """The night before what the player's words do "am Morgen", said in the evening or at night (355): in their bed at

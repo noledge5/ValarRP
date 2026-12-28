@@ -537,7 +537,7 @@ class Session:
         if result.narration:
             self.say(result.narration)
             self.say()
-        elif result.error is not None:
+        if result.error is not None:  # beside a story only where weeks have passed: the code told them itself (393)
             self.say(f"(Narration missing: {result.error})")
         if result.turn is not None:
             self.show_result(result.turn)

@@ -213,7 +213,7 @@ def test_the_player_reads_weeks_and_not_every_midnight(school):
 def test_without_the_storyteller_the_time_still_passes_once(school):
     result = teller(school, FakeTransport(*[chat("no reply at all")] * 6)).play("a", "I study until the holidays.")
     assert result.narration.startswith("Nine weeks pass") or "pass: from day 20 to day 85" in result.narration
-    assert status(school).clock.day == 85
+    assert status(school).clock.day == 85 and result.error is not None
     again = teller(school, FakeTransport()).play("a", "I study until the holidays.")
     assert again.replayed and status(school).clock.day == 85
     assert any(weeks.passed(step.effects) for step in again.more)

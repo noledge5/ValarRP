@@ -576,7 +576,7 @@ def _graded(scores: dict[str, float], word) -> str:
     most = max(groups, key=lambda grade: len(groups[grade]))
     rest = most if len(groups) > 1 and len(groups[most]) > 3 else None
     parts = [u("{grade} in {subjects}", grade=u(grade).casefold(), subjects=_listed(subjects)) for grade, subjects in groups.items() if grade != rest]
-    return ", ".join(parts + ([u("the rest {grade}", grade=u(rest).casefold())] if rest else []))
+    return "; ".join(parts + ([u("the rest {grade}", grade=u(rest).casefold())] if rest else []))
 
 
 def meanwhile(effects, content: Content) -> list[str]:
