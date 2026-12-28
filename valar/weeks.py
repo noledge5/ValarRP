@@ -10,6 +10,7 @@ First half: what the words mean (`meant`). Second half: what the time brings (`p
 import random
 import re
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from valar import climate, drift, graduation, hearing, resolve, rules, schedule
@@ -52,9 +53,9 @@ _SEASON = r"(?P<season>spring|summer|autumn|fall|winter)"
 _WEEKDAY = r"(?:(?:next|this|coming)\s+)?(?P<weekday>monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
 _END = r"(?:(?:the\s+)?(?P<end>end|close|last\s+day)\s+of\s+)"
 _START = r"(?:(?:the\s+)?(?:start|beginning|first\s+day)\s+of\s+)"
-_TARGET = (rf"(?:(?:right|just|shortly)\s+)?(?:{_END}|{_START}|after\s+|before\s+)?(?:(?:the|my|our|this)\s+)?(?:next\s+|coming\s+)?(?:"
+_TARGET = (rf"(?:(?:right|just|shortly)\s+)?(?:(?:the\s+)?(?:morning|day|eve|evening|hour)\s+of\s+)?(?:{_END}|{_START}|after\s+|before\s+)?(?:(?:the|my|our|this)\s+)?(?:next\s+|coming\s+)?(?:"
            rf"(?P<holidays>{_HOLIDAYS})|(?P<final>final\s+exam\w*|finals)|(?P<exams>(?:end[- ]of[- ]term\s+)?exam\w*(?:\s+(?:days?|week|time|period))?)"
-           rf"|(?P<term>(?:(?:autumn|winter|summer|school)\s+)?term|classes|lessons|school)|(?P<year>(?:school\s+)?year)|{_SEASON}"
+           rf"|(?P<set>appointment|meeting|hearing|detention|duel)|(?P<term>(?:(?:autumn|winter|summer|school)\s+)?term|classes|lessons|school)|(?P<year>(?:school\s+)?year)|{_SEASON}"
            rf"|(?P<weekend>weekend)|(?P<week>week)|(?P<month>month)|{_WEEKDAY}|day\s+(?P<day>\d{{1,4}}))\b"
            r"(?P<over>\s+(?:is|are|has|have)?\s*(?:over|done|ends?|ended|finished|passed|out))?"
            r"(?P<begins>\s+(?:begins?|starts?|resumes?|comes?|arrives?|(?:is|are)\s+(?:here|back|on)))?")
@@ -94,7 +95,7 @@ _OTHERS = _rx(r"\b(?:he|she|they|it|who|you)\s+(?:(?:will|can|must|just|only|has
 _BREAK = _rx(r"[,:]|\b(?:and|then|but|so)\b")
 _TAIL = _rx(r"(?:^|[\s,;.])(?:and\s+)?(?:then|after\s+that|afterwards|after\s+which)\b[\s,]*(?P<tail>[^\s].*)$")
 
-STUDIES = _rx(r"\b(?:stud(?:y|ying|ies)|learn\w*|train\w*|practi[sc]\w+|revis\w+|cram\w*|drill\w*|exercis\w+|work(?:ing)?\s+(?:hard|on\s+my)|focus\w*|concentrat\w+|devot\w+|improv\w+"
+STUDIES = _rx(r"\b(?:stud(?:y|ying|ies)|learn\w*|train\w*|practi[sc]\w+|revis\w+|cram\w*|drill\w*|exercis\w+|work(?:ing)?\s+(?:hard|on\s+my|at\s+my\s+\w+|(?:through\s+|in\s+)?(?:the|my)\s+(?:primers?|books?|formulas?|notes|library|stacks))|focus\w*|concentrat\w+|devot\w+|improv\w+"
               r"|(?:get|getting|become)\s+better|homework|diligent\w*|read(?:ing)?)\b")
 IDLES = _rx(r"\b(?:laz\w+|idl\w+|loaf\w*|slack\w*|do(?:ing)?\s+nothing|tak(?:e|ing)\s+it\s+easy|hang(?:ing)?\s+(?:around|out)|party\w*|as\s+little\s+as)\b")
 CUTS = _rx(r"\b(?:skip|skipping|cut|cutting|miss|missing|ignore|ignoring|avoid|avoiding|without|no|not\s+(?:go|going)\s+to|never\s+(?:go|going)\s+to)\s+"
@@ -117,16 +118,17 @@ class Wish:
     tail: str = ""  # what they do afterwards
 
 
-def meant(text: str, content: Content, day: int) -> Wish | None:
+def meant(text: str, content: Content, day: int, dates: Mapping[str, int] | None = None) -> Wish | None:
     """The time the player's own words let pass, or None: the turn is one like any other. Rather once too seldom than weeks
-    gone that nobody wanted: a room rented for a week, a promise to stay for a month and three weeks already spent pass nothing."""
+    gone that nobody wanted: a room rented for a week, a promise to stay for a month and three weeks already spent pass nothing.
+    `dates`: the days that are set for the character, "final" (the final examination) and "set" (what is next, 394)."""
     if content.year is None or not content.timetable:
         return None
     said = text.removeprefix(NOTE).lstrip("/ ")
     plain = SPEECH.sub(" ", said)
     for piece in re.finditer(r"[^.!?;\n]+[.!?;\n]*", plain):
         sentence = piece[0]
-        found = _named(sentence, content, day)
+        found = _named(sentence, content, day, dates or {})
         if found is None:
             continue
         until, end = found
@@ -150,8 +152,12 @@ def _skill(said: str, content: Content) -> str | None:
     return min(found)[1] if found else graduation.meant(said, content) if content.final else None
 
 
-def _named(sentence: str, content: Content, day: int) -> tuple[int, int] | None:
+def _named(sentence: str, content: Content, day: int, dates: Mapping[str, int]) -> tuple[int, int] | None:
     """The day a sentence lets time pass to, and where in it the words for that end."""
+    def _to(match: re.Match, content: Content, day: int) -> int | None:
+        mine = "final" if match["final"] or match["exams"] and re.search(r"\bmy\b|examination", match[0], re.IGNORECASE) else "set" if match["set"] else ""
+        return dates[mine] + bool(match["over"]) if mine in dates else _day_of(match, content, day)
+
     asks = sentence.rstrip().endswith("?")
     for pattern, reckon in ((SKIPS_BY, _after), (SKIPS_TO, _to), (LETS_TO, _to), (LETS_REST, _all), (LETS, _after), (SKIPS_REST, _over)):
         # said outright: "Can we skip to the holidays?" too, but no other clause that only speaks of it
@@ -210,7 +216,7 @@ def _after(match: re.Match, content: Content, day: int) -> int | None:
     return day + max(1, round(many * _DAYS[match["unit"].casefold()]))
 
 
-def _to(match: re.Match, content: Content, day: int) -> int | None:
+def _day_of(match: re.Match, content: Content, day: int) -> int | None:
     """The day of "the holidays", "the end of term", "next spring", "Monday", "day 90"."""
     over = bool(match["over"] or match["end"] or re.match(r"\W*\w+\s+(?:right\s+|just\s+|shortly\s+)?after\b", match[0], re.IGNORECASE))
     if match["day"]:
@@ -228,8 +234,8 @@ def _to(match: re.Match, content: Content, day: int) -> int | None:
         return day + MONTH - (schedule.year_of(content, day)[1] - 1) % MONTH
     if match["holidays"]:
         return _back(content, day if schedule.term_of(content, day) is None else _free(content, day, match["which"])) if over else _free(content, day, match["which"])
-    if match["final"]:
-        return None  # the day the Rector has set stops the time by itself; without one there is nothing to wait for
+    if match["final"] or match["set"]:
+        return None  # no day is set: nothing to wait for
     if match["exams"]:
         first = _first(day, lambda d: schedule.exams(content, d) and not schedule.exams(content, d - 1), content)
         return _free(content, day, None) if over else first

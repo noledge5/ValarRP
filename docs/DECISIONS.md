@@ -2166,5 +2166,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        remark ends it: only words that leave do.
      - Meals and prices. A meal only spoken of ("lunch is overrated") takes nobody to the hall. A mug ordered in passing brings the price list:
        two Groschen had been asked for a beer of three Pfennig.
+     - The examination. "Jump ahead to the morning of my final examination" was not understood; the clock stood, and the storyteller held an
+       examination on the spot, applause and all, of which the game knew nothing. The words now reach the day that is set (the examination, a
+       hearing, a detention, a meeting); going to it waits for its hour; and before that hour the storyteller is told that nobody examines them.
+     - The clock follows the story. Where the story tells a night that passes, it passes: it had been dawn on the road and twenty to nine in the
+       evening on the clock for a whole chapter. What is only said to come ("shut until morning") passes nothing.
+     - The way follows the words. A joke to the fisherman at the landing, and the character stood in the town half an hour away: a move that
+       neither the words nor the story speak of is none, as long as the words are mere talk.
+     - Small things: a hand offered for nothing needs no die; what goes back into one's own pocket is no theft; the same padlock is rolled once
+       whatever the story calls it; "working in the kitchen" over a winter earns evening wages; whoever pours the drink is paid.
      - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
        First-years are called students, young men and young women.

@@ -391,10 +391,11 @@ def picked(plain: str) -> str | None:
 
 
 # work someone pays for (decisions 355 and 360): hauling, a trade, a service, a show
-WORKS = _rx(r"\b(?:work|toil|labou?r|haul|unload|dig|chop|scrub|sew|mend|repair|forge|harvest|earn|perform|busk"
+# "working in the kitchen", said of a whole winter, brought nothing before the -ing was read (394)
+WORKS = _rx(r"\b(?:(?:work|toil|labou?r|haul|unload|scrub|sew|mend|repair|harvest|earn|perform|busk)(?:ing)?|dig(?:ging)?|chop(?:ping)?|forg(?:e|ing)|help(?:ing)?\s+out|lending\s+a\s+hand"
             r"|carry\b[^.!?;]*\b(?:crates?|sacks?|barrels?|loads?|cargo|messages?|parcels?)|deliver\b[^.!?;]*\b(?:messages?|parcels?|letters?|goods)"
             r"|(?:sing|play|dance|juggle)\b[^.!?;]*\b(?:for\s+(?:money|coins?|pennies|a\s+few|supper)|crowd|guests|patrons|tavern|inn|taproom|market)"
-            r"|(?:stand|keep)\s+(?:guard|watch)|escort|wait\s+tables|help\s+out|lend\s+a\s+hand|(?:take|do|finish)\s+(?:the|a|this|that)\s+(?:job|shift|commission))\b")
+            r"|(?:stand|keep)\s+(?:guard|watch)|escort(?:ing)?|wait(?:ing)?\s+tables|lend\s+a\s+hand|(?:take|do|finish)\s+(?:the|a|this|that)\s+(?:job|shift|commission))\b")
 SELLS = _rx(r"\b(?:sell|pawn)\b")
 
 # --- people ---

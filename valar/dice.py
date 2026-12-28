@@ -63,6 +63,10 @@ _TALKS = re.compile(r"\b(?:you|your|yours|my|mine|me|we|our|i['’](?:m|d|ll|ve)
 _WANTS = re.compile(r"\b(?:please|let['’]?s|let\s+(?:me|us|him|her|them|go)|give|lend|hand\s+(?:me|it|over)|show\s+me|take\s+me|believe|trust|promise|swear|vow|bet|wager|dare|challenge"
                     r"|come\s+(?:with|along)|join\s+me|help|or\s+else|if\s+you|unless|kiss|marry|dance|deal|offer|owe|price|leave\s+(?:me|him|her|them|us)|get\s+out|coward|liar|thief|idiot|fool)\b", re.IGNORECASE)
 REMARK_WORDS = 24
+# a hand offered for nothing: whoever is asked says yes or no; "for a few coins" is a bargain and stays open (394)
+_HELPS = re.compile(r"\b(?:(?:need|want|could\s+use|like)\s+(?:(?:a|some|any|an\s+extra)\s+)?(?:help(?:ing)?|hand)|(?:can|may|could|shall|let|want)\s+(?:i|me(?:\s+to)?)\s+(?:help|give\s+you\s+a\s+hand"
+                    r"|lend\s+(?:you\s+)?a\s+hand|carry\s+that)|i(?:['’]ll|\s+can|\s+could)\s+(?:help|give\s+you\s+a\s+hand|lend\s+(?:you\s+)?a\s+hand))\b", re.IGNORECASE)
+_FOR_GAIN = re.compile(r"\b(?:coins?|pay|paid|wages?|job|work|groschen|pfennig|gulden|price|deal|return|exchange|if\s+you|in\s+turn|trip|across|cross|passage|ride|for\s+a|(?:steal|sneak|break|kill|escap|fight|robb?|hid|smuggl)\w*)\b", re.IGNORECASE)
 _IF = re.compile(r"^~\s*(?:if|when|once|as\s+soon\s+as|unless|in\s+case)\b", re.IGNORECASE)
 _VERB = re.compile(
     r"^(?:(?:and|then|but|so|now|first|after\s+that|afterwards|finally|slowly|calmly)[\s,]+)*i\s+(?:(?:just|simply|only|then|also|first|now|slowly|calmly|quickly|politely|briefly"
@@ -106,6 +110,11 @@ def _acts(plain: str) -> list[str]:
     return found
 
 
+def only_talk(text: str) -> bool:
+    """Nothing in the player's words is an act of the character: what they say, or a remark typed without quotation marks (394)."""
+    return all(act.startswith("~") for act in _acts(said.SPEECH.sub(" ", text).strip()))
+
+
 def ruling(text: str) -> Ruling:
     """The code's own answer from the player's words. Magic, blows, theft, locks and the curfew have rules of their own in the
     turn, asked before this one."""
@@ -133,4 +142,6 @@ def ruling(text: str) -> Ruling:
     if not spoken and not doing and _TALKS.search(plain) and not _WANTS.search(plain) and len(plain.split()) <= REMARK_WORDS \
             and not any(_DARES.match(act.lstrip("~")) for act in acts):
         return Ruling("no", "a remark")
+    if _HELPS.search(plain) and not doing and not _FOR_GAIN.search(plain) and not any(_DARES.match(act.lstrip("~")) for act in acts):
+        return Ruling("no", "a hand offered")
     return Ruling("open", "")

@@ -5,10 +5,12 @@ import json
 import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401
+from tests.academy.test_travel import NIGHT
 from tests.helpers import FakeTransport
-from valar import dice, llm, queries, said, speech
+from valar import dice, graduation, llm, queries, said, speech, weeks
+from valar.content import CONTENT
 from valar.changes import Pay, Receive, reply_adapter
-from valar.turn_pipeline import uses_magic
+from valar.turn_pipeline import TAKE_WORDS, uses_magic
 
 NEXT = {"type": "time", "passes": "until_next", "at": None}
 TRIAL = 2 * 60 + 20  # day 1, 20:20: the game begins at 18:00
@@ -155,3 +157,143 @@ def test_a_mug_ordered_in_passing_brings_the_prices(conn):
     transport = FakeTransport(story("Rieke fills a heavy mug and pushes it over the counter."))
     teller(conn, transport).play("t", "Well, maybe someone's got a story worth more than the beer, I'll take a mug of whatever isn't sour.")
     assert "a mug of beer 3 Pfennig" in transport.requests[0]["body"]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("words, paid", [
+    ("I let the rest of the winter go by, going to lessons and working in the kitchen.", True), ("I let two weeks go by, helping out in the kitchen.", True),
+    ("I let two weeks pass, working hard in the lessons.", False), ("I let the weeks go by, working through the primers.", False),
+])
+def test_evenings_of_work_beside_the_lessons_earn_something(words, paid):
+    """Five months at the kitchen sinks and not a Pfennig: "working" was not read as work."""
+    assert bool(said.WORKS.search(weeks.STUDIES.sub(" ", words))) is paid
+
+
+@pytest.mark.parametrize("words, answer", [
+    ("Need a hand with that bailer before she goes under?", "no"), ("Do you want help?", "no"), ("Want some help breaking in?", "open"),
+    ("Need a hand with the cargo for a few coins?", "open"),
+])
+def test_a_hand_offered_for_nothing_needs_no_die(words, answer):
+    assert dice.ruling(words).answer == answer
+
+
+@pytest.mark.parametrize("words, told, goes", [
+    ("Good thing I don't plan on being here by noon.", "Jost turns his back and poles the skiff away from the wooden pilings.", False),
+    ("Good thing I don't plan on being here by noon.", "You follow the shore road until the roofs of the town come out of the mist.", True),
+    ("I follow the shore road.", "Jost turns his back and poles the skiff away.", True),
+])
+def test_nobody_is_somewhere_else_without_a_word_of_it(conn, words, told, goes):
+    put(conn, 24 * 60, "ferry_landing", "farsight")
+    teller(conn, FakeTransport(story(told, [{"type": "move", "to": "Kesselhaven"}]))).play("t", words)
+    assert (status(conn).location_id != "ferry_landing") is goes
+
+
+@pytest.mark.parametrize("words, takes", [
+    ("I grin and slip the focus back into my pocket.", False), ("I feel for the coins in my pocket.", False), ("I slip the book into my pocket.", True),
+    ("I pocket the ring.", True), ("I tuck the primer away in my coat.", True),
+])
+def test_what_goes_back_into_the_pocket_was_theirs(words, takes):
+    assert bool(TAKE_WORDS.search(words)) is takes
+
+
+def exam_set(conn, day=9):
+    conn.execute("INSERT INTO appointment (campaign_id, player_id, npc_id, location_id, day, start, what, kind) VALUES (?, ?, 'raabe', 'storm_hall', ?, 600,"
+                 " 'the final examination', 'final')", (CAMPAIGN, PLAYER, day))
+
+
+@pytest.mark.parametrize("words, day", [
+    ("Please jump ahead to the morning of my final examination.", 9), ("Skip ahead to my examination.", 9), ("I study until my final exam.", 9),
+    ("Skip to the day of the final examination.", 9), ("I ask Lene about the final examination.", None),
+])
+def test_time_passes_to_the_day_of_the_examination(words, day):
+    """"Jump ahead to the morning of my final examination": the clock stood, and the storyteller held an examination nobody had set."""
+    wish = weeks.meant(words, CONTENT, 2, {"final": 9})
+    assert (wish.until if wish else None) == day
+
+
+def test_nobody_examines_before_the_day(conn):
+    put(conn, 24 * 60, "storm_hall", "farsight")
+    exam_set(conn)
+    transport = FakeTransport(story("The hall is empty but for a servant with a broom."))
+    teller(conn, transport).play("t", "I stand before the examiners and show them how a storm is read.")
+    assert "final examination is on" in (asked := transport.requests[0]["body"]["messages"][-1]["content"]) and "nothing they show now counts" in asked
+
+
+def test_a_night_the_story_tells_is_over_on_the_clock_too(conn):
+    """It was dawn on the road and twenty to nine in the evening on the clock, for the whole next chapter."""
+    put(conn, 24 * 60 + 2 * 60 + 38, "kesselhaven_inn", "farsight")
+    before = status(conn).clock
+    game = teller(conn, FakeTransport(story("Hours pass in the cold yard until the first gray light breaks over the roofs at dawn.", [{"type": "time", "passes": "until", "at": "06:00"}]),
+                                      NIGHT, NIGHT))
+    assert game.play("t", "Gold or paper, as long as this coach is moving by dawn, I don't care.").corrections == () and status(conn).clock.day == before.day + 1
+
+
+def test_a_gate_shut_until_morning_is_no_night_gone(conn):
+    put(conn, 24 * 60 + 2 * 60 + 38, "kesselhaven_inn", "farsight")
+    before = status(conn).clock
+    result = teller(conn, FakeTransport(story("The gate stays shut until morning, and nobody opens it.", [{"type": "time", "passes": "until", "at": "06:00"}]))).play(
+        "t", "At least the mail is better company than the drover.")
+    assert status(conn).clock.day == before.day and result.corrections == ()
+
+
+@pytest.mark.parametrize("words, waits", [
+    ("I put on my best shirt and go to the Storm Hall for my examination.", True), ("I go to my final exam.", True), ("I practise for the examination.", False),
+])
+def test_going_to_the_examination_waits_for_its_hour(conn, words, waits):
+    put(conn, 24 * 60 - 11 * 60, "farsight_room", "farsight")  # day 2, 07:00
+    exam_set(conn, day=2)
+    teller(conn, FakeTransport(story("You cross the wet court with the shirt still damp at the collar."))).play("t", words)
+    assert (status(conn).clock.time == "10:00" and status(conn).location_id == "storm_hall") is waits
+    assert graduation.in_session(conn, CAMPAIGN, PLAYER, CONTENT) is waits
+
+
+@pytest.mark.parametrize("reason, sealed", [
+    ("Attempting to bypass the padlock on the restricted stacks.", True), ("Picking the lock of Magister Weil's desk drawer.", False),
+])
+def test_a_lock_under_another_name_is_rolled_once(conn, reason, sealed):
+    put(conn, 24 * 60, "library", "farsight")
+    roll = {"skill": "Locks and Latches", "difficulty": "average", "against": None, "reason": reason, "duration": "moment", "win": "nothing",
+            "item": None, "source": None, "worth": 0, "loss": False}
+    result = teller(conn, FakeTransport(story("You kneel down and set the wire.", roll=roll))).play("t", "I get to work with my bent wire.")
+    assert ("brass padlock" in result.narration) is sealed
+
+
+def test_whoever_pours_the_drink_is_paid(conn):
+    put(conn, 24 * 60, "kesselhaven_watch", "farsight")
+    before = status(conn).money_pennies
+    pay = {"type": "pay", "amount": "3 Pfennig", "to": "Rieke Harms", "reason": "a drink"}
+    result = teller(conn, FakeTransport(story("Glasses clink. [[Rieke Harms]]“That calls for something strong,” she says and pours.", [pay]))).play(
+        "t", "Rieke, give me the strongest rotgut you have, I pay for it.")
+    assert result.corrections == () and status(conn).money_pennies == before - 3
+
+
+def test_a_remark_after_the_examination_does_not_bring_supper(conn):
+    put(conn, 24 * 60 - 60, "storm_hall", "farsight")  # day 2, 17:00, supper at 18:30 in the same hall
+    teller(conn, FakeTransport(story("Casimir turns round and narrows his eyes.", [NEXT]))).play("t", "Drinks are on Casimir, seeing as he brought such a lovely mood.")
+    assert status(conn).clock.time == "17:15"
+
+
+def test_an_advance_from_a_man_without_a_name_is_paid(conn):
+    put(conn, 24 * 60, "kesselhaven_inn", "farsight")
+    before = status(conn).money_pennies
+    pay = {"type": "receive", "giver": "The man", "what": "money", "item": None, "amount": "4 Groschen", "reason": "advance"}
+    told = "The man counts out the coins. [[The man]]“Fair enough. Meet us when the moon is up.”"
+    result = teller(conn, FakeTransport(story(told, [pay]))).play("t", "I'll take half now, and you can keep the rest until the job's done.")
+    assert result.corrections == () and status(conn).money_pennies == before + 40
+
+
+def test_tonight_after_midnight_is_tomorrow(conn):
+    put(conn, 24 * 60 + 5 * 60 + 10, "kesselhaven_inn", "farsight")  # day 2, 23:10
+    meet = {"type": "appointment", "who": "The man", "place": "Crystal Shoals", "day": "today", "at": "00:30", "what": "the shipment"}
+    game = teller(conn, FakeTransport(story("He nods. [[The man]]“Half past twelve, on the Shoals.”", [meet]),
+                                      story("The rain runs down your collar.", [{"type": "time", "passes": "until", "at": "00:15"}]), NIGHT, NIGHT))
+    assert game.play("t", "I'll be there.").corrections == ()
+    assert tuple(conn.execute("SELECT day, start FROM appointment").fetchone()) == (3, 30)
+    assert game.play("u", "I wait behind the crates until a quarter past midnight.").corrections == ()
+    assert (status(conn).clock.day, status(conn).clock.time) == (3, "00:15")
+
+
+def test_every_town_has_a_market_square(conn):
+    put(conn, 24 * 60 - 9 * 60, "sturmhagen", "farsight")
+    result = teller(conn, FakeTransport(story("You walk across the cobbles of the market square.", [{"type": "move", "to": "Market Square"}]))).play(
+        "t", "I go to the market square and ask around for work.")
+    assert result.corrections == () and CONTENT.locations.get(status(conn).location_id) is None and status(conn).location_name == "Market Square"
