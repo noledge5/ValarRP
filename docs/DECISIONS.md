@@ -2175,5 +2175,12 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        neither the words nor the story speak of is none, as long as the words are mere talk.
      - Small things: a hand offered for nothing needs no die; what goes back into one's own pocket is no theft; the same padlock is rolled once
        whatever the story calls it; "working in the kitchen" over a winter earns evening wages; whoever pours the drink is paid.
+     - People without a name. "The man" at the corner table paid half in advance, the baker slid a roll over the counter, and neither came,
+       since the game knew no such person. An advance that was bargained for is now paid (kept to the bounds of the price list), and a small
+       thing worth a Groschen at most comes into the pack; a horse or a sword does not.
+     - Meetings after midnight. "Tonight at half past twelve" is the coming night, and one can wait for it.
+     - The ferry. The skiff cast off, crossed the lake for six turns and landed, and the game had the character at the landing all the while.
+       Whoever boards the ferry, or calls to the ferryman to get them across, is on the other side, for the ferryman's fare.
+     - Everyday places. Every town has a market square, a wharf, a bakery: going there opens the place when the words or the story speak of it.
      - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
        First-years are called students, young men and young women.

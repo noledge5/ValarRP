@@ -738,7 +738,11 @@ def _resolve(
         case EarnWage():  # decision 360
             return _resolve_earn(conn, campaign_id, player_id, action, content, wiki)
         case PickUp():  # decision 348
-            ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=1), 1, "picked up", wiki)
+            words = set(re.findall(r"\w+", action.item.casefold()))
+            if any(price.pennies > action.worth and re.findall(r"\w+", re.split(r",|\bof\b|\bfor\b", price.what)[0].casefold())[-1] in words for price in content.prices):
+                return Rejected("nothing_to_give", f"{action.item} is no trifle.")  # no horse for a kind word (394)
+            ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=action.worth), action.worth,
+                         "picked up" if action.worth == 1 else "given", wiki)
             return Accepted(list(ware[1])) if ware else Rejected("nothing_to_give", f"{action.item} is no trifle.")
         case BuyItem():  # decision 335
             return _resolve_buy(conn, campaign_id, player_id, action, wiki)

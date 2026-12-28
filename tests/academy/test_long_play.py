@@ -297,3 +297,29 @@ def test_every_town_has_a_market_square(conn):
     result = teller(conn, FakeTransport(story("You walk across the cobbles of the market square.", [{"type": "move", "to": "Market Square"}]))).play(
         "t", "I go to the market square and ask around for work.")
     assert result.corrections == () and CONTENT.locations.get(status(conn).location_id) is None and status(conn).location_name == "Market Square"
+
+
+@pytest.mark.parametrize("item, comes", [("a day-old roll", True), ("riding horse", False)])
+def test_the_baker_without_a_name_hands_over_a_roll(conn, item, comes):
+    put(conn, 24 * 60 - 9 * 60, "sturmhagen", "farsight")
+    before = dict(status(conn).inventory)
+    give = {"type": "receive", "giver": "the baker", "what": "item", "item": item, "amount": "0", "reason": "handed over"}
+    teller(conn, FakeTransport(story("[[the baker]]“One copper, and leave your boots outside,” the baker says and slides it over.", [give]))).play(
+        "t", "My stomach is louder than the market, do you take copper for that?")
+    assert (dict(status(conn).inventory) != before) is comes
+
+
+@pytest.mark.parametrize("words, crosses", [
+    ("“Worse rivers than this, Jost, just get us across before the wind rips my ears off.”", True),
+    ("I step onto the ferry and sit down in the bow.", True),
+    ("I take the ferry.", True),
+    ("Tomorrow I take the ferry.", False),
+    ("What does it cost to take the ferry?", False),
+    ("If the wind drops, get us across.", False),
+    ("I look at the ferry and shiver.", False),
+])
+def test_whoever_boards_the_ferry_crosses_the_lake(conn, words, crosses):
+    put(conn, 24 * 60 - 9 * 60, "ferry_landing", "farsight")
+    before = status(conn).money_pennies
+    teller(conn, FakeTransport(story("The skiff groans against the chop of the lake.", []))).play("t", words)
+    assert (status(conn).location_id, before - status(conn).money_pennies) == (("kesselhaven", 2) if crosses else ("ferry_landing", 0))

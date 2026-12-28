@@ -1764,6 +1764,9 @@ class Storyteller(GameMaster):
                         and self._nameless(change.giver) and _says(DEAL_WORDS, f"{self._said}\n{self._said_before()}"):
                     # half in advance from "the man" at the corner table, bargained for with a good roll: "is not here" (measured, 394)
                     return EarnWage(pennies=change.amount, minutes=HALF_DAY, reason=_clean(change.reason)[:120]), ""
+                if npc_id is None and change.what == "item" and change.item and not after_roll and self._nameless(change.giver) \
+                        and f"[[{change.giver.strip()}]]".casefold() in self._tells.casefold():
+                    return PickUp(item=_clean(change.item)[:60], worth=10), ""  # a roll from "the baker": "is not here and gives nothing" (394)
                 if npc_id is None:  # after a roll its stake decided what was won (measured: "from" a place)
                     places = {key: location.name for key, location in self.content.locations.items()}
                     if not after_roll and match(change.giver, places) is not None:  # found, not given (measured, 258)
@@ -1952,6 +1955,12 @@ class Storyteller(GameMaster):
                 rf"\b{WALK_WORDS}\b[^.!?;]*\b(?:to|into)\s+(?:the|my|our)\s+{OWN_ROOM}\b(?!\s+(?:of|at)\b)", plain, re.IGNORECASE) \
                 and not said_in.not_now(plain):
             found.append((0, room))
+        # the skiff cast off, crossed the lake for six turns, and the game had never left the landing (measured, 394);
+        # a word over the water is no crossing: only where a ferry goes from this very place, and to one place only
+        over = {r.b if r.a == here else r.a for r in content.routes if r.fare_pennies and here in (r.a, r.b)}
+        said_all = " ".join(re.findall(r"[^\W\d_]+(?:['’]\w+)?|[.,;!?]", said))  # what is called to the ferryman counts too
+        if not found and len(over) == 1 and (said_in.boards(plain) or said_in.boards(said_all)):
+            found.append((0, next(iter(over))))
         locked = self._locked()  # there the reply says whether they want in or only look at the door (decision 316)
         self._sought = self._at_hand = self._absent = None
         if not found:  # decision 322: "Ich suche Wendel": they are where the game has them, not where the story puts them

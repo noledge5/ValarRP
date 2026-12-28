@@ -480,6 +480,7 @@ class PickUp(BaseModel):
 
     type: Literal["pick_up"] = "pick_up"
     item: str = Field(min_length=1, max_length=60)
+    worth: int = Field(default=1, ge=1, le=10)  # Pfennig: a crust from "the baker", who has no name, is worth a little more (394)
 
 
 class EarnWage(BaseModel):

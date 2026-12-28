@@ -242,6 +242,20 @@ def heads_for(names: tuple[str, ...], plain: str) -> bool:
     return False
 
 
+_BOAT = r"(?:ferry|ferry\s?boat|boat|skiff|barge|rowing\s?boat)"
+_BOARDS = _rx(rf"\b(?:board(?:ing)?|(?:step|stepping|climb|climbing|hop|hopping|jump|jumping|get|getting|clamber)\s+(?:aboard|(?:on|onto|on\s+to|into|in)\s+(?:the|his|her|your|that)\s+(?:\w+\s+)?{_BOAT})"
+              rf"|(?:take|catch)\s+the\s+(?:next\s+|first\s+|last\s+)?{_BOAT}"
+              r"|(?:get|take|row|bring|carry|ferry|sail)\s+(?:us|me)\s+(?:across|over)|(?:cross|row\s+(?:across|over))\s+the\s+(?:lake|water|river))\b")
+
+
+def boards(plain: str) -> bool:
+    """The character takes the ferry they stand at ("I step onto the ferry", "just get us across"), now (394)."""
+    plain = re.sub(r"[^.!?]*\?", " ", plain)  # "What does it cost to take the ferry?"
+    return not _IF.search(plain) and any(
+        found is not None and not _LATER.search(clause) and not _TALK.search(clause[:found.start()])
+        for clause in _parts(plain) for found in [_BOARDS.search(clause)])
+
+
 def names_place(names: tuple[str, ...], plain: str) -> bool:
     """One of these names stands after "to", "at", "by" anywhere in the words, also as a plan (decision 337)."""
     return any(re.search(rf"\b(?:{_TO}|{_IN}|(?:near|outside|before|in\s+front\s+of)\s+(?:the\s+)?$)", plain[:found.start()], re.IGNORECASE)
