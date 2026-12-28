@@ -60,6 +60,7 @@ def kinds(conn):  # noqa: F811
     ("I try to get to know Lene over the next few weeks.", 21, "usual", None),
     ("I wait until Monday.", 3, "usual", None),
     ("I go on with my lessons until day 60.", 40, "usual", None),
+    ("I let the rest of the winter go by, going to lessons and working in the kitchen.", 149, "usual", None),
 ])
 def test_the_players_words_let_time_pass(text, days, effort, skill):
     wish = weeks.meant(text, CONTENT, 20)
@@ -154,6 +155,16 @@ def test_an_appointment_today_stops_it_half_an_hour_before(school):
     assert effect.day == effect.since == 20 and status(school).clock.time == "15:30"
     again = turn(school, "x", LetPass(until_day=85))
     assert again.status == "rejected" and again.reject_code == "no_time_now"
+
+
+def test_before_the_trial_no_weeks_pass(conn):  # noqa: F811
+    effect = weeks.passed(passes(conn, 22).effects)  # day 1, 18:00, the ferry landing, no Circle yet
+    assert effect.day == 1 and "Trial of the Circles: today at 20:00" in effect.why and status(conn).clock.time == "19:30"
+    at(conn, "library", MORNING, circle=None)  # and whoever missed it has no bed at the college
+    held = turn(conn, "x", LetPass(until_day=40))
+    assert held.reject_code == "no_time_now" and "no Circle yet" in held.message
+    at(conn, "kesselhaven_inn", MORNING, circle=None)
+    assert turn(conn, "y", LetPass(until_day=40)).status == "accepted"
 
 
 def test_whatever_happens_means_it_is_missed(school):

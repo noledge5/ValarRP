@@ -68,6 +68,7 @@ SKIPS_TO = _rx(rf"\b{_LEAPS}\s+(?:to|until|till)\s+{_TARGET}")
 SKIPS_REST = _rx(rf"\b{_LEAPS}\s+(?:over\s+|past\s+)?{_PERIOD}")
 LETS = _rx(rf"\blet\s+(?:(?:some|the)\s+time\s*,?\s*)?{_AMOUNT}\s+(?:pass|go)\b")
 LETS_TO = _rx(rf"\blet\s+(?:the\s+)?(?:time|days|weeks|months)\s+(?:pass|go\s+by|run)\s+(?:until|till|to)\s+{_TARGET}")
+LETS_REST = _rx(rf"\blet\s+{_PERIOD}\s+(?:pass|go)\b")
 PASSES = _rx(rf"(?:^|[,.;]\s*|\band\s+){_AMOUNT}\s+(?:pass|passes|(?:go|goes|slip|slips|roll|rolls|fly|flies)\s+by)\b")
 LATER = _rx(rf"^\W*{_AMOUNT}\s+later\b")
 SPENDS = _rx(rf"\bspend\s+(?:{_AMOUNT})")
@@ -152,7 +153,7 @@ def _skill(said: str, content: Content) -> str | None:
 def _named(sentence: str, content: Content, day: int) -> tuple[int, int] | None:
     """The day a sentence lets time pass to, and where in it the words for that end."""
     asks = sentence.rstrip().endswith("?")
-    for pattern, reckon in ((SKIPS_BY, _after), (SKIPS_TO, _to), (LETS_TO, _to), (LETS, _after), (SKIPS_REST, _over)):
+    for pattern, reckon in ((SKIPS_BY, _after), (SKIPS_TO, _to), (LETS_TO, _to), (LETS_REST, _all), (LETS, _after), (SKIPS_REST, _over)):
         # said outright: "Can we skip to the holidays?" too, but no other clause that only speaks of it
         if (match := pattern.search(sentence)) and not re.search(r"\b(?:not|never|don['’]?t|if|whether|ask|tell|says?)\b", sentence[:match.start()], re.IGNORECASE):
             if (until := reckon(match, content, day)) is not None:
@@ -249,23 +250,28 @@ def _to(match: re.Match, content: Content, day: int) -> int | None:
 SOON = 14  # "over the holidays" is said of holidays that are on, or that begin within so many days
 
 
-def _over(match: re.Match, content: Content, day: int) -> int | None:
+def _all(match: re.Match, content: Content, day: int) -> int | None:
+    """"I let the winter go by": to its end, however far off it still is."""
+    return _over(match, content, day, content.year.days)
+
+
+def _over(match: re.Match, content: Content, day: int, soon: int = SOON) -> int | None:
     """The end of what is on: "the rest of the term", "over the holidays", "through the winter"."""
     if match["holidays"]:
         begins = day if schedule.term_of(content, day) is None else _free(content, day, match["which"])
-        return _back(content, begins) if begins - day <= SOON else None
+        return _back(content, begins) if begins - day <= soon else None
     if match["exams"]:
         first = day if schedule.exams(content, day) else _first(day, lambda d: schedule.exams(content, d), content)
-        return _free(content, day, None) if first is not None and first - day <= SOON else None
+        return _free(content, day, None) if first is not None and first - day <= soon else None
     if match["term"]:
         begins = day if schedule.term_of(content, day) is not None else _back(content, day)
-        return _free(content, begins, None) if begins - day <= SOON else None
+        return _free(content, begins, None) if begins - day <= soon else None
     if match["year"]:
         return _first(day, lambda d: schedule.year_of(content, d)[1] == content.year.terms[-1].last + 1, content)
     if match["season"]:
         season = "autumn" if match["season"].casefold() == "fall" else match["season"].casefold()
         begins = day if climate.season(content, day) == season else _first(day, lambda d: climate.season(content, d) == season, content)
-        return _first(begins, lambda d: climate.season(content, d) != season, content) if begins is not None and begins - day <= SOON else None
+        return _first(begins, lambda d: climate.season(content, d) != season, content) if begins is not None and begins - day <= soon else None
     if match["week"]:
         return next(d for d in range(day + 1, day + 8) if schedule.weekday(content, d) == 1)
     return day + MONTH - (schedule.year_of(content, day)[1] - 1) % MONTH
@@ -317,6 +323,14 @@ def halts(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: C
         found.append(Halt(row["day"], u("a letter from {name}", name=row["name"])))
         if row["until_day"] and row["day"] < row["until_day"]:
             found.append(Halt(row["until_day"], u("the last day to answer {name}", name=row["name"])))
+    player = conn.execute("SELECT circle, location_id FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()
+    if content.circles and player["circle"] is None and not content.away(player["location_id"]) and hearing.enrolled(conn, campaign_id, player_id):
+        # the Trial is played, not skipped (254, 289); without a Circle there is no bed at the college to wait in
+        trial = next((entry for entry in schedule.on_day(content, first) if entry.day and entry.kind == "event" and entry.who == "everyone"
+                      and schedule.minute_of(entry.end) > minute), None)
+        found.append(Halt(first, u("{what}: today at {time}, {place}", what=trial.what, time=trial.start, place=content.locations[trial.location_id].name),
+                          schedule.minute_of(trial.start)) if trial is not None else Halt(
+            first, u("you have no Circle yet, and so no bed of your own at the college"), minute))
     now = graduation.schooling(conn, campaign_id, player_id, content, first)
     if now.bed_until:
         found.append(Halt(now.bed_until, u("the last day of your bed and board at the college")))

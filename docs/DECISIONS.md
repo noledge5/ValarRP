@@ -2124,7 +2124,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - It stops by itself on the morning something waits: an appointment, a hearing, the final examination, a letter of a power, the last day of an
        offer or of bed and board, a debt that is due, a war in the realm the character is in, trouble in a realm they rule. "Whatever happens" goes on
        regardless, with what that costs. A year is the most at once.
-     - If something is on right now, no day passes, and the storyteller is told why.
+     - If something is on right now, no day passes, and the storyteller is told why. The same before the Trial: whoever has no Circle yet has no
+       bed at the college to wait in (found when the test play tried it on the first evening).
      - The storyteller only sums up what is settled, in three to five plain sentences, and may invent nothing big. It proposes one wage and
        one payment for the whole time; what they are worth stays its own judgment (360). The purse of whoever pays fills again week by week.
      - The page shows the time in a few lines instead of one for every midnight. If no model answers, the time has passed all the same and passes only once.
