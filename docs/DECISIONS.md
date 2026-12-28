@@ -2113,6 +2113,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured with a free model (gemma-4-26b, six scenes): taking, declining, leaving, asking for more and only reading the letters came out right.
        Paying back did not: the sixty Gulden left the purse as an ordinary payment and the claim stood on. Money sent to the power that paid for the
        place now settles it, once; a part of it is refused, and a purchase there stays a purchase.
+       Played again with the same model: settled, and paid once.
 393. **Weeks can pass at once, because the player says so** (asked during the preparation of the long test play: nothing but sleep moved the
      time on, so nobody could play a year of school; "yes, build that"):
      - The player says it in their own words: "I study until the holidays", "I work at the harbour for two weeks", "three weeks later". There
