@@ -2196,7 +2196,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      Brewing still has no rules of its own (391). What went wrong were general things:
      - The die (extends 377). Only the first act of a sentence was weighed: "I walk up to him and threaten him" was read as walking, counted as
        everyday, and no die could fall. Now every act behind the same "I" counts, when it dares something or is done to someone or something.
-       "Bread and the cheese", "shake my head" and "the bench creaks" are still none. Of 402 sentences typed in test plays, five are judged
+       "Bread and the cheese", "shake my head" and "the bench creaks" are still none. Of 411 sentences typed in test plays, eight are judged
        otherwise, all of them rightly. Sitting by a fire or lighting one under a kettle is no danger any more.
      - Gathering (extends 348). "I go out and gather the plants the recipe names" brought nothing into the pack, and berries of a bog seven hours away
        hung on the shore below the castle. When the words go for what grows wild, `valar/gathering.py` tells the storyteller from the world's
