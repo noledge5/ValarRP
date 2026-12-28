@@ -21,6 +21,8 @@ def put(conn, place, **people):
     ("I take Fenna along.", False), ("I take the ferry to Kesselhaven.", False), ("I take a seat.", False),
     ("I put the letter from home back into my pocket.", False), ("I stand up.", False), ("I take the cake, here are the coins.", False),
     ("I buy the book and put it in my bag.", False), ("I raise my hand and stand up.", False), ("I do not give up.", False),
+    ("I haul crates until evening and take my wages from the foreman.", False), ("I take the pay from the foreman.", False),
+    ("I take his wages from the table.", True), ("I take my wages and grab a knife from the bar.", True),
 ])
 def test_taking_a_thing_that_lies_there(conn, said, takes):
     put(conn, "storm_hall", lorch="storm_hall")

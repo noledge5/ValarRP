@@ -2142,3 +2142,22 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        for the whole time (what so many days of work bring, what so many days of living cost), and the judgment stays its own. And a friend the
        player's words name counts as with them in these weeks, so what they remember of it is kept; talk alone still lifts nobody above a friendly
        attitude (252).
+394. **What the long test play turned up: the player's words decide about time, magic, the die and the Circle** (a character played by one free model
+     and told by another, through the page's own door; every transcript read). The rule behind all of it is the old one: the model proposes, the code
+     decides. Where the proposal went beyond the player's words, the code now holds it back:
+     - Time. The small storyteller proposes "until the next thing" for nearly every remark. A joke about dinner took a hundred minutes in the yard,
+       "lead the way, my bed is calling" the whole first night, untold. Now such a jump needs words that let time pass (waiting, reading, working,
+       sleeping, a time of day), or the next thing must begin right where the character is. Otherwise a moment passes, a quarter of an hour
+       when nothing is on. Nobody reads "Did not happen: skipping ahead" any more for something they never asked for.
+     - Magic. Talking about magic is none. "Watch this noble try to conjure a storm" made the character draw raw storm himself, and it cost him a
+       point of Constitution for good. Only what the character does in the player's words counts, or a formula called out loud.
+     - The die. A remark typed without quotation marks is ordinary talk ("tell that to my stomach, Magister" was rolled on Persuasion). What asks,
+       offers, threatens or dares stays open. Taking one's own things or one's wages is no theft. Laying a hand on the storm-glass at
+       the Trial needs no roll: a failed one had sent the character back to the bench without a Circle.
+     - The Circle is chosen by the player only (254). The Rector had written one into the ledger that nobody had named; and a Circle
+       chosen in other words ("the Circle of Winds") was told but not kept. Both are settled now, and before the choice nobody takes points.
+     - Money. The form asked the model for a bare number, and fourteen Groschen arrived as 14 Pfennig. It now asks for the sum in words with its coin.
+       Measured on eight everyday scenes with two free models: 5 and 3 right before, 6 and 6 after; what still differs is how much a
+       piece of work is worth, and that is the storyteller's to judge (360).
+     - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
+       First-years are called students, young men and young women.

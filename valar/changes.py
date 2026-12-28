@@ -51,8 +51,11 @@ def _worth(value):
         return 0
 
 
-Money = Annotated[int, BeforeValidator(_money)]
-Price = Annotated[int, BeforeValidator(_price)]
+# for the model an amount is words with their coin: the schema asked for a bare number, and fourteen Groschen came as 14 Pfennig
+# (measured, decision 394)
+_SAID = WithJsonSchema({"type": "string"})
+Money = Annotated[int, BeforeValidator(_money), _SAID]
+Price = Annotated[int, BeforeValidator(_price), _SAID]
 
 
 def _hours(value):

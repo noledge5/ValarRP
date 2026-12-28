@@ -173,7 +173,7 @@ APPOINTMENT_ALIASES = {"supper": ("dinner",)}
 SPEECH = re.compile(r"[\"“”„«»][^\"“”„«»]*[\"“”„«»]")
 FOREIGN_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # measured: a secret in Chinese (258)
 # decision 289: the player's own words to wait through an event ("I wait", "until the feast ends")
-WAIT_WORDS = re.compile(r"\b(?:wait|waits|waiting|until|till|ends?|finish|finishes|skip|rest of|sit through)\b",
+WAIT_WORDS = re.compile(r"\b(?:(?<!the )(?<!a )wait|waits|waiting|until|till|ends?|finish|finishes|skip|rest of|sit through)\b",
                         re.IGNORECASE)
 NAP_WORDS = re.compile(  # sleep the character means to have now, by day a nap (decision 317)
     r"(?<!n't )(?<!not )\b(?:go(?:es)?\s+(?:(?:back|up|down|straight|early|off)\s+){0,2}to\s+(?:(?:my|the)\s+)?(?:sleep|bed)|(?:take|have)\s+a\s+(?:\w+\s+)?nap|nap"
@@ -466,6 +466,12 @@ LACKS = ("The character has no {what} with them, whatever their words say: they 
          " gets one; tell how the one it was meant for takes that.")  # decision 351
 CHALLENGE = ("The player's words challenge someone to a formal duel. That needs no roll: whoever is challenged answers as they"
              " are. If they accept, propose duel with them, and the next turns are the duel.")
+# decision 394 (measured: a hand on the glass, and the Rector wrote a Circle into the ledger that nobody had chosen)
+NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass only hints, by its light, which"
+                 " effect lies nearest to them. Unless the player's own words name the Circle they take, nobody names it for them or"
+                 " writes it down: at the Trial the story ends with the question which Circle it shall be.")
+TRIAL_TRICKS = re.compile(r"\b(?:try|attempt|sense|draw|push|shape|force|charge|steal|break|smash|throw|steer|trick)\b", re.IGNORECASE)
+TRIAL_WORDS = re.compile(r"\b(?:glass|plinth|vessel|crystal|hand|palm|fingers?|go\s+first|step\s+(?:up|forward)|my\s+turn)\b", re.IGNORECASE)
 STEALING = ("The player's words steal. Whether it works the die decides: propose the roll (win: money or item, source: whose it"
             " is, against: who might notice) and end the story just before the grasp succeeds or fails.")
 TAKING = ("The player's words take something in a house where everything belongs to someone: propose the roll (win: item, item:"
@@ -476,7 +482,9 @@ TRIFLE = ('The player\'s words pick up something that lies about outdoors. A tri
           ' propose {"type": "receive", "giver": "found", "what": "item", "item": "what it is", "amount": "0", "reason": "picked'
           ' up"}. Anything of worth, or somebody\'s, needs the roll (win: item).')
 _POCKETS = r"(?:pack|bag|pockets?|coat|cloak|robes?|satchel|sleeve|jacket|shirt|belt|purse|boot)"
-TAKE_WORDS = re.compile(rf"\b(?:pocket|pick\s+up(?!\s+my\b)|(?:take|grab|snatch|lift)\b[^.!?;]*\b(?:(?:from|off|out\s+of)\s+(?:the|a|an|his|her|their)|with\s+me)"
+# "and take my wages from the foreman" is no theft: what is theirs already, or is their due (measured, 394)
+_THEIRS = r"(?!\s+(?:my|(?:the|your)\s+(?:wages?|pay|payment|change|reward|earnings))\b)"
+TAKE_WORDS = re.compile(rf"\b(?:pocket|pick\s+up(?!\s+my\b)|(?:take|grab|snatch|lift)\b{_THEIRS}[^.!?;]*\b(?:(?:from|off|out\s+of)\s+(?:the|a|an|his|her|their)|with\s+me)"
                         rf"|(?:put|slip|stuff|pack|hide|tuck|conceal|stash|slide|shove|drop)\b[^.!?;]*\b(?:in|into|under|beneath|inside|up)\s+(?:my|the)\s+{_POCKETS})\b",
                         re.IGNORECASE)
 CALLED = re.compile(  # the name spoken words begin with, titles and a greeting before it left out (348)
@@ -856,7 +864,7 @@ class Storyteller(GameMaster):
             adapter, plain = self._reply_form(roll=can_roll, speaks=speaks, said=text)
             lines = plain + lines[form:]  # with all the hints of this turn (decision 333)
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
-        story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
+        story = self._voiced(_unrepeated(_story(reply.value.text), "\n".join(memory.history)))
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
                                        "recalled": len(memory.recalled)}
         if ruled is not None:  # kept with the turn (decision 377)
@@ -874,6 +882,7 @@ class Storyteller(GameMaster):
         if session is not None and session.kind in ("rolls", "opens"):  # the code's roll, and nobody walks out by the story (343)
             rolls = pleads
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses, CirclePoints)))
+        changes = self._own_choice(changes, text, memory.last_narration)
         meets = rolls and self._sought is not None and _named_in(self._sought, reply.value.roll.against or "")
         if goal is not None and (not rolls or meets or grasps or self._patrolled(goal)):  # the roll is where the other one is (336)
             changes = self._arriving(changes, goal)
@@ -963,6 +972,8 @@ class Storyteller(GameMaster):
             return dice.Ruling("no", "a challenge")
         if self._struck(text):
             return dice.Ruling("yes", "laying hands on someone")
+        if self._at_the_trial() and TRIAL_WORDS.search(plain) and not _says(TRIAL_TRICKS, plain):  # everybody lays a hand on it; a failed die sent one away (394)
+            return dice.Ruling("no", "the storm-glass at the Trial")
         if travel.said(plain) == "broom" and _says(FLIES, plain) and not _says(NOT_WAITING, plain):  # decision 376
             today = resolve._weather_today(self.conn, self.campaign_id, self.content, self._status().location_id)
             if today.travel > 1 or today.checks < 0:
@@ -1139,7 +1150,7 @@ class Storyteller(GameMaster):
                 reply = again if not _only_copied(_story(again.value.text), told) else reply
             except ModelError:
                 pass  # the copy is better than no story
-        story = _unrepeated(_story(reply.value.text), told)
+        story = self._voiced(_unrepeated(_story(reply.value.text), told))
         narration = (f"{prefix}\n\n{story}" if prefix else story)[:NARRATION_CHARS]
         self._write(lambda: apply.set_narration(self.conn, campaign_id=self.campaign_id, request_id=request_id, narration=narration))
         self._wake(request_id, "o", "\n".join([story, *_places_told(reply.value.changes)]), told=True)
@@ -1188,7 +1199,7 @@ class Storyteller(GameMaster):
             *lines,
         ]
         reply = self.client.request(self._messages(built, _Memory(), OPENING_INPUT, task), adapter, schema_name="einstieg")
-        narration = _story(reply.value.text)
+        narration = self._voiced(_story(reply.value.text))
         applied = self._apply(request_id, reply.value.changes, check=None)
         self._record_story(request_id, OPENING_INPUT, None, narration, applied, [])
         return self._result(request_id, narration, None, applied, _suggestions(reply.value.ideas), reply.budget_warning)
@@ -1831,6 +1842,35 @@ class Storyteller(GameMaster):
                 return JoinCircle(circle_id=circle_id), ""
         return None, t("unknown_change")
 
+    def _voiced(self, story: str) -> str:
+        """The story with its speakers' marks on the people the game knows (394)."""
+        known = [row["name"] for row in self.conn.execute("SELECT name FROM npc WHERE campaign_id = ? ORDER BY npc_id", (self.campaign_id,))]
+        return speech.voices(story, known, self._status().name)
+
+    def _at_the_trial(self) -> bool:
+        """They have no Circle yet, and the event where one is chosen is going on where they are."""
+        return bool(self.content.circles) and self.conn.execute(
+            "SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id)
+        ).fetchone()["circle"] is None and any(e.kind == "event" and e.location_id == self._status().location_id for e in self._now_on())
+
+    def _own_choice(self, changes: tuple, said: str, told: str) -> tuple:
+        """The Circle is the player's choice (254, 394): kept when their words take it, added when the reply forgot it."""
+        if not self.content.circles or self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (
+                self.campaign_id, self.player_id)).fetchone()["circle"] is not None:
+            return changes
+        chosen = said_in.circle_chosen({key: circle.name for key, circle in self.content.circles.items()}, said, told or "")
+        if chosen == "":
+            return changes
+        kept = tuple(change for change in changes if not isinstance(change, ChooseCircle))
+        return (*kept, ChooseCircle(name=self.content.circles[chosen].name)) if chosen and (
+            len(kept) < len(changes) or self._at_the_trial()) else kept
+
+    def _now_on(self) -> tuple:
+        """What the timetable has going on at this minute."""
+        clock = self._status().clock
+        found = schedule.agenda(self.content, clock.day, schedule.minute_of(clock.time))
+        return tuple(found.now) if found else ()
+
     def _heads_for(self, said: str) -> str | None:
         """The place the player's own words set out for ("I walk to the library", "Ich gehe zum See"), when it is known,
         elsewhere and near (decision 318)."""
@@ -2217,7 +2257,7 @@ class Storyteller(GameMaster):
         ideas, warning, changes, failed = (), False, (), None
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
-            story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
+            story = self._voiced(_unrepeated(_story(reply.value.text), "\n".join(memory.history)))
             self._wake(request_id, "s", story, told=True)
             changes = tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in reply.value.changes)
             ideas, warning = _suggestions(reply.value.ideas), reply.budget_warning
@@ -2937,12 +2977,22 @@ class Storyteller(GameMaster):
         Measured: models wait "until next" in the middle of a scene (the Trial skipped to breakfast). So waiting is
         refused while something on the timetable is going on where the character is, and never runs past midnight
         (that is what sleep is for)."""
-        minutes = {"minutes": max(rules.TURN_MINUTES, 5), "quarter_hour": 15, "hour": 60}.get(passes)
+        moment = max(rules.TURN_MINUTES, 5)
+        minutes = {"minutes": moment, "quarter_hour": 15, "hour": 60}.get(passes)
         if minutes is not None:
             return PassTime(minutes=minutes), ""
         status = self._status()
         day, minute = status.clock.day, int(status.clock.time[:2]) * 60 + int(status.clock.time[3:])
         found = schedule.agenda(self.content, day, minute)
+        # decision 394: a remark skips nothing (measured: a joke about dinner took a hundred minutes in the yard, "lead the
+        # way" the whole first night). What the player's words do not let pass stays a moment, without a word about it
+        words = getattr(self, "_said", "") or ""
+        said = SPEECH.sub(" ", words)
+        begins_here = found is not None and found.next is not None and found.next.location_id == status.location_id
+        if self.content.timetable and words.strip() and not begins_here and not _says(said_in.TAKES_TIME, said) and not _says(SLEEP_WORDS, said):
+            idle = found is not None and not any(e.location_id == status.location_id for e in found.now) and minute < EVENING and found.next_day is None and found.next is not None
+            # with nothing on, talk drifts on a little faster, so the evening comes without a word for it
+            return PassTime(minutes=max(moment, min(15, schedule.minute_of(found.next.start) - minute)) if idle else moment), ""
         if passes == "until":  # decision 256: "in the evening", "until supper"
             target = schedule.minute_of(at) if at else None
             if target == 0 and minute >= rules.WAKE_MINUTE_OF_DAY:  # midnight ends this day; it is not over (341)
@@ -2971,9 +3021,8 @@ class Storyteller(GameMaster):
         if busy is not None and self._may_wait():  # decision 289: the player waits it out, to its end
             return PassTime(minutes=max(1, schedule.minute_of(busy.end) - minute)), ""
         if busy is not None:  # an event is played, not skipped (measured: the Trial skipped to breakfast)
-            return None, t("wait_busy", what=busy.what)
+            return (None, t("wait_busy", what=busy.what)) if _says(WAIT_WORDS, said) else (PassTime(minutes=moment), "")
         if found.next_day is not None:
-            said = SPEECH.sub(" ", getattr(self, "_said", "") or "")
             # waiting for tomorrow in the evening is going to bed, but only when the player says so (measured: "after
             # the feast I go to the common room" slept the night through, 258)
             if (minute >= EVENING or found.curfew) and (
@@ -3218,7 +3267,7 @@ class Storyteller(GameMaster):
         if kinds is None:  # the Circle is chosen once (254); no magic: no learn
             kinds = tuple(model for model in Change.__args__
                           if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
-                          and not (model is CirclePoints and not self.content.circles)
+                          and not (model is CirclePoints and (choosing or not self.content.circles))  # no Circle yet: no points (394)
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
                           and not (model is DuelChange and not rules.FORMULAS)
@@ -3261,6 +3310,7 @@ class Storyteller(GameMaster):
                          " no move.")
         if choosing and (allowed is None or "circle" in allowed):
             lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
+            lines.append(NO_CIRCLE_YET)
         if templates and (allowed is None or "new_person" in allowed):
             lines.append("Templates for new_person: " + ", ".join(f"{key} = {name}" for key, name in templates.items()))
         status = self._status()
@@ -3342,10 +3392,29 @@ MAGIC_WORDS = re.compile(r"\b(cast|casts|casting|spell|spells|draw raw|draws raw
                          r"draw on the storm|storm energy|my charge)\b", re.IGNORECASE)
 
 
+DOES_MAGIC = re.compile(r"\bI(?:['’]ll)?\s+(?:(?:\w+ly|then|now|just|try\s+to|want\s+to|start\s+to|begin\s+to)\s+)*(?:cast|draw|conjure|enchant|bewitch|use|shape|practi[sc]e)\b", re.IGNORECASE)
+MAGIC_FIRST = re.compile(r"\W*(?:(?:and|then|now|first|again|once\s+more|\w+ly)\W+)*(?:cast|use|draw|conjure|enchant|bewitch|try|shape|practi[sc]e|with|by|my\s+charge)\b", re.IGNORECASE)
+ABOUT_MAGIC = re.compile(r"\b(?:about|hear|heard|read|explain\w*|teach\w*|taught|learn\w*|bet|wonder\w*|which|what|whose|hope|wish|whoever|he|she|they|you|the\s+one|magically"
+                         r"|not|never|\w+n['’]t|know|think|remember|write|copy|ask|tell|talk|conjures|casts|draws)\b", re.IGNORECASE)
+
+
 def uses_magic(text: str) -> bool:
+    """The character works magic in these words. Talking, asking or reading about it is none (measured: "I'll bet the violet
+    Circle magically conjures a snack" was rolled as a raw draw, 394)."""
     if not rules.FORMULAS:
         return False
-    return MAGIC_WORDS.search(text) is not None or any(_casts(formula.name, text) for formula in rules.FORMULAS.values())
+    names = [formula.name for formula in rules.FORMULAS.values()]
+    for words in SPEECH.findall(text):  # a formula called out loud: "“Flare!” I shout"
+        if len(words.split()) <= 3 and "?" not in words and any(_casts(name, words) for name in names):
+            return True
+    for clause in re.split(r"(?<=[.!?;])\s+", SPEECH.sub(" ", text)):
+        found = MAGIC_WORDS.search(clause)
+        if found is None and not any(_casts(name, clause) for name in names) or clause.rstrip().endswith("?"):
+            continue
+        mine = re.search(r"\bI\b", clause) is not None or MAGIC_FIRST.match(clause) is not None or len(clause.split()) <= 3
+        if DOES_MAGIC.search(clause) or mine and not ABOUT_MAGIC.search(clause):
+            return True
+    return False
 
 
 def _casts(name: str, text: str) -> bool:

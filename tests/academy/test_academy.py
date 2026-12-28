@@ -138,7 +138,7 @@ def test_the_one_call_turn_runs_the_school_day(conn):
 
     chosen = master.play("r2", "I choose Farsight.")
     assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).circle == "Farsight"
-    assert chosen.corrections == ("Did not happen: skipping ahead (Opening Feast and the Trial of the Circles is going on here)",)
+    assert chosen.corrections == ()
     assert conn.execute("SELECT COUNT(*) FROM npc WHERE name = 'Lene Achterberg'").fetchone()[0] == 1  # no double
     assert clock(conn).time == "20:05"
 

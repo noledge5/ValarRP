@@ -101,7 +101,34 @@ _AT_NIGHT = _rx(r"\b(?:(?:late\s+)?at\s+night|tonight|in\s+the\s+(?:middle|dead)
 _AT_MIDNIGHT = _rx(r"\bat\s+midnight\b")
 _GOES = _rx(r"\bI\s+(?:\w+ly\s+)?(?:go|sneak|creep|walk|run|climb|break|steal|slip|head|leave|set\s+out)\b"
             r"|^(?:go|sneak|creep|walk|run|climb|break|steal|slip|head|leave)\b")
-SLEEP = _rx(r"\b(?:sleep|asleep|bed|turn\s+in|lie\s+down|nap)\b")
+# "my bed is calling my name" goes to no bed yet: the night was gone in a clause (measured, 394)
+SLEEP = _rx(r"\b(?:sleep|asleep|(?:to|into|in)\s+(?:my\s+|the\s+|a\s+)?(?:\w+\s+)?bed|bedtime|turn\s+in|lie\s+down|nap)\b")
+# words that let more than a moment pass; a remark does not (394)
+TAKES_TIME = _rx(r"\b(?:wait\w*|until|till|finish\w*|skip|rest|relax|doze|linger|stay|spend|kill|pass\s+the\s+time|hang\s+around|read|study|revise|practi[sc]e|train|work"
+                 r"|explore|wander|stroll|roam|write|copy|draw|paint|carve|clean|scrub|wash|bathe|unpack|repair|mend|sew|cook|bake|brew|fish|hunt|gather|forage"
+                 r"|guard|keep\s+watch|sit\s+through|after|later|hours?|noon|midday|midnight|tonight|(?<!good\s)(?:evening|afternoon|night|morning)|tomorrow)\b")
+_CHOOSES = _rx(r"\b(?:choose|pick|take|join|want|go(?:ing)?\s+(?:with|for|to)|belong|name|say|prefer|be\s+(?:in|an?)|it(?:'s|\s+is|\s+shall\s+be)|then)\b|^\W*(?:the\s+)?\w+\W*$")
+_LEAVES_IT = _rx(r"\b(?:let\s+(?:the\s+)?(?:glass|it|you|her|him|them)\s+(?:choose|decide|pick)|(?:the\s+)?(?:glass|you)\s+(?:chooses?|decides?|picks?)|wherever|whichever|don't\s+care)\b")
+_PICKS = _rx(r"\b(?:circle|choose|pick|join|lean(?:ing)?|belong|prefer)\b")  # "the Circle of Winds": the storyteller knows which one is meant
+_TAKES_IT = _rx(r"\b(?:I(?:'ll|\s+will)?\s+(?:take|accept)\s+(?:it|that)|that\s+one|so\s+be\s+it|agreed|yes|fine|suits\s+me|sounds\s+(?:good|right))\b")
+
+
+def circle_chosen(names: dict[str, str], plain: str, told: str) -> str | None:
+    """The Circle the player's own words take at the Trial: named by them, or agreed to when the story just named one.
+    "" when the storyteller must know which one they mean, or they leave it to the glass; None when they have not chosen (394)."""
+    here = [key for key, name in names.items() if re.search(rf"\b{re.escape(name)}\b", plain, re.IGNORECASE)]
+    if len(here) == 1:
+        clause = next(part for part in re.split(r"(?<=[.!?;])\s+", plain) if re.search(rf"\b{re.escape(names[here[0]])}\b", part, re.IGNORECASE))
+        if not re.search(r"\b(?:not|never|\w+n't|anything\s+but)\b", clause, re.IGNORECASE) and (
+                _TAKES_IT.search(plain) or _CHOOSES.search(clause) and not clause.rstrip().endswith("?")):
+            return here[0]
+        return None
+    if here:
+        return None
+    if "?" not in plain and (_LEAVES_IT.search(plain) or _PICKS.search(plain) and not re.search(r"\b(?:not|never|\w+n't|which)\b", plain, re.IGNORECASE)):
+        return ""
+    before = [key for key, name in names.items() if re.search(rf"\b{re.escape(name)}\b", told, re.IGNORECASE)]
+    return before[0] if len(before) == 1 and _TAKES_IT.search(plain) and not re.search(r"\b(?:not|\w+n't)\b", plain, re.IGNORECASE) else None
 
 
 def by_night(plain: str) -> str | None:

@@ -56,6 +56,13 @@ WEIGHTY = re.compile(
 # a claim may be a lie, a wish may cost the other something: only the storyteller knows
 CLAIMS = re.compile(r"^(?:(?:say|tell|claim|answer|reply|explain)\b.*\bthat\b|(?:ask|tell|order|invite|call)\b.*\b(?:to|into)\s+[a-z]+|talk\b.*\binto\b)",
                     re.IGNORECASE | re.S)
+# talk without quotation marks, as people type it on a phone ("Tell that to my stomach, Magister"): a remark is no gamble
+# (measured: a joke about dinner was rolled on Persuasion, 394). What wants something of somebody stays open
+_TALKS = re.compile(r"\b(?:you|your|yours|my|mine|me|we|our|i['’](?:m|d|ll|ve)|it['’]s|that['’]s|\w+n['’]t|thanks|thank|yes|yeah|no|well|sure|right|great|fine|okay|ok|hello|hey|hi"
+                    r"|good\s+(?:morning|evening|day|night|luck|to\s+know))\b", re.IGNORECASE)
+_WANTS = re.compile(r"\b(?:please|let['’]?s|let\s+(?:me|us|him|her|them|go)|give|lend|hand\s+(?:me|it|over)|show\s+me|take\s+me|believe|trust|promise|swear|vow|bet|wager|dare|challenge"
+                    r"|come\s+(?:with|along)|join\s+me|help|or\s+else|if\s+you|unless|kiss|marry|dance|deal|offer|owe|price|leave\s+(?:me|him|her|them|us)|get\s+out|coward|liar|thief|idiot|fool)\b", re.IGNORECASE)
+REMARK_WORDS = 24
 _IF = re.compile(r"^~\s*(?:if|when|once|as\s+soon\s+as|unless|in\s+case)\b", re.IGNORECASE)
 _VERB = re.compile(
     r"^(?:(?:and|then|but|so|now|first|after\s+that|afterwards|finally|slowly|calmly)[\s,]+)*i\s+(?:(?:just|simply|only|then|also|first|now|slowly|calmly|quickly|politely|briefly"
@@ -123,4 +130,7 @@ def ruling(text: str) -> Ruling:
             return Ruling("no", "everyday doings")
     if spoken and not doing and all(_QUESTION_ONLY.match(words) or len(words.split()) <= 12 for words in spoken):
         return Ruling("no", "ordinary talk")
+    if not spoken and not doing and _TALKS.search(plain) and not _WANTS.search(plain) and len(plain.split()) <= REMARK_WORDS \
+            and not any(_DARES.match(act.lstrip("~")) for act in acts):
+        return Ruling("no", "a remark")
     return Ruling("open", "")
