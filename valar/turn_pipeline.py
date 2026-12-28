@@ -1033,6 +1033,19 @@ class Storyteller(GameMaster):
             world, realm, near=True, dc=check.dc, won=check.outcome in SUCCESS)
         return ((RealmChange, RulerChange) if falls else (RealmChange,)) + ruling
 
+    def _claimed(self, change: Pay, said: str) -> graduation.OfferView | None:
+        """The power this money goes back to, when it paid for the character's place (392). Measured: sixty Gulden went to the
+        guild as an ordinary payment, and what it wanted back stood on."""
+        now = self._status().schooling
+        there = {str(o.offer_id): o for o in (*now.offers, *now.owed) if o.claim}
+        if not there:
+            return None
+        to = match(change.to, {key: o.name for key, o in there.items()})
+        offer = there[to] if to else next((o for o in there.values() if _names(o.name.removeprefix("the "), f"{change.to or ''} {change.reason}")), None)
+        if offer is None or change.amount < offer.claim and not PAYS_BACK.search(SPEECH.sub(" ", said)):  # a crystal bought there is a crystal bought
+            return None
+        return offer
+
     def _decreed(self, change: DecreeChange | RepealChange | AbdicateChange, failed: bool) -> tuple[Action | None, str]:
         """A decision of the character's for a realm they rule: which realm, and in which words (decision 391)."""
         world = drift.load(self.conn, self.campaign_id)
@@ -1228,6 +1241,8 @@ class Storyteller(GameMaster):
         if rolling:  # what the die decides has not happened yet (measured: a theft in everybody's mouth that failed, 336)
             changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange, RealmChange, RulerChange, *RULING, OfferChange)) and not (
                 isinstance(c, HandOver) and not any(len(w) > 3 and w.casefold() in said.casefold() for w in c.item.split())))
+        if any(isinstance(c, Pay) and self._claimed(c, said) is not None for c in changes):  # paid back is said once, not in both forms (392)
+            changes = tuple(c for c in changes if not (isinstance(c, OfferChange) and c.answer == "pay"))
         hours = next((c.passes for c in changes if isinstance(c, TimePasses)), "minutes")
         plain = SPEECH.sub(" ", said)
         self._worked = 0 if rolling or check is not None or not said_in.WORKS.search(plain) else self._weeks_worked or WORK_MINUTES.get(hours, 0)
@@ -1622,6 +1637,10 @@ class Storyteller(GameMaster):
                                 reason=_clean(change.reason)[:120]), ""
             case Pay():
                 to = match(change.to, here)
+                if to is None and (claimed := self._claimed(change, getattr(self, "_said", "") or "")) is not None:
+                    if change.amount < claimed.claim:
+                        return None, t("wants_all", who=claimed.name[:1].upper() + claimed.name[1:], amount=rules.format_money(claimed.claim))
+                    return AnswerOffer(offer_id=claimed.offer_id, answer="pay"), ""
                 if to is None:  # paid to "nobody" while the player pays someone here: the debt stood on (measured, 322)
                     named = [key for key, name in here.items() if _named_in(name, getattr(self, "_said", "") or "")]
                     to = named[0] if len(named) == 1 else None
@@ -1765,9 +1784,14 @@ class Storyteller(GameMaster):
                 return self._decreed(change, failed)
             case OfferChange():  # decision 392
                 now = self._status().schooling
-                known = {str(o.offer_id): o.name for o in (*now.offers, *now.owed, *([now.service] if now.service else []))}
+                there = [o for o in (*now.offers, *now.owed, *([now.service] if now.service else []))
+                         if o.claim or change.answer != "pay"]  # only what was paid for can be paid back
+                known = {str(o.offer_id): o.name for o in there}
                 own = str(now.service.offer_id) if now.service and change.answer == "leave" else None
                 offer = own or match(change.of, known) if change.of or own else next(iter(known)) if len(known) == 1 else None
+                if offer is None and change.of:  # measured: "assessor's clerk" for the guild that offers it
+                    meant = [str(o.offer_id) for o in there if _names(change.of, f"{o.name}, {o.post}, {o.place}")]
+                    offer = meant[0] if len(meant) == 1 else None
                 if offer is None or change.answer is None or failed:
                     return None, ""
                 return AnswerOffer(offer_id=int(offer), answer=change.answer), ""

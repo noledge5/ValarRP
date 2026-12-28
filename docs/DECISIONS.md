@@ -2077,7 +2077,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Engine room: two knobs (how far a decree goes, how many may stand); "How the realms stand" lists the decrees. Schema 45 with the table
        `realm_decree`, written only by `apply.py`; a running game goes on.
      - Open: a character still comes to rule only by the way of 388 (a ruler falls after a very hard roll won, and the character is next).
-       Not measured with a real model yet: whether it takes the new form where the character decides and nowhere else.
+       Measured with a free model (gemma-4-26b, six scenes): tolls, bread for the hungry and guards sent home became the right decree, and a question,
+       a thought and a bowl of soup became none. One finding before that: a toll written as helping the "purse", without an amount, was
+       lost without a word; now it counts for the treasury.
      - Brewing gets no rules of its own, as the author wishes: the storyteller tells it, from the plants and animals of the world.
 392. **School ends when the character wants it to, and then the powers write** (offered after 390: the final examination, then offers of the
      powers by who knows the character and what is said of them; "yes to all, but brewing no extra"):
@@ -2108,7 +2110,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        written (a love potion) stays the storyteller's own.
      - Engine room: four knobs (how hard without marks, from when a power writes, how many letters, how long they stand). Schema 46: tables
        `final_exam` and `offer`, written only by `apply.py`; a running game goes on.
-     - Not measured with a real model yet: whether it takes the form `offer` where the character answers and nowhere else.
+     - Measured with a free model (gemma-4-26b, six scenes): taking, declining, leaving, asking for more and only reading the letters came out right.
+       Paying back did not: the sixty Gulden left the purse as an ordinary payment and the claim stood on. Money sent to the power that paid for the
+       place now settles it, once; a part of it is refused, and a purchase there stays a purchase.
 393. **Weeks can pass at once, because the player says so** (asked during the preparation of the long test play: nothing but sleep moved the
      time on, so nobody could play a year of school; "yes, build that"):
      - The player says it in their own words: "I study until the holidays", "I work at the harbour for two weeks", "three weeks later". There
