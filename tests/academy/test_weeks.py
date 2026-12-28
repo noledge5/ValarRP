@@ -203,7 +203,7 @@ def test_the_storyteller_sums_up_what_the_code_has_settled(school):
     result, transport = said(school, "I practise wards until the exams.")
     text = asked(transport)
     assert status(school).clock.day == 80 and result.narration == SHORT
-    assert "from day 20 to the morning of day 80" in text and "In the lessons:" in text and "Better now at Shield" in text
+    assert "about nine weeks, up to the morning of a Tuesday in late autumn" in text and "In the lessons:" in text and "Better now at Shield" in text
     assert '"type": "move"' not in text and '"type": "sleep"' not in text
     assert "let the time pass until day 80, practising Shield" in school.execute("SELECT chronicle FROM exchange").fetchone()[0]
 
@@ -237,10 +237,22 @@ def test_work_over_weeks_is_paid_for_all_of_it(conn):  # noqa: F811
     result, transport = said(conn, "I stay at the inn and work at the harbour for two weeks.",
                              {"type": "pay", "amount": "4 Groschen", "to": None, "reason": "bed and food"},
                              {"type": "receive", "giver": "the foreman", "what": "money", "item": None, "amount": "9 Groschen", "reason": "two weeks of work"})
-    assert "propose one receive with the wages of the whole time" in asked(transport) and result.corrections == ()
+    text = asked(transport)  # the code multiplies: a Pfennig a day came of a small model's sums (measured)
+    assert "They worked: 12 days. That brings altogether, as examples: a hired hand in field or harbour 1 Gulden, 2 Groschen" in text
+    assert "14 days of living cost altogether" in text and "a plain meal 8 Groschen, 4 Pfennig" in text and result.corrections == ()
     earned = [e.pennies for step in result.more for e in step.effects if e.type == "add_money"]
     paid = [e.pennies for step in result.more for e in step.effects if e.type == "pay_money"]
     assert len(earned) == len(paid) == 1 and earned[0] > paid[0] and status(conn).money_pennies == before + earned[0] - paid[0]
+
+
+def test_whom_the_weeks_were_spent_with_remembers_it(school):
+    remembers = {"type": "bond", "who": "Lene Achterberg", "memory": "We read together every evening", "attitude": "better"}
+    _, transport = said(school, "I try to get to know Lene over the next few weeks.", remembers, remembers | {"who": "Ida Kessler"})
+    assert "With them in this time, though not here now: Lene Achterberg." in asked(transport)
+    assert [tuple(row) for row in school.execute("SELECT npc_id, attitude FROM npc_bond")] == [("achterberg", 1)]
+    school.execute("UPDATE npc_bond SET attitude = 2")
+    teller(school, FakeTransport(story(SHORT, [remembers]), night_reply(), night_reply())).play("b", "I spend two weeks with Lene.")
+    assert school.execute("SELECT attitude FROM npc_bond").fetchone()[0] == 2  # talk alone lifts nobody further (252)
 
 
 def test_somebodys_purse_fills_again_over_the_weeks(conn):  # noqa: F811
@@ -278,6 +290,12 @@ def test_something_that_is_on_holds_the_time(school):
     meet(school, 20, 8 * 60 + 10)
     result, transport = said(school, "I study until the holidays.")
     assert status(school).clock.day == 20 and "the code holds the time: Hartig tests your ward: today at 08:10" in asked(transport)
+
+
+def test_whoever_is_held_back_is_not_sent_off(school):
+    meet(school, 20, 8 * 60 + 10)
+    said(school, "I study until the holidays.", {"type": "move", "to": "Practice Hall"})
+    assert status(school).location_id == "library"
 
 
 def test_ordinary_turns_read_as_before(school):

@@ -736,9 +736,9 @@ prices:
 # touchstones of the code: a day's work buys at least the one, an hour's work never brings more than the other.
 - {what: a mug of beer, pennies: 3, food: true, bound: day_least}
 - {what: a loaf of bread, pennies: 2, food: true}
-- {what: a plain meal, pennies: 6, food: true}
-- {what: straw in a common room for the night, pennies: 3}
-- {what: "a room for the night, breakfast included", pennies: 30, bed_at: [kesselhaven_inn]}
+- {what: a plain meal, pennies: 6, food: true, daily: true}
+- {what: straw in a common room for the night, pennies: 3, daily: true}
+- {what: "a room for the night, breakfast included", pennies: 30, bed_at: [kesselhaven_inn], daily: true}
 - {what: a linen shirt, pennies: 25}
 - {what: a pair of leather boots, pennies: 40}
 - {what: a steel knife, pennies: 12}

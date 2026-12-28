@@ -279,6 +279,7 @@ class PriceDef(BaseModel):
     pennies: int = Field(gt=0)
     food: bool = False  # grows dear after a bad harvest (386)
     bed_at: tuple[str, ...] = ()  # the places where this is a bed for the night (344)
+    daily: bool = False  # what a day of living costs: reckoned over weeks that pass at once (decision 393)
     # decision 360: what no pay may pass: a day's work buys at least this, an hour's work never earns more than that
     bound: Literal["day_least", "hour_most"] | None = None
 

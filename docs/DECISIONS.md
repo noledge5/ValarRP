@@ -2135,4 +2135,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        one payment for the whole time; what they are worth stays its own judgment (360). The purse of whoever pays fills again week by week.
      - The page shows the time in a few lines instead of one for every midnight. If no model answers, the time has passed all the same and passes only once.
      - An ordinary turn's task does not change. Engine room: the text of the task and four knobs. No new table; a running game goes on.
-     - Not measured with a real model yet: how it sums up the weeks, and whether it stays with what is settled.
+     - Measured with a free model (gemini-3.5-flash-lite, eight scenes): it stays with what is settled, invents nothing big, pays and charges once, and
+       keeps mostly to 45 to 95 words. Four things were put right after the first round. It counted days ("day 41") and used a month of our calendar:
+       it is now told the weekday and the season and asked for neither. When something held the time, it sent the character to the next hall unasked:
+       no move there without the player's words. It paid a Pfennig a day, because it did not multiply: the code now gives the examples of the price list
+       for the whole time (what so many days of work bring, what so many days of living cost), and the judgment stays its own. And a friend the
+       player's words name counts as with them in these weeks, so what they remember of it is kept; talk alone still lifts nobody above a friendly
+       attitude (252).

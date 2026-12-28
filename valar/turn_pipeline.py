@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, approach, continent, dice, drift, graduation, hearing, queries, resolve, rules, schedule, speech, travel, weeks
+from valar import apply, approach, climate, continent, dice, drift, graduation, hearing, queries, resolve, rules, schedule, speech, travel, weeks
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -497,21 +497,26 @@ MIDNIGHT = re.compile(_WAITS + r"midnight\b", re.IGNORECASE)
 # work, as the player's "until the evening" means it (355, 360)
 WORK_MINUTES = {"minutes": 15, "quarter_hour": 15, "hour": 60, "until_next": 480, "until": 480}
 # decision 393: weeks that pass at once. The code has settled everything; the storyteller tells how it was
-WEEKS_TASK = ("The player's words let a longer time pass, and the code has done it already: {span}, from day {since} to the morning of day"
-              " {day}. Sum this time up in one short paragraph: three to five plain sentences, about 50 to 90 words. Say what the days were"
-              " like, with one or two small ordinary things that fit the season, the place and people the character knows, and put what is"
-              " settled below into plain words, only what matters, never as a list and without numbers or marks counted out. Nothing big"
-              " happened that is not settled below: no fight, no death, no secret found, no stranger with news, no gift, no quarrel or"
-              " promise. Say nothing of what the character thinks or decides. End on the morning of day {day}, at {place}.")
+WEEKS_TASK = ("The player's words let a longer time pass, and the code has done it already: {span}, up to the morning of a {weekday} in {season}."
+              " Sum this time up in one short paragraph: three to five plain sentences, about 50 to 90 words. First what the days were like, with"
+              " one small ordinary thing that fits the season and the place. Then what came of it: the one or two things settled below that"
+              " matter most, in plain words (a subject that goes well or badly, a formula that works now, lessons missed), never as a list."
+              " If the player's words name somebody, one sentence on how it went with them, and propose bond. Nothing big happened"
+              " that is not settled below: no fight, no death, no secret found, no stranger with news, no gift, no quarrel or promise."
+              " Say nothing of what the character thinks or decides. No number of a day and no name of a month: people here say the weekday and"
+              " the season. End on that morning, at {place}.")
 WEEKS_SETTLED = "Settled by the code:"
 WEEKS_WHY = ("The time stops here before the player wanted, because of this: {why}. End with it, as it reaches the character; the player"
              " decides what to do about it.")
 WEEKS_TAIL = ("After this time the player's words go on: \"{tail}\". Begin that in one or two sentences more (propose move if it takes"
               " them somewhere else) and stop where somebody has to answer or it could go wrong.")
-WEEKS_STAY = ("They lived away from the college for this time. If they paid for bed and food, propose one pay for all of it together; if they"
-              " worked for money, propose one receive with the wages of the whole time ({work}). What they could not have paid they did"
-              " not have: a cheaper corner, food for work.")
-WEEKS_WORK = "They worked: propose one receive with the wages of the whole time ({work}); the giver may be someone without a name."
+# the sums are the code's, the judgment stays the storyteller's (360): a small model paid a Pfennig a day (measured)
+WEEKS_LIVING = ("They lived away from the college. {days} days of living cost altogether, as examples, one of them each day: {costs}. Propose one pay"
+                " with the sum for all of it together; whoever cannot pay for a room had straw, or a corner for a little work.")
+WEEKS_WORK = ("They worked: {work}. That brings altogether, as examples: {wages}. You judge what this work is worth beside these, by how hard and how"
+              " skilled it is; some of it may be paid in food or a bed. Propose one receive with the sum for the whole time; the giver may be"
+              " someone without a name (\"the foreman\").")
+WEEKS_WITH = "With them in this time, though not here now: {people}."
 WEEKS_HELD = ("The player wants to let days pass, but the code holds the time: {why}. No day passes in this turn. Tell what is at hand now;"
               " the player decides.")
 WEEKS_KINDS = (Pay, Receive, BondChange, NoteChange, StoryChange)
@@ -872,7 +877,7 @@ class Storyteller(GameMaster):
         meets = rolls and self._sought is not None and _named_in(self._sought, reply.value.roll.against or "")
         if goal is not None and (not rolls or meets or grasps or self._patrolled(goal)):  # the roll is where the other one is (336)
             changes = self._arriving(changes, goal)
-        if at_hand is not None:
+        if at_hand is not None or held and goal is None:  # reminded of what is on, they were in the next hall (measured, 393)
             changes = tuple(change for change in changes if not isinstance(change, MoveTo))
         if rolls and travel.said(SPEECH.sub(" ", text)) == "broom":  # nobody has landed before the die fell (measured, 378)
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses)))
@@ -1194,7 +1199,7 @@ class Storyteller(GameMaster):
         self, request_id: str, changes: tuple, *, check: CheckResult | None, manifest: dict | None = None, letter: str = "",
         said: str = "", rolled_skill: str | None = None, appointment: tuple[ScheduleEntry, int] | None = None,
         ending: ScheduleEntry | None = None, rolling: bool = False, laid: dict[str, str] | None = None,
-        settled: frozenset[str] = frozenset(), timed: bool = False,
+        settled: frozenset[str] = frozenset(), timed: bool = False, spent_with: dict[str, str] | None = None,
     ) -> _Applied:
         """Submits the proposed changes as actions: new people first, then hard changes in their order, then notes,
         memory and the place. Every refusal or trim of a hard change becomes a correction line."""
@@ -1469,8 +1474,11 @@ class Storyteller(GameMaster):
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
         # decision 299: whoever the character lays hands on never thinks better of them for it, whatever the die said
         worsened: set[str] = set()
+        attitudes |= {row["npc_id"]: row["attitude"] for row in self.conn.execute(
+            "SELECT npc_id, attitude FROM npc_bond WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id))
+            if row["npc_id"] in (spent_with or {})}
         for number, bond in enumerate([c for c in changes if isinstance(c, BondChange)][:MAX_BONDS], start=1):
-            npc_id = match(bond.who, here)
+            npc_id = match(bond.who, here | (spent_with or {}))  # over weeks also whom they spent them with (393)
             if npc_id is None:
                 continue
             # Decision 252 (widens 197): talk alone can lift a cool or neutral attitude by one step; above that only a
@@ -2187,20 +2195,25 @@ class Storyteller(GameMaster):
         days = time.day - time.since
         if works and days:  # beside the lessons there is an evening, else six days of the week
             self._weeks_worked = max(1, days * 6 // 7) * (120 if time.lessons else 480)
-        hours = f"about {self._weeks_worked // 60} hours of work" if self._weeks_worked else "nothing if they did not work"
+        company = self._kept_company(head) if days else {}
+        if company:
+            lines.append(WEEKS_WITH.format(people=", ".join(company.values())))
         if days:
             task = WEEKS_TASK  # the author may change it (301): replaced word by word, a stray brace breaks nothing
-            for word, value in (("span", weeks.span(days)), ("since", time.since), ("day", time.day), ("place", status.location_name)):
+            for word, value in (("span", weeks.span(days)), ("weekday", schedule.weekday_name(content, time.day)),
+                                ("season", climate.season_name(content, time.day)), ("place", status.location_name)):
                 task = task.replace("{" + word + "}", str(value))
             lines += ["", "# The time that has passed", task, *([WEEKS_SETTLED, *(f"- {line}" for line in settled)] if settled else [])]
         lines += [WEEKS_WHY.format(why=time.why.rstrip("."))] if time.why else []
-        if days and away:
-            lines.append(WEEKS_STAY.format(work=hours))
-        elif self._weeks_worked:
-            lines.append(WEEKS_WORK.format(work=hours))
-        lines += [purses] if (purses := self._purses(head if away else weeks.STUDIES.sub(" ", head))) else []
+        if days and away and any(price.daily for price in content.prices):
+            lines.append(WEEKS_LIVING.format(days=days, costs=self._over_days([price for price in content.prices if price.daily], days)))
+        if self._weeks_worked and content.wages:
+            shifts = self._weeks_worked / 480
+            lines.append(WEEKS_WORK.format(wages=self._over_days(content.wages, shifts), work=f"{round(shifts)} days" if not time.lessons else
+                                           f"some evenings beside the lessons, as much as {max(1, round(shifts))} whole days"))
+        lines += [f"The character has {rules.format_money(status.money_pennies)}."] if days and (away or self._weeks_worked) else []
         lines += [WEEKS_TAIL.format(tail=tail)] if tail else []
-        lines += ["", "# Now", f"It is day {status.clock.day}, {status.clock.time}; the character is here: {status.location_name}.", NOW, text]
+        lines += ["", "# Now", f"It is {schedule.weekday_name(content, status.clock.day)}, {status.clock.time}; the character is here: {status.location_name}.", NOW, text]
         ideas, warning, changes, failed = (), False, (), None
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
@@ -2217,11 +2230,27 @@ class Storyteller(GameMaster):
         # what was earned comes before what was paid out of it
         changes = tuple(sorted(changes, key=lambda change: isinstance(change, Pay)))
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle), "recalled": len(memory.recalled)}
-        applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text, timed=True)
+        applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text, timed=True, spent_with=company)
         self._weeks_worked = 0
         applied.steps[:0] = steps
         self._record_story(request_id, text, None, story[:NARRATION_CHARS], applied, [])
         return replace(self._result(request_id, story[:NARRATION_CHARS], None, applied, ideas, warning), error=failed)
+
+    def _over_days(self, listed, days: float) -> str:
+        """What the examples of the price list come to over so many days."""
+        dear = drift.food_percent(drift.load(self.conn, self.campaign_id), drift.realm_at(self.content, self._status().location_id))
+        return ", ".join(f"{one.what} {rules.format_money(max(1, round(one.pennies * days * (dear if getattr(one, 'food', False) else 100) / 100)))}"
+                         for one in listed)
+
+    def _kept_company(self, said: str) -> dict[str, str]:
+        """Whom the player's words spend the weeks with: people they name who live where the character has been, two at most."""
+        content, here = self.content, self._status().location_id
+        near = lambda place: place in content.locations and (  # noqa: E731
+            not content.away(place) if not content.away(here) else (content.path_minutes(here, place) or 0) <= WORD_REACH and content.away(place))
+        found = {row["npc_id"]: row["name"] for row in self.conn.execute(
+            "SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL ORDER BY npc_id", (self.campaign_id,))
+            if near(row["location_id"]) and _named_in(row["name"], SPEECH.sub(" ", said))}
+        return dict(list(found.items())[:MAX_BONDS])
 
     def _night_first(self, request_id: str, said: str) -> tuple[list, str] | None:
         """The night before what the player's words do "am Morgen", said in the evening or at night (355): in their bed at

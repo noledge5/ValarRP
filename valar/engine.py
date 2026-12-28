@@ -204,7 +204,7 @@ def _texts() -> dict[str, Text]:
              "376", *_attribute("valar.turn_pipeline", "JOURNEY"), check=_not_empty),
         Text("prompt.weeks", "Weeks that pass at once", "Prompts",
              "In the task when the player's words let a longer time pass (\"I study until the holidays\"). The code has settled what the time"
-             " brought; the storyteller only sums it up. {span} is how long, {since} and {day} the first and the last day, {place} where"
+             " brought; the storyteller only sums it up. {span} is how long, {weekday} and {season} the morning it ends on, {place} where"
              " the character wakes.", "393", *_attribute("valar.turn_pipeline", "WEEKS_TASK"), check=_not_empty),
         Text("prompt.library", "From the library", "Prompts",
              "The heading over the entries of the world that the player's words touch: how the storyteller may use them, and"
