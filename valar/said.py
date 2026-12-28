@@ -174,6 +174,9 @@ def _named(names, text: str):
     return re.search(rf"\b(?:{pattern})\b", text, re.IGNORECASE)
 
 
+_IDLE_MEAL = _rx(r"\b(?:if|unless|enough|hop(?:e|ing)|hungry|starving|(?:better|worse)\s+than|smells?|here\s+(?:only\s+|just\s+)?for|finish)\b")
+
+
 def attends(names: set[str], plain: str) -> bool:
     """The words go to the lesson or meal: not skipping it, not after or before it, not only talking about it."""
     found = _named(names, plain)
@@ -182,6 +185,8 @@ def attends(names: set[str], plain: str) -> bool:
     before = plain[:found.start()]
     lead = before[max((m.end() for m in re.finditer(r"[.;:!?\n]", before)), default=0):]
     if re.search(rf"\b{NOT_ATTENDING}\s+{_ARTICLE}$", lead, re.IGNORECASE):
+        return False
+    if _IDLE_MEAL.search(lead):  # "I've got enough left to finish my breakfast", said in a sickbed at half past one (394)
         return False
     talk = [m.end() for m in _TALK.finditer(lead)]
     if talk and not re.search(rf"\b(?:to|into|in|at)\s+{_ARTICLE}$", re.split(r"\s(?:and|then)\s", lead)[-1], re.IGNORECASE):

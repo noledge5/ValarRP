@@ -84,10 +84,12 @@ def test_money_is_asked_for_in_words(conn):
     assert Pay(amount="1 Gulden, 2 Groschen", reason="a room").amount == 120
 
 
-def test_the_glass_asks_for_no_die(conn):
+@pytest.mark.parametrize("words", ["I'm just going to place my hand on the glass and hope it doesn't bite back.",
+                                   "Time to see if the magic in my blood is worth a damn."])
+def test_the_glass_asks_for_no_die(conn, words):
     put(conn, TRIAL, "storm_hall")
     transport = FakeTransport(story("The mist gathers under your palm and glows green for a moment."))
-    teller(conn, transport).play("t", "I'm just going to place my hand on the glass and hope it doesn't bite back.")
+    teller(conn, transport).play("t", words)
     assert '"roll": null}' in transport.requests[0]["body"]["messages"][-1]["content"] and status(conn).open_roll is None
 
 
@@ -125,3 +127,11 @@ def test_a_remark_is_no_gamble(words, answer):
 ])
 def test_talking_of_magic_is_none(conn, words, magic):
     assert uses_magic(words) is magic
+
+
+@pytest.mark.parametrize("words, goes", [
+    ("If my heart's still beating, it means I've got enough left to finish my breakfast.", False), ("I'm just here for the free breakfast.", False),
+    ("I hope breakfast is better than this.", False), ("I go to breakfast.", True), ("At breakfast I sit with Lene.", True), ("Then off to breakfast.", True),
+])
+def test_a_meal_only_spoken_of_is_not_gone_to(words, goes):
+    assert said.attends({"breakfast"}, words) is goes

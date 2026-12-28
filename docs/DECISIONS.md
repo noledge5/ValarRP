@@ -2005,9 +2005,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Schema 44 with the table `realm_deed`, written only by `apply.py`; a running game goes on.
      - Reckoned over 100 games, with one deed a week won against 14, beside no deed at all: a war ends after 3 weeks instead of 20, dear
        bread after 2 instead of 8, and the Count of Dornhagen falls after 5 instead of staying.
-     - Published before the measurement with a real model was complete, by the author's decision: the free quota of the day was used up
-       after one scene (robbers beaten on the road, `gemini-3.6-flash`: order better, felt in a town, 8 points, as meant). Owed: the other
-       ten scenes, whether a model proposes such a change where a deed calls for it and nowhere else.
+     - Published before the measurement with a real model was complete, by the author's decision. Measured since with a free model
+       (`gemini-3.5-flash-lite`, eleven scenes, all right): a granary opened for the hungry, a peace won before the margrave, robbers taken on the
+       road and a count thrown out each changed the realm once and in the right place; the lost plea for peace changed nothing, nor did
+       haggling, a loaf of bread, a soup at the inn, a wall climbed for a ball, talk of war or a letter to the count.
 
 389. **How to go about a weighty roll** (offered with 387, chosen by the author):
      - Before a roll that weighs something (387) the player chooses on its page how the character goes about it. **As said**: the roll as it

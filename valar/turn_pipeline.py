@@ -467,11 +467,12 @@ LACKS = ("The character has no {what} with them, whatever their words say: they 
 CHALLENGE = ("The player's words challenge someone to a formal duel. That needs no roll: whoever is challenged answers as they"
              " are. If they accept, propose duel with them, and the next turns are the duel.")
 # decision 394 (measured: a hand on the glass, and the Rector wrote a Circle into the ledger that nobody had chosen)
-NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass only hints, by its light, which"
-                 " effect lies nearest to them. Unless the player's own words name the Circle they take, nobody names it for them or"
+NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass claims nobody: by its light it"
+                 " only hints which effect lies nearest to them. Unless the player's own words name the Circle they take, nobody names it for them or"
                  " writes it down: at the Trial the story ends with the question which Circle it shall be.")
 TRIAL_TRICKS = re.compile(r"\b(?:try|attempt|sense|draw|push|shape|force|charge|steal|break|smash|throw|steer|trick)\b", re.IGNORECASE)
-TRIAL_WORDS = re.compile(r"\b(?:glass|plinth|vessel|crystal|hand|palm|fingers?|go\s+first|step\s+(?:up|forward)|my\s+turn)\b", re.IGNORECASE)
+TRIAL_WORDS = re.compile(r"\b(?:glass|plinth|vessel|crystal|hand|palm|fingers?|go\s+first|step\s+(?:up|forward)|my\s+turn|magic|blood|gift|circle"
+                         r"|read|shows?)\b", re.IGNORECASE)
 STEALING = ("The player's words steal. Whether it works the die decides: propose the roll (win: money or item, source: whose it"
             " is, against: who might notice) and end the story just before the grasp succeeds or fails.")
 TAKING = ("The player's words take something in a house where everything belongs to someone: propose the roll (win: item, item:"
