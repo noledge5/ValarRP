@@ -806,6 +806,15 @@ class RemoveItems(BaseModel):
     quantity: int = Field(gt=0)
 
 
+class LoseKeepsake(BaseModel):
+    """The keepsake from the character's own story is given away or left behind (decision 397)."""
+
+    model_config = _STRICT
+
+    type: Literal["lose_keepsake"] = "lose_keepsake"
+    item: str = Field(min_length=1)
+
+
 class AddItems(BaseModel):
     model_config = _STRICT
 
@@ -1654,6 +1663,7 @@ class AdjustAttribute(BaseModel):
 Effect = Annotated[
     AddCharge | CloseCharges | ReopenCharges | SetStanding | CloseFinal | AddOffers | SetOffer |
     RemoveItems
+    | LoseKeepsake
     | AddItems
     | AddMoney
     | PayMoney

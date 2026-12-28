@@ -21,7 +21,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, approach, climate, continent, dice, drift, gathering, graduation, hearing, queries, resolve, rules, schedule, speech, travel, weeks
+from valar import apply, approach, climate, continent, dice, drift, gathering, graduation, hearing, queries, resolve, rules, schedule, speech, table, travel, weeks
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -436,6 +436,8 @@ HEADS_FOR = ("The player's words set out for {place}: the code takes the charact
              " sentence or two and play the arrival there; someone they want along may refuse or come later.")
 FLIES = re.compile(r"\b(?:fly|flies|mount|get\s+on|take\s+off|by|on)\b", re.IGNORECASE)
 OUT_OF_DOOR = re.compile(r"\byou\s+(?:step|walk|go|come|carry|take|head|stride|hurry)\b[^.!?]*\b(?:out|outside|into\s+the\s+(?:court|yard|open))\b", re.IGNORECASE)
+WORDS_TOLD = ("The player gave the character no words of their own for this: tell in a clause what the character spoke of, never as a speech"
+              " in quotation marks.")  # a whole speech was put into their mouth (the author's round, 397)
 FLOWN = ('They are on the broom and have not landed anywhere yet. Where they come down in your text, there goes a move with "by":'
          ' "broom"; if the flight fails, that may be on the way, or back where they started without a move.')
 TRAVELS = re.compile(r"\b(?:travel|journey|set\s+out|set\s+off|make\s+my\s+way|leave)\b", re.IGNORECASE)
@@ -479,7 +481,10 @@ CHALLENGE = ("The player's words challenge someone to a formal duel of magic. Th
 # decision 394 (measured: a hand on the glass, and the Rector wrote a Circle into the ledger that nobody had chosen)
 NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass claims nobody: by its light it"
                  " only hints which effect lies nearest to them. Unless the player's own words name the Circle they take, nobody names it for them or"
-                 " writes it down: at the Trial the story ends with the question which Circle it shall be.")
+                 " writes it down: at the Trial the story ends with the question which Circle it shall be. Until then no Circle's table,"
+                 " bench or door is theirs, and nobody treats them as one of a Circle.")
+AT_THE_GLASS = ("The character stands at the storm-glass. Tell what its light does and what it may hint at. The Rector writes nothing yet and"
+                " says no Circle to them; they ask which one it shall be, and there the story ends: the player answers.")
 YOU_GO = re.compile(  # the story takes the character somewhere: "you climb the stair", "she leads you out"
     r"\byou\b[^.!?\n]*\b(?:go|walk|leave|step|follow|cross|climb|descend|head|reach|arrive|enter|pass|turn\s+(?:back|away|into|onto|down|toward)|come|make\s+(?:your|for)|ride|slip|hurry|run"
     r"|set\s+out|wade|row|sail|drift|crawl|sneak|creep|stumble|trudge|tramp|march|travel|move|push\s+(?:through|open|past|into)|find\s+yourself|wake|stand\s+(?:in|on|at|before)|return"
@@ -518,8 +523,20 @@ _POCKETS = r"(?:pack|bag|pockets?|coat|cloak|robes?|satchel|sleeve|jacket|shirt|
 _THEIRS = r"(?!\s+(?:my|(?:the|your)\s+(?:wages?|pay|payment|change|reward|earnings))\b)"
 TAKE_WORDS = re.compile(rf"\b(?:(?<!my )(?<!the )(?<!his )(?<!her )(?<!your )(?<!their )pocket|pick\s+up(?!\s+my\b)|(?:take|grab|snatch|lift)\b{_THEIRS}[^.!?;]*\b(?:(?:from|off|out\s+of)\s+(?:the|a|an|his|her|their)|with\s+me)"
                         rf"|(?:put|slip|stuff|pack|hide|tuck|conceal|stash|slide|shove|drop)\b(?!\s+(?:my|it\s+back|them\s+back|back)\b|[^.!?;]*\bback\s+(?:in|into|under|inside)\b)"
-                        rf"[^.!?;]*\b(?:in|into|under|beneath|inside|up)\s+(?:my|the)\s+{_POCKETS})\b",
+                        rf"[^.!?;]*\b(?:in|into|under|beneath|inside|up)\s+(?:my|the)\s+{_POCKETS}"
+                        # "I take some food in my bag": told, and the bag stayed empty (the author's round, 397)
+                        rf"|(?:take|grab|get)\b{_THEIRS}[^.!?;]*\b(?:in|into)\s+my\s+(?:pack|bag|pockets?|satchel|sleeve|purse))\b",
                         re.IGNORECASE)
+ONLY_LOOKS = re.compile(r"\bwhat\s+(?:else\s+|all\s+)?(?:I\s+(?:can|could|might|may)|there\s+is\s+to)\b", re.IGNORECASE)  # "I check what I can put in my pocket"
+SERVED = ("The player's words put food by for later. What stands on the table is there to be eaten and needs no roll: tell which food goes into the bag,"
+          ' and for each thing (two at most) propose {"type": "receive", "giver": "found", "what": "item", "item": "what it is", "amount": "0",'
+          ' "reason": "from the table"}. Cutlery, salt-pots and the like belong to the house.')  # decision 397
+EATS = re.compile(r"\b(?:your|the)\s+(?:plate|bowl|supper|dinner|breakfast|lunch|meal|soup|stew|roast)\b|\byou\s+eat\b|\bin\s+front\s+of\s+you\b", re.IGNORECASE)
+SEATS = ("When the character sits at table here: {places}. They keep these places until somebody gets up; say so if the player asks who sits where.")
+OTHER_TABLES = " At the tables of their own Circles, out of easy talk: {who}."
+MOVED_AWAY = " {who} was asked for space and sits further off."
+SAME_CIRCLE = " The Trial has put {who} into {circle} as well: let the story show it once, in passing."
+FIRST_BENCH = " The first-years without a Circle share a table until the Trial has called them all."
 CALLED = re.compile(  # the name spoken words begin with, titles and a greeting before it left out (348)
     r"\W*(?:(?:hey|hello|hi|good \w+|excuse me|pardon me|magister|magistra|rector|brother|mother|master|mistress|dear)\W+){0,3}"
     r"(\w+(?: (?:von )?\w+)?)\s*[,!?.…:]", re.IGNORECASE)
@@ -787,6 +804,7 @@ class Storyteller(GameMaster):
         if self._status().open_roll is not None and self.content.timetable:
             raise RollFirst(t("roll_first"))  # the school's web page shows the die; text would only be refused (254)
         self._sought = self._at_hand = self._absent = self._door = self._unpaid = self._waits_at = self._past = self._sits_through = self._fetch = None  # what the words of this turn mean (_heads_for)
+        self._served = False
         self._wake(request_id, "p", text)
         held = self._weeks(request_id, text)  # weeks the player's words let pass (393)
         if isinstance(held, GmResult):
@@ -809,8 +827,9 @@ class Storyteller(GameMaster):
         # where the words take them, not where they stand: wine out of the cellar, asked for at the landing (355)
         there = self.content.locations[(self._heads_for(text) if takes else None) or self._status().location_id]
         self._gathers = gathers
-        self._trifle = gathering.KINDS if gathers else int(made or takes and not there.indoors)  # so many a turn
-        grasps = takes and there.indoors  # somebody's house: the die decides (348)
+        self._served = takes and self._from_the_table(SPEECH.sub(" ", text), there.location_id, memory.last_narration)
+        self._trifle = gathering.KINDS if gathers else 2 if self._served else int(made or takes and not there.indoors)  # so many a turn
+        grasps = takes and there.indoors and not self._served  # somebody's house: the die decides (348)
         ruled = self._die(text, magic=magic, grasps=grasps, session=session is not None) if can_roll else None
         die = ruled.answer if ruled is not None and ruled.answer != "no" else ""
         adapter, lines = self._reply_form(roll=can_roll and (ruled is None or ruled.answer != "no"), must_roll=magic, grasps=grasps,
@@ -913,7 +932,7 @@ class Storyteller(GameMaster):
         elif gathers:
             lines.append(self._growing(SPEECH.sub(" ", text), memory.history))
         elif self._trifle:
-            lines.append(MADE if made else TRIFLE)
+            lines.append(SERVED if self._served else MADE if made else TRIFLE)
         elif self._missed is not None:
             lines.append(MISSED.format(item=self._missed))
         elif stuff := self._stuff(SPEECH.sub(" ", text)):
@@ -925,6 +944,12 @@ class Storyteller(GameMaster):
         at_hand = self._at_hand if free and not bedtime and goal is None else None
         if at_hand is not None:  # measured: the story walked off to look for the one beside them and paid nobody (334)
             lines.append(AT_HAND.format(who=at_hand, place=self.content.locations[self._status().location_id].name))
+        if (seats := self._seated(text, leaves=goal is not None)) and can_roll:
+            lines.append(seats)
+        at_glass = can_roll and goal is None and self._at_the_trial() and self._own_choice((), text, memory.last_narration) == () \
+            and _says(TRIAL_WORDS, SPEECH.sub(" ", text)) and "glass" in f"{text} {memory.last_narration}".casefold()
+        if at_glass:
+            lines.append(AT_THE_GLASS)
         # a place is described when the character first comes there, and whenever the player looks (366)
         closer = _says(LOOKS, SPEECH.sub(" ", text)) or (
             goal is not None and goal not in queries.places_been(self.conn, self.campaign_id, self.player_id))
@@ -942,6 +967,8 @@ class Storyteller(GameMaster):
             lines = plain + lines[form:]  # with all the hints of this turn (decision 333)
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         story = self._voiced(_unrepeated(_story(reply.value.text), "\n".join(memory.history)))
+        if at_glass:
+            story = said_in.unclaimed({key: circle.name for key, circle in self.content.circles.items()}, story)
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
                                        "recalled": len(memory.recalled)}
         if ruled is not None:  # kept with the turn (decision 377)
@@ -959,6 +986,9 @@ class Storyteller(GameMaster):
         if session is not None and session.kind in ("rolls", "opens"):  # the code's roll, and nobody walks out by the story (343)
             rolls = pleads
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses, CirclePoints)))
+        if at_glass:  # "the Rector wrote Wardstone", noted as a fact before anybody had chosen (measured, 397)
+            changes = tuple(change for change in changes if not (isinstance(change, (NoteChange, LoreChange)) and any(
+                circle.name in change.text for circle in self.content.circles.values())))
         changes = self._own_choice(changes, text, memory.last_narration)
         meets = rolls and self._sought is not None and _named_in(self._sought, reply.value.roll.against or "")
         if goal is not None and (not rolls or meets or grasps or self._patrolled(goal)):  # the roll is where the other one is (336)
@@ -997,6 +1027,7 @@ class Storyteller(GameMaster):
             changes = self._waits_there(changes)
         if (bedtime or nap is not None) and not rolls:  # by day too: they lay down in the tower and stood at the lake (324)
             changes = self._to_bed(changes, walk=bedtime or _says(BED_WORDS, SPEECH.sub(" ", text)))
+        changes = self._spaced(changes, text)
         applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text, tells=story,
                               appointment=appointment, ending=ending, rolling=rolls)
         if waited is not None:
@@ -1076,7 +1107,7 @@ class Storyteller(GameMaster):
     def _takes(self, plain: str) -> bool:
         """The words pocket a thing that lies or stands there (decision 348; measured: the story pocketed the oldest book
         of the Sealed Stacks, and the pack stayed empty). Not what is in the pack already, bought, or a person."""
-        if not _says(TAKE_WORDS, plain) or _says(NOT_WAITING, plain) or _says(ORDERS, plain):
+        if not _says(TAKE_WORDS, plain) or _says(NOT_WAITING, plain) or _says(ORDERS, plain) or _says(ONLY_LOOKS, plain):
             return False
         title = self._title_of()
         own = [title(item_id) for item_id, quantity in self._status().inventory.items() if quantity]
@@ -1303,6 +1334,8 @@ class Storyteller(GameMaster):
             result.append(confession)
         if turn.check is not None and turn.check.skill_id is not None and rules.SKILLS[turn.check.skill_id].name == travel.BROOM_SKILL:
             result.append(FLOWN)
+        if turn.check is not None and turn.check.skill_id is not None and rules.SKILLS[turn.check.skill_id].name in WORD_SKILLS and not SPEECH.search(text):
+            result.append(WORDS_TOLD)
         said = f"{text}\n{probe or ''}\n{words}"
         adapter, lines = self._reply_form(roll=False, said=said, check=turn.check)
         if turn.check is not None and turn.check.die is not None and _says(REALM_WORDS, said) and self._realm_kinds(said, turn.check):
@@ -1895,8 +1928,8 @@ class Storyteller(GameMaster):
                                         reason=_clean(change.reason)[:120]), ""
                 trifles = getattr(self, "_trifle", 0)
                 if npc_id is None and not after_roll and (change.giver.strip().casefold() in FOUND_WORDS
-                                                             or trifles and self._gathers and not self._known(change.giver)):
-                    if trifles and change.item:
+                                                             or trifles and (self._gathers or self._served) and not self._known(change.giver)):
+                    if trifles and change.item and (not self._served or table.FOOD.search(change.item)):
                         self._trifle -= 1
                         return self._picks(change.item)
                     if getattr(self, "_missed", None) is not None or change.item and self._in_pack(change.item):
@@ -1918,7 +1951,9 @@ class Storyteller(GameMaster):
                 return ReceiveGift(npc_id=npc_id, kind="item" if item else "money", item=item, pennies=change.amount,
                                    reason=_clean(change.reason)[:120]), ""
             case HandOver():
-                pack = {item_id: title(item_id) for item_id, quantity in self._status().inventory.items() if quantity}
+                status = self._status()
+                pack = {item_id: title(item_id) for item_id, quantity in status.inventory.items() if quantity}
+                pack |= {resolve.KEEPSAKE: status.keepsake} if status.keepsake else {}
                 item_id = match(change.item, pack)
                 if item_id is None:
                     return None, t("not_in_pack", item=change.item)
@@ -2065,7 +2100,11 @@ class Storyteller(GameMaster):
         if not self.content.circles or self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (
                 self.campaign_id, self.player_id)).fetchone()["circle"] is not None:
             return changes
-        chosen = said_in.circle_chosen({key: circle.name for key, circle in self.content.circles.items()}, said, told or "")
+        names = {key: circle.name for key, circle in self.content.circles.items()}
+        chosen = said_in.circle_chosen(names, said, told or "")
+        if chosen is None and (named := said_in.circle_named(names, said)) and any(
+                isinstance(change, ChooseCircle) and match(change.name, names) == named for change in changes):
+            chosen = named
         if chosen == "":
             return changes
         kept = tuple(change for change in changes if not isinstance(change, ChooseCircle))
@@ -2699,11 +2738,95 @@ class Storyteller(GameMaster):
         about = f"{roll.reason} {roll.skill}"
         return _says(GET_IN, about) or _says(LOCK_SKILL, about)
 
+    def _from_the_table(self, plain: str, place: str, told: str) -> bool:
+        """What they pocket is food that stands there to be eaten: where the college eats, or from their own plate (397)."""
+        thing = next((found[0] for found in re.finditer(r"[^.!?;]+", plain) if _says(TAKE_WORDS, found[0])), "")
+        return bool(table.FOOD.search(thing)) and (_says(EATS, told) or any(
+            entry.kind == "meal" and entry.location_id == place for entry in self.content.timetable))
+
+    def _seated(self, said: str, *, leaves: bool) -> str:
+        """The task's line on who sits where, kept from turn to turn until the character walks away (397)."""
+        row = self.conn.execute("SELECT data FROM table_seats WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id)).fetchone()
+        old = table.read(json.loads(row["data"])) if row else None
+        status = self._status()
+        served = {entry.location_id for entry in self.content.timetable if entry.kind == "meal"}
+        here, day = status.location_id, status.clock.day
+        if leaves or here not in served:
+            if old is not None:
+                self._write(lambda: apply.set_seats(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, seats=None))
+            return ""
+        if not any(entry.location_id == here for entry in self._now_on()) and not _says(table.AT_TABLE, SPEECH.sub(" ", said)) \
+                and (old is None or (old.where, old.day) != (here, day)):
+            return ""
+        mine = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?", (self.campaign_id, self.player_id)).fetchone()["circle"]
+        cast = {member.npc_id: member for member in self.content.cast}
+        circles = {key: circle.name for key, circle in self.content.circles.items()}
+        people = []  # (row, role, the Circle at whose table they sit)
+        for person in self.conn.execute("SELECT npc_id, name, role, circle, follows FROM npc WHERE campaign_id = ? AND location_id = ? AND gone IS NULL"
+                                        " ORDER BY name", (self.campaign_id, here)):
+            member = cast.get(person["npc_id"])
+            role, circle = (member.role, member.circle) if member else (person["role"], person["circle"])
+            people.append((person, role, circle if role in ("student", "staff") else None))
+        same = old is not None and (old.where, old.day) == (here, day)
+        host = table.host_of(old.host if same else "", said, [(person["name"], "" if mine is None and role == "student" else circle or table.ELSEWHERE)
+                                                             for person, role, circle in people], circles, mine or "")
+        if host == table.ELSEWHERE:  # beside a teacher at the high table: the story knows who else is there
+            self._write(lambda: apply.set_seats(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, seats=table.Seats(here, day, host=host).stored()))
+            return ""
+        at_table, elsewhere, company, names, sits_at = {}, [], [], {}, host or mine
+        for person, role, circle in people:
+            names[person["npc_id"]] = person["name"]
+            if person["follows"] == self.player_id:
+                company.append(person["npc_id"])
+            elif role not in ("student", "staff") or not circle:
+                continue  # the high table, and those who serve
+            elif circle != sits_at and (sits_at is not None or role != "student"):
+                if role == "student" and circle in self.content.circles:
+                    elsewhere.append(f"{person['name']} ({self.content.circles[circle].name})")
+                continue
+            at_table[person["npc_id"]] = person["name"]
+        seats = table.seat(old, where=here, day=day, table=at_table, company=company, words=said, off=table.told_off(said, names, company), host=host)
+        if seats != old:
+            self._write(lambda: apply.set_seats(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, seats=seats.stored()))
+        if not (places := table.told(seats, at_table)):
+            return ""
+        apart = [names[key] for key in seats.apart if key in names]
+        # "is he in Wardstone?": nobody had told where the Trial had put the one beside them (the author's round, 397)
+        fresh = [names[key] for key in at_table if key in cast and cast[key].role == "student" and cast[key].circle == mine] if same and not host and not old.host \
+            and mine in self.content.circles and {old.left, old.right, old.across} - {"", *at_table} else []
+        return SEATS.format(places=places) + (SAME_CIRCLE.format(who=" and ".join(fresh), circle=self.content.circles[mine].name) if fresh else "") + (MOVED_AWAY.format(who=" and ".join(apart)) if apart else "") + (
+            FIRST_BENCH if sits_at is None else OTHER_TABLES.format(who=", ".join(elsewhere)) if elsewhere else "")
+
+    def _spaced(self, changes: tuple, said: str) -> tuple:
+        """Whoever the player's words ask to keep away comes along no longer, whatever the reply made of it (397). Somebody whose own day
+        has them elsewhere is still here until the character walks on: nobody is gone from one sentence to the next."""
+        company = {row["npc_id"]: row["name"] for row in self.conn.execute(
+            "SELECT npc_id, name FROM npc WHERE campaign_id = ? AND follows = ?", (self.campaign_id, self.player_id))}
+        if not company:
+            return changes
+        here, status = self._here()[0], self._status()
+        off = {key for key in table.told_off(said, here, company) if key in company}
+        if any(isinstance(change, MoveTo) for change in changes):
+            before = [row["player_input"] for row in self.conn.execute(
+                "SELECT player_input FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 8", (self.campaign_id, self.player_id))]
+            off |= {key for key, name in company.items() if table.still_off(key, name, [said, *before], here, company)}
+        else:
+            cast = {member.npc_id: member for member in self.content.cast}
+            now = status.clock.day, schedule.minute_of(status.clock.time)
+            off = {key for key in off if key not in cast or schedule.where(self.content, cast[key], *now) == status.location_id}
+        off = {company[key] for key in off}
+        if not off:
+            return changes
+        return (*(Leaves(who=name) for name in sorted(off)),
+                *(change for change in changes if not (isinstance(change, (Joins, Leaves)) and any(_named_in(name, change.who) for name in off))))
+
     def _picked(self, changes: tuple, said: str, story: str) -> tuple:
         """The changes with the trifle the player's words pick up outdoors, where the reply forgot it (measured: one in
         three, decision 348)."""
         if not getattr(self, "_trifle", 0) or any(isinstance(c, Receive) for c in changes):
             return changes
+        if self._served:  # "a heel of bread and a twist of honey drops", slipped into a bag that stayed empty (397)
+            return (*changes, *(Receive(giver=FOUND, what="item", item=item[:60], reason="from the table") for item in table.pocketed(story)[:2]))
         if self._gathers:
             status = self._status()
             there = gathering.around(self._plants_of(), self.content, status.location_id, status.clock.day)
@@ -2748,8 +2871,9 @@ class Storyteller(GameMaster):
         return (*changes, HandOver(item=gift[0], quantity=gift[1], to=people[0]))
 
     def _pack(self) -> dict[str, tuple[str, int]]:
-        title = self._title_of()
-        return {key: (title(key), have) for key, have in self._status().inventory.items() if have}
+        title, status = self._title_of(), self._status()
+        return {key: (title(key), have) for key, have in status.inventory.items() if have} | (
+            {resolve.KEEPSAKE: (status.keepsake, 1)} if status.keepsake else {})
 
     def _agrees(self, said: str, before: str) -> bool:
         """The player's words take what was offered at a price a moment ago: "Ja, nehme ich", after an order (342)."""
@@ -3634,9 +3758,11 @@ class Storyteller(GameMaster):
         if allowed is None or "hand_over" in allowed:  # measured: a honey drop handed over from an empty pack (258)
             pack = self._status().inventory
             title = self._title_of()
+            keepsake = self._status().keepsake  # shown in the bag, and yet they "did not have it" (397)
             lines.append("The character's pack (nothing else can be handed over; reaching for anything else, they find"
                          " they do not have it): "
-                         + (", ".join(f"{q} {title(item)}" for item, q in pack.items() if q) or "empty"))
+                         + (", ".join(f"{q} {title(item)}" for item, q in pack.items() if q) or "empty")
+                         + (f"; and on them their keepsake, {keepsake}" if keepsake else ""))
         if (allowed is None or "move" in allowed) and rules.MULTI_HOP_MOVES:  # any place, the code finds the way (254)
             content = self.content
             anchor = content.anchor(seen.location_id)  # decision 289: grown places only of the place one is at

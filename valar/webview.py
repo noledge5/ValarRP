@@ -49,7 +49,7 @@ CONSEQUENCE_LABELS = (
     ("d20 ", "Check"),
     ("Routine ", "Check"),
     ("Comes with you:", "Person"),
-    ("Stays behind:", "Person"),
+    ("Stays behind:", "Person"), ("No longer along:", "Person"),
     ("Correction:", "Correction"),
     ("Open check:", "Check"),
     ("Check called:", "Check"),

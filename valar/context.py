@@ -260,7 +260,7 @@ def build_context(
         else:
             secret = ""
         member = cast.get(npc.npc_id)
-        role = _cast_note(member, content, schedule.year_of(content, status.clock.day)[0]) if member else npc.template_title
+        role = _cast_note(member, content, schedule.year_of(content, status.clock.day)[0], called=status.circle is not None) if member else npc.template_title
         if npc.npc_id not in close:  # decision 281: in a crowd only the named get their whole line
             candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", f"{npc.name} ({role}).{bond}")]))
             continue
@@ -316,9 +316,9 @@ def build_context(
         "SELECT npc_id, gone, gone_why FROM npc WHERE campaign_id = ? AND gone IS NOT NULL", (campaign_id,))}
     away = [m for m in content.cast if m.npc_id not in present and m.npc_id not in gone]
     named = [m for m in away if _name_said(m.name, spoken)]
-    parts = [f"{m.name} ({_cast_note(m, content, school_year)})" for m in named]
+    parts = [f"{m.name} ({_cast_note(m, content, school_year, called=status.circle is not None)})" for m in named]
     rest = [m.name for m in away if m not in named and m.role != "townsfolk"]
-    parts += [f"{m.name} ({_cast_note(m, content, school_year)})" for m in away if m not in named and m.role == "townsfolk"]
+    parts += [f"{m.name} ({_cast_note(m, content, school_year, called=status.circle is not None)})" for m in away if m not in named and m.role == "townsfolk"]
     # decision 284: the people met in play belong to the world too; those with a role at school are named with the cast
     written = {m.npc_id for m in content.cast}
     for row in conn.execute("SELECT npc_id, name, description, role, circle, location_id FROM npc"
@@ -519,9 +519,12 @@ def year_remembered(content: Content, day: int, outcomes: dict[str, tuple[int, s
             " for the speeches and the talk at the tables: " + " ".join(lines))
 
 
-def _cast_note(member, content: Content, year: int = 1) -> str:
-    """"she; first-year, storm-born; Wellspring" for the written cast (decision 254); the year moves on (281)."""
+def _cast_note(member, content: Content, year: int = 1, *, called: bool = True) -> str:
+    """"she; first-year, storm-born; Wellspring" for the written cast (decision 254); the year moves on (281). Before
+    the Trial has called them a first-year has no Circle (397; measured: a place at "the Wardstone bench" an hour before it)."""
     circle = content.circles[member.circle].name if member.circle in content.circles else None
+    if circle and not called and member.role == "student" and "first-year" in member.title:
+        circle = f"no Circle yet, the Trial will say {circle}"
     title = schedule.title_in_year(member.title, year) if member.title else member.role
     return "; ".join(part for part in (member.pronouns, title, circle) if part)
 

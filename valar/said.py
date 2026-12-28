@@ -107,7 +107,7 @@ SLEEP = _rx(r"\b(?:sleep|asleep|(?:to|into|in)\s+(?:my\s+|the\s+|a\s+)?(?:\w+\s+
 TAKES_TIME = _rx(r"\b(?:wait\w*|until|till|finish\w*|skip|rest|relax|doze|linger|stay|spend|kill|pass\s+the\s+time|hang\s+around|read|study|revise|practi[sc]e|train|work"
                  r"|explore|wander|stroll|roam|write|copy|draw|paint|carve|clean|scrub|wash|bathe|unpack|repair|mend|sew|cook|bake|brew|fish|hunt|gather|forage"
                  r"|guard|keep\s+watch|sit\s+through|after|later|hours?|noon|midday|midnight|tonight|(?<!good\s)(?:evening|afternoon|night|morning)|tomorrow)\b")
-_CHOOSES = _rx(r"\b(?:choose|pick|take|join|want|go(?:ing)?\s+(?:with|for|to)|belong|name|say|prefer|be\s+(?:in|an?)|it(?:'s|\s+is|\s+shall\s+be)|then)\b|^\W*(?:the\s+)?\w+\W*$")
+_CHOOSES = _rx(r"\b(?:choose|(?:decide|settle|opt)\s+(?:for|on)|pick|take|join|want|go(?:ing)?\s+(?:with|for|to)|belong|name|say|prefer|be\s+(?:in|an?)|it(?:'s|\s+is|\s+shall\s+be)|then)\b|^\W*(?:the\s+)?\w+\W*$")
 _LEAVES_IT = _rx(r"\b(?:let\s+(?:the\s+)?(?:glass|it|you|her|him|them)\s+(?:choose|decide|pick)|(?:the\s+)?(?:glass|you)\s+(?:chooses?|decides?|picks?)|wherever|whichever|don't\s+care)\b")
 _PICKS = _rx(r"\b(?:circle|choose|pick|join|lean(?:ing)?|belong|prefer)\b")  # "the Circle of Winds": the storyteller knows which one is meant
 _TAKES_IT = _rx(r"\b(?:I(?:'ll|\s+will)?\s+(?:take|accept)\s+(?:it|that)|that\s+one|so\s+be\s+it|agreed|yes|fine|suits\s+me|sounds\s+(?:good|right))\b")
@@ -124,7 +124,7 @@ def circle_chosen(names: dict[str, str], plain: str, told: str) -> str | None:
     if len(here) == 1:
         clause = next(part for part in re.split(r"(?<=[.!?;])\s+", plain) if re.search(rf"\b{re.escape(names[here[0]])}\b", part, re.IGNORECASE))
         if not re.search(r"\b(?:not|never|\w+n't|anything\s+but)\b", clause, re.IGNORECASE) and (
-                _TAKES_IT.search(plain) or _CHOOSES.search(clause) and not clause.rstrip().endswith("?")):
+                _TAKES_IT.search(plain) or _CHOOSES.search(clause) and not clause.rstrip(" \t\"'“”„«»").endswith("?")):
             return here[0]
         return None
     if here:
@@ -133,6 +133,21 @@ def circle_chosen(names: dict[str, str], plain: str, told: str) -> str | None:
         return ""
     before = [key for key, name in names.items() if re.search(rf"\b{re.escape(name)}\b", told, re.IGNORECASE)]
     return before[0] if len(before) == 1 and _TAKES_IT.search(plain) and not re.search(r"\b(?:not|\w+n't)\b", plain, re.IGNORECASE) else None
+
+
+def circle_named(names: dict[str, str], plain: str) -> str | None:
+    """The one Circle the player's words name, not asked and not turned down: enough where the reply takes it for the choice (397)."""
+    here = [key for key, name in names.items() if re.search(rf"\b{re.escape(name)}\b", plain, re.IGNORECASE)]
+    return here[0] if len(here) == 1 and "?" not in plain and not re.search(r"\b(?:not|never|\w+n't|anything\s+but)\b", plain, re.IGNORECASE) else None
+
+
+def unclaimed(names: dict[str, str], story: str) -> str:
+    """The story at the storm-glass without the sentence that gives the character a Circle nobody has chosen: "“Wardstone,” the
+    Rector says, and writes it in her book" (measured although the task forbids it, 397)."""
+    circle = "|".join(re.escape(name) for name in names.values())
+    verdict = re.compile(rf"\s*(?:\[\[[^\[\]]+\]\])?“(?:The\s+)?(?:{circle})(?:\s+Circle)?[.,!]?”(?:\s*,?\s*(?:[a-z]|the\s|(?:Rector|Raabe|Mechthild)\b)[^.!?“”]*[.!?])?")
+    left = verdict.sub("", story).strip()
+    return left if len(left) > 40 else story
 
 
 def by_night(plain: str) -> str | None:
