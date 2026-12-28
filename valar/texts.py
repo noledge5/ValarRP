@@ -16,6 +16,7 @@ TEXTS: dict[str, str] = {
     "no_circle": "join “{name}” (there is no such Circle)",
     "unknown_change": "unknown change",
     "no_realm": "something changes in “{realm}” (there is no such realm)",
+    "failed_decree": "“{what}” is decreed (the attempt failed)",
     "gone_needs_failure": "“{who}” dies or vanishes (only as the price of a failed roll)",
     "found_needs_win": "“{who}” is found again (only as the win of a roll)",
     "as_told": "as told",

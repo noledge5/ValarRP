@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Literal
 
-from valar import climate, continent, drift, knowing, librarian, places, queries, rules, travel
+from valar import climate, continent, drift, hearing, knowing, librarian, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
@@ -191,13 +191,13 @@ def build_context(
 
     # The character's background and personal thing (soft state from creation, decision 151).
     family = content.families.get(status.family)  # decision 280
-    rules_there = [drift.called(realm) for realm, ruler in realms.rulers.items() if ruler.name == status.name]  # decision 388
+    rules_there = [drift.reign(realms, realm) for realm in drift.ruled_by(realms, status.name)]  # decisions 388 and 391
     if status.background or status.keepsake or family or status.gender or rules_there:
         parts = [f"The character is a {status.gender}."] if status.gender else []  # decision 293
         parts += [f"Family: {family.name}. {family.description}"] if family else []
         parts += [f"Background: {status.background}"] if status.background else []
         parts += [f"Keepsake: {status.keepsake}"] if status.keepsake else []
-        parts += [f"The character rules {' and '.join(rules_there)}."] if rules_there else []
+        parts += rules_there
         candidates.append(("figur", "figur", [("full", " ".join(parts))]))
 
     # Place memory: what outcomes changed here, as truth (decision 198).
@@ -760,7 +760,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     if seen.exits:
         close = [e for e in seen.exits if _close(e.minutes)] or sorted(seen.exits, key=lambda e: e.minutes)[:3]
         lines.append("Ways: " + ", ".join(_way(e) for e in close))
-    lines += _wider(seen, content, student=status.standing != "expelled")
+    lines += _wider(seen, content, student=status.standing not in hearing.OUT)
     if status.open_roll:
         roll = status.open_roll
         lines.append(

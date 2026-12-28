@@ -2052,3 +2052,60 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        now one each).
      - Along with it, found while measuring 388: a plea for peace, mercy or pardon, a word before a ruler, council or court, and a riot
        are no longer everyday talk without a die (377); whether one is rolled is again the storyteller's call.
+
+391. **A character who rules decides by what they say** (offered after 390: ruling a realm; "yes to all, but brewing no extra"):
+     - Whoever rules a realm says what they decide for it, in their own words, like anything else in play. There is no page with
+       buttons for it. The storyteller proposes one new kind of change, `decree`: whom it helps (bread, safe roads, the treasury, the
+       ruler's standing, peace with another realm, war, or the ruler's own purse), who pays, whether it stands or is done once, and the
+       decree in one sentence. Two more take a standing decree back and give up the rule. Nothing asks the character to decide anything.
+     - No die, unless somebody stands up against it. How far it goes, the code reckons: 8 points for whom it helps, half by letter, half
+       again where hardly anybody obeys, within the 30 points a week can bear (388). Who pays loses 6, always in full: nothing is free.
+     - What stands (a tax, a toll, guards) weighs on every week until it is taken back, six at a time and realm. If there is nothing
+       left to pay it with, it does nothing. A ruler who lives elsewhere loses their hold slowly.
+     - War needs only one: it is declared and there. Peace needs as many good words as 388 asks for. The treasury can be reached into, one
+       point of it for every 200 Gulden, never for more than is there and never from afar.
+     - Rule ends as it does for anybody (386, 388), or the character hands it over, to whom they name or to whoever comes next. What
+       they decreed ends with it. Nobody has to be won over by force after a rule handed over in the open.
+     - The storyteller reads how the realm stands in words, its quarrels, and the numbered decrees. The player reads "Proclaimed in
+       Dornhagen: better for the safety of the roads, at the cost of the treasury." and at the change of the week what began there. The
+       character's page begins with "Your rule": the realm in words and what stands. No number anywhere (296).
+     - Who rules nothing reads nothing of it: the forms and the text are in the prompt only for a character who rules. An author's own
+       version of the change forms has to take over the three new lines.
+     - Reckoned over 120 games of 48 weeks, for a character who seized Dornhagen: 8 of 100 are driven out if they decide nothing, 42 if
+       they live elsewhere, 22 with one standing tax, 5 with standing guards, 3 if they answer to what is bad, all of them within about six
+       weeks if they squeeze the land for money every week.
+     - Engine room: two knobs (how far a decree goes, how many may stand); "How the realms stand" lists the decrees. Schema 45 with the table
+       `realm_decree`, written only by `apply.py`; a running game goes on.
+     - Open: a character still comes to rule only by the way of 388 (a ruler falls after a very hard roll won, and the character is next).
+       Not measured with a real model yet: whether it takes the new form where the character decides and nowhere else.
+     - Brewing gets no rules of its own, as the author wishes: the storyteller tells it, from the plants and animals of the world.
+392. **School ends when the character wants it to, and then the powers write** (offered after 390: the final examination, then offers of the
+     powers by who knows the character and what is said of them; "yes to all, but brewing no extra"):
+     - The calendar sends nobody out. Whoever feels ready asks the Rector, in their own words and in any year. She names a day at least a
+       week ahead and in term. The answer is no only while a charge is open, a day is set already, or a failed try is too recent.
+     - In the Storm Hall the Rector asks first. What the player's words then show is what is rolled: a formula they name, a draught, a
+       beast, an argument; without a word of it, what the character does best. Magic there draws charge like anywhere.
+     - How hard it is follows from the time at school: beyond extreme for a newcomer, one step easier for every finished year (three at
+       most), one more for good marks and two for excellent ones. Reckoned: about 5 to 30 in 100 in the first weeks, 60 to 90 in the fourth
+       year with good marks. The page says it in words ("a long shot"), never as a number (296).
+     - Passed, passed with distinction (excellent marks, or a natural twenty), nearly (again in two weeks) or failed (again in four). Who
+       does not come or walks out has failed. A trick is as hard for everybody and never brings a distinction; whoever is caught waits eight
+       weeks and is on probation. There is no "carefully" here (389): an examination is not half sat.
+     - Then the character is no student any more: no lessons, no curfew, no points, no marks, no money from home. Bed and board stay
+       theirs for two weeks. They are not sent away; what they do next is theirs.
+     - Letters come in the days after, four at most. The code reckons who writes: the Circle, the marks a power looks for, people whose
+       attitude speaks for the character, old ties of the family, deeds in the realm (388), a war, a thread brought to an end, and against
+       them what they were found guilty of. A power that paid for the character's place always writes, and wants them or its money.
+     - A letter says what is offered, what is asked and why it was written. It names no pay: that is the storyteller's (360). Nothing
+       asks for an answer. Taking, declining, leaving and paying back are said in the player's own words; the storyteller proposes one new kind of
+       change, `offer`, which stands in the prompt only while there is a letter, a service or a debt. Nobody serves two masters.
+     - The page: a line under the grades, and "After school" on the character's page. A tap only puts words into the box.
+     - An ordinary student's prompt is the same to the letter (six scenes, old against new). One new entry of the world, The final examination,
+       which the librarian brings when somebody speaks of it.
+     - **Brewing** has no rules of its own (391). What the librarian hands over for it was checked with 20 sentences: fever, cough and
+       snake venom were found; sleeping draughts, bleeding and poison were not, although the world has plants for them. A sentence that brews or looks for
+       a remedy now counts as a question, and "sleep" counts in it. The measured sentences of 385 all keep their floors. What nobody has
+       written (a love potion) stays the storyteller's own.
+     - Engine room: four knobs (how hard without marks, from when a power writes, how many letters, how long they stand). Schema 46: tables
+       `final_exam` and `offer`, written only by `apply.py`; a running game goes on.
+     - Not measured with a real model yet: whether it takes the form `offer` where the character answers and nowhere else.

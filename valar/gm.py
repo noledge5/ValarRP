@@ -21,7 +21,7 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, create_model, model_validator
 
-from valar import apply, approach, context, days, night, places, queries, recall, rules, schedule, speech, vectors
+from valar import apply, approach, context, days, drift, graduation, night, places, queries, recall, rules, schedule, speech, vectors
 from valar.content import CONTENT, Content
 from valar.llm import ModelClient, ModelError
 from valar.models import (
@@ -30,6 +30,10 @@ from valar.models import (
     ChangeThread,
     LoseNpc,
     MoveRealm,
+    AnswerOffer,
+    Decree,
+    RepealDecree,
+    Abdicate,
     FindNpc,
     Duel,
     GivePoints,
@@ -249,13 +253,23 @@ NARRATION_FORMAT = (
     ' "ideas": [{"kind": "handlung" or "rede", "text": "short"}]}'
 )
 HEARING_TEXT = {"note_offence": "what the character did is known to the school", "plead": "the character's defence at the hearing",
-                "ask_return": "ask for a new hearing"}
+                "ask_return": "ask for a new hearing", "ask_final": "ask to sit the final examination",
+                "sit_final": "what the character shows at the final examination"}
+FINAL_TOLD = {  # decision 392
+    "distinction": "THE EXAMINERS: passed, with distinction. The character is a finished drawer now and no student any more; bed and board are"
+                   " theirs for two more weeks. Tell the verdict and who is glad of it and who is not.",
+    "passed": "THE EXAMINERS: passed. The character is a finished drawer now and no student any more; bed and board are theirs for two more"
+              " weeks. Tell the verdict and who is glad of it and who is not.",
+    "failed": "THE EXAMINERS: not passed. The character stays a student and may try again later. Tell the verdict as plainly as it is given.",
+}
 VERDICTS = {  # decision 343: what the Rector decided, for the story
     "acquitted": "THE VERDICT: acquitted. The character stays a student; what people think of it is another matter.",
     "probation": "THE VERDICT: the character may be a student of Sturmfels, on probation: one more grave deed and they are out.",
     "expelled": "THE VERDICT: expelled from Sturmfels. If they were a student until now, tell the verdict, the packing, who"
                 " looks away and who does not, the last ferry, and end where they step ashore outside. Their life goes on there.",
 }
+OFFER_TOLD = {"taken": "The character enters the service of {name}.", "declined": "The character has turned down {name}.",
+              "left": "The character leaves the service of {name}.", "settled": "The character owes {name} nothing any more."}
 FAILED = {"near_miss", "failure", "fumble"}
 OPENING_INPUT = "(Einstieg)"  # stands in the exchange as input; the page does not show it as a player's line
 OPENING_SEEDS = ("Ereignis", "NPC-Typ", "Brauch")  # what an opening is made of (decision 218)
@@ -1126,6 +1140,9 @@ class GameMaster:
                         " Ate a ration." if mine.ate else f" No ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
                     lines.append(f"Midnight: Day {effect.day}, weather: {effect.weather}.{food}")
+                    lines += drift.word_to_the_ruler(self.conn, self.campaign_id, self._status().name, effect.world)
+                    lines += [f"A letter from {name} has come for the character."  # decision 392
+                              for name in graduation.arrived(self.conn, self.campaign_id, self.player_id, effect.day)]
                 case "wear":  # decision 389
                     lines.append("Giving everything has worn the character out.")
                 case "rest":
@@ -1161,6 +1178,10 @@ class GameMaster:
                     lines.append(f"{'Kept' if effect.status == 'kept' else 'Missed'}: {effect.what}")
                 case "close_charges":  # decision 343
                     lines.append(VERDICTS[effect.verdict])
+                case "close_final" if effect == [e for e in turn.effects if e.type == "close_final"][-1]:  # decision 392: the last one counts
+                    lines.append(FINAL_TOLD[effect.result])
+                case "set_offer":
+                    lines.append(OFFER_TOLD[effect.status].format(name=graduation.name_of(self.conn, self.campaign_id, effect.offer_id)))
                 case "set_duel":  # decision 268
                     who = self._npc_names().get(effect.npc_id, effect.npc_id)
                     lines.append(f"Duel with {who} over" if effect.over else f"Duel with {who}: {effect.wins} to {effect.losses}")
@@ -1216,6 +1237,12 @@ class GameMaster:
                 return f"find {npcs.get(action.npc_id, action.npc_id)} again: {action.why}"
             case MoveRealm():  # decision 388
                 return action.why.rstrip(".")
+            case Decree():  # decision 391
+                return f"decree in {drift.called(action.realm)}: {action.text.rstrip('.')}"
+            case RepealDecree():
+                return f"take back decree {action.number} in {drift.called(action.realm)}"
+            case Abdicate():
+                return f"give up the rule over {drift.called(action.realm)}"
             case LoseNpc():  # decision 282
                 return f"{npcs.get(action.npc_id, action.npc_id)} {'dies' if action.how == 'dead' else 'vanishes'}: {action.why}"
             case Appoint():  # decision 265
@@ -1249,6 +1276,8 @@ class GameMaster:
             case GiveMoney():
                 to = f" to {npcs.get(action.npc_id, action.npc_id)}" if action.npc_id else ""
                 return f"give {rules.format_money(action.pennies)}{to}: {action.reason}"
+            case AnswerOffer():  # decision 392
+                return f"{action.answer} the offer of {graduation.name_of(self.conn, self.campaign_id, action.offer_id)}"
             case _ if action.type in HEARING_TEXT:  # decision 343
                 return HEARING_TEXT[action.type]
             case _:

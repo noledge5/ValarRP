@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 44
+SCHEMA_VERSION = 46
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
@@ -215,7 +215,7 @@ CREATE TABLE IF NOT EXISTS appointment (
     day            INTEGER NOT NULL CHECK (day >= 1),
     start          INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),
     what           TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),
-    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention', 'hearing')),
+    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention', 'hearing', 'final')),
     status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
@@ -680,7 +680,7 @@ HEARING = """
 CREATE TABLE IF NOT EXISTS standing (
     campaign_id TEXT NOT NULL,
     player_id   TEXT NOT NULL,
-    standing    TEXT NOT NULL CHECK (standing IN ('probation', 'expelled')),
+    standing    TEXT NOT NULL CHECK (standing IN ('probation', 'expelled', 'graduate')),
     since_day   INTEGER NOT NULL CHECK (since_day >= 1),
     until_day   INTEGER,  -- the last day of a probation
     PRIMARY KEY (campaign_id, player_id),
@@ -701,7 +701,7 @@ CREATE TABLE IF NOT EXISTS charge (
 ) STRICT;
 """
 SCHEMA += HEARING
-MIGRATIONS[37] = HEARING + """
+APPOINTMENT_ANEW = """
 ALTER TABLE appointment RENAME TO appointment_old;
 CREATE TABLE appointment (
     appointment_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -712,7 +712,7 @@ CREATE TABLE appointment (
     day            INTEGER NOT NULL CHECK (day >= 1),
     start          INTEGER NOT NULL CHECK (start BETWEEN 0 AND 1439),
     what           TEXT NOT NULL CHECK (length(what) BETWEEN 1 AND 120),
-    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention', 'hearing')),
+    kind           TEXT NOT NULL DEFAULT 'meeting' CHECK (kind IN ('meeting', 'detention', 'hearing', 'final')),
     status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'kept', 'missed')),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
@@ -720,6 +720,7 @@ INSERT INTO appointment (appointment_id, campaign_id, player_id, npc_id, locatio
     SELECT appointment_id, campaign_id, player_id, npc_id, location_id, day, start, what, kind, status FROM appointment_old;
 DROP TABLE appointment_old;
 """
+MIGRATIONS[37] = HEARING + APPOINTMENT_ANEW
 # decision 361: the open world. A grown place with a point on the map is one of its own out in the world; the ways to it; and
 # the storylines the game master began
 OPEN_WORLD = """
@@ -773,6 +774,40 @@ CREATE TABLE IF NOT EXISTS realm_deed (
 """
 SCHEMA += REALM_DEEDS
 MIGRATIONS[43] = REALM_DEEDS
+# decision 391: what the character decreed where they rule; `over` once it is taken back or somebody else rules
+REALM_DECREES = """
+CREATE TABLE IF NOT EXISTS realm_decree (
+    decree_id INTEGER PRIMARY KEY, campaign_id TEXT NOT NULL REFERENCES campaign (campaign_id), realm TEXT NOT NULL,
+    helps TEXT NOT NULL CHECK (helps IN ('harvest', 'order', 'treasury', 'hold', 'peace')),
+    costs TEXT NOT NULL CHECK (costs IN ('harvest', 'order', 'treasury', 'hold')), other TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 240), since INTEGER NOT NULL,
+    over INTEGER NOT NULL DEFAULT 0 CHECK (over IN (0, 1))
+) STRICT;
+"""
+SCHEMA += REALM_DECREES
+MIGRATIONS[44] = REALM_DECREES
+# decision 392: the final examination and what the powers offer afterwards. Two tables are made anew, because their kinds are
+# fixed in a CHECK
+AFTER_SCHOOL = """
+CREATE TABLE IF NOT EXISTS final_exam (
+    campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, day INTEGER NOT NULL CHECK (day >= 1),
+    result TEXT NOT NULL CHECK (result IN ('distinction', 'passed', 'failed')), again_day INTEGER,
+    PRIMARY KEY (campaign_id, player_id, day), FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS offer (
+    offer_id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, power TEXT NOT NULL,
+    name TEXT NOT NULL, place TEXT NOT NULL, post TEXT NOT NULL, asks TEXT NOT NULL, why TEXT NOT NULL,
+    claim INTEGER NOT NULL DEFAULT 0 CHECK (claim >= 0), day INTEGER NOT NULL CHECK (day >= 1), until_day INTEGER,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'taken', 'declined', 'left', 'settled')), status_day INTEGER,
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+"""
+SCHEMA += AFTER_SCHOOL
+MIGRATIONS[45] = "ALTER TABLE standing RENAME TO standing_old;" + HEARING + """
+INSERT INTO standing (campaign_id, player_id, standing, since_day, until_day)
+    SELECT campaign_id, player_id, standing, since_day, until_day FROM standing_old;
+DROP TABLE standing_old;
+""" + APPOINTMENT_ANEW + AFTER_SCHOOL
 MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAULT '' CHECK (length(state) <= 200);" \
     " ALTER TABLE npc ADD COLUMN state_at INTEGER"
 # decision 293: the edges of a person, and the character's gender

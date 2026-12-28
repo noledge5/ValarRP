@@ -10,6 +10,7 @@
 * [Storm beasts](storm-beasts.md) - Animals that have taken up too much storm charge.
 * [Storm-burn](storm-burn.md) - What happens to a drawer who holds more storm energy than the body can bear.
 * [The continent of Valar](the-continent.md) - What Valar is as a whole, from the ice to the wet forest.
+* [The final examination](final-examination.md) - How school ends at Sturmfels, whenever somebody feels ready, and what the powers of the realm write afterwards.
 * [The Five Circles](the-five-circles.md) - The five houses of Sturmfels, one for each effect of storm magic.
 * [The Old Wing](the-old-wing.md) - The sealed wing of Sturmfels, bricked up forty years ago and strictly forbidden.
 * [The realm](the-realm.md) - Who holds what in Valar, and who needs whom.

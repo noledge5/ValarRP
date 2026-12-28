@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TextIO
 
-from valar import apply, approach, character, context, db, drift, gm, llm, places, queries, rules, turn_pipeline
+from valar import apply, approach, character, context, db, drift, gm, graduation, llm, places, queries, rules, turn_pipeline
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.models import (
@@ -736,6 +736,11 @@ class Session:
             match effect.type:
                 case "wear":
                     self.say(u("Giving everything has worn you out."))
+                case "set_realms" if effect.decreed:  # decision 391: for whom, never how much
+                    for line in drift.proclaimed(effect.world):
+                        self.say(line)
+                    for line in effect.said:
+                        self.say(line)
                 case "set_realms":  # decision 388: that it counts, never how much
                     for deed in effect.world.deeds:
                         if deed.reach != "village":
@@ -769,6 +774,10 @@ class Session:
                         " Ate a ration." if mine.ate else f" No ration: {rules.HUNGER_NAMES[mine.hunger]}."
                     )
                     self.say(f"Midnight: Day {effect.day}, weather: {effect.weather}.{food}")
+                    for line in drift.word_to_the_ruler(self.conn, self.campaign_id, self.status().name, effect.world):
+                        self.say(line)
+                    for name in graduation.arrived(self.conn, self.campaign_id, self.player_id, effect.day):  # decision 392
+                        self.say(u("A letter from {name} has come for you.", name=name))
                 case "rest":
                     left = f" Still {rules.EXHAUSTION_NAMES[effect.debt]}." if effect.debt else " Rested."
                     self.say("Slept." + left)
@@ -792,12 +801,18 @@ class Session:
                                circle=self.content.circles[effect.circle_id].name))
                 case "add_appointment":  # decision 265
                     place = self.content.locations[effect.location_id].name
-                    kind = {"detention": u("Detention"), "hearing": u("Hearing")}.get(effect.kind, u("Appointment"))
+                    kind = {"detention": u("Detention"), "hearing": u("Hearing"), "final": u("Final examination")}.get(effect.kind, u("Appointment"))
                     self.say(u("{kind}: day {day}, {time}, {place}", kind=kind, day=effect.day,
                                time=f"{effect.start // 60:02d}:{effect.start % 60:02d}", place=place))
                 case "close_charges":  # decision 343
                     self.say({"acquitted": u("Verdict: acquitted"), "probation": u("Verdict: probation"),
                               "expelled": u("Verdict: expelled")}[effect.verdict])
+                case "close_final" if effect == [e for e in result.effects if e.type == "close_final"][-1]:  # decision 392
+                    self.say({"distinction": u("Final examination: passed with distinction"), "passed": u("Final examination: passed"),
+                              "failed": u("Final examination: not passed")}[effect.result])
+                case "set_offer":
+                    self.say(u({"taken": "In the service of {name} from now on", "declined": "Turned down: {name}", "left": "No longer in the service of {name}",
+                                "settled": "Paid back, and free of {name}"}[effect.status], name=graduation.name_of(self.conn, self.campaign_id, effect.offer_id)))
                 case "set_appointment":
                     self.say(u("Kept: {what}" if effect.status == "kept" else "Missed: {what}", what=effect.what))
                 case "add_formula":  # decision 255

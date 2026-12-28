@@ -469,19 +469,74 @@ class RulerChange(BaseModel):
     model_config = ConfigDict(extra="ignore", frozen=True)
     type: Literal["ruler"] = "ruler"
     realm: Annotated[str | None, _cut(80)] = None
-    fate: Annotated[Literal["dead", "driven_out"], _one_of("dead", "driven_out", otherwise="driven_out")] = "driven_out"
+    fate: Annotated[Literal["dead", "driven_out", "gave_up"], _one_of("dead", "driven_out", "gave_up", otherwise="driven_out")] = "driven_out"
     next: Annotated[str | None, _cut(80)] = None
     why: Annotated[str, _cut(240)] = Field(min_length=1)
     known: Yes = True
 
 
+def _usable_cost(said):
+    """Who pays for a decree; "peace" and "war" pay for nothing."""
+    found = _usable_condition(said) if said else None
+    return found if found != "peace" else None
+
+
+def _usable_help(said):
+    """Whom a decree helps, also in the model's own words."""
+    text = str(said).casefold().strip()
+    return text if text in ("war", "purse") else _usable_condition(text)
+
+
+class DecreeChange(BaseModel):
+    """The character decides something for the realm they rule (decision 391); how far it goes, the code reckons."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["decree"] = "decree"
+    realm: Annotated[str | None, _cut(80)] = None
+    helps: Annotated[Literal["harvest", "order", "treasury", "hold", "peace", "war", "purse"] | None, BeforeValidator(_usable_help)]
+    costs: Annotated[Literal["harvest", "order", "treasury", "hold"] | None, BeforeValidator(_usable_cost)] = None
+    other: Annotated[str | None, _cut(80)] = None
+    lasts: Yes = False
+    amount: Money = Field(default=0, ge=0, le=100_000_000)
+    text: Annotated[str, _cut(240)] = Field(min_length=1)
+
+
+class RepealChange(BaseModel):
+    """A decree that stands is taken back (decision 391)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["repeal"] = "repeal"
+    realm: Annotated[str | None, _cut(80)] = None
+    decree: int = Field(ge=1, le=99)
+
+
+class AbdicateChange(BaseModel):
+    """The character gives up the rule (decision 391)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["abdicate"] = "abdicate"
+    realm: Annotated[str | None, _cut(80)] = None
+    to: Annotated[str | None, _cut(80)] = None
+
+
+RULING = (DecreeChange, RepealChange, AbdicateChange)
+
+
+class OfferChange(BaseModel):
+    """The character answers a power that wants them (decision 392)."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+    type: Literal["offer"] = "offer"
+    of: Annotated[str | None, _cut(80)] = None
+    answer: Annotated[Literal["take", "decline", "leave", "pay"] | None, _one_of("take", "decline", "leave", "pay", otherwise=None)] = None
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
           | NewPlaceChange | StoryChange
-          | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange | RealmChange | RulerChange)
+          | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange | RealmChange | RulerChange
+          | DecreeChange | RepealChange | AbdicateChange | OfferChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
         MakeAppointment, ThreadChange, GoneChange, FoundChange, DuelChange, BorrowChange, Buy,
-        SentenceChange, RealmChange, RulerChange)  # become game turns with consequences
+        SentenceChange, RealmChange, RulerChange, *RULING, OfferChange)  # become game turns with consequences
 
 
 def _first_changes(value):

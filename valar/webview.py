@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-from valar import apply, approach, atlas, cli, continent, days, gm, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
+from valar import apply, approach, atlas, cli, continent, days, gm, graduation, hearing, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.icons import icon
@@ -1017,7 +1017,8 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append((f"debt-{n}", u("Debt"), u("{money} to {name}, due day {day}", money=rules.format_money(debt.owed),
                                                   name=debt.name, day=debt.due_day) + late))
     if status.standing != "student":  # decision 343
-        fields.append(("standing", u("Academy"), u("on probation") if status.standing == "probation" else u("expelled")))
+        fields.append(("standing", u("Academy"), {"probation": u("on probation"), "expelled": u("expelled"),
+                                                  "graduate": u("finished with school")}[status.standing]))
     if status.demerits and session.content.detention is not None:  # decision 265
         fields.append(("demerits", u("Demerits"), u("{count} of {limit} (then detention)", count=status.demerits,
                                                     limit=session.content.detention.demerits)))
@@ -1038,9 +1039,25 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         f'<h2>{u("Day {day}", day=status.clock.day)}</h2>' + agenda
         + f'<h3>{u("How things stand")}</h3><dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + (f'<h3>{u("Grades")}</h3><ul class="liste">{grades}</ul>' if grades else "")
+        + render_final(session, status)
         + (f'<h3>{u("Circle Cup")}</h3><ul class="liste">{cup}</ul>' if cup else "")
         + (f'<h3>{u("Quests")}</h3><ul class="liste">{quests}</ul>' if quests else "")
     )
+
+
+def render_final(session: cli.Session, status: queries.StatusResult) -> str:
+    """How the final examination would go today, in words, and the words to ask for it (decision 392)."""
+    if session.content.final is None or status.standing in hearing.OUT:
+        return ""
+    line = u("If you sat it today: {outlook}.", outlook=u(graduation.outlook(session.conn, session.campaign_id, session.player_id, session.content)))
+    if status.schooling.again_day:
+        line = u("You may try again from day {day}.", day=status.schooling.again_day)
+    elif any(a.kind == "final" for a in status.appointments):
+        line += " " + u("The day is set.")
+    ask = "" if status.schooling.again_day or any(a.kind == "final" for a in status.appointments) else (
+        f'<button type="button" class="leise klein nur-js" data-eingabe="{e(u("I ask the Rector to let me sit the final examination."))}">{u("Ask for it")}</button>')
+    return (f'<h3>{u("Final examination")}</h3><p class="klein"{key_attr("final")}>{e(line)}</p>'
+            f'<p class="klein">{u("Whoever feels ready asks the Rector. Good marks and years at the college make it easier.")} {ask}</p>')
 
 
 def render_day(session: cli.Session, status: queries.StatusResult) -> str:

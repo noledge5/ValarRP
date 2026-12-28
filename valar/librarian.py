@@ -62,6 +62,13 @@ EVERYDAY = frozenset("""
 ASKS = re.compile(r"\?|\b(?:ask|asks|asking|inquire|enquire|wonder|look up|look for|looking for|search for|buy|something (?:against|for)|read about|find out|tell me|tells? me|talk about|"
                   r"heard of|hear of)\b", re.IGNORECASE)
 
+# Whoever brews or wants a remedy asks what the world has for it (decision 392): what a draught is for counts there, however everyday
+# the word ("a sleeping draught", "something that stops bleeding").
+BREWS = re.compile(r"\b(?:brew|brews|draughts?|potions?|poisons?|antidotes?|salves?|ointments?|remedy|remedies|tinctures?|cauldron|concoctions?|"
+                   r"something (?:for|against|that|to) (?:(?:the|my|her|his|their) )?(?:stops?|heals?|helps?|numbs?|sleep|pain|fever|cough|wounds?|bleeding|burns?))\b", re.IGNORECASE)
+BREWED_FOR = ("sleep", "asleep", "sleepy", "awake", "stomach", "tooth", "forget", "calm")
+VESSELS = ("brew", "draught", "potion", "concoction", "cauldron")  # they say that somebody brews, not with what
+
 FOLLOWS = re.compile(r"\b(?:it|its|that|this|those|these|them|they|more|there|else)\b", re.IGNORECASE)  # "What does it cost?"
 # Somebody wants to know something of the world: what stands behind is what they ask about.
 SEEKS = re.compile(r"\b(?:what(?:'s| is| are| was| were)|who(?:'s| is| are| was| were)|where(?:'s| is| are)|tell (?:me|us) (?:about|of)|heard (?:about|of)|"
@@ -104,7 +111,7 @@ class Shelf:
         self.norms = [K1 * (1 - B + B * size / (mean or 1)) for size in sizes]
 
     def find(self, text: str) -> list[Found]:
-        said, ordinary, asks = telling(text), _ordinary(), bool(ASKS.search(text))
+        said, ordinary, asks = telling(text), _ordinary(), bool(ASKS.search(text) or BREWS.search(text))
         hits, plain = [], {}  # plain: what the one telling word gives by itself, where there is only one
         for page_id, doc, norm, asked in zip(self.ids, self.docs, self.norms, self.asked):
             met = [term for term in said if term in doc]
@@ -127,10 +134,12 @@ def wakes_alone(words: tuple[str, ...]) -> tuple[str, ...]:
 
 def telling(text: str) -> dict[str, str]:
     """The words of a sentence that may mean something of the world: stem -> the word as it was said."""
+    brews = BREWS.search(text) is not None
+    spared, vessels = ({term for _, _, term in _stems([(word,) for word in of])} if brews else set() for of in (BREWED_FOR, VESSELS))
     words = [word for word in re.findall(r"[^\W\d_]{3,}", text.casefold()) if word not in STOPWORDS]
     said: dict[str, str] = {}
     for number, _, term in _stems([(word,) for word in words]):
-        if term not in _everyday():
+        if (term not in _everyday() or term in spared) and term not in vessels:
             said.setdefault(term, words[number])
     return said
 

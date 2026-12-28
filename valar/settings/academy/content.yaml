@@ -633,6 +633,102 @@ hearing:
   skills: [SKILL-301, SKILL-302, SKILL-303]
   outside: kesselhaven
   gate: ferry_landing
+# decision 392: whoever feels ready asks for the final examination; one piece of work of their own choice, before the teachers.
+# `pieces`: by which words which skill is meant (beginnings of words)
+final:
+  npc_id: raabe
+  location_id: storm_hall
+  start: "16:00"
+  what: "Final examination before the Rector and the teachers"
+  days: 7
+  minutes: 60
+  bed_days: 14
+  pieces:
+    SKILL-101: [force, push, lift, throw, shove, hurl, levitat]
+    SKILL-102: [fire, flame, ember, burn, kindl, heat, spark]
+    SKILL-103: [shield, a ward, my ward, wards, warding, barrier, dome, wall of]
+    SKILL-104: [lifeflow, mend, heal with, grow, revive, wither]
+    SKILL-105: [sense the, sense what, sensing, feel for the, trace, read the charge, find what]
+    SKILL-201: [theor, principle, proof, prove, formula of my own]
+    SKILL-202: [crystal, shard, assay, facet]
+    SKILL-203: [storm lore, storm-glass, weather, read the sky, lightning]
+    SKILL-204: [brew, draught, potion, cauldron, distil, tincture]
+    SKILL-205: [bandage, splint, stitch, wound, patient, bone, fever]
+    SKILL-206: [beast, creature, hound, animal, tame]
+    SKILL-207: [histor, treaty, treaties, politic, charter, dynast]
+  cheats: [SKILL-302, SKILL-405]
+# what the powers offer whoever has passed: the Circle, the marks, who speaks for them, their name and their deeds decide who writes.
+# What it pays is for the story (360); a claim is money the power has paid for the place (Pfennig)
+offers:
+  crystal-guild:
+    name: the crystal guild
+    place: the Guild House in Sturmhagen
+    post: "an assessor's clerk, who weighs and prices what the prospectors bring in"
+    fine: "an assessor of the guild, with a seal of their own and the right to open any crate"
+    asks: "three years of service, and word of every crystal that is sold past the guild"
+    circle: farsight
+    families: [guild]
+    claims: {guild: 6000}
+    friends: [kessler]
+    subjects: [Crystal Lore]
+  league:
+    name: the League
+    place: Meerwacht
+    post: "a place in the counting house of a great house, checking its cargoes of crystal"
+    fine: "the right hand of a great merchant, with a room above the harbour"
+    asks: "loyalty to that house against its rivals, and no questions about its debtors"
+    circle: emberhold
+    friends: [funck, sommerfeld, lorch]
+    subjects: [Ember Arts]
+  church-of-the-first-storm:
+    name: the church
+    place: Erststein
+    post: "a drawer in the church's service, who tends the storm bells and the gifted children of the parishes"
+    fine: "a desk beside the wardens of the Arch-Warden"
+    asks: "obedience to its courts, and an account of every drawing"
+    circle: wardstone
+    families: [church]
+    friends: [hartig, brandt]
+    subjects: [Wardcraft]
+    wary: true
+  hohenbrueck-margraviate:
+    name: the Margrave of Hohenbrück
+    place: Hohenbrück
+    post: "a war-mage in the margrave's companies, beginning in the ranks"
+    fine: "a captain's commission in the margrave's companies"
+    asks: "four years under arms, wherever he sends them"
+    circle: ironwind
+    families: [old_house]
+    friends: [kaltenbach, asmus]
+    subjects: [Formulae]
+    warlike: true
+  dornhagen:
+    name: the Count of Dornhagen
+    place: Dornwacht
+    post: "a drawer for the count's mercenaries and his crystal field"
+    fine: "the count's own war-mage, with a seat at his table"
+    asks: "to stand by him in the quarrel over the Glasgrund, and patience about the pay"
+    circle: ironwind
+    families: [old_house]
+    friends: [dornhagen]
+    warlike: true
+  open-hand:
+    name: the Healers of the Open Hand
+    place: "their hospitals, from the lake to Sarrane"
+    post: "a grey coat and a place among their travelling healers"
+    fine: "a ward of their own in one of their hospitals"
+    asks: "to treat whoever lies before them, and to own little"
+    circle: wellspring
+    friends: [holm, kehr]
+    subjects: [Lifeflow and Healing, Brewing]
+  board-of-sturmfels:
+    name: the academy
+    place: Sturmfels
+    post: "an assistant in the lessons and laboratories, with bed and board"
+    fine: "an assistant to the Rector, with a class of first-years to teach"
+    asks: "to serve no other power on the board for as long as they teach"
+    friends: [raabe, weil, moorbeck]
+    school: true
 # decision 342: what everyday things cost at an inn or a stall, in Pfennig
 # decision 364: what the powers do of their own accord, by season of the first year; play may change it
 prices:

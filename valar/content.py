@@ -108,6 +108,43 @@ class HearingDef(BaseModel):
     minutes: int = Field(default=30, gt=0)
 
 
+class FinalDef(BaseModel):
+    """The final examination (decision 392): whoever asks stands before `npc_id` and the teachers at `location_id`, `days` later at `start`.
+    They show one thing of their own choice; `pieces` says by which words which skill is meant."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    npc_id: str
+    location_id: str
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    what: str = Field(min_length=1, max_length=120)
+    pieces: dict[str, tuple[str, ...]] = Field(min_length=1)  # skill -> beginnings of words
+    cheats: tuple[str, ...] = ()  # the skills of whoever tries it with a trick
+    days: int = Field(default=7, ge=1)
+    minutes: int = Field(default=60, gt=0)
+    bed_days: int = Field(default=14, ge=0)  # bed and board after the examination
+
+
+class OfferDef(BaseModel):
+    """A power that looks for graduates (decision 392): what it offers, what it asks, and what draws its eye to somebody."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(min_length=1, max_length=60)  # "the League"
+    place: str = Field(min_length=1, max_length=80)
+    post: str = Field(min_length=1, max_length=240)
+    fine: str = Field(min_length=1, max_length=240)  # for whoever passed with distinction
+    asks: str = Field(min_length=1, max_length=240)
+    circle: str = ""
+    families: tuple[str, ...] = ()  # families it has old ties with
+    claims: dict[str, int] = {}  # families whose place it paid for, and how much (Pfennig)
+    friends: tuple[str, ...] = ()  # whose word counts there
+    subjects: tuple[str, ...] = ()
+    school: bool = False  # the academy itself: good marks in everything count
+    wary: bool = False  # a bad name weighs twice
+    warlike: bool = False  # looks for people when it is at war
+
+
 class LawDef(BaseModel):
     """The law of a town (decision 298): its watch, and the cell it locks people in (a place inside the town)."""
 
@@ -367,6 +404,8 @@ class Content(BaseModel):
     patrol: PatrolDef | None = None  # decision 256
     detention: DetentionDef | None = None  # decision 265
     hearing: HearingDef | None = None  # decision 343
+    final: FinalDef | None = None  # decision 392
+    offers: dict[str, OfferDef] = {}  # by the power's page in the world
     year: YearDef | None = None  # decision 266
     threads: dict[str, ThreadDef] = {}  # decision 262
     families: dict[str, FamilyDef] = {}  # decision 280
@@ -491,6 +530,14 @@ class Content(BaseModel):
                 {self.hearing.location_id, self.hearing.outside, self.hearing.gate} - set(self.locations)
                 or self.hearing.npc_id not in {m.npc_id for m in self.cast} or set(self.hearing.skills) - set(rules.SKILLS)):
             raise ValueError("hearing: unknown place, person or skill")
+        people = {m.npc_id for m in self.cast}
+        if self.final is not None and (self.final.location_id not in self.locations or self.final.npc_id not in people
+                                       or {*self.final.pieces, *self.final.cheats} - set(rules.SKILLS)):
+            raise ValueError("final: unknown place, person or skill")
+        for key, offer in self.offers.items():
+            if set(offer.friends) - people or {*offer.families, *offer.claims} - set(self.families) or (
+                    offer.circle and offer.circle not in self.circles):
+                raise ValueError(f"offers: {key} names somebody or something unknown")
         if self.year is not None:
             last = 0
             for term in self.year.terms:

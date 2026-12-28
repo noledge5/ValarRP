@@ -289,6 +289,35 @@ class AskReturn(BaseModel):
     type: Literal["ask_return"] = "ask_return"
 
 
+class AskFinal(BaseModel):
+    """The character asks to be examined for good (decision 392)."""
+
+    model_config = _STRICT
+
+    type: Literal["ask_final"] = "ask_final"
+
+
+class SitFinal(BaseModel):
+    """What the character shows at the final examination (decision 392); only the code makes it, from the player's words."""
+
+    model_config = _STRICT
+
+    type: Literal["sit_final"] = "sit_final"
+    skill_id: str = Field(min_length=1)
+    formula_id: str | None = None
+    cheats: bool = False
+
+
+class AnswerOffer(BaseModel):
+    """What the character says to a power that wants them (decision 392)."""
+
+    model_config = _STRICT
+
+    type: Literal["answer_offer"] = "answer_offer"
+    offer_id: int = Field(ge=1)
+    answer: Literal["take", "decline", "leave", "pay"]
+
+
 class SpreadWord(BaseModel):
     """The night (decision 295): what is now said of the character, held by a person, a Circle ("circle:<id>") or
     the whole school ("school"); `teller_id` is the witness who talked."""
@@ -551,13 +580,49 @@ class MoveRealm(BaseModel):
     what: RealmMatter
     better: bool = True
     reach: Reach = "village"
-    fate: Literal["dead", "driven_out"] = "driven_out"  # for "ruler"
+    fate: Literal["dead", "driven_out", "gave_up"] = "driven_out"  # for "ruler"
     next: str = Field(default="", max_length=80)  # who rules then; empty: whoever follows
     why: str = Field(min_length=1, max_length=240)
     known: bool = True
     dc: int | None = Field(default=None, ge=1)
     won: bool = False
     critical: bool = False
+
+
+class Decree(BaseModel):
+    """The character decides something for the realm they rule (decision 391). `helps` and `costs` say for whom; how far it goes the code
+    reckons. "purse": they take money for themselves."""
+
+    model_config = _STRICT
+
+    type: Literal["decree"] = "decree"
+    realm: str = Field(min_length=1)
+    helps: Literal["harvest", "order", "treasury", "hold", "peace", "war", "purse"]
+    costs: Literal["harvest", "order", "treasury", "hold"] | None = None
+    other: str = ""  # the second realm, for "peace" and "war"
+    lasts: bool = False
+    pennies: int = Field(default=0, ge=0, le=100_000_000)  # for "purse"
+    text: str = Field(min_length=1, max_length=240)
+
+
+class RepealDecree(BaseModel):
+    """A standing decree is taken back (decision 391)."""
+
+    model_config = _STRICT
+
+    type: Literal["repeal_decree"] = "repeal_decree"
+    realm: str = Field(min_length=1)
+    number: int = Field(ge=1)
+
+
+class Abdicate(BaseModel):
+    """The character gives up the rule over a realm (decision 391)."""
+
+    model_config = _STRICT
+
+    type: Literal["abdicate"] = "abdicate"
+    realm: str = Field(min_length=1)
+    to: str = Field(default="", max_length=80)  # empty: whoever comes next
 
 
 class LoseNpc(BaseModel):
@@ -655,7 +720,7 @@ class SubmitRoll(BaseModel):
 
 
 Action = Annotated[
-    NoteOffence | Plead | AskReturn |
+    NoteOffence | Plead | AskReturn | AskFinal | SitFinal | AnswerOffer |
     SubmitQuestItems
     | AttemptAction
     | SubmitRoll
@@ -687,6 +752,9 @@ Action = Annotated[
     | ChangeThread
     | LoseNpc
     | MoveRealm
+    | Decree
+    | RepealDecree
+    | Abdicate
     | FindNpc
     | Duel
     | SneakMove
@@ -1062,6 +1130,19 @@ class DeedNow(BaseModel):
     known: bool = True
 
 
+class StandingNow(BaseModel):
+    """A decree that stands until it is taken back (decision 391)."""
+
+    model_config = _STRICT
+
+    realm: str = Field(min_length=1)
+    helps: Literal["harvest", "order", "treasury", "hold", "peace"]
+    costs: Literal["harvest", "order", "treasury", "hold"]
+    text: str = Field(min_length=1, max_length=240)
+    since: int = Field(ge=1)
+    other: str = ""
+
+
 class WorldDrift(BaseModel):
     """A step of the drifting world (decision 386): what of it changed."""
 
@@ -1071,6 +1152,8 @@ class WorldDrift(BaseModel):
     rulers: dict[str, RulerNow] = {}
     happenings: tuple[HappeningNow, ...] = ()
     deeds: tuple[DeedNow, ...] = ()
+    decrees: tuple[StandingNow, ...] = ()
+    ended: tuple[StandingNow, ...] = ()
 
 
 class SetRealms(BaseModel):
@@ -1081,6 +1164,7 @@ class SetRealms(BaseModel):
     type: Literal["set_realms"] = "set_realms"
     world: WorldDrift
     said: tuple[str, ...] = ()
+    decreed: bool = False  # by the character who rules there (391)
 
 
 class DayChange(BaseModel):
@@ -1152,7 +1236,7 @@ class AddAppointment(BaseModel):
     day: int = Field(ge=1)
     start: int = Field(ge=0, le=24 * 60 - 1)
     what: str = Field(min_length=1, max_length=120)
-    kind: Literal["meeting", "detention", "hearing"] = "meeting"
+    kind: Literal["meeting", "detention", "hearing", "final"] = "meeting"
 
 
 class SetAppointment(BaseModel):
@@ -1269,9 +1353,52 @@ class SetStanding(BaseModel):
     model_config = _STRICT
 
     type: Literal["set_standing"] = "set_standing"
-    standing: Literal["probation", "expelled"]
+    standing: Literal["probation", "expelled", "graduate"]
+    day: int = Field(ge=1)
+    until_day: int | None = None  # the last day of a probation; for a graduate the last day of their bed and board
+
+
+class CloseFinal(BaseModel):
+    """How the final examination ended (decision 392)."""
+
+    model_config = _STRICT
+
+    type: Literal["close_final"] = "close_final"
+    result: Literal["distinction", "passed", "failed"]
+    day: int = Field(ge=1)
+    again_day: int | None = None  # after a failure: not before this day
+
+
+class OfferNow(BaseModel):
+    """A letter from a power that wants the character, as it will arrive (decision 392)."""
+
+    model_config = _STRICT
+
+    power: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=60)
+    place: str = Field(max_length=80)
+    post: str = Field(min_length=1, max_length=240)
+    asks: str = Field(max_length=240)
+    why: str = Field(max_length=240)
+    claim: int = Field(default=0, ge=0)  # Pfennig it paid for the character and wants back if they do not come
     day: int = Field(ge=1)
     until_day: int | None = None
+
+
+class AddOffers(BaseModel):
+    model_config = _STRICT
+
+    type: Literal["add_offers"] = "add_offers"
+    offers: tuple[OfferNow, ...] = Field(min_length=1)
+
+
+class SetOffer(BaseModel):
+    model_config = _STRICT
+
+    type: Literal["set_offer"] = "set_offer"
+    offer_id: int = Field(ge=1)
+    status: Literal["taken", "declined", "left", "settled"]
+    day: int = Field(ge=1)
 
 
 class SetDemerits(BaseModel):
@@ -1301,7 +1428,7 @@ class Stake(BaseModel):
     type: Literal["stake"] = "stake"
     outcomes: tuple[Outcome, ...]
     effects: tuple[Annotated[AddMoney | PayMoney | AddItems | CreateCampaignPage | TakeFromNpc | EnterLocation | AwardPoints
-                             | Unlock | CloseCharges | SetStanding, Field(discriminator="type")], ...]
+                             | Unlock | CloseCharges | SetStanding | CloseFinal, Field(discriminator="type")], ...]
     label: str = Field(min_length=1)
 
     def line(self) -> str:
@@ -1309,6 +1436,8 @@ class Stake(BaseModel):
             return f"On failure: {self.label}"
         if self.outcomes == ("critical_success",):
             return f"On a critical success, also: {self.label}"
+        if self.outcomes == ("near_miss",):
+            return f"On a near miss: {self.label}"
         return f"On success: {self.label}"
 
 
@@ -1489,7 +1618,7 @@ class AdjustAttribute(BaseModel):
 
 
 Effect = Annotated[
-    AddCharge | CloseCharges | ReopenCharges | SetStanding |
+    AddCharge | CloseCharges | ReopenCharges | SetStanding | CloseFinal | AddOffers | SetOffer |
     RemoveItems
     | AddItems
     | AddMoney
@@ -1603,7 +1732,9 @@ RejectCode = Literal[
     "no_law",
     "sentenced_already", "already_agreed",
     "unknown_realm", "no_such_deed",  # decision 388
+    "not_the_ruler", "no_such_decree",  # decision 391
     "no_charge", "no_hearing", "not_expelled", "hearing_set", "too_soon", "no_advocate", "not_a_student",  # decision 343
+    "no_final", "final_set", "no_such_offer",  # decision 392
 ]
 
 

@@ -6,14 +6,18 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import approach, climate, continent, drift, hearing, places, rules, schedule, travel
+from valar import approach, climate, continent, drift, graduation, hearing, places, rules, schedule, travel
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
 from valar.models import (
     CONSEQUENCES,
     AskReturn,
+    AnswerOffer,
+    AskFinal,
     CloseCharges,
+    CloseFinal,
+    SitFinal,
     NoteOffence,
     Plead,
     Action,
@@ -53,6 +57,9 @@ from valar.models import (
     ChangeThread,
     LoseNpc,
     MoveRealm,
+    Decree,
+    RepealDecree,
+    Abdicate,
     SetNpcGone,
     SetRealms,
     FindNpc,
@@ -180,6 +187,7 @@ def resolve(
         moves = _cast_moves(conn, campaign_id, content, resolution.effects)
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
+        calendar += graduation.after(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])  # decision 392
         calendar += _duel_exchange(conn, campaign_id, player_id, content, resolution.check)
         calendar += _duel_left(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _talk(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])
@@ -237,7 +245,9 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
             out.append(SetAppointment(appointment_id=row["appointment_id"], status="missed", what=row["what"]))
             if row["kind"] == "hearing":  # nobody spoke for them (decision 343)
                 out += hearing.judged_away(conn, campaign_id, player_id, content, rules.clock(then, content.start_minute_of_day)[0])
-            elif row["kind"] == "detention" and hearing.expelled(conn, campaign_id, player_id):
+            elif row["kind"] == "final":  # decision 392
+                out += graduation.missed(rules.clock(then, content.start_minute_of_day)[0])
+            elif row["kind"] == "detention" and not hearing.enrolled(conn, campaign_id, player_id):
                 pass
             elif row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
                 out.append(AwardPoints(circle_id=player["circle"], points=-2 * detention.points,
@@ -251,6 +261,8 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
     if after != before and hearing.in_session(conn, campaign_id, player_id, content) and not any(
             isinstance(e, CloseCharges) for e in effects):  # they walked out of the hearing
         out += hearing.judged_away(conn, campaign_id, player_id, content, rules.clock(then, content.start_minute_of_day)[0])
+    if after != before and graduation.in_session(conn, campaign_id, player_id, content) and not any(isinstance(e, CloseFinal) for e in effects):
+        out += graduation.missed(rules.clock(then, content.start_minute_of_day)[0])  # they left the examiners sitting (392)
     return out
 
 
@@ -261,7 +273,7 @@ def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: 
            check: CheckResult | None) -> list[Effect]:
     """Marks (decision 266): a roll during a class or exam where it is held counts for its subject; being there marks
     the class attended, and a class that ends without the character marks them absent (an exam missed scores 0)."""
-    if not content.timetable or hearing.expelled(conn, campaign_id, player_id):  # no student, no marks (343)
+    if not content.timetable or not hearing.enrolled(conn, campaign_id, player_id):  # no student, no marks (343, 392)
         return []
     player = conn.execute("SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?",
                           (campaign_id, player_id)).fetchone()
@@ -404,6 +416,42 @@ def _resolve_move_realm(conn: sqlite3.Connection, campaign_id: str, player_id: s
         if row is not None:
             effects.append(SetNpcGone(npc_id=row["npc_id"], how="dead", why=action.why[:200]))
     return Accepted(effects)
+
+
+def _resolve_rule(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Decree | RepealDecree | Abdicate,
+                  content: Content) -> Resolution:
+    """What a character who rules a realm decides for it (decision 391). Only who rules there may; what it does is reckoned."""
+    here = conn.execute("SELECT name, location_id FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()
+    if here is None:
+        return Rejected("unknown_player", "There is no such character.")
+    world = drift.load(conn, campaign_id)
+    if action.realm not in drift.ruled_by(world, here["name"]):
+        return Rejected("not_the_ruler", "The character does not rule there.")
+    day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
+    then = {"day": day, "year_days": drift.season_of(content, day)[1],
+            "dice": _realm_dice(conn, campaign_id, day, f"{action.realm}:{action.type}:{len(world.deeds)}")}
+    if isinstance(action, RepealDecree):
+        after = drift.takes_back(world, action.realm, action.number)
+    elif isinstance(action, Abdicate):
+        after = drift.gives_up(world, action.realm, action.to, **then)
+    else:
+        if action.other and action.other not in world.rulers:
+            return Rejected("unknown_realm", "There is no such realm.")
+        near = drift.home(drift.realm_at(content, here["location_id"])) == action.realm
+        after = drift.decree(world, action, near=near, **then)
+    if isinstance(after, str):
+        return Rejected("no_such_decree", after)
+    effects: list[Effect] = [SetRealms(world=drift.effect(world, after), said=tuple(drift.came_of(world, after)), decreed=True)]
+    if isinstance(action, Decree) and action.helps == "purse":
+        effects.append(AddMoney(pennies=action.pennies))
+    return Accepted(effects)
+
+
+def _absent(conn: sqlite3.Connection, campaign_id: str, content: Content, world: drift.World) -> frozenset[str]:
+    """The realms whose ruler, a character, lives elsewhere (decision 391)."""
+    rows = conn.execute("SELECT name, location_id FROM player WHERE campaign_id = ?", (campaign_id,))
+    return frozenset(realm for name, where in rows for realm in drift.ruled_by(world, name)
+                     if drift.home(drift.realm_at(content, where)) != realm)
 
 
 def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
@@ -572,6 +620,11 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         for row in conn.execute("SELECT npc_id FROM charge WHERE campaign_id = ? AND npc_id IS NOT NULL"
                                 " AND status IN ('called', 'appeal')", (campaign_id,)):
             meeting.setdefault(row["npc_id"], content.hearing.location_id)
+    if content.final is not None and meeting.get(content.final.npc_id) == content.final.location_id and conn.execute(
+            "SELECT 1 FROM appointment WHERE campaign_id = ? AND status = 'open' AND kind = 'final' AND day = ?", (campaign_id, day)).fetchone():
+        for member in content.cast:  # all teachers examine (392)
+            if member.role == "teacher":
+                meeting.setdefault(member.npc_id, content.final.location_id)
     moves = []
     for member in content.cast + met_cast(content, rows.values()):
         row = rows.get(member.npc_id)
@@ -668,6 +721,8 @@ def _resolve(
             return _resolve_lose_npc(conn, campaign_id, player_id, action, content)
         case MoveRealm():  # decision 388
             return _resolve_move_realm(conn, campaign_id, player_id, action, content)
+        case Decree() | RepealDecree() | Abdicate():  # decision 391
+            return _resolve_rule(conn, campaign_id, player_id, action, content)
         case FindNpc():  # decision 284
             return _resolve_find_npc(conn, campaign_id, player_id, action, content)
         case PassTime():
@@ -707,6 +762,12 @@ def _resolve(
             return hearing.plead(conn, campaign_id, player_id, content)
         case AskReturn():
             return hearing.ask_return(conn, campaign_id, player_id, content)
+        case AskFinal():  # decision 392
+            return graduation.ask(conn, campaign_id, player_id, content)
+        case SitFinal():
+            return graduation.sit(conn, campaign_id, player_id, action, content)
+        case AnswerOffer():
+            return graduation.answer(conn, campaign_id, player_id, action, content)
         case NoteDeed():
             return _resolve_note_deed(conn, campaign_id, player_id, action)
         case SpreadWord():  # decision 295
@@ -961,8 +1022,8 @@ def _resolve_give_points(
         return Rejected("unknown_player", "There is no such character.")
     if player["circle"] not in content.circles:
         return Rejected("unknown_circle", "The character belongs to no Circle yet.")
-    if hearing.expelled(conn, campaign_id, player_id):
-        return Rejected("not_a_student", "The character is expelled; nobody gives or takes their points.")
+    if not hearing.enrolled(conn, campaign_id, player_id):
+        return Rejected("not_a_student", "The character is no student any more; nobody gives or takes their points.")
     member = next((m for m in content.cast if m.npc_id == action.npc_id and m.role in ("teacher", "staff")), None)
     here = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?",
                         (campaign_id, action.npc_id)).fetchone()
@@ -1009,8 +1070,8 @@ def _guarded_move(
                                                                             arrived_at=arrived_at),),
                                     label=u("you are caught and put on the ferry to {place}", place=back))))
         return AwaitingRoll([roll])
-    if out:
-        circle = None  # no patrol for someone with no bed here
+    if out or not hearing.enrolled(conn, campaign_id, player_id):
+        circle = None  # no patrol for someone with no bed here, no curfew for whoever is done with school (392)
     patrol = content.patrol if (content.patrol is not None and circle is not None and schedule.curfew(content, minute)
                                 and content.anchor(destination) != circle.common_room and not within
                                 and not unseen
@@ -1559,6 +1620,8 @@ def _day_changes(
         rations[player_id] += sum(e.quantity for e in effects if isinstance(e, AddItems) and e.item_id == rules.RATION)
         rations[player_id] -= sum(e.quantity for e in effects if isinstance(e, RemoveItems) and e.item_id == rules.RATION)
 
+    done = {row[0]: row[1] or 0 for row in conn.execute(
+        "SELECT player_id, until_day FROM standing WHERE campaign_id = ? AND standing = 'graduate'", (campaign_id,))}
     world = drift.load(conn, campaign_id) if any(map(drift.moves, range(first + 1, last + 1))) else None
     days = []
     for day in range(first + 1, last + 1):
@@ -1571,6 +1634,8 @@ def _day_changes(
             hunger[who] = rules.hunger_after_midnight(hunger[who], ate)
             # decision 297: money from home at the start of the week, as the family can spare it
             home = content.families.get(family[who] or "")
+            if who in done and day > done[who]:  # whoever is done with school earns their own (392)
+                home = None
             allowance = home.allowance_pennies if home and content.weekdays and schedule.weekday(content, day) == 1 else 0
             players.append(PlayerDay(player_id=who, ate=ate, hunger=hunger[who], allowance=allowance))
         # decision 321: the cast has its own money again at the start of the week, so there is something to borrow or win
@@ -1592,7 +1657,7 @@ def _day_changes(
                 if standings and standings[0][1] > 0 else None
         moved = None
         if world is not None and world.values and drift.moves(day):  # decision 386
-            after = drift.step(world, content, campaign["seed"], day)
+            after = drift.step(world, content, campaign["seed"], day, _absent(conn, campaign_id, content, world))
             moved, world = drift.effect(world, after), after
             world.stored = True
         days.append(DayChange(day=day, weather_roll=roll, weather=weather.name, players=tuple(players), purses=purses,
