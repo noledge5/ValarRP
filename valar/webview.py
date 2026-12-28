@@ -39,6 +39,13 @@ TOP_TABS = ("bogen", "status", "personen", "karte")  # beside "Story" on a phone
 CONSEQUENCE_LABELS = (
     ("Arrived:", "Place"),
     ("Now:", "Time"),
+    ("It stops here:", "Time"),
+    ("In the lessons:", "School"),
+    ("Exams:", "School"),
+    ("Lessons missed:", "School"),
+    ("New formulas learned:", "Knowledge"),
+    ("Better now at", "Skill"),
+    ("Money from home:", "Money"),
     ("d20 ", "Check"),
     ("Routine ", "Check"),
     ("Comes with you:", "Person"),

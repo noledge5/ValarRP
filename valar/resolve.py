@@ -6,7 +6,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import approach, climate, continent, drift, graduation, hearing, places, rules, schedule, travel
+from valar import approach, climate, continent, drift, graduation, hearing, places, rules, schedule, travel, weeks
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
@@ -100,6 +100,7 @@ from valar.models import (
     JoinCircle,
     JoinNpc,
     PassTime,
+    LetPass,
     LeaveNpc,
     MoveNpc,
     SetCircle,
@@ -288,6 +289,7 @@ def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: 
     present = {(row[0], row[1]) for row in conn.execute(
         "SELECT day, subject FROM mark WHERE campaign_id = ? AND player_id = ? AND kind IN ('present', 'absent', 'exam', 'class')"
         " AND day BETWEEN ? AND ?", (campaign_id, player_id, first, last))}
+    present |= {(effect.day, effect.subject) for effect in effects if isinstance(effect, AddMark)}  # weeks that passed at once (393)
     out: list[Effect] = []
     for day in range(first, last + 1):
         for entry in schedule.on_day(content, day):
@@ -725,6 +727,8 @@ def _resolve(
             return _resolve_rule(conn, campaign_id, player_id, action, content)
         case FindNpc():  # decision 284
             return _resolve_find_npc(conn, campaign_id, player_id, action, content)
+        case LetPass():  # decision 393
+            return weeks.pass_by(conn, campaign_id, player_id, action, content)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")
@@ -734,7 +738,11 @@ def _resolve(
         case EarnWage():  # decision 360
             return _resolve_earn(conn, campaign_id, player_id, action, content, wiki)
         case PickUp():  # decision 348
-            ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=1), 1, "picked up", wiki)
+            words = set(re.findall(r"\w+", action.item.casefold()))
+            if any(price.pennies > action.worth and re.findall(r"\w+", re.split(r",|\bof\b|\bfor\b", price.what)[0].casefold())[-1] in words for price in content.prices):
+                return Rejected("nothing_to_give", f"{action.item} is no trifle.")  # no horse for a kind word (394)
+            ware = _ware(conn, campaign_id, Gain(kind="ware", source=FUND, item=action.item, pennies=action.worth), action.worth,
+                         "picked up" if action.worth == 1 else "given", wiki)
             return Accepted(list(ware[1])) if ware else Rejected("nothing_to_give", f"{action.item} is no trifle.")
         case BuyItem():  # decision 335
             return _resolve_buy(conn, campaign_id, player_id, action, wiki)
@@ -869,7 +877,7 @@ def _resolve_move(
     if guarded is not None:  # a lock or the curfew patrol stands between (decision 256)
         return guarded
     # decision 298: the ferry and the toll are paid on the way; without the money the way is closed
-    fare = journey.fare
+    fare = 0 if getattr(action, "free", False) else journey.fare
     money = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
                          (campaign_id, player_id)).fetchone()[0]
     if fare > money:
@@ -1953,6 +1961,8 @@ def _resolve_receive_gift(
 
 
 FULL_DAY = 5 * 60  # minutes of work that count as a day's
+WORKDAY = 8 * 60  # of several, each has so many
+WEEK_OF_WORK = 6 * WORKDAY
 
 
 def _resolve_earn(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: EarnWage, content: Content,
@@ -1965,7 +1975,9 @@ def _resolve_earn(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
         npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
         if isinstance(npc, Rejected):
             return npc
-        pennies = min(pennies, npc["money_pennies"])
+        # over weeks a purse fills again and again (321, 393)
+        pennies = min(pennies, npc["money_pennies"] * max(1, action.minutes // WEEK_OF_WORK))
+        taken = min(pennies, npc["money_pennies"])
     elif action.sold is not None:
         page = campaign_wiki(conn, campaign_id, wiki or default_wiki()).pages.get(action.sold)
         value = page.game.item.value_pennies if page is not None and page.game.item is not None else None
@@ -1975,11 +1987,11 @@ def _resolve_earn(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
         if "hour_most" in bounds:
             pennies = min(pennies, max(1, bounds["hour_most"] * action.minutes // 60))
         if action.minutes >= FULL_DAY:
-            pennies = max(pennies, bounds.get("day_least", 0))
+            pennies = max(pennies, bounds.get("day_least", 0) * max(1, action.minutes // WORKDAY))
     if pennies <= 0:
         return Rejected("nothing_to_give", "Nothing is paid.")
     return Accepted([AddMoney(pennies=pennies), *(
-        [TakeFromNpc(npc_id=action.npc_id, pennies=pennies)] if action.npc_id is not None else [])])
+        [TakeFromNpc(npc_id=action.npc_id, pennies=taken)] if action.npc_id is not None else [])])
 
 
 def _resolve_buy(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: BuyItem, wiki: Wiki | None) -> Resolution:

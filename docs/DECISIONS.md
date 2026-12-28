@@ -1945,8 +1945,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        games.
      - The story, with a free model: with a war, dear bread and closed roads going on, none of nine ordinary scenes (a meal,
        homework, "how was your day") brought them up; asked about home, the baker, the coach and the border the people told what
-       stood in the state. The off-the-rails bench is still owed: the free quota of the day ended it after 2 of 14 scenes (5 of 5
-       checks, the published version 4 of 5). The author decided to publish without it. Played afterwards with another free model:
+       stood in the state. The off-the-rails bench was owed at first (the free quota ended it after 2 of 14
+       scenes) and made up on 28 December with gemini-3.1-flash-lite: old and new alike in all 14 scenes, 21 of 23 checks each. The author decided to publish without it. Played afterwards with another free model:
        three greetings in the court stayed greetings, and asked who rules in Skarn the Rector named the dead queen, the
        new king and the quarrel over the throne, as the state had it. Over 48 openings of a game the state
        differs from the version before only in the paragraph of the realms.
@@ -2005,9 +2005,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Schema 44 with the table `realm_deed`, written only by `apply.py`; a running game goes on.
      - Reckoned over 100 games, with one deed a week won against 14, beside no deed at all: a war ends after 3 weeks instead of 20, dear
        bread after 2 instead of 8, and the Count of Dornhagen falls after 5 instead of staying.
-     - Published before the measurement with a real model was complete, by the author's decision: the free quota of the day was used up
-       after one scene (robbers beaten on the road, `gemini-3.6-flash`: order better, felt in a town, 8 points, as meant). Owed: the other
-       ten scenes, whether a model proposes such a change where a deed calls for it and nowhere else.
+     - Published before the measurement with a real model was complete, by the author's decision. Measured since with a free model
+       (`gemini-3.5-flash-lite`, eleven scenes, all right): a granary opened for the hungry, a peace won before the margrave, robbers taken on the
+       road and a count thrown out each changed the realm once and in the right place; the lost plea for peace changed nothing, nor did
+       haggling, a loaf of bread, a soup at the inn, a wall climbed for a ball, talk of war or a letter to the count.
 
 389. **How to go about a weighty roll** (offered with 387, chosen by the author):
      - Before a roll that weighs something (387) the player chooses on its page how the character goes about it. **As said**: the roll as it
@@ -2077,7 +2078,9 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Engine room: two knobs (how far a decree goes, how many may stand); "How the realms stand" lists the decrees. Schema 45 with the table
        `realm_decree`, written only by `apply.py`; a running game goes on.
      - Open: a character still comes to rule only by the way of 388 (a ruler falls after a very hard roll won, and the character is next).
-       Not measured with a real model yet: whether it takes the new form where the character decides and nowhere else.
+       Measured with a free model (gemma-4-26b, six scenes): tolls, bread for the hungry and guards sent home became the right decree, and a question,
+       a thought and a bowl of soup became none. One finding before that: a toll written as helping the "purse", without an amount, was
+       lost without a word; now it counts for the treasury.
      - Brewing gets no rules of its own, as the author wishes: the storyteller tells it, from the plants and animals of the world.
 392. **School ends when the character wants it to, and then the powers write** (offered after 390: the final examination, then offers of the
      powers by who knows the character and what is said of them; "yes to all, but brewing no extra"):
@@ -2108,4 +2111,83 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        written (a love potion) stays the storyteller's own.
      - Engine room: four knobs (how hard without marks, from when a power writes, how many letters, how long they stand). Schema 46: tables
        `final_exam` and `offer`, written only by `apply.py`; a running game goes on.
-     - Not measured with a real model yet: whether it takes the form `offer` where the character answers and nowhere else.
+     - Measured with a free model (gemma-4-26b, six scenes): taking, declining, leaving, asking for more and only reading the letters came out right.
+       Paying back did not: the sixty Gulden left the purse as an ordinary payment and the claim stood on. Money sent to the power that paid for the
+       place now settles it, once; a part of it is refused, and a purchase there stays a purchase.
+       Played again with the same model: settled, and paid once.
+393. **Weeks can pass at once, because the player says so** (asked during the preparation of the long test play: nothing but sleep moved the
+     time on, so nobody could play a year of school; "yes, build that"):
+     - The player says it in their own words: "I study until the holidays", "I work at the harbour for two weeks", "three weeks later". There
+       is no button and no form. The code recognises it: 41 sentences that let time pass and 50 that only speak of time are kept as a
+       check, and every string of the tests, the code and earlier plays (125,000) was run against it. A promise, a question, a plan told to
+       somebody or a sentence about other people lets no day pass.
+     - The code reckons what the time brings, day by day, by the rules that hold anyway: lessons (in one of four the character is called on, a
+       d20 with its mark), examinations, formulas from the lessons, skills, money from home, the Circle Cup, the realms week by week. Whoever
+       studies is called on more often, whoever idles does worse, whoever stays away gets the absences. A skill the player names is
+       practised once a week. Away from the college nobody learns from the lessons.
+     - Reckoned over three and a half years: a usual student ends at 24 to 29 in their best skills, a diligent one who practises a single skill
+       reaches 60 in it. The prefects of the cast stand at 40 to 45.
+     - It stops by itself on the morning something waits: an appointment, a hearing, the final examination, a letter of a power, the last day of an
+       offer or of bed and board, a debt that is due, a war in the realm the character is in, trouble in a realm they rule. "Whatever happens" goes on
+       regardless, with what that costs. A year is the most at once.
+     - If something is on right now, no day passes, and the storyteller is told why. The same before the Trial: whoever has no Circle yet has no
+       bed at the college to wait in (found when the test play tried it on the first evening).
+     - The storyteller only sums up what is settled, in three to five plain sentences, and may invent nothing big. It proposes one wage and
+       one payment for the whole time; what they are worth stays its own judgment (360). The purse of whoever pays fills again week by week.
+     - The page shows the time in a few lines instead of one for every midnight. If no model answers, the time has passed all the same and passes only once.
+     - An ordinary turn's task does not change. Engine room: the text of the task and four knobs. No new table; a running game goes on.
+     - Measured with a free model (gemini-3.5-flash-lite, eight scenes): it stays with what is settled, invents nothing big, pays and charges once, and
+       keeps mostly to 45 to 95 words. Four things were put right after the first round. It counted days ("day 41") and used a month of our calendar:
+       it is now told the weekday and the season and asked for neither. When something held the time, it sent the character to the next hall unasked:
+       no move there without the player's words. It paid a Pfennig a day, because it did not multiply: the code now gives the examples of the price list
+       for the whole time (what so many days of work bring, what so many days of living cost), and the judgment stays its own. And a friend the
+       player's words name counts as with them in these weeks, so what they remember of it is kept; talk alone still lifts nobody above a friendly
+       attitude (252).
+394. **What the long test play turned up: the player's words decide about time, magic, the die and the Circle** (a character played by one free model
+     and told by another, through the page's own door; every transcript read). The rule behind all of it is the old one: the model proposes, the code
+     decides. Where the proposal went beyond the player's words, the code now holds it back:
+     - Time. The small storyteller proposes "until the next thing" for nearly every remark. A joke about dinner took a hundred minutes in the yard,
+       "lead the way, my bed is calling" the whole first night, untold. Now such a jump needs words that let time pass (waiting, reading, working,
+       sleeping, a time of day), or the next thing must begin right where the character is. Otherwise a moment passes, a quarter of an hour
+       when nothing is on. Nobody reads "Did not happen: skipping ahead" any more for something they never asked for.
+     - Magic. Talking about magic is none. "Watch this noble try to conjure a storm" made the character draw raw storm himself, and it cost him a
+       point of Constitution for good. Only what the character does in the player's words counts, or a formula called out loud.
+     - The die. A remark typed without quotation marks is ordinary talk ("tell that to my stomach, Magister" was rolled on Persuasion). What asks,
+       offers, threatens or dares stays open. Taking one's own things or one's wages is no theft. Laying a hand on the storm-glass at
+       the Trial needs no roll: a failed one had sent the character back to the bench without a Circle.
+     - The Circle is chosen by the player only (254). The Rector had written one into the ledger that nobody had named; and a Circle
+       chosen in other words ("the Circle of Winds") was told but not kept. Both are settled now, and before the choice nobody takes points.
+     - Money. The form asked the model for a bare number, and fourteen Groschen arrived as 14 Pfennig. It now asks for the sum in words with its coin.
+       Measured on eight everyday scenes with two free models: 5 and 3 right before, 6 and 6 after; what still differs is how much a
+       piece of work is worth, and that is the storyteller's to judge (360).
+     - Lessons. A remark on the bench let five minutes pass, and one lesson took ten turns with the same glance at the slate and the same whispered
+       warning. A lesson now goes on a quarter of an hour at a time, the storyteller is asked for something new taught or tried in the room (seven
+       remarks in one lesson, old beside new: seven times "show me then" before, classmates at work and a lesson that gets on after), and no
+       remark ends it: only words that leave do.
+     - Meals and prices. A meal only spoken of ("lunch is overrated") takes nobody to the hall. A mug ordered in passing brings the price list:
+       two Groschen had been asked for a beer of three Pfennig.
+     - The examination. "Jump ahead to the morning of my final examination" was not understood; the clock stood, and the storyteller held an
+       examination on the spot, applause and all, of which the game knew nothing. The words now reach the day that is set (the examination, a
+       hearing, a detention, a meeting); going to it waits for its hour; and before that hour the storyteller is told that nobody examines them.
+     - The clock follows the story. Where the story tells a night that passes, it passes: it had been dawn on the road and twenty to nine in the
+       evening on the clock for a whole chapter. What is only said to come ("shut until morning") passes nothing.
+     - The way follows the words. A joke to the fisherman at the landing, and the character stood in the town half an hour away: a move that
+       neither the words nor the story speak of is none, as long as the words are mere talk.
+     - Small things: a hand offered for nothing needs no die; what goes back into one's own pocket is no theft; the same padlock is rolled once
+       whatever the story calls it; "working in the kitchen" over a winter earns evening wages; whoever pours the drink is paid.
+     - People without a name. "The man" at the corner table paid half in advance, the baker slid a roll over the counter, and neither came,
+       since the game knew no such person. An advance that was bargained for is now paid (kept to the bounds of the price list), and a small
+       thing worth a Groschen at most comes into the pack; a horse or a sword does not.
+     - Meetings after midnight. "Tonight at half past twelve" is the coming night, and one can wait for it.
+     - The ferry. The skiff cast off, crossed the lake for six turns and landed, and the game had the character at the landing all the while.
+       Whoever boards the ferry, or calls to the ferryman to get them across, is on the other side, for the ferryman's fare.
+     - Everyday places. Every town has a market square, a wharf, a bakery: going there opens the place when the words or the story speak of it.
+     - A ferryman talked round with a good roll rows for nothing. He had nodded, cast off, and left them on the same shore.
+     - Out of a house. When the story has the character step into the street, they are in the street and no longer in the alehouse. The road to
+       a village is a place on the way there, not the village three hours off.
+     - Weeks in service. A month at one's post is a month of work, and the power one serves pays for it (what, the storyteller judges, beside
+       the examples of the price list); before, it brought nothing and cost bed and board. Who lives elsewhere is no longer stopped by the
+       last day of the college bed, and when a span is cut short the storyteller is told how much time really passed.
+     - Money out of somebody's trunk is in the purse when the roll is won, also when its owner is elsewhere. It had been told and never came.
+     - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
+       First-years are called students, young men and young women.

@@ -66,6 +66,7 @@ from valar.models import (
     Move,
     RaiseAttribute,
     RecordFact,
+    LetPass,
     Sleep,
     SubmitQuestItems,
     SubmitRoll,
@@ -1271,6 +1272,9 @@ class GameMaster:
                 return f"create page: {action.title}"
             case Sleep():
                 return "sleep"
+            case LetPass():  # decision 393
+                return f"let the time pass until day {action.until_day}" + (
+                    f", practising {rules.SKILLS[action.skill].name}" if action.skill in rules.SKILLS else "") + ("" if action.attends else ", without the lessons")
             case RaiseAttribute():
                 return f"raise {rules.ATTRIBUTE_NAMES[action.attribute]}"
             case GiveMoney():

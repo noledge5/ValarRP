@@ -101,7 +101,38 @@ _AT_NIGHT = _rx(r"\b(?:(?:late\s+)?at\s+night|tonight|in\s+the\s+(?:middle|dead)
 _AT_MIDNIGHT = _rx(r"\bat\s+midnight\b")
 _GOES = _rx(r"\bI\s+(?:\w+ly\s+)?(?:go|sneak|creep|walk|run|climb|break|steal|slip|head|leave|set\s+out)\b"
             r"|^(?:go|sneak|creep|walk|run|climb|break|steal|slip|head|leave)\b")
-SLEEP = _rx(r"\b(?:sleep|asleep|bed|turn\s+in|lie\s+down|nap)\b")
+# "my bed is calling my name" goes to no bed yet: the night was gone in a clause (measured, 394)
+SLEEP = _rx(r"\b(?:sleep|asleep|(?:to|into|in)\s+(?:my\s+|the\s+|a\s+)?(?:\w+\s+)?bed|bedtime|turn\s+in|lie\s+down|nap)\b")
+# words that let more than a moment pass; a remark does not (394)
+TAKES_TIME = _rx(r"\b(?:wait\w*|until|till|finish\w*|skip|rest|relax|doze|linger|stay|spend|kill|pass\s+the\s+time|hang\s+around|read|study|revise|practi[sc]e|train|work"
+                 r"|explore|wander|stroll|roam|write|copy|draw|paint|carve|clean|scrub|wash|bathe|unpack|repair|mend|sew|cook|bake|brew|fish|hunt|gather|forage"
+                 r"|guard|keep\s+watch|sit\s+through|after|later|hours?|noon|midday|midnight|tonight|(?<!good\s)(?:evening|afternoon|night|morning)|tomorrow)\b")
+_CHOOSES = _rx(r"\b(?:choose|pick|take|join|want|go(?:ing)?\s+(?:with|for|to)|belong|name|say|prefer|be\s+(?:in|an?)|it(?:'s|\s+is|\s+shall\s+be)|then)\b|^\W*(?:the\s+)?\w+\W*$")
+_LEAVES_IT = _rx(r"\b(?:let\s+(?:the\s+)?(?:glass|it|you|her|him|them)\s+(?:choose|decide|pick)|(?:the\s+)?(?:glass|you)\s+(?:chooses?|decides?|picks?)|wherever|whichever|don't\s+care)\b")
+_PICKS = _rx(r"\b(?:circle|choose|pick|join|lean(?:ing)?|belong|prefer)\b")  # "the Circle of Winds": the storyteller knows which one is meant
+_TAKES_IT = _rx(r"\b(?:I(?:'ll|\s+will)?\s+(?:take|accept)\s+(?:it|that)|that\s+one|so\s+be\s+it|agreed|yes|fine|suits\s+me|sounds\s+(?:good|right))\b")
+
+
+SETS_OFF = _rx(r"\b(?:go(?:ing)?|walk|run|leav\w+|left|head\w*|follow\w*|lead|com(?:e|ing)|slip|sneak|creep|crawl|climb|step|hurry|return|enter|move|march|storm|dash|rush|flee|escape"
+                r"|out|outside|away|off|back|door|exit|join|visit|meet|find|look\s+for|to\s+(?:the|my|our|his|her|their)\s+\w+|after|let['’]s|with\s+(?:you|him|her|them))\b")
+
+
+def circle_chosen(names: dict[str, str], plain: str, told: str) -> str | None:
+    """The Circle the player's own words take at the Trial: named by them, or agreed to when the story just named one.
+    "" when the storyteller must know which one they mean, or they leave it to the glass; None when they have not chosen (394)."""
+    here = [key for key, name in names.items() if re.search(rf"\b{re.escape(name)}\b", plain, re.IGNORECASE)]
+    if len(here) == 1:
+        clause = next(part for part in re.split(r"(?<=[.!?;])\s+", plain) if re.search(rf"\b{re.escape(names[here[0]])}\b", part, re.IGNORECASE))
+        if not re.search(r"\b(?:not|never|\w+n't|anything\s+but)\b", clause, re.IGNORECASE) and (
+                _TAKES_IT.search(plain) or _CHOOSES.search(clause) and not clause.rstrip().endswith("?")):
+            return here[0]
+        return None
+    if here:
+        return None
+    if "?" not in plain and (_LEAVES_IT.search(plain) or _PICKS.search(plain) and not re.search(r"\b(?:not|never|\w+n't|which)\b", plain, re.IGNORECASE)):
+        return ""
+    before = [key for key, name in names.items() if re.search(rf"\b{re.escape(name)}\b", told, re.IGNORECASE)]
+    return before[0] if len(before) == 1 and _TAKES_IT.search(plain) and not re.search(r"\b(?:not|\w+n't)\b", plain, re.IGNORECASE) else None
 
 
 def by_night(plain: str) -> str | None:
@@ -147,6 +178,9 @@ def _named(names, text: str):
     return re.search(rf"\b(?:{pattern})\b", text, re.IGNORECASE)
 
 
+_IDLE_MEAL = _rx(r"\b(?:if|unless|enough|hop(?:e|ing)|hungry|starving|(?:better|worse)\s+than|smells?|here\s+(?:only\s+|just\s+)?for|finish)\b")
+
+
 def attends(names: set[str], plain: str) -> bool:
     """The words go to the lesson or meal: not skipping it, not after or before it, not only talking about it."""
     found = _named(names, plain)
@@ -155,6 +189,10 @@ def attends(names: set[str], plain: str) -> bool:
     before = plain[:found.start()]
     lead = before[max((m.end() for m in re.finditer(r"[.;:!?\n]", before)), default=0):]
     if re.search(rf"\b{NOT_ATTENDING}\s+{_ARTICLE}$", lead, re.IGNORECASE):
+        return False
+    if re.match(r"\s+(?:is|was|isn['’]t|wasn['’]t|sounds?|looks?|smells?|tastes?|will|would|can|could|had|has)\b", plain[found.end():], re.IGNORECASE):
+        return False  # "Lunch is overrated", said in the library, and they stood in the dining hall (394)
+    if _IDLE_MEAL.search(lead):  # "I've got enough left to finish my breakfast", said in a sickbed at half past one (394)
         return False
     talk = [m.end() for m in _TALK.finditer(lead)]
     if talk and not re.search(rf"\b(?:to|into|in|at)\s+{_ARTICLE}$", re.split(r"\s(?:and|then)\s", lead)[-1], re.IGNORECASE):
@@ -202,6 +240,20 @@ def heads_for(names: tuple[str, ...], plain: str) -> bool:
             if (to or there or re.search(r"\b(?:visit|enter|leave\s+for)\s+(?:the\s+)?$", lead, re.IGNORECASE)) and not _TALK.search(lead):
                 return True
     return False
+
+
+_BOAT = r"(?:ferry|ferry\s?boat|boat|skiff|barge|rowing\s?boat)"
+_BOARDS = _rx(rf"\b(?:board(?:ing)?|(?:step|stepping|climb|climbing|hop|hopping|jump|jumping|get|getting|clamber)\s+(?:aboard|(?:on|onto|on\s+to|into|in)\s+(?:the|his|her|your|that)\s+(?:\w+\s+)?{_BOAT})"
+              rf"|(?:take|catch)\s+the\s+(?:next\s+|first\s+|last\s+)?{_BOAT}"
+              r"|(?:get|take|row|bring|carry|ferry|sail)\s+(?:us|me)\s+(?:across|over)|(?:cross|row\s+(?:across|over))\s+the\s+(?:lake|water|river))\b")
+
+
+def boards(plain: str) -> bool:
+    """The character takes the ferry they stand at ("I step onto the ferry", "just get us across"), now (394)."""
+    plain = re.sub(r"[^.!?]*\?", " ", plain)  # "What does it cost to take the ferry?"
+    return not _IF.search(plain) and any(
+        found is not None and not _LATER.search(clause) and not _TALK.search(clause[:found.start()])
+        for clause in _parts(plain) for found in [_BOARDS.search(clause)])
 
 
 def names_place(names: tuple[str, ...], plain: str) -> bool:
@@ -353,10 +405,11 @@ def picked(plain: str) -> str | None:
 
 
 # work someone pays for (decisions 355 and 360): hauling, a trade, a service, a show
-WORKS = _rx(r"\b(?:work|toil|labou?r|haul|unload|dig|chop|scrub|sew|mend|repair|forge|harvest|earn|perform|busk"
+# "working in the kitchen", said of a whole winter, brought nothing before the -ing was read (394)
+WORKS = _rx(r"\b(?:(?:work|toil|labou?r|haul|unload|scrub|sew|mend|repair|harvest|earn|perform|busk)(?:ing)?|dig(?:ging)?|chop(?:ping)?|forg(?:e|ing)|help(?:ing)?\s+out|lending\s+a\s+hand"
             r"|carry\b[^.!?;]*\b(?:crates?|sacks?|barrels?|loads?|cargo|messages?|parcels?)|deliver\b[^.!?;]*\b(?:messages?|parcels?|letters?|goods)"
             r"|(?:sing|play|dance|juggle)\b[^.!?;]*\b(?:for\s+(?:money|coins?|pennies|a\s+few|supper)|crowd|guests|patrons|tavern|inn|taproom|market)"
-            r"|(?:stand|keep)\s+(?:guard|watch)|escort|wait\s+tables|help\s+out|lend\s+a\s+hand|(?:take|do|finish)\s+(?:the|a|this|that)\s+(?:job|shift|commission))\b")
+            r"|(?:stand|keep)\s+(?:guard|watch)|escort(?:ing)?|wait(?:ing)?\s+tables|lend\s+a\s+hand|(?:take|do|finish)\s+(?:the|a|this|that)\s+(?:job|shift|commission))\b")
 SELLS = _rx(r"\b(?:sell|pawn)\b")
 
 # --- people ---

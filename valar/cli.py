@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TextIO
 
-from valar import apply, approach, character, context, db, drift, gm, graduation, llm, places, queries, rules, turn_pipeline
+from valar import apply, approach, character, context, db, drift, gm, graduation, llm, places, queries, rules, turn_pipeline, weeks
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.models import (
@@ -537,7 +537,7 @@ class Session:
         if result.narration:
             self.say(result.narration)
             self.say()
-        elif result.error is not None:
+        if result.error is not None:  # beside a story only where weeks have passed: the code told them itself (393)
             self.say(f"(Narration missing: {result.error})")
         if result.turn is not None:
             self.show_result(result.turn)
@@ -732,8 +732,18 @@ class Session:
                 )
             if approach.broken_off(check.way, check.outcome):  # decision 389
                 self.say(u("You broke off in time: nothing won, nothing lost."))
+        long = weeks.passed(result.effects)  # decision 393: weeks are told together, not by every midnight
+        for line in weeks.report(result.effects, self.content, self.player_id):
+            self.say(line)
         for effect in result.effects:
+            if long is not None and effect.type in ("rest", "set_follows", "add_formula", "set_burn", "enter_location"):
+                continue
             match effect.type:
+                case "day_change" if long is not None:
+                    for line in drift.word_to_the_ruler(self.conn, self.campaign_id, self.status().name, effect.world):
+                        self.say(line)
+                    for name in graduation.arrived(self.conn, self.campaign_id, self.player_id, effect.day):
+                        self.say(u("A letter from {name} has come for you.", name=name))
                 case "wear":
                     self.say(u("Giving everything has worn you out."))
                 case "set_realms" if effect.decreed:  # decision 391: for whom, never how much
@@ -822,6 +832,8 @@ class Session:
                 case "lower_attribute":
                     self.say(u("{attribute} −{points}, for good", attribute=rules.ATTRIBUTE_NAMES[effect.attribute],
                                points=effect.points))
+        if long is not None and long.why and long.day > long.since:
+            self.say(u("It stops here: {why}.", why=long.why.rstrip(".")))
         status = self.status()
         self.say(f"Now: Day {status.clock.day}, {status.clock.time}")
 

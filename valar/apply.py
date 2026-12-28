@@ -38,6 +38,7 @@ from valar.models import (
     AddTalk,
     SetDuel,
     SetThreadOutcome,
+    WeeksPassed,
     SetNpcGone,
     SetRealms,
     SetNpcBack,
@@ -513,6 +514,8 @@ def apply_effects(
             case SetCircle():
                 conn.execute("UPDATE player SET circle = ? WHERE campaign_id = ? AND player_id = ?",
                              (effect.circle_id, campaign_id, player_id))
+            case WeeksPassed():  # decision 393: told, not kept
+                pass
             case _:
                 raise TypeError(f"Nothing applies the effect {type(effect).__name__}")
 

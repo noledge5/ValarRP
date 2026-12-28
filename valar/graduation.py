@@ -156,6 +156,12 @@ def _appointment(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> 
     return row
 
 
+def awaited(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> sqlite3.Row | None:
+    """The examination that is set and still to come."""
+    row = _appointment(conn, campaign_id, player_id)
+    return row if row is not None and row["status"] == "open" else None
+
+
 def in_session(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> bool:
     """The character stands before the examiners now, and has not shown anything yet."""
     if content.final is None:

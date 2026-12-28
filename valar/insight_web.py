@@ -28,7 +28,7 @@ KINDS = {  # a proposed change, in a word or two
     "decree": "Decree", "repeal": "Decree taken back", "abdicate": "Gives up the rule", "offer": "Answers an offer", "roll": "Roll",
 }
 STEPS = {  # an action the engine took on its own
-    "move": "Walk", "sneak_move": "Sneak", "open_place": "New place", "pass_time": "Time passes", "sleep": "Sleep",
+    "move": "Walk", "sneak_move": "Sneak", "open_place": "New place", "pass_time": "Time passes", "let_pass": "Weeks pass", "sleep": "Sleep",
     "give_money": "Pay", "receive_gift": "Receive", "buy_item": "Buy", "pick_up": "Pick up", "earn_wage": "Wage", "submit_roll": "Your die", "attempt": "Roll",
     "contest": "Roll", "plead": "Your defence", "ask_final": "Asks for the final examination", "sit_final": "Your examination", "answer_offer": "Answers an offer", "note_offence": "Offence noted", "appoint": "Appointment",
     "remember_npc": "Remembers", "keep_secret": "Tells a secret", "deepen_npc": "Better known", "note_condition": "Injury or state", "note_deed": "Deed others talk about",

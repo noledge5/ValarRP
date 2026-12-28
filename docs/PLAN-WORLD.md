@@ -4,8 +4,9 @@ What the interview of December 2026 settled (decisions 368 to 376), in the order
 pushed to the work branch by itself; nothing is published before the author has agreed.
 
 Built and published: 1 to 9 (384 to 387) and the light look (381). After them, also published: the character's deeds move the realms
-(388), the choice of how to go about a weighty roll (389), the painted landscape beneath the map (390). On the work branch: a character
-who rules decides by decree (391); the final examination and the offers of the powers after it (392).
+(388), the choice of how to go about a weighty roll (389), the painted landscape beneath the map (390), a character who rules decides
+by decree (391), the final examination and the offers of the powers after it (392), weeks that pass at once (393), and what a long
+test play from the first evening into service brought to light (394).
 
 1. **People** (372, 373): strangers thin, depth from contact, no secrets by rote, the college's threads asleep.
 2. **When the die is asked for** (377): a clear yes or no before the story is told, measured on a fixed set of sentences.

@@ -134,7 +134,7 @@ def test_the_model_does_not_skip_an_event_on_its_own(conn):
     transport = FakeTransport(story("Rosamund grins across the table and passes you the bread basket.",
                                     [{"type": "time", "passes": "until_next", "at": None}]))
     result = teller(conn, transport).play("r1", "I eat my bread")
-    assert clock(conn).time != "22:30" and any("skipping ahead" in c for c in result.corrections)
+    assert clock(conn).time == "21:05" and result.corrections == ()  # nobody asked for it, so nobody is told (394)
 
 
 def test_someone_known_who_is_elsewhere_is_no_correction(conn):

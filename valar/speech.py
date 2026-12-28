@@ -4,6 +4,7 @@
 (`[[Ida Kessler]]An old catalogue. Nothing for you. She closes the book`), left the quotation marks out, and then
 copied that from the history into every later turn. The page showed "Ida KesslerEin alter Katalog"."""
 
+import difflib
 import re
 
 OPENING, CLOSING = "“", "”"
@@ -33,6 +34,49 @@ def tidy(text: str, opening: str = OPENING, closing: str = CLOSING) -> str:
     text = _INSIDE.sub(r"\1", text)  # a name in the middle of a sentence is no speaker (decision 324)
     text = re.sub(rf"(?<=[.!?…,]{closing})(?=\w|\[\[|{opening})", " ", text)  # "again?”Inside", "cursed.”[[Fenna]]“But"
     return "\n".join(_paragraph(line, opening, closing) for line in text.split("\n"))
+
+
+_AFTER = re.compile(rf"\s*[{QUOTE}][^„“”\"]*[{QUOTE}],?\s+(?P<told>[^.!?\n„“”\"\[]*)")
+_SAYS = re.compile(r"\b(?P<who>[A-Z][\w'’-]+(?:\s+(?:von\s+)?[A-Z][\w'’-]+)*)\s+(?:\w+ly\s+)?(?:says?|calls?|asks?|mutters?|whispers?|shouts?|replies|answers?"
+                   r"|adds?|murmurs?|laughs?|snaps?|grunts?|growls?|cries|yells?|remarks?|continues?|warns?)\b")
+
+
+def voices(text: str, known: list[str], me: str = "") -> str:
+    """The marks with the names the game knows (394): a name a letter off is the known one, in the whole story; the player
+    character's own mark over words that somebody else says ("[[Marten]]“Watch your step,” Casimir says") goes to them."""
+    parts = {part: name for name in known for part in name.split() if len(part) > 3}
+
+    def person(said: str) -> str | None:
+        if said in known:
+            return said
+        close = difflib.get_close_matches(said, known, 1, 0.9)
+        if close:
+            return close[0]
+        near = difflib.get_close_matches(said.split()[0], list(parts), 1, 0.9)
+        return parts[near[0]] if near and len(said.split()) == 1 else None
+
+    wrong: dict[str, str] = {}
+    for mark in ANY_MARK.finditer(text):
+        name = mark[1]
+        if name != me and name not in known and (right := person(name)) is not None:
+            wrong |= {a: b for a, b in zip(name.split(), right.split()) if a != b and len(name.split()) == len(right.split())}
+    for name in known:  # "Casper von Dornhagen": the family is known, the first name is not
+        first, _, family = name.partition(" ")
+        if family and sum(other.endswith(f" {family}") for other in known) == 1:
+            wrong |= {found[1]: first for found in re.finditer(rf"\b([A-Z][\w-]+)\s+{re.escape(family)}\b", text)
+                      if found[1] != first and found[1] not in parts and difflib.SequenceMatcher(None, found[1], first).ratio() > 0.55}
+    for bad, good in wrong.items():
+        text = re.sub(rf"\b{re.escape(bad)}\b", good, text)
+    if not me:
+        return text
+
+    def whose(mark: re.Match) -> str:
+        after = _AFTER.match(text, mark.end())
+        says = _SAYS.search(after["told"]) if after and mark[1] == me else None
+        right = person(says["who"]) if says and says["who"] not in me else None
+        return f"[[{right}]]" if right else mark[0]
+
+    return ANY_MARK.sub(whose, text)
 
 
 def _paragraph(line: str, opening: str, closing: str) -> str:

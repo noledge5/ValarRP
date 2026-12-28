@@ -396,6 +396,36 @@ def test_what_a_power_paid_for_it_wants_back(conn):
     assert status(conn).money_pennies == 100 and not status(conn).schooling.owed
 
 
+PAID = {"type": "pay", "amount": "60 Gulden", "to": "the crystal guild", "reason": "settling the debt"}
+
+
+@pytest.mark.parametrize("changes", [
+    [PAID, {"type": "offer", "of": "assessor's clerk", "answer": "pay"}],  # as a model wrote it: paid, and the claim stood on
+    [{"type": "offer", "of": "assessor's clerk", "answer": "pay"}, PAID], [PAID], [PAID | {"to": None, "reason": "what the crystal guild paid for the place"}],
+    [{"type": "offer", "of": None, "answer": "pay"}]])
+def test_money_sent_back_settles_the_claim_once(conn, changes):
+    passes(conn)
+    at(conn, "library", DAY9)
+    write(conn), write(conn, "crystal-guild", "the crystal guild", claim=6000, until=None)
+    conn.execute("UPDATE offer SET post = ? WHERE power = 'crystal-guild'", (CONTENT.offers["crystal-guild"].post,))
+    conn.execute("UPDATE player SET money_pennies = 13000 WHERE campaign_id = ?", (CAMPAIGN,))
+    result = teller(conn, FakeTransport(story("You count out the coins and send them.", changes))).play("t1", "I send sixty Gulden to the crystal guild. Now we are even.")
+    assert offers(conn)["crystal-guild"]["status"] == "settled" and status(conn).money_pennies == 7000 and result.corrections == ()
+
+
+def test_a_part_of_it_settles_nothing_and_a_purchase_is_a_purchase(conn):
+    passes(conn)
+    at(conn, "library", DAY9)
+    write(conn, "crystal-guild", "the crystal guild", claim=6000, until=None)
+    conn.execute("UPDATE player SET money_pennies = 13000 WHERE campaign_id = ?", (CAMPAIGN,))
+    result = teller(conn, FakeTransport(story("You count out the coins and send them.", [PAID | {"amount": "20 Gulden"}, {"type": "offer", "of": "the crystal guild", "answer": "pay"}]))).play(
+        "t1", "I pay the crystal guild twenty Gulden back.")
+    assert any("wants all of it at once, 60 Gulden" in line for line in result.corrections) and status(conn).money_pennies == 13000
+    teller(conn, FakeTransport(story("The clerk wraps up the shard for you.", [PAID | {"amount": "2 Groschen", "reason": "a shard"}]))).play(
+        "t2", "I buy a shard from the crystal guild and pay two Groschen.")
+    assert status(conn).money_pennies < 13000 and offers(conn)["crystal-guild"]["status"] == "open"
+
+
 @pytest.mark.parametrize("answer, state, day", [("leave", "open", 1), ("decline", "taken", 1), ("pay", "open", 1), ("take", "declined", 1), ("take", "open", 30)])
 def test_what_cannot_be_answered(conn, answer, state, day):
     passes(conn)

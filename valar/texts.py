@@ -7,6 +7,7 @@ TEXTS: dict[str, str] = {
     "more": "… and {count} more",
     "not_here": "“{who}” is not here",
     "not_here_gives": "“{who}” is not here and gives nothing",
+    "wants_all": "{who} wants all of it at once, {amount}; the money stays in your purse",
     "not_here_paid": "“{who}” is not here; the money stays in your purse",
     "found_not_won": "“{item}” into the pack (found things come into the pack only as the win of a roll)",
     "failed_gives": "{who} gives nothing, the attempt failed",
