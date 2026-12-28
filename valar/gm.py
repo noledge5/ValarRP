@@ -1109,9 +1109,11 @@ class GameMaster:
                     lines.append(f"Gained: {effect.quantity} {title(effect.item_id)}")
                 case "remove_items":
                     lines.append(f"Handed over: {effect.quantity} {title(effect.item_id)}")
+                case "lose_keepsake":  # decision 397
+                    lines.append(f"Handed over: {effect.item}")
                 case "set_follows":  # decision 252
                     who = self._npc_names().get(effect.npc_id, effect.npc_id)
-                    lines.append(f"Now with the character: {who}" if effect.follows else f"Stays behind: {who}")
+                    lines.append(f"Now with the character: {who}" if effect.follows else f"No longer along: {who}")
                 case "move_npc" if any(e.type == "enter_location" for e in turn.effects):  # a companion, not the timetable
                     lines.append(f"Comes along: {self._npc_names().get(effect.npc_id, effect.npc_id)}")
                 case "set_circle":  # decision 254

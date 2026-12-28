@@ -801,7 +801,7 @@ class Session:
                                points=effect.points, value=value))
                 case "set_follows":  # decision 252
                     who = self.names().npcs.get(effect.npc_id, effect.npc_id)
-                    self.say(f"Comes with you: {who}" if effect.follows else f"Stays behind: {who}")
+                    self.say(f"Comes with you: {who}" if effect.follows else f"No longer along: {who}")
                 case "remove_items":
                     self.say(u("Handed over: {quantity} {item}", quantity=effect.quantity, item=self.title(effect.item_id)))
                 case "set_circle":  # decision 254

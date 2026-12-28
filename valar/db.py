@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 46
+SCHEMA_VERSION = 47
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
@@ -547,7 +547,11 @@ SCHEMA += RECALL
 # decision 285: the character's own questline, written once from family, background and keepsake (JSON of a ThreadDef)
 OWN_THREAD = "CREATE TABLE IF NOT EXISTS own_thread (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, data TEXT, attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0), PRIMARY KEY (campaign_id, player_id), FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT;"
 SCHEMA += OWN_THREAD
+# decision 397: who sits next to the character, from the moment they sit until they walk away (JSON of table.Seats)
+TABLE_SEATS = "CREATE TABLE IF NOT EXISTS table_seats (campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (campaign_id, player_id), FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)) STRICT;"
+SCHEMA += TABLE_SEATS
 MIGRATIONS[26] = OWN_THREAD
+MIGRATIONS[46] = TABLE_SEATS
 # decision 288: a vector per recall record (`record` = rowid in `recall`) and model, normalized float32, with the
 # checksum of the text it was made from
 RECALL_VEC = ("CREATE TABLE IF NOT EXISTS recall_vec (record INTEGER NOT NULL, piece INTEGER NOT NULL DEFAULT 0,"

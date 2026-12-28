@@ -143,14 +143,21 @@ def title_in_year(title: str, year: int) -> str:
     return title.replace("first-year", YEAR_NAMES.get(year, f"year-{year}"))
 
 
-def where(content: Content, member: CastMember, day: int, minute: int) -> str:
-    """Where a member of the cast is at this time: their class or meal, else free time, else home."""
+def called(content: Content, member: CastMember, day: int, minute: int) -> str | None:
+    """Where a class, a meal or an event has a member of the cast at this time."""
     for entry in active(content, day, minute):
         if entry.teacher == member.npc_id:
             return entry.location_id
         # staff eat with everyone too (measured: the prefect "not here" at lunch, decision 258)
         if member.role == "student" or (entry.who == "everyone" and member.role in ("teacher", "staff")):
             return entry.location_id
+    return None
+
+
+def where(content: Content, member: CastMember, day: int, minute: int) -> str:
+    """Where a member of the cast is at this time: their class or meal, else free time, else home."""
+    if (place := called(content, member, day, minute)) is not None:
+        return place
     if curfew(content, minute) or member.free is None:
         return member.home
     if content.evening is not None and minute >= minute_of(content.evening):  # decision 366: the day's work is done

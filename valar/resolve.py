@@ -123,6 +123,7 @@ from valar.models import (
     AddPlaceMemory,
     RecordFact,
     RejectCode,
+    LoseKeepsake,
     RemoveItems,
     Rest,
     Way,
@@ -186,6 +187,7 @@ def resolve(
     if isinstance(resolution, Accepted):
         days = _day_changes(conn, campaign_id, player_id, content, resolution.effects)
         moves = _cast_moves(conn, campaign_id, content, resolution.effects)
+        moves += _own_way(conn, campaign_id, player_id, content, resolution.effects)
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
         calendar += graduation.after(conn, campaign_id, player_id, content, [*resolution.effects, *calendar])  # decision 392
@@ -637,6 +639,23 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
     return moves
+
+
+def _own_way(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, effects: list[Effect]) -> list[SetFollows]:
+    """Whoever came along to where their own day has them now is there for that: they have arrived and are nobody's shadow
+    (decision 397; measured: asked along at the landing, a classmate stuck to the character's side all through the feast)."""
+    minutes = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
+    if not minutes or not content.cast:
+        return []
+    now = conn.execute("SELECT game_minutes FROM campaign WHERE campaign_id = ?", (campaign_id,)).fetchone()[0]
+    was = conn.execute("SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()[0]
+    place = next((effect.location_id for effect in reversed(effects) if isinstance(effect, EnterLocation)), was)
+    before, after = (rules.clock(minute, content.start_minute_of_day) for minute in (now, now + minutes))
+    company = {row[0] for row in conn.execute("SELECT npc_id FROM npc WHERE campaign_id = ? AND follows = ? AND gone IS NULL", (campaign_id, player_id))}
+    settled = {effect.npc_id for effect in effects if isinstance(effect, SetFollows)}
+    return [SetFollows(npc_id=member.npc_id, follows=False) for member in content.cast
+            if member.npc_id in company - settled and schedule.called(content, member, *after) == place
+            and not (was == place and schedule.called(content, member, *before) == place)]
 
 
 def places_after(conn: sqlite3.Connection, campaign_id: str, content: Content, minutes: int) -> dict[str, str]:
@@ -2023,12 +2042,19 @@ def _resolve_buy(conn: sqlite3.Connection, campaign_id: str, player_id: str, act
     return Accepted([PayMoney(pennies=price, npc_id=action.npc_id), *effects])
 
 
+KEEPSAKE = "keepsake"  # what stands for it in GiveItem (397)
+
+
 def _resolve_give_item(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: GiveItem) -> Resolution:
     """The character hands over or leaves something it carries (decision 252). NPC inventories are not kept."""
     if action.npc_id is not None:
         npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
         if isinstance(npc, Rejected):
             return npc
+    if action.item_id == KEEPSAKE:
+        kept = conn.execute("SELECT keepsake FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()
+        return Accepted([LoseKeepsake(item=kept["keepsake"])]) if kept is not None and kept["keepsake"] else Rejected(
+            "not_enough_items", "The character does not carry that many.")
     row = conn.execute(
         "SELECT quantity FROM inventory WHERE campaign_id = ? AND player_id = ? AND item_id = ?",
         (campaign_id, player_id, action.item_id),

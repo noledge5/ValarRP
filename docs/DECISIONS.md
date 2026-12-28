@@ -2224,3 +2224,24 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - On a broom nobody is elsewhere before the die has fallen, also when the words name no broom ("I try a loop around the tower" had put
        them on the shore, extends 378). The few steps out of a shed to the start do count: they had flown over the court and still stood in the shed.
      Seen and left alone: a very small model lets a beaten or fallen character go on as if nothing had happened, and repeats itself.
+397. **At table, and what the author's own round turned up** (28 December: arrival, feast and Trial; three things reported while playing, the rest
+     found by playing the same words and replies again through the code).
+     - "The stuff is not in my bag" (extends 348). The story slipped bread and honey drops into the bag, the reply proposed nothing, and nobody noticed.
+       Food that stands on the table where the college eats, or on their own plate, is there to be eaten: it goes into the pack without a roll, two
+       things a turn, from the reply or else from what the story says went into the bag. Cutlery and silver do not. "I take … in my bag" counts as
+       taking, looking what could be pocketed does not.
+     - "He can't sit there, somebody else does." Nobody kept who sat where. Now the code does (`valar/table.py`, table `table_seats`): left, right and
+       opposite, the same from turn to turn until the character walks away. Before the Trial the first-years share a table, afterwards every
+       Circle has its own. The player's words choose: next to whom they sit down, at which table, also at somebody else's.
+     - "Why is he next to me again, is he in my Circle?" (changes 252). Whoever once came along stayed at the character's side until the
+       night. Now company ends where the other one's own day has them anyway, a meal, a lesson, a feast. It ends when the player asks for space, in any
+       words: at once where the other one stays in the room, else when the character walks on, so that nobody is gone from one sentence to the
+       next. After the Trial the story shows once who of the first-years has come to the same Circle.
+     - The Circle (extends 254 and 394). "So I am in Wardstone?" counted as the choice, because the question mark stood inside the quotation marks, and
+       "I decide for Wardstone" was not known as one. Both are right now. At the glass the storyteller is told once more that the Rector writes
+       nothing yet, and a sentence that does it all the same is cut. Before the Trial the first-years stand in the context without a Circle.
+     - The keepsake stood in the bag on the page while the storyteller read that they do not have it. It is named now and can be given away.
+     - Words meant to win somebody over got a whole speech the player had never typed. After such a roll the story tells in a clause what they spoke of.
+     The storyteller's task gains one line at table and is word for word the same everywhere else in the 31 inputs of the bench.
+     A free model then told the evening from the landing to the feast in eleven turns: the neighbours stayed the same, bread and roast were in the pack, the
+     question chose nothing, and whoever was asked for space had moved down the bench when the player asked who sits beside them.

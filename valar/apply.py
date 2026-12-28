@@ -78,6 +78,7 @@ from valar.models import (
     TakeFromNpc,
     WorldDrift,
     SetBond,
+    LoseKeepsake,
     RemoveItems,
     Rest,
     Wear,
@@ -304,6 +305,8 @@ def apply_effects(
         match effect:
             case RemoveItems():
                 _remove_items(conn, campaign_id, player_id, effect)
+            case LoseKeepsake():
+                conn.execute("UPDATE player SET keepsake = '' WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id))
             case AddItems():
                 _add_items(conn, campaign_id, player_id, effect)
             case AddMoney():
@@ -1070,6 +1073,16 @@ def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str
     )
     if cursor.rowcount != 1:
         raise ApplyError(f"Exchange {request_id!r} has a narration already or is missing")
+
+
+def set_seats(conn: sqlite3.Connection, *, campaign_id: str, player_id: str, seats: dict | None) -> None:
+    """Who sits next to the character (decision 397); None: they have walked away from the table."""
+    if seats is None:
+        conn.execute("DELETE FROM table_seats WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id))
+    else:
+        conn.execute("INSERT INTO table_seats (campaign_id, player_id, data) VALUES (?, ?, ?)"
+                     " ON CONFLICT (campaign_id, player_id) DO UPDATE SET data = excluded.data",
+                     (campaign_id, player_id, json.dumps(seats)))
 
 
 # --- the vault (decision 291): the author's edits between sessions, checked by vault.py ---
