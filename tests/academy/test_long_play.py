@@ -386,3 +386,21 @@ def test_a_ferryman_talked_round_rows_for_nothing(conn, die, place):
     game.play("t", "Hey, how about you take me across to the other side for free?")
     assert game.roll("r", SubmitRoll(value=die)).corrections == ()
     assert (status(conn).location_id, status(conn).money_pennies) == (place, 1)
+
+
+@pytest.mark.parametrize("words, win, source, die, gets", [
+    ("I check that nobody is around, then open Casimir von Dornhagen's trunk and look for money.", "nothing", None, 19, True),
+    ("I check that nobody is around, then open Casimir von Dornhagen's trunk and look for money.", "money", "Casimir von Dornhagen", 19, True),
+    ("I check that nobody is around, then open Casimir von Dornhagen's trunk and look for money.", "money", "Casimir von Dornhagen", 2, False),
+    ("I check that nobody is around, then open Casimir von Dornhagen's trunk and look for his diary.", "nothing", None, 19, False),
+])
+def test_what_is_stolen_from_a_trunk_is_in_the_purse(conn, words, win, source, die, gets):
+    from valar.models import SubmitRoll
+    put(conn, 24 * 60 - 4 * 60, "ironwind_room", "ironwind")
+    before = status(conn).money_pennies
+    roll = {"skill": "Locks and Latches", "difficulty": "average", "against": None, "duration": "moment", "win": win, "item": None, "source": source,
+            "worth": 0, "loss": False, "reason": "Attempting to open a fellow student's trunk without a key"}
+    game = teller(conn, FakeTransport(story("The room is empty. You bend over the latch.", [], roll), story("The latch moves under your hand.", [])))
+    game.play("t", words)
+    game.roll("r", SubmitRoll(value=die))
+    assert (status(conn).money_pennies > before) is gets

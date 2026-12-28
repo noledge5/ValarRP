@@ -1945,8 +1945,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        games.
      - The story, with a free model: with a war, dear bread and closed roads going on, none of nine ordinary scenes (a meal,
        homework, "how was your day") brought them up; asked about home, the baker, the coach and the border the people told what
-       stood in the state. The off-the-rails bench is still owed: the free quota of the day ended it after 2 of 14 scenes (5 of 5
-       checks, the published version 4 of 5). The author decided to publish without it. Played afterwards with another free model:
+       stood in the state. The off-the-rails bench was owed at first (the free quota ended it after 2 of 14
+       scenes) and made up on 28 December with gemini-3.1-flash-lite: old and new alike in all 14 scenes, 21 of 23 checks each. The author decided to publish without it. Played afterwards with another free model:
        three greetings in the court stayed greetings, and asked who rules in Skarn the Rector named the dead queen, the
        new king and the quarrel over the throne, as the state had it. Over 48 openings of a game the state
        differs from the version before only in the paragraph of the realms.
@@ -2188,5 +2188,6 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Weeks in service. A month at one's post is a month of work, and the power one serves pays for it (what, the storyteller judges, beside
        the examples of the price list); before, it brought nothing and cost bed and board. Who lives elsewhere is no longer stopped by the
        last day of the college bed, and when a span is cut short the storyteller is told how much time really passed.
+     - Money out of somebody's trunk is in the purse when the roll is won, also when its owner is elsewhere. It had been told and never came.
      - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
        First-years are called students, young men and young women.

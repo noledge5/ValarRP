@@ -511,6 +511,8 @@ FOUND_WORDS = {"found", "find", "the room", "the shelf", "the table", "the groun
 LETTER = re.compile(r"\b(?:letter|note|write|message)\b", re.IGNORECASE)
 STEAL_WORDS = re.compile(r"\b(?:steal|pickpocket|pilfer|filch|swipe|rob)\b(?!\s+(?:away|out|in|into|off|up|down|through|past)\b)|\b(?:(?:take|pull|draw|lift|fish|slip|snatch)\b[^.!?;]*\b(?:out\s+of|from)\s+"
                          r"(?:his|her|their|the\s+(?:\w+\s+)?\w+['’]s|\w+['’]s)\s+(?:\w+\s+)?(?:pocket|coat|cloak|belt|bag|jacket|robes?|purse|satchel))\b", re.IGNORECASE)
+ROBS_CHEST = re.compile(r"\b(?:open|search|rummage|go\s+through|break\s+(?:into|open)|pick|force)\b[^.!?;]*(?:['’]s|\b(?:his|her|their))\s+(?:\w+\s+)?"
+                        r"(?:trunk|chest|drawer|desk|locker|cupboard|coffer|strongbox|box)\b", re.IGNORECASE)
 DUEL_WORDS = re.compile(r"\bchallenge\b[^.!?;]*\bduel\b", re.IGNORECASE)
 FARE_ROUTE = r"(?:ferryman|ferrywoman|boatman|coachman)"
 CLOSE_BY = 15  # minutes: so near one goes over to speak to someone without saying so (336)
@@ -3256,7 +3258,8 @@ class Storyteller(GameMaster):
         words = f"{said} {proposal.reason}"
         # a roll for a loan wins nothing: the loan is the money (297; measured: three Groschen "found", nothing owed, 326)
         win = proposal.win
-        if win == "nothing" and said_in.PURSE.search(said) and _says(STEAL_WORDS, said):
+        robs = said_in.PURSE.search(said) is not None and _says(ROBS_CHEST, SPEECH.sub(" ", said))
+        if win == "nothing" and (robs or said_in.PURSE.search(said) and _says(STEAL_WORDS, said)):
             win = "money"  # measured: the purse was in the hand and nothing in it (352)
         if win != "nothing" and not self._lacks and not (win == "money" and _says(LOAN_WORDS, words)):
             source = FUND if (proposal.source or FOUND).strip().casefold() in (FOUND, FUND) else match(proposal.source, here)
@@ -3264,6 +3267,8 @@ class Storyteller(GameMaster):
                 source = FUND  # taken "from the brewing cellar": won, and the pack stayed empty (measured, 355)
             if source is None and win == "money" and not placeholder(proposal.source) and not _says(DEAL_WORDS, words) and self._nameless(proposal.source):
                 source = FUND  # dice with "the drover", who has no name: won, and not a Pfennig came (394)
+            if source is None and win == "money" and robs:
+                source = FUND  # three Groschen out of Casimir's trunk, told and never had: he was elsewhere (measured, 394)
             if source is not None:
                 item = _clean(proposal.item)[:60] if proposal.item and proposal.item.strip() else None
                 gain = Gain(kind="geld" if win == "money" or not item else "ware", source=source, item=item,
