@@ -435,6 +435,7 @@ REPLIES = ('The player\'s words speak to someone. First decide in "answer" who a
 HEADS_FOR = ("The player's words set out for {place}: the code takes the character there in this turn. Tell the way in a"
              " sentence or two and play the arrival there; someone they want along may refuse or come later.")
 FLIES = re.compile(r"\b(?:fly|flies|mount|get\s+on|take\s+off|by|on)\b", re.IGNORECASE)
+OUT_OF_DOOR = re.compile(r"\byou\s+(?:step|walk|go|come|carry|take|head|stride|hurry)\b[^.!?]*\b(?:out|outside|into\s+the\s+(?:court|yard|open))\b", re.IGNORECASE)
 FLOWN = ('They are on the broom and have not landed anywhere yet. Where they come down in your text, there goes a move with "by":'
          ' "broom"; if the flight fails, that may be on the way, or back where they started without a move.')
 TRAVELS = re.compile(r"\b(?:travel|journey|set\s+out|set\s+off|make\s+my\s+way|leave)\b", re.IGNORECASE)
@@ -472,8 +473,9 @@ DIE_NOT = "No roll in this turn ({why}): tell it to its end."
 DIE_FORM = '"die": {"open": true or false, "costs": true or false, "why": "…"}, '
 LACKS = ("The character has no {what} with them, whatever their words say: they reach for it and find it is not there. Nobody"
          " gets one; tell how the one it was meant for takes that.")  # decision 351
-CHALLENGE = ("The player's words challenge someone to a formal duel. That needs no roll: whoever is challenged answers as they"
-             " are. If they accept, propose duel with them, and the next turns are the duel.")
+CHALLENGE = ("The player's words challenge someone to a formal duel of magic. That needs no roll: whoever is challenged answers as they"
+             ' are, and may refuse. If they accept in your story, propose {"type": "duel", "with": "name"}; end before the first strike,'
+             " the next turns are the duel. A brawl with fists is no duel.")
 # decision 394 (measured: a hand on the glass, and the Rector wrote a Circle into the ledger that nobody had chosen)
 NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass claims nobody: by its light it"
                  " only hints which effect lies nearest to them. Unless the player's own words name the Circle they take, nobody names it for them or"
@@ -527,7 +529,6 @@ STEAL_WORDS = re.compile(r"\b(?:steal|pickpocket|pilfer|filch|swipe|rob)\b(?!\s+
                          r"(?:his|her|their|the\s+(?:\w+\s+)?\w+['’]s|\w+['’]s)\s+(?:\w+\s+)?(?:pocket|coat|cloak|belt|bag|jacket|robes?|purse|satchel))\b", re.IGNORECASE)
 ROBS_CHEST = re.compile(r"\b(?:open|search|rummage|go\s+through|break\s+(?:into|open)|pick|force)\b[^.!?;]*(?:['’]s|\b(?:his|her|their))\s+(?:\w+\s+)?"
                         r"(?:trunk|chest|drawer|desk|locker|cupboard|coffer|strongbox|box)\b", re.IGNORECASE)
-DUEL_WORDS = re.compile(r"\bchallenge\b[^.!?;]*\bduel\b", re.IGNORECASE)
 FARE_ROUTE = r"(?:ferryman|ferrywoman|boatman|coachman)"
 CLOSE_BY = 15  # minutes: so near one goes over to speak to someone without saying so (336)
 _WAITS = r"\b(?:wait|stay|rest|linger|hide)\b[^.!?;]*?\b(?:until|till|for)\s+"
@@ -905,7 +906,7 @@ class Storyteller(GameMaster):
                          " on from this hour; propose no time.")
         if free and not bedtime and self._unpaid is not None:
             lines.append(NO_FARE.format(place=self._unpaid[0], fare=self._unpaid[1], money=self._unpaid[2]))
-        if can_roll and self.content.timetable and _says(DUEL_WORDS, SPEECH.sub(" ", text)):
+        if can_roll and self.content.timetable and said_in.challenges(text) and self._status().duel is None:
             lines.append(CHALLENGE)
         if can_roll and _says(STEAL_WORDS, plain := SPEECH.sub(" ", text)) and not _says(NOT_WAITING, plain):
             lines.append(STEALING)
@@ -973,15 +974,17 @@ class Storyteller(GameMaster):
             changes = tuple(change for change in changes if not (isinstance(change, MoveTo) and self._untold(change, f"{text}\n{story}")))
         if goal is None and not rolls and not held and at_hand is None and session is None and status.duel is None:
             changes = self._steps_out(changes, story)
-        if rolls and travel.said(SPEECH.sub(" ", text)) == "broom":  # nobody has landed before the die fell (measured, 378)
-            changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses)))
+        if rolls and (travel.said(SPEECH.sub(" ", text)) == "broom" or getattr(reply.value.roll, "skill", None) == travel.BROOM_SKILL):
+            # nobody has landed before the die fell (measured, 378; "I try a loop around the tower" says no broom, 396)
+            changes = tuple(change for change in changes if isinstance(change, MoveTo) and self._out_of_door(change, story)
+                            or not isinstance(change, (MoveTo, TimePasses)))
         listens = goal is not None and self._door is not None and rolls and self._names_lock(reply.value.roll)
         rolls = rolls and not listens  # they only listen or look: no roll for getting in (measured, 334)
         if listens:
             changes = self._arriving(changes, goal)
         if can_roll and not rolls:
             changes = self._paid_back(changes, text)
-            changes = self._picked(self._given(changes, text, story), text, story)
+            changes = self._dared(self._picked(self._given(changes, text, story), text, story), text, story)
             changes = changes if rolls else self._used_up(changes, text, story)
             changes = self._unagreed(changes, text, story)
             changes = self._paid(changes, text, story, memory.last_narration, takes=room is not None and room[0] == "take")
@@ -1056,7 +1059,7 @@ class Storyteller(GameMaster):
         if self._missed is not None:
             return dice.Ruling("no", "the die has fallen on it")
         plain = SPEECH.sub(" ", text)
-        if self.content.timetable and _says(DUEL_WORDS, plain):
+        if self.content.timetable and said_in.challenges(text):
             return dice.Ruling("no", "a challenge")
         if self._struck(text):
             return dice.Ruling("yes", "laying hands on someone")
@@ -2658,6 +2661,13 @@ class Storyteller(GameMaster):
             return changes
         return (MoveTo(to=self.content.locations[town].name), *changes)
 
+    def _out_of_door(self, move: MoveTo, story: str) -> bool:
+        """The few steps on foot out of a house or shed before the start (measured: the broom rose over the court, and its rider was
+        still in the shed, 396)."""
+        here, to = self._status().location_id, self._place_named(move.to)
+        return (move.by in (None, "foot") and to is not None and not self.content.locations[to].indoors
+                and any({route.a, route.b} == {here, to} for route in self.content.routes) and _says(OUT_OF_DOOR, SPEECH.sub(" ", story)))
+
     def _arriving(self, changes: tuple, goal: str) -> tuple:
         """The changes with the move to where the player's words set out for. A move that ends on the way there is taken
         for the way (measured: a small model stopped in the court, 320); one to somewhere else is the story's."""
@@ -2706,6 +2716,21 @@ class Storyteller(GameMaster):
         if thing is None or thing.split()[-1].casefold() not in story.casefold():
             return changes
         return (*changes, Receive(giver=FOUND, what="item", item=thing, reason="picked up"))
+
+    def _dared(self, changes: tuple, said: str, story: str) -> tuple:
+        """The changes with the duel the player's own words asked for and the story has the other take up, where the reply forgot
+        it (measured in two of two plays: he drew his wand, and four rounds were rolled that counted for nothing, 396)."""
+        if (not self.content.timetable or not rules.FORMULAS or self._status().duel or not said_in.challenges(said)
+                or any(isinstance(change, DuelChange) for change in changes) or not said_in.takes_duel(story)):
+            return changes
+        here = self._here()[0]
+        for text in (said, " ".join(re.findall(r"\[\[([^\]\n]+)\]\]", story)), story):  # who is dared; else who answers; else who is told of
+            meant = [name for name in here.values() if _named_in(name, text)]
+            if len(meant) == 1:
+                return (*changes, DuelChange.model_validate({"type": "duel", "with": meant[0]}))
+            if meant:
+                break
+        return changes
 
     def _given(self, changes: tuple, said: str, story: str) -> tuple:
         """The changes with the thing of the pack the player's own words give to someone, where the reply forgot it

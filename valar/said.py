@@ -205,6 +205,32 @@ def attends(names: set[str], plain: str) -> bool:
     return not (talk and _ABOUT.search(lead[max(talk):]) and not re.search(r"\s(?:and|then)\s", lead[max(talk):]))
 
 
+_CHALLENGES = _rx(
+    r"\bchallenge\b[^.!?;]*\b(?:duel|fight|bout|match)\b|\bchallenge\s+(?:you|him|her|them)\b(?=\s*(?:[.,!;”\"]|here|now|$))|\b(?:fight|duel)\s+me\b|\bface\s+me\b(?!\s+(?:when|while|and\s+tell))"
+    r"|\b(?:duel|(?:a|this|that|our|to|for)\s+duel\s+(?:with|against))\s+(?:you|him|her|with)\b|\blet['’]?s\s+(?:duel|fight\s+(?:it\s+out|this\s+out)|(?:settle|end)\s+(?:this|it)\s+(?:with\s+(?:our\s+)?(?:wands?|magic)|in\s+a\s+duel))"
+    r"|\bdemand\s+(?:satisfaction|a\s+duel)\b|\b(?:want|have|fight)\s+a\s+duel\b|\b(?:throw|cast|fling)\s+(?:down\s+)?my\s+(?:glove|gauntlet)\b|\bdraw\s+your\s+wand\b|\bwands\s+out\b")
+_NO_CHALLENGE = _rx(r"\b(?:not|never|don['’]t|won['’]t|wouldn['’]t|can['’]t|if|whether|would|could|ask|asks|about|watch|saw|see|heard|yesterday|once)\b")
+_ASKS_DUEL = _rx(r"\b(?:ask|invite|dare)\s+(?:\w+\s+){1,4}(?:(?:for|to)\s+(?:a\s+)?duel|(?:whether|if)\s+(?:he|she|they)(?:['’]d|\s+would|\s+will)\s+(?:duel|fight))\b")
+_TAKES_DUEL = _rx(
+    r"\b(?:accepts?|as\s+you\s+(?:wish|like|please)|with\s+pleasure|gladly|very\s+well|so\s+be\s+it|oblige|no\s+reason\s+to\s+(?:deny|refuse)|i['’]?m\s+ready|let['’]s\s+(?:see|begin|do|get|settle)|show\s+me\s+what"
+    r"|on\s+your\s+guard|when(?:ever)?\s+you(?:\s+are|['’]re)\s+ready|your\s+move|after\s+you|you\s+first|come\s+(?:on|at\s+me)\s*(?:then)?|(?:draws?|draw(?:ing|n)|raises?|raising|lifts?|lifting|levels?|levell?ing)\s+(?:his|her|their|a|the)\s+(?:\w+\s+)?(?:wand|focus|hands?|guard|ward)"
+    r"|takes?\s+(?:up\s+)?(?:his|her|their)\s+(?:stance|position|place|mark)|steps?\s+(?:out\s+)?(?:onto|into)\s+the\s+(?:sand|circle|ring|middle|cent(?:re|er)|open))\b")
+_REFUSES_DUEL = _rx(
+    r"\b(?:refus(?:es?|ing|al)|declin(?:es?|ing)|will\s+not\s+(?:fight|duel)|won['’]t\s+(?:fight|duel|be)|(?:do\s+not|don['’]t)\s+(?:fight|duel|have\s+time)|not\s+(?:here|today|now|tonight|worth|interested|going\s+to)|another\s+(?:time|day)"
+    r"|tomorrow|no\s+(?:duels?|fighting|thank)|(?:forbidden|forbids?)|shakes?\s+(?:his|her|their)\s+head|waves?\s+(?:you|it|the\s+challenge)\s+(?:off|away|aside)|(?:turns|walks)\s+away|steps?\s+between\s+you)\b")
+
+
+def takes_duel(story: str) -> bool:
+    """The story has whoever was challenged take it up, and nobody refuse, put it off or step between (396)."""
+    return _TAKES_DUEL.search(story) is not None and _REFUSES_DUEL.search(story) is None
+
+
+def challenges(text: str) -> bool:
+    """The player's words, spoken ones too, challenge someone to a duel. "Fight me, here and now, before witnesses" was heard
+    as talk, and four rounds of magic were rolled against nobody (measured, 396)."""
+    return any(_ASKS_DUEL.search(part) or _CHALLENGES.search(part) and not _NO_CHALLENGE.search(part) for part in re.split(r"(?<=[.!?;])\s*", text))
+
+
 def ends(names: set[str], plain: str) -> bool:
     """The words wait for the end of what is on now: "after the lesson", "when supper is over"."""
     what = "|".join([_LESSON, *(re.escape(n) for n in sorted(names, key=len, reverse=True))])

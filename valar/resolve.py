@@ -487,7 +487,7 @@ def _talk(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: C
 
 
 def _duel_end(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, npc_id: str,
-              won: bool, how: str) -> list[Effect]:
+              won: bool, how: str, score: tuple[int, int] = (0, 0)) -> list[Effect]:
     names = dict(conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (campaign_id,)).fetchall())
     player = conn.execute("SELECT name FROM player WHERE campaign_id = ? AND player_id = ?",
                           (campaign_id, player_id)).fetchone()[0]
@@ -496,7 +496,7 @@ def _duel_end(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
     day, _ = rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)
     other = names.get(npc_id, npc_id)
     text = f"{player} beat {other} in a duel" if won else f"{other} beat {player} in a duel"
-    return [SetDuel(npc_id=npc_id, over=True),
+    return [SetDuel(npc_id=npc_id, wins=score[0], losses=score[1], over=True),
             AddTalk(day=day, text=f"{text} ({how})."[:300]),
             SetBond(npc_id=npc_id, attitude=bond["attitude"] if bond else 0,
                     text=("Lost a duel to the character" if won else "Beat the character in a duel")[:200])]
@@ -556,7 +556,8 @@ def _duel_exchange(conn: sqlite3.Connection, campaign_id: str, player_id: str, c
     won = check.outcome in ("success", "critical_success")
     wins, losses = on["wins"] + won, on["losses"] + (not won)
     if wins >= 2 or losses >= 2:
-        return _duel_end(conn, campaign_id, player_id, content, on["npc_id"], wins >= 2, f"{wins} to {losses}")
+        return _duel_end(conn, campaign_id, player_id, content, on["npc_id"], wins >= 2, f"{wins} to {losses}",
+                         (wins, losses))
     return [SetDuel(npc_id=on["npc_id"], wins=wins, losses=losses)]
 
 

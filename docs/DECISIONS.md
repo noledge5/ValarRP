@@ -2213,3 +2213,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      The storyteller's task is word for word the same in all 31 inputs of the off-the-rails bench, old beside new; the new lines come only in turns that
      gather, brew or put away what the die has just settled. Seen and left alone: a small model sometimes starts the brew when the player only lights the
      fire, and picks an odd skill for a sale.
+396. **Duels and flights played through** (a challenge to Casimir in the practice hall, four times; a morning on the broom; free models, every turn
+     read). Neither had been played with a real model before.
+     - A challenge is one in any words (extends 268). Only "challenge" and "duel" in one sentence counted, and never what was said aloud: "Fight me, here
+       and now, before witnesses" was taken up in the story, and three rounds of magic were rolled that counted for nothing. Now the common ways to
+       say it count, spoken or not; the task names the form for a duel; and where the story has the other take it up and the reply forgets the
+       form, the code begins the duel. Whoever refuses, puts it off or is stopped by a teacher fights none.
+     - The storyteller hears who took the exchange, and at the end that the duel is decided and who won. Before, it got bare numbers and read them out
+       ("the score falls to 0 to 2"), and nothing ended the fight.
+     - On a broom nobody is elsewhere before the die has fallen, also when the words name no broom ("I try a loop around the tower" had put
+       them on the shore, extends 378). The few steps out of a shed to the start do count: they had flown over the court and still stood in the shed.
+     Seen and left alone: a very small model lets a beaten or fallen character go on as if nothing had happened, and repeats itself.

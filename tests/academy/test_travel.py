@@ -147,3 +147,17 @@ def test_a_map_of_thousands_of_places_stays_quick():
 def test_a_long_day_on_horseback_needs_no_night():
     way = travel.plan(CONTENT, "kesselhaven", "hohenbrueck", "horse")  # 51 km
     assert way.days == 1 and travel.settled(way, 7 * 60) == 7 * 60 and travel.settled(way, 1920) == 1920
+
+
+@pytest.mark.parametrize("words, told, to, ends", [  # decision 396
+    ("I try a loop around the Storm Tower.", "You kick off and steer out over the lake.", "Shingle Shore", "library"),
+    ("I mount the broom and rise above the court.", "You step out of the library into the court and swing a leg over the broom.", "Gate Court", "sturmfels"),
+    ("I mount the broom and rise above the court.", "The broom trembles between your knees and rises a hand's breadth.", "Gate Court", "library"),
+])
+def test_on_a_broom_the_die_falls_before_anybody_is_elsewhere(conn, monkeypatch, words, told, to, ends):
+    fair(conn, monkeypatch)
+    stand(conn, "library")
+    roll = {"skill": "Broom Flying", "difficulty": "average", "reason": "keeping the broom steady"}
+    transport = FakeTransport(story(told, [{"type": "move", "to": to}], roll=roll))
+    teller(conn, transport).play("t1", words)
+    assert state(conn).open_roll is not None and state(conn).location_id == ends
