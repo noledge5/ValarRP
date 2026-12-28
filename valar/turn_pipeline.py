@@ -1450,7 +1450,7 @@ class Storyteller(GameMaster):
                                          got=rules.format_money(action.pennies), asked=rules.format_money(change.amount)))
             if result.status == "accepted" and isinstance(action, Move) and action.told is not None:
                 took = sum(e.minutes for e in result.effects if e.type == "advance_time")
-                if took != action.told and self.content.away(action.destination_id):  # held to the map (378)
+                if abs(took - action.told) >= 30 and self.content.away(action.destination_id):  # held to the map (378); minutes are no news (394)
                     metres = travel.plan(self.content, self._came_from, action.destination_id, action.way).metres
                     out.corrections.append(t("way_took", place=self.content.locations[action.destination_id].name,
                                              far=travel.far(metres), way=travel.NAMES[action.way], took=travel.time_text(took)))
