@@ -131,7 +131,27 @@ def test_talking_of_magic_is_none(conn, words, magic):
 
 @pytest.mark.parametrize("words, goes", [
     ("If my heart's still beating, it means I've got enough left to finish my breakfast.", False), ("I'm just here for the free breakfast.", False),
-    ("I hope breakfast is better than this.", False), ("I go to breakfast.", True), ("At breakfast I sit with Lene.", True), ("Then off to breakfast.", True),
+    ("I hope breakfast is better than this.", False), ("Breakfast is overrated, but knowledge is free.", False), ("Breakfast!", True), ("I go to breakfast.", True), ("At breakfast I sit with Lene.", True), ("Then off to breakfast.", True),
 ])
 def test_a_meal_only_spoken_of_is_not_gone_to(words, goes):
     assert said.attends({"breakfast"}, words) is goes
+
+
+@pytest.mark.parametrize("words, stays", [
+    ("If I end up in the stocks, make sure to bring me some decent bread.", True), ("I sneak out and look for Lene.", False), ("Lead the way, Ida.", False),
+])
+def test_a_remark_does_not_end_the_lesson(conn, words, stays):
+    put(conn, 14 * 60 + 40, "formulae_room", "farsight")  # day 2, 08:40
+    transport = FakeTransport(story("Ida shakes her head and turns a page of her primer.", [{"type": "move", "to": "Storm Hall"}, NEXT]))
+    teller(conn, transport).play("t", words)
+    assert (status(conn).location_id == "formulae_room") is stays
+    if stays:
+        assert status(conn).clock.time == "08:55" and "The lesson goes on (Formulae" in transport.requests[0]["body"]["messages"][-1]["content"]
+
+
+def test_a_mug_ordered_in_passing_brings_the_prices(conn):
+    """Two Groschen for a beer that costs three Pfennig: the storyteller had not seen the list."""
+    put(conn, 24 * 60, "kesselhaven_inn", "farsight")
+    transport = FakeTransport(story("Rieke fills a heavy mug and pushes it over the counter."))
+    teller(conn, transport).play("t", "Well, maybe someone's got a story worth more than the beer, I'll take a mug of whatever isn't sour.")
+    assert "a mug of beer 3 Pfennig" in transport.requests[0]["body"]["messages"][-1]["content"]

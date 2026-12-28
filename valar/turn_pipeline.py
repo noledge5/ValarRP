@@ -182,7 +182,9 @@ NAP_WORDS = re.compile(  # sleep the character means to have now, by day a nap (
 MONEY_WORDS = re.compile(r"\b(?:borrow|lend|loan|money|groschen|gulden|pfennigs?|penn(?:y|ies)|coins?|bet)\b", re.IGNORECASE)
 LOAN_WORDS = re.compile(r"\b(?:borrow(?:s|ed|ing)?|lend(?:s|ing)?|lent|loans?)\b", re.IGNORECASE)
 STAKE_WORDS = re.compile(r"\b(?:brib\w+|gambl\w+|gamble|wager\w*|stakes?|bets?|betting|cards?|dice|haggl\w+|trad(?:e|es|ing)|buy|sell)\b", re.IGNORECASE)
-SPENDS = re.compile(r"\b(?:pay|rent|buy|purchase|order|tip)\b", re.IGNORECASE)  # what they have counts here too (341)
+SPENDS = re.compile(r"\b(?:pay|rent|buy|purchase|order|tip|how\s+much"
+                    r"|(?:take|have|get|bring\s+me|pour\s+me|want)\s+(?:me\s+)?(?:a|an|one|another|two|three|some|your)\s+(?:\w+\s+)?(?:mugs?|pints?|beers?|ales?|ciders?|wine|meals?|soup|stew"
+                    r"|bread|loaf|bowls?|plates?|rooms?|beds?)|price|cheap\w*|expensive)\b", re.IGNORECASE)  # what they have counts here too (341)
 MAX_NAP = 90  # minutes
 BED_WORDS = re.compile(r"\b(?:dorm|dormitory|dormitories|bed|beds|bedroom|bedchamber|chamber|my room|sleeping quarters|common room)\b", re.IGNORECASE)
 # decision 299: laying hands on someone is a body act, rolled on the body, and success at it is no favour (the
@@ -470,6 +472,9 @@ CHALLENGE = ("The player's words challenge someone to a formal duel. That needs 
 NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass claims nobody: by its light it"
                  " only hints which effect lies nearest to them. Unless the player's own words name the Circle they take, nobody names it for them or"
                  " writes it down: at the Trial the story ends with the question which Circle it shall be.")
+# decision 394 (measured: four turns of one lesson with the same glance at the slate and the same whispered warning)
+LESSON_ON = ("The lesson goes on ({what}, the bell in {rest} minutes): beside the answer to the player's words, one plain thing is taught,"
+             " tried, asked or goes wrong in the room that has not been told yet. No warning, gesture or remark from the turns before again.")
 TRIAL_TRICKS = re.compile(r"\b(?:try|attempt|sense|draw|push|shape|force|charge|steal|break|smash|throw|steer|trick)\b", re.IGNORECASE)
 TRIAL_WORDS = re.compile(r"\b(?:glass|plinth|vessel|crystal|hand|palm|fingers?|go\s+first|step\s+(?:up|forward)|my\s+turn|magic|blood|gift|circle"
                          r"|read|shows?)\b", re.IGNORECASE)
@@ -814,6 +819,9 @@ class Storyteller(GameMaster):
         if lacks:
             lines.append(LACKS.format(what=lacks))
         self._goal = goal
+        lesson = next((e for e in self._now_on() if e.kind == "class" and e.location_id == self._status().location_id), None)
+        if lesson is not None and session is None and appointment is None and ending is None and goal is None:
+            lines.append(LESSON_ON.format(what=lesson.what, rest=schedule.minute_of(lesson.end) - schedule.minute_of(self._status().clock.time)))
         self._walks_off = goal is not None or not free or bool(bedtime)  # the player's own words leave (a duel, 338)
         if goal is not None:  # measured: the story walked to the lake, the character stayed in the hall (318)
             lines.append((HEADS_PAST if self._patrolled(goal) else HEADS_FOR).format(place=self.content.locations[goal].name)
@@ -888,6 +896,10 @@ class Storyteller(GameMaster):
         if goal is not None and (not rolls or meets or grasps or self._patrolled(goal)):  # the roll is where the other one is (336)
             changes = self._arriving(changes, goal)
         if at_hand is not None or held and goal is None:  # reminded of what is on, they were in the next hall (measured, 393)
+            changes = tuple(change for change in changes if not isinstance(change, MoveTo))
+        if lesson is not None and goal is None and appointment is None and ending is None and not _says(said_in.SETS_OFF, SPEECH.sub(" ", text)) \
+                and schedule.minute_of(lesson.end) - schedule.minute_of(status.clock.time) > 15:
+            # a remark on the bench ended Storm Lore before it began, and it was noon in the next hall (measured, 394)
             changes = tuple(change for change in changes if not isinstance(change, MoveTo))
         if rolls and travel.said(SPEECH.sub(" ", text)) == "broom":  # nobody has landed before the die fell (measured, 378)
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses)))
@@ -2993,7 +3005,11 @@ class Storyteller(GameMaster):
         if self.content.timetable and words.strip() and not begins_here and not _says(said_in.TAKES_TIME, said) and not _says(SLEEP_WORDS, said):
             idle = found is not None and not any(e.location_id == status.location_id for e in found.now) and minute < EVENING and found.next_day is None and found.next is not None
             # with nothing on, talk drifts on a little faster, so the evening comes without a word for it
-            return PassTime(minutes=max(moment, min(15, schedule.minute_of(found.next.start) - minute)) if idle else moment), ""
+            if idle:
+                return PassTime(minutes=max(moment, min(15, schedule.minute_of(found.next.start) - minute))), ""
+            lesson = next((e for e in found.now if e.location_id == status.location_id and e.kind == "class"), None) if found else None
+            # and a lesson goes on: at five minutes a remark it stood still for an hour (measured)
+            return PassTime(minutes=max(moment, min(15, schedule.minute_of(lesson.end) - minute - ENDING_BELL)) if lesson else moment), ""
         if passes == "until":  # decision 256: "in the evening", "until supper"
             target = schedule.minute_of(at) if at else None
             if target == 0 and minute >= rules.WAKE_MINUTE_OF_DAY:  # midnight ends this day; it is not over (341)

@@ -2160,5 +2160,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Money. The form asked the model for a bare number, and fourteen Groschen arrived as 14 Pfennig. It now asks for the sum in words with its coin.
        Measured on eight everyday scenes with two free models: 5 and 3 right before, 6 and 6 after; what still differs is how much a
        piece of work is worth, and that is the storyteller's to judge (360).
+     - Lessons. A remark on the bench let five minutes pass, and one lesson took ten turns with the same glance at the slate and the same whispered
+       warning. A lesson now goes on a quarter of an hour at a time, the storyteller is asked for something new taught or tried in the room (seven
+       remarks in one lesson, old beside new: seven times "show me then" before, classmates at work and a lesson that gets on after), and no
+       remark ends it: only words that leave do.
+     - Meals and prices. A meal only spoken of ("lunch is overrated") takes nobody to the hall. A mug ordered in passing brings the price list:
+       two Groschen had been asked for a beer of three Pfennig.
      - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
        First-years are called students, young men and young women.

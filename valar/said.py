@@ -113,6 +113,10 @@ _PICKS = _rx(r"\b(?:circle|choose|pick|join|lean(?:ing)?|belong|prefer)\b")  # "
 _TAKES_IT = _rx(r"\b(?:I(?:'ll|\s+will)?\s+(?:take|accept)\s+(?:it|that)|that\s+one|so\s+be\s+it|agreed|yes|fine|suits\s+me|sounds\s+(?:good|right))\b")
 
 
+SETS_OFF = _rx(r"\b(?:go(?:ing)?|walk|run|leav\w+|left|head\w*|follow\w*|lead|com(?:e|ing)|slip|sneak|creep|crawl|climb|step|hurry|return|enter|move|march|storm|dash|rush|flee|escape"
+                r"|out|outside|away|off|back|door|exit|join|visit|meet|find|look\s+for|to\s+(?:the|my|our|his|her|their)\s+\w+|after|let['’]s|with\s+(?:you|him|her|them))\b")
+
+
 def circle_chosen(names: dict[str, str], plain: str, told: str) -> str | None:
     """The Circle the player's own words take at the Trial: named by them, or agreed to when the story just named one.
     "" when the storyteller must know which one they mean, or they leave it to the glass; None when they have not chosen (394)."""
@@ -186,6 +190,8 @@ def attends(names: set[str], plain: str) -> bool:
     lead = before[max((m.end() for m in re.finditer(r"[.;:!?\n]", before)), default=0):]
     if re.search(rf"\b{NOT_ATTENDING}\s+{_ARTICLE}$", lead, re.IGNORECASE):
         return False
+    if re.match(r"\s+(?:is|was|isn['’]t|wasn['’]t|sounds?|looks?|smells?|tastes?|will|would|can|could|had|has)\b", plain[found.end():], re.IGNORECASE):
+        return False  # "Lunch is overrated", said in the library, and they stood in the dining hall (394)
     if _IDLE_MEAL.search(lead):  # "I've got enough left to finish my breakfast", said in a sickbed at half past one (394)
         return False
     talk = [m.end() for m in _TALK.finditer(lead)]

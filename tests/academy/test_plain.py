@@ -47,7 +47,7 @@ def test_a_seat_taken_does_not_skip_the_lesson_but_waiting_does(conn):
     at(conn, 2, 8, 35, "formulae_room")
     skip = [{"type": "time", "passes": "until_next"}]
     teller(conn, FakeTransport(story("You sit down on the last bench.", skip))).play("t1", "I take a seat in the back.")
-    assert clock(conn) == "08:40"
+    assert clock(conn) == "08:50"  # a quarter of an hour at most (394)
     here = {row[0] for row in conn.execute("SELECT npc_id FROM npc WHERE location_id = 'formulae_room'")}
     assert {"kaltenbach", "pfaff", "eck"} <= here
     teller(conn, FakeTransport(story("The lesson goes on until the bell.", skip))).play("t2", "I wait until the lesson is over.")
