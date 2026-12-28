@@ -165,6 +165,10 @@ what they know, what is unfinished. It is the truth until play changes it.
 in between, within what their state, their edges and the time passed allow; the result becomes their current state.
 The world does not run while nobody looks; it is caught up when someone does.
 
+**Weeks passing**: A stretch of time the player lets go by in their own words ("I study until the holidays"). The world's
+rules run through it day by day, the storyteller sums it up, and it stops where something waits for the character.
+_Avoid_: "time skip" (nothing is skipped: lessons, money, debts and the realms go on).
+
 **The night**: While the character sleeps, the world takes one turn for what spreads on its own: big events,
 witnesses talking, reputation travelling, the college acting. Only what has a live reason to move, moves.
 _Avoid_: "tick" for every person (people are caught up when met, not run every night).

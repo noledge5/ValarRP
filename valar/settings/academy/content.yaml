@@ -1290,6 +1290,7 @@ cast:
   money_pennies: 110
 timetable:
 - what: Formulae
+  skill: SKILL-201
   start: "08:30"
   end: "10:00"
   location_id: formulae_room
@@ -1297,12 +1298,14 @@ timetable:
   teacher: kaltenbach
   teaches: [FORM-111, FORM-112]
 - what: History of the Realms
+  skill: SKILL-207
   start: "10:30"
   end: "12:00"
   location_id: lecture_hall
   weekdays: [1]
   teacher: raabe
 - what: Brewing
+  skill: SKILL-204
   start: "14:00"
   end: "15:30"
   location_id: brewing_cellar
@@ -1310,6 +1313,7 @@ timetable:
   teacher: holm
   teaches: [FORM-142]
 - what: Wardcraft
+  skill: SKILL-103
   start: "08:30"
   end: "10:00"
   location_id: practice_hall
@@ -1317,6 +1321,7 @@ timetable:
   teacher: hartig
   teaches: [FORM-131]
 - what: Storm Lore
+  skill: SKILL-203
   start: "10:30"
   end: "12:00"
   location_id: storm_tower
@@ -1324,12 +1329,14 @@ timetable:
   teacher: weil
   teaches: [FORM-151]
 - what: Beast Lore
+  skill: SKILL-206
   start: "14:00"
   end: "15:30"
   location_id: beast_yard
   weekdays: [2]
   teacher: moorbeck
 - what: Lifeflow and Healing
+  skill: SKILL-205
   start: "08:30"
   end: "10:00"
   location_id: infirmary
@@ -1337,12 +1344,14 @@ timetable:
   teacher: holm
   teaches: [FORM-141, FORM-143]
 - what: Crystal Lore
+  skill: SKILL-202
   start: "10:30"
   end: "12:00"
   location_id: crystal_vault
   weekdays: [3]
   teacher: weil
 - what: Ember Arts
+  skill: SKILL-102
   start: "14:00"
   end: "15:30"
   location_id: practice_hall
@@ -1350,6 +1359,7 @@ timetable:
   teacher: funck
   teaches: [FORM-121, FORM-123]
 - what: Formulae
+  skill: SKILL-201
   start: "08:30"
   end: "10:00"
   location_id: formulae_room
@@ -1357,6 +1367,7 @@ timetable:
   teacher: kaltenbach
   teaches: [FORM-113, FORM-152]
 - what: Wardcraft
+  skill: SKILL-103
   start: "10:30"
   end: "12:00"
   location_id: practice_hall
@@ -1364,12 +1375,14 @@ timetable:
   teacher: hartig
   teaches: [FORM-132]
 - what: Brewing
+  skill: SKILL-204
   start: "14:00"
   end: "15:30"
   location_id: brewing_cellar
   weekdays: [4]
   teacher: holm
 - what: Ember Arts
+  skill: SKILL-102
   start: "08:30"
   end: "10:00"
   location_id: practice_hall
@@ -1377,12 +1390,14 @@ timetable:
   teacher: funck
   teaches: [FORM-122]
 - what: History of the Realms
+  skill: SKILL-207
   start: "10:30"
   end: "12:00"
   location_id: lecture_hall
   weekdays: [5]
   teacher: raabe
 - what: Storm Lore
+  skill: SKILL-203
   start: "14:00"
   end: "15:30"
   location_id: storm_tower

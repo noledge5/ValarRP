@@ -2109,3 +2109,24 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Engine room: four knobs (how hard without marks, from when a power writes, how many letters, how long they stand). Schema 46: tables
        `final_exam` and `offer`, written only by `apply.py`; a running game goes on.
      - Not measured with a real model yet: whether it takes the form `offer` where the character answers and nowhere else.
+393. **Weeks can pass at once, because the player says so** (asked during the preparation of the long test play: nothing but sleep moved the
+     time on, so nobody could play a year of school; "yes, build that"):
+     - The player says it in their own words: "I study until the holidays", "I work at the harbour for two weeks", "three weeks later". There
+       is no button and no form. The code recognises it: 41 sentences that let time pass and 50 that only speak of time are kept as a
+       check, and every string of the tests, the code and earlier plays (125,000) was run against it. A promise, a question, a plan told to
+       somebody or a sentence about other people lets no day pass.
+     - The code reckons what the time brings, day by day, by the rules that hold anyway: lessons (in one of four the character is called on, a
+       d20 with its mark), examinations, formulas from the lessons, skills, money from home, the Circle Cup, the realms week by week. Whoever
+       studies is called on more often, whoever idles does worse, whoever stays away gets the absences. A skill the player names is
+       practised once a week. Away from the college nobody learns from the lessons.
+     - Reckoned over three and a half years: a usual student ends at 24 to 29 in their best skills, a diligent one who practises a single skill
+       reaches 60 in it. The prefects of the cast stand at 40 to 45.
+     - It stops by itself on the morning something waits: an appointment, a hearing, the final examination, a letter of a power, the last day of an
+       offer or of bed and board, a debt that is due, a war in the realm the character is in, trouble in a realm they rule. "Whatever happens" goes on
+       regardless, with what that costs. A year is the most at once.
+     - If something is on right now, no day passes, and the storyteller is told why.
+     - The storyteller only sums up what is settled, in three to five plain sentences, and may invent nothing big. It proposes one wage and
+       one payment for the whole time; what they are worth stays its own judgment (360). The purse of whoever pays fills again week by week.
+     - The page shows the time in a few lines instead of one for every midnight. If no model answers, the time has passed all the same and passes only once.
+     - An ordinary turn's task does not change. Engine room: the text of the task and four knobs. No new table; a running game goes on.
+     - Not measured with a real model yet: how it sums up the weeks, and whether it stays with what is settled.

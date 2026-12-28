@@ -165,6 +165,7 @@ valar/
   context.py     what the model gets each turn, within a budget
   librarian.py   which sleeping entries of the world the player's words wake (decision 385); knowing.py: who knows them
   drift.py       how the realms change week by week (decision 386), by what the character does (388) and decrees (391), from settings/academy/drift.yaml; drift_web.py: the author's sliders
+  weeks.py       weeks that pass at once: the player's words, what the time brings, where it stops (decision 393)
   graduation.py  the final examination and what the powers offer whoever has passed (decision 392)
   search.py      full-text search (FTS5) over wiki sections
   wiki.py        world wiki: load, check, index, handovers

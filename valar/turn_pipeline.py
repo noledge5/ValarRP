@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, approach, continent, dice, drift, graduation, hearing, queries, resolve, rules, schedule, speech, travel
+from valar import apply, approach, continent, dice, drift, graduation, hearing, queries, resolve, rules, schedule, speech, travel, weeks
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -134,6 +134,8 @@ from valar.models import (
     JoinCircle,
     JoinNpc,
     PassTime,
+    LetPass,
+    WeeksPassed,
     LeaveNpc,
     Move,
     NotePlace,
@@ -494,6 +496,25 @@ MIDNIGHT = re.compile(_WAITS + r"midnight\b", re.IGNORECASE)
 # how long work takes by the time the turn passes; "until" a clock time or the next thing on the timetable is a day's
 # work, as the player's "until the evening" means it (355, 360)
 WORK_MINUTES = {"minutes": 15, "quarter_hour": 15, "hour": 60, "until_next": 480, "until": 480}
+# decision 393: weeks that pass at once. The code has settled everything; the storyteller tells how it was
+WEEKS_TASK = ("The player's words let a longer time pass, and the code has done it already: {span}, from day {since} to the morning of day"
+              " {day}. Sum this time up in one short paragraph: three to five plain sentences, about 50 to 90 words. Say what the days were"
+              " like, with one or two small ordinary things that fit the season, the place and people the character knows, and put what is"
+              " settled below into plain words, only what matters, never as a list and without numbers or marks counted out. Nothing big"
+              " happened that is not settled below: no fight, no death, no secret found, no stranger with news, no gift, no quarrel or"
+              " promise. Say nothing of what the character thinks or decides. End on the morning of day {day}, at {place}.")
+WEEKS_SETTLED = "Settled by the code:"
+WEEKS_WHY = ("The time stops here before the player wanted, because of this: {why}. End with it, as it reaches the character; the player"
+             " decides what to do about it.")
+WEEKS_TAIL = ("After this time the player's words go on: \"{tail}\". Begin that in one or two sentences more (propose move if it takes"
+              " them somewhere else) and stop where somebody has to answer or it could go wrong.")
+WEEKS_STAY = ("They lived away from the college for this time. If they paid for bed and food, propose one pay for all of it together; if they"
+              " worked for money, propose one receive with the wages of the whole time ({work}). What they could not have paid they did"
+              " not have: a cheaper corner, food for work.")
+WEEKS_WORK = "They worked: propose one receive with the wages of the whole time ({work}); the giver may be someone without a name."
+WEEKS_HELD = ("The player wants to let days pass, but the code holds the time: {why}. No day passes in this turn. Tell what is at hand now;"
+              " the player decides.")
+WEEKS_KINDS = (Pay, Receive, BondChange, NoteChange, StoryChange)
 NIGHT_AFTER = 60  # "at night": this long after the curfew began
 LAST_MINUTE = schedule.DAY_MINUTES - 1  # as far as waiting goes: the day after begins with sleep (254)
 NO_FARE = ("The way to {place} costs {fare} (ferry or toll) and the character has {money}: the code does not let them across, so"
@@ -659,6 +680,7 @@ class Storyteller(GameMaster):
     """The game master with one call per turn. Same entry points as GameMaster: play, roll, opening."""
 
     _lacks = False  # the words give away or sell what is not in the pack (351, 353)
+    _weeks_worked = 0  # the same over weeks that passed at once (393)
     _worked = 0  # the minutes of work in this turn that someone may pay for (355, 360)
     _sold: tuple[str, int] | None = None  # the item sold in this turn and how many (360)
     _slept_first = False  # the night passed before the player's words were told (355)
@@ -693,6 +715,9 @@ class Storyteller(GameMaster):
             raise RollFirst(t("roll_first"))  # the school's web page shows the die; text would only be refused (254)
         self._sought = self._at_hand = self._absent = self._door = self._unpaid = self._waits_at = self._past = self._sits_through = self._fetch = None  # what the words of this turn mean (_heads_for)
         self._wake(request_id, "p", text)
+        held = self._weeks(request_id, text)  # weeks the player's words let pass (393)
+        if isinstance(held, GmResult):
+            return held
         nights = self._night_first(request_id, text)
         waited = self._wait_until(request_id, text)
         session = self._session(request_id, text)  # a hearing, or the wish for one (343)
@@ -790,6 +815,8 @@ class Storyteller(GameMaster):
             lines.append(HOUR_PAST.format(now=self._status().clock.time, then=self._past))
         if nights is not None:
             lines.append(nights[1])
+        if held:
+            lines.append(WEEKS_HELD.format(why=held))
         if waited is not None:
             lines.append(f"The character has waited: it is {self._status().clock.time} now. Tell the waiting in a sentence and play"
                          " on from this hour; propose no time.")
@@ -1154,7 +1181,7 @@ class Storyteller(GameMaster):
         self, request_id: str, changes: tuple, *, check: CheckResult | None, manifest: dict | None = None, letter: str = "",
         said: str = "", rolled_skill: str | None = None, appointment: tuple[ScheduleEntry, int] | None = None,
         ending: ScheduleEntry | None = None, rolling: bool = False, laid: dict[str, str] | None = None,
-        settled: frozenset[str] = frozenset(),
+        settled: frozenset[str] = frozenset(), timed: bool = False,
     ) -> _Applied:
         """Submits the proposed changes as actions: new people first, then hard changes in their order, then notes,
         memory and the place. Every refusal or trim of a hard change becomes a correction line."""
@@ -1203,7 +1230,7 @@ class Storyteller(GameMaster):
                 isinstance(c, HandOver) and not any(len(w) > 3 and w.casefold() in said.casefold() for w in c.item.split())))
         hours = next((c.passes for c in changes if isinstance(c, TimePasses)), "minutes")
         plain = SPEECH.sub(" ", said)
-        self._worked = 0 if rolling or check is not None or not said_in.WORKS.search(plain) else WORK_MINUTES.get(hours, 0)
+        self._worked = 0 if rolling or check is not None or not said_in.WORKS.search(plain) else self._weeks_worked or WORK_MINUTES.get(hours, 0)
         self._sold = None if rolling or failed or not said_in.SELLS.search(plain) else self._handed_over(changes)
         hard = []
         counted = company = 0
@@ -1375,7 +1402,7 @@ class Storyteller(GameMaster):
                     out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
         elif rolling:  # the roll takes its own time; waiting first put a night's sleep before a lock (measured, 258)
             pass
-        elif check is None and out.opened is None and not slept and (span or not took_time):  # decision 254: on a timetable, talk takes time too
+        elif check is None and out.opened is None and not slept and not timed and (span or not took_time):  # decision 254: on a timetable, talk takes time too
             # an explicit "time" comes after a move (walk to class, then wait for it); without one, a quiet turn
             # takes TURN_MINUTES
             moved = any(r.status == "accepted" and isinstance(a, (Move, SneakMove)) for a, r in out.steps)
@@ -2067,6 +2094,109 @@ class Storyteller(GameMaster):
                 if row["location_id"] in self.content.locations:
                     return row["name"], row["location_id"]
         return None
+
+    def _weeks(self, request_id: str, text: str) -> GmResult | str:
+        """The weeks the player's own words let pass (decision 393): the code reckons them, the storyteller sums them up. Else
+        nothing: "", or why no day can pass now."""
+        self._slept_first, self._weeks_worked = False, 0
+        status, content, key = self._status(), self.content, (self.conn, self.campaign_id, self.player_id)
+        act = stored_action(self.conn, self.campaign_id, f"{request_id}/lp")
+        steps: list[tuple[Action, TurnResult]] = []
+        if act is None:
+            if status.open_roll is not None or status.duel is not None or (wish := weeks.meant(text, content, status.clock.day)) is None:
+                return ""
+            act = LetPass(until_day=wish.until, effort=wish.effort, attends=wish.attends, skill=wish.skill, through=wish.through)
+            tried = weeks.pass_by(*key, act, content)
+            if isinstance(tried, resolve.Rejected):
+                return tried.message.rstrip(".")
+            goal = self._weeks_at(text)
+            if goal == "far":  # a long way first, in a turn of its own (376)
+                return ""
+            if goal is not None:
+                way = Move(destination_id=goal)
+                result = self._submit_step(request_id, "lm", way, status.revision, None)
+                if result.status != "accepted":
+                    return self._why(result).rstrip(".")
+                steps.append((way, result))
+        result = self._submit_step(request_id, "lp", act, self._status().revision, None)
+        if result.status != "accepted":
+            return self._why(result).rstrip(".")
+        steps.append((act, result))
+        return self._weeks_told(request_id, text, steps, weeks.passed(result.effects))
+
+    def _weeks_at(self, text: str) -> str | None:
+        """Where the player's words spend this time, when it is elsewhere: a place away from the college, or the college itself for a
+        student whose words speak of lessons. "far": more than one turn's walk away."""
+        content, here = self.content, self._status().location_id
+        goal = self._heads_for(text)
+        if goal is not None and (content.away(goal) or content.away(here)) and not self._patrolled(goal):
+            return goal
+        if goal is None and self._journey(text):
+            return "far"
+        plain = SPEECH.sub(" ", text)
+        circle = self.conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
+                                   (self.campaign_id, self.player_id)).fetchone()["circle"]
+        if goal is None and content.away(here) and circle in content.circles and weeks.SCHOOL.search(plain) and not weeks.HERE.search(plain) \
+                and hearing.enrolled(self.conn, self.campaign_id, self.player_id):
+            room = content.circles[circle].common_room
+            minutes = content.path_minutes(here, room)
+            if minutes is not None and minutes <= WORD_REACH and content.fare(here, room) <= self._status().money_pennies:
+                return room
+        return None
+
+    def _weeks_told(self, request_id: str, text: str, steps: list[tuple[Action, TurnResult]], time: WeeksPassed) -> GmResult:
+        """The storyteller's few sentences on what the code has settled. Without a storyteller the code's own: the time has passed
+        and must not pass again."""
+        status, content, effects = self._status(), self.content, steps[-1][1].effects
+        wish = weeks.meant(text, content, time.since)
+        tail = wish.tail if wish is not None and not time.why else ""
+        head = text[:len(text) - len(tail)] if tail and text.endswith(tail) else text
+        memory = self._memory()
+        built = self._context(text, memory.last_narration)
+        adapter, lines = self._reply_form(roll=False, kinds=WEEKS_KINDS + ((MoveTo,) if tail else ()), said=text)
+        settled = [*weeks.report(effects, content, self.player_id)[1:], *weeks.meanwhile(effects, content)]
+        settled += [f"Kept: {e.what}" if e.status == "kept" else f"Missed: {e.what}" for e in effects if e.type == "set_appointment"]
+        settled += [line for e in effects if e.type == "day_change" for line in drift.word_to_the_ruler(
+            self.conn, self.campaign_id, status.name, e.world)]
+        away, plain = content.away(status.location_id), SPEECH.sub(" ", head)
+        works = said_in.WORKS.search(plain if away else weeks.STUDIES.sub(" ", plain)) is not None  # "I work hard in the lessons" earns nothing
+        days = time.day - time.since
+        if works and days:  # beside the lessons there is an evening, else six days of the week
+            self._weeks_worked = max(1, days * 6 // 7) * (120 if time.lessons else 480)
+        hours = f"about {self._weeks_worked // 60} hours of work" if self._weeks_worked else "nothing if they did not work"
+        if days:
+            task = WEEKS_TASK  # the author may change it (301): replaced word by word, a stray brace breaks nothing
+            for word, value in (("span", weeks.span(days)), ("since", time.since), ("day", time.day), ("place", status.location_name)):
+                task = task.replace("{" + word + "}", str(value))
+            lines += ["", "# The time that has passed", task, *([WEEKS_SETTLED, *(f"- {line}" for line in settled)] if settled else [])]
+        lines += [WEEKS_WHY.format(why=time.why.rstrip("."))] if time.why else []
+        if days and away:
+            lines.append(WEEKS_STAY.format(work=hours))
+        elif self._weeks_worked:
+            lines.append(WEEKS_WORK.format(work=hours))
+        lines += [purses] if (purses := self._purses(head if away else weeks.STUDIES.sub(" ", head))) else []
+        lines += [WEEKS_TAIL.format(tail=tail)] if tail else []
+        lines += ["", "# Now", f"It is day {status.clock.day}, {status.clock.time}; the character is here: {status.location_name}.", NOW, text]
+        ideas, warning, changes = (), False, ()
+        try:
+            reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
+            story = _unrepeated(_story(reply.value.text), "\n".join(memory.history))
+            self._wake(request_id, "s", story, told=True)
+            changes = tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in reply.value.changes)
+            ideas, warning = _suggestions(reply.value.ideas), reply.budget_warning
+        except ModelError:
+            story = " ".join([*weeks.report(effects, content, self.player_id)[:1], u("It is {day}, in the morning, and you are at {place}.",
+                              day=schedule.weekday_name(content, status.clock.day), place=status.location_name)]
+                             + ([u("Then this: {why}.", why=time.why.rstrip("."))] if time.why else [])) if days else u(
+                "The hours go by. Then this: {why}.", why=time.why.rstrip("."))
+        # what was earned comes before what was paid out of it
+        changes = tuple(sorted(changes, key=lambda change: isinstance(change, Pay)))
+        manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle), "recalled": len(memory.recalled)}
+        applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text, timed=True)
+        self._weeks_worked = 0
+        applied.steps[:0] = steps
+        self._record_story(request_id, text, None, story[:NARRATION_CHARS], applied, [])
+        return self._result(request_id, story[:NARRATION_CHARS], None, applied, ideas, warning)
 
     def _night_first(self, request_id: str, said: str) -> tuple[list, str] | None:
         """The night before what the player's words do "am Morgen", said in the evening or at night (355): in their bed at
@@ -3146,7 +3276,7 @@ class Storyteller(GameMaster):
         soft = lambda kind: tuple(r for r in groups.get(kind, []) if r.status != "rejected")  # noqa: E731
         return GmResult(
             request_id, stored.narration, (groups.get("a") or [None])[-1], soft("n"), replayed=True, npcs=soft("p"),
-            more=(*groups.get("x", []), *groups.get("r", [])), bonds=soft("h"), place=soft("o"),
+            more=(*groups.get("lm", []), *groups.get("lp", []), *groups.get("x", []), *groups.get("r", [])), bonds=soft("h"), place=soft("o"),
             corrections=tuple(row["corrections"].splitlines()) if row and row["corrections"] else (),
         )
 

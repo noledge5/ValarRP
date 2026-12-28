@@ -334,6 +334,7 @@ class ScheduleEntry(BaseModel):
     teacher: str | None = None  # npc_id
     who: Literal["students", "everyone"] = "students"
     teaches: tuple[str, ...] = ()  # formula ids this lesson teaches (decision 255)
+    skill: str | None = None  # what whoever is called on here has to show, where weeks pass at once (decision 393)
 
     @model_validator(mode="after")
     def _check(self) -> "ScheduleEntry":
@@ -502,6 +503,8 @@ class Content(BaseModel):
                 raise ValueError(f"timetable {entry.what}: unknown place {entry.location_id!r}")
             if entry.teacher is not None and entry.teacher not in ids:
                 raise ValueError(f"timetable {entry.what}: unknown teacher {entry.teacher!r}")
+            if entry.skill is not None and entry.skill not in rules.SKILLS:
+                raise ValueError(f"timetable {entry.what}: unknown skill {entry.skill!r}")
             for formula_id in entry.teaches:
                 if formula_id not in rules.FORMULAS:
                     raise ValueError(f"timetable {entry.what}: unknown formula {formula_id!r}")

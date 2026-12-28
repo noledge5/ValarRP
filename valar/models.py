@@ -490,7 +490,7 @@ class EarnWage(BaseModel):
 
     type: Literal["earn_wage"] = "earn_wage"
     pennies: int = Field(ge=0, le=10_000_000)
-    minutes: int = Field(default=60, ge=1, le=1440)  # how long the work took
+    minutes: int = Field(default=60, ge=1, le=1_000_000)  # how long the work took; weeks of it, where they passed at once (393)
     npc_id: str | None = None  # who pays, when the game knows them
     sold: str | None = None  # the item this is the price of; null: work
     quantity: int = Field(default=1, ge=1, le=100)
@@ -519,6 +519,20 @@ class PassTime(BaseModel):
     # under a day: the code computes the minutes, never the model (measured by the long-run harness: "until 21:00"
     # at 03:50 crashed the turn at the old cap of 16 hours, decision 263)
     minutes: int = Field(gt=0, lt=24 * 60)
+
+
+class LetPass(BaseModel):
+    """Days or weeks pass at once, because the player's words say so (decision 393). The code reckons what they bring and
+    stops where something needs the player."""
+
+    model_config = _STRICT
+
+    type: Literal["let_pass"] = "let_pass"
+    until_day: int = Field(ge=2, le=1_000_000)  # it ends on the morning of this day
+    effort: Literal["study", "usual", "idle"] = "usual"
+    attends: bool = True  # goes to the lessons, where there are any
+    skill: str | None = None  # what they practise in the evenings
+    through: bool = False  # nothing stops it: what is on is missed
 
 
 class JoinCircle(BaseModel):
@@ -759,6 +773,7 @@ Action = Annotated[
     | Duel
     | SneakMove
     | PassTime
+    | LetPass
     | OpenPlace
     | WakePlaces
     | KeepLore
@@ -1262,6 +1277,23 @@ class AddMark(BaseModel):
     score: int = Field(default=0, ge=0, le=4)
 
 
+class WeeksPassed(BaseModel):
+    """What a stretch of time that passed at once has brought (decision 393). Written into the turn only, for whoever tells it:
+    everything that counts are effects of their own."""
+
+    model_config = _STRICT
+
+    type: Literal["weeks_passed"] = "weeks_passed"
+    since: int = Field(ge=1)
+    day: int = Field(ge=1)
+    asked: int = Field(ge=1)  # the day the player's words meant
+    why: str = ""  # what stopped it before that
+    lessons: int = 0
+    called: int = 0  # how often they were called on or examined
+    cut: int = 0
+    better: tuple[str, ...] = ()  # names of the skills that have grown, what they practised first
+
+
 class SetThreadOutcome(BaseModel):
     """A hidden thread takes the character's outcome (decision 267)."""
 
@@ -1659,6 +1691,7 @@ Effect = Annotated[
     | SetAppointment
     | SetDemerits
     | AddMark
+    | WeeksPassed
     | SetThreadOutcome
     | SetNpcGone
     | SetRealms
@@ -1733,6 +1766,7 @@ RejectCode = Literal[
     "sentenced_already", "already_agreed",
     "unknown_realm", "no_such_deed",  # decision 388
     "not_the_ruler", "no_such_decree",  # decision 391
+    "no_time_now",  # decision 393
     "no_charge", "no_hearing", "not_expelled", "hearing_set", "too_soon", "no_advocate", "not_a_student",  # decision 343
     "no_final", "final_set", "no_such_offer",  # decision 392
 ]

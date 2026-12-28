@@ -202,6 +202,10 @@ def _texts() -> dict[str, Text]:
         Text("prompt.journey", "A far way", "Prompts",
              "In the task when the player's words set out for a far place. {place} is its name, {told} the distance and times.",
              "376", *_attribute("valar.turn_pipeline", "JOURNEY"), check=_not_empty),
+        Text("prompt.weeks", "Weeks that pass at once", "Prompts",
+             "In the task when the player's words let a longer time pass (\"I study until the holidays\"). The code has settled what the time"
+             " brought; the storyteller only sums it up. {span} is how long, {since} and {day} the first and the last day, {place} where"
+             " the character wakes.", "393", *_attribute("valar.turn_pipeline", "WEEKS_TASK"), check=_not_empty),
         Text("prompt.library", "From the library", "Prompts",
              "The heading over the entries of the world that the player's words touch: how the storyteller may use them, and"
              " what people know. It must stay one line and begin with \"From the library\": the page of the turns finds it by that.", "371, 385", *_attribute("valar.context", "LIBRARY"),
@@ -436,6 +440,14 @@ def _knobs() -> dict[str, Knob]:
              " speak for the character up to 2, deeds in the realm 2, the war 1.", "392", (("valar.graduation", "ENOUGH"),), "int", 0, 12),
         Knob("rule.offers", "Letters after school, at most", world, "0: no power writes.", "392", (("valar.graduation", "MOST"),), "int", 0, 7),
         Knob("rule.offer_days", "A letter stands open so many days", world, "", "392", (("valar.graduation", "LETTER_DAYS"),), "int", 1, 365),
+        Knob("rule.weeks_most", "Days that pass at once, at most", world, "When the player's words let weeks pass (\"I study until the holidays\")."
+             " A letter, an appointment, a debt or a war stops them earlier.", "393", (("valar.weeks", "MOST"),), "int", 7, 3360),
+        Knob("rule.weeks_called", "Lessons in which the character is called on (percent)", world, "While weeks pass at once: a d20 each time, with a mark"
+             " and what is learned from it. Whoever studies hard is called on half as often again.", "393", (("valar.weeks", "CALLED"),), "int", 0, 100),
+        Knob("rule.weeks_harder", "Lessons get a step harder every so many school years", world, "Only while weeks pass at once.", "393",
+             (("valar.weeks", "HARDER"),), "int", 1, 10),
+        Knob("rule.weeks_practice", "What a good week of practice brings", world, "Ticks for the skill the player names, while weeks pass at once.", "393",
+             (("valar.weeks", "PRACTICE"),), "int", 0, 20),
         Knob("rule.news_km", "News travels so many km a day", world, "", "374, 386", (("valar.drift", "NEWS_KM"),), "int", 1, 500),
         Knob("rule.news_days", "People speak of it for so many days", world, "", "374, 386", (("valar.drift", "NEWS_DAYS"),), "int", 0, 365),
         Knob("rule.news_shown", "News of the realms named in the state", world, "0: the storyteller hears of them only when they are asked"
