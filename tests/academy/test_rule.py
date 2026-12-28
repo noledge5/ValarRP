@@ -204,6 +204,12 @@ def said(conn, text, *changes):
     return result, transport.requests[0]["body"]["messages"]
 
 
+def test_a_purse_without_an_amount_is_the_treasury(conn):  # measured with gemma-4-26b: the decree was lost without a word
+    crowned(conn)
+    said(conn, "I double the tolls on the bridge.", DOUBLED | {"helps": "purse"})
+    assert standing(conn) == [("treasury", "hold", TOLLS)]
+
+
 def test_the_player_says_it_and_it_is_decreed(conn):
     crowned(conn)
     result, asked = said(conn, "I double the tolls on the bridge.", DOUBLED, OPENED)

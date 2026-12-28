@@ -326,8 +326,9 @@ CHANGE_FORMS = (
     ' "harvest" or "order" or "treasury" or "hold", "other": the second realm for "peace" or "war", else null, "lasts": true if it stands'
     ' until it is taken back (a tax, a toll, guards on the roads), false if it is done once, "amount": "0", "text": "the decree in one plain'
     ' sentence, as it is proclaimed"}: only when the character has just decided this for the realm they rule, in the player\'s own words.'
-    ' helps: what gets better (bread, safe roads, money, the ruler\'s standing, peace with another realm; "war": it is declared); costs: who'
-    ' pays for it, for nothing is free. "purse": they take "amount" out of the treasury for themselves, and no "receive" beside it. One'
+    ' helps: what gets better: "harvest" bread, "order" safe roads, "treasury" the realm\'s money (taxes, tolls), "hold" how firmly they'
+    ' rule, "peace" with the other realm, "war" declared on it; costs: which of them pays for it, for nothing is free. "purse" only when'
+    ' they take money out of the treasury into their own pocket: "amount" says how much, and no "receive" beside it. One'
     ' decree for one decision, and no "realm" beside it. The code decides how much',
     '- {"type": "repeal", "realm": "name", "decree": 1}: the character takes back a decree that stands; its number is in the state',
     '- {"type": "abdicate", "realm": "name", "to": "name" or null}: the character gives up the rule, to somebody or to whoever comes next',
@@ -1022,8 +1023,10 @@ class Storyteller(GameMaster):
         text = _clean(change.text)[:240]
         if failed:
             return None, t("failed_decree", what=text)
-        if change.helps is None or change.helps == "purse" and not change.amount:
+        if change.helps is None:
             return None, ""
+        if change.helps == "purse" and not change.amount:  # measured: a doubled toll fills the realm's treasury, not a pocket
+            change = change.model_copy(update={"helps": "treasury"})
         other = ""
         if change.helps in ("peace", "war"):
             other = self._realm_meant(change.other, world) if change.other and not placeholder(change.other) else None
