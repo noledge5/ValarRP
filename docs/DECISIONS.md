@@ -2182,5 +2182,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - The ferry. The skiff cast off, crossed the lake for six turns and landed, and the game had the character at the landing all the while.
        Whoever boards the ferry, or calls to the ferryman to get them across, is on the other side, for the ferryman's fare.
      - Everyday places. Every town has a market square, a wharf, a bakery: going there opens the place when the words or the story speak of it.
+     - A ferryman talked round with a good roll rows for nothing. He had nodded, cast off, and left them on the same shore.
+     - Out of a house. When the story has the character step into the street, they are in the street and no longer in the alehouse. The road to
+       a village is a place on the way there, not the village three hours off.
+     - Weeks in service. A month at one's post is a month of work, and the power one serves pays for it (what, the storyteller judges, beside
+       the examples of the price list); before, it brought nothing and cost bed and board. Who lives elsewhere is no longer stopped by the
+       last day of the college bed, and when a span is cut short the storyteller is told how much time really passed.
      - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
        First-years are called students, young men and young women.

@@ -877,7 +877,7 @@ def _resolve_move(
     if guarded is not None:  # a lock or the curfew patrol stands between (decision 256)
         return guarded
     # decision 298: the ferry and the toll are paid on the way; without the money the way is closed
-    fare = journey.fare
+    fare = 0 if getattr(action, "free", False) else journey.fare
     money = conn.execute("SELECT money_pennies FROM player WHERE campaign_id = ? AND player_id = ?",
                          (campaign_id, player_id)).fetchone()[0]
     if fare > money:

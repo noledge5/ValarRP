@@ -533,6 +533,8 @@ WEEKS_TASK = ("The player's words let a longer time pass, and the code has done 
 WEEKS_SETTLED = "Settled by the code:"
 WEEKS_WHY = ("The time stops here before the player wanted, because of this: {why}. End with it, as it reaches the character; the player"
              " decides what to do about it.")
+# six days had passed, and "the past month brought the chill of autumn" (measured, 394)
+WEEKS_ONLY = " Only {span} went by, whatever longer time the player's words name: say so, and tell of no more than that."
 WEEKS_TAIL = ("After this time the player's words go on: \"{tail}\". Begin that in one or two sentences more (propose move if it takes"
               " them somewhere else) and stop where somebody has to answer or it could go wrong.")
 # the sums are the code's, the judgment stays the storyteller's (360): a small model paid a Pfennig a day (measured)
@@ -565,6 +567,12 @@ TOWN_PLACES = re.compile(r"\b(?:square|market|street|lane|alley|bridge|quay|whar
                          r"|chapel|church|temple|bath\s?house|warehouse|granary|graveyard|cemetery|garden|orchard|wall|tower|hall|kitchen|cellar|barn|attic|roof)\b", re.IGNORECASE)
 DEAL_WORDS = re.compile(r"\b(?:job|advance|up\s?front|half|deals?|hir(?:e|ed|ing)|pay(?:ment)?|paid|wages?|reward|bounty|bargain|agreed|work|earn\w*)\b", re.IGNORECASE)
 HALF_DAY = 240  # minutes of work an advance stands for: only gross nonsense is caught (360)
+FERRY_ASKED = re.compile(r"\b(?:fare|passage|ferry|across|other\s+(?:side|shore|bank)|row\s+(?:me|us)|crossing)\b", re.IGNORECASE)
+ON_BOARD = re.compile(r"\byou\s+(?:step|climb|clamber|jump|hop|get)\s+(?:aboard|(?:in|on)(?:to)?\s+the\s+(?:\w+\s+)?(?:ferry|boat|skiff|barge))\b|\b(?:casts?|pushe?s)\s+off\b", re.IGNORECASE)
+ROADS = re.compile(r"\b(?:road|track|trail|highway|path|way|crossroads|bridge|ford)\b", re.IGNORECASE)
+INTO_THE_STREET = re.compile(r"\byou\s+(?!(?:could|might|may|can|would|want|hope|plan|see|hear|watch|look|do\s+not|don['’]t)\b)(?:[\w'’]+\s+){0,2}?"
+                             r"(?:step|push|walk|slip|head|stride|stumble|hurry|leave|go|march|duck|emerge|are)\w*\b[^.!?;“”]{0,70}?\b(?:out\s+(?:in|on)?to|back\s+(?:in|on)?to|(?:in|on)to)\s+the\s+"
+                             r"(?:[\w-]+,?\s+){0,3}?(?:streets?|square|lanes?|alley|drizzle|rain|sleet|snow|air|night|daylight|sunlight|cobbles|mud)\b", re.IGNORECASE)
 LOCK_COMMON = {"brass", "heavy", "wooden", "rusty", "stone", "steel", "chamber", "house", "tower"}  # words of a lock that name no lock
 LOCK_SKILL = re.compile(r"\b(?:locks?|bolts?|padlocks?|break(?:ing)? in(?:to)?|get(?:ting)? in(?:to)?)\b", re.IGNORECASE)
 NOT_WAITING = re.compile(r"\b(?:not|don't|never|if|when|whether|while|should)\b", re.IGNORECASE)
@@ -727,6 +735,7 @@ class Storyteller(GameMaster):
     """The game master with one call per turn. Same entry points as GameMaster: play, roll, opening."""
 
     _lacks = False  # the words give away or sell what is not in the pack (351, 353)
+    _free_ride = False  # a won roll has settled the fare (394)
     _weeks_worked = 0  # the same over weeks that passed at once (393)
     _worked = 0  # the minutes of work in this turn that someone may pay for (355, 360)
     _sold: tuple[str, int] | None = None  # the item sold in this turn and how many (360)
@@ -934,6 +943,8 @@ class Storyteller(GameMaster):
         if goal is None and appointment is None and ending is None and session is None and dice.only_talk(text) \
                 and not _says(said_in.SETS_OFF, SPEECH.sub(" ", text)):
             changes = tuple(change for change in changes if not (isinstance(change, MoveTo) and self._untold(change, f"{text}\n{story}")))
+        if goal is None and not rolls and not held and at_hand is None and session is None and status.duel is None:
+            changes = self._steps_out(changes, story)
         if rolls and travel.said(SPEECH.sub(" ", text)) == "broom":  # nobody has landed before the die fell (measured, 378)
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses)))
         listens = goal is not None and self._door is not None and rolls and self._names_lock(reply.value.roll)
@@ -1202,12 +1213,19 @@ class Storyteller(GameMaster):
         self._wake(request_id, "o", "\n".join([story, *_places_told(reply.value.changes)]), told=True)
         changes = self._where_meant(tuple(_as_said(change, "", reply.value.text) for change in reply.value.changes), "", story)
         changes = _things_meant(changes, "\n".join([*memory.history, prefix, story]))
+        over = self._across() if turn.check is not None and turn.check.outcome in SUCCESS and _says(FERRY_ASKED, said) else None
+        moves = any(isinstance(change, MoveTo) and (change.by == "ship" or self._place_named(change.to) == over) for change in changes)
+        if over is not None and (moves or _says(ON_BOARD, SPEECH.sub(" ", story))):
+            # a nineteen talked the ferryman round, he cast off, and they stood on the same shore without a Pfennig (measured, 394)
+            changes = (MoveTo(to=self.content.locations[over].name), *(change for change in changes if not isinstance(change, (MoveTo, TimePasses))))
+            self._free_ride = True
         if any(effect.type == "enter_location" for effect in turn.effects):
             # the die has put them somewhere: the way there, told, is no second move (measured: back to the ferry, 343)
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses)))
         applied = self._apply(request_id, changes, check=turn.check, letter="b",
                               rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {},
                               settled=frozenset(effect.type for effect in turn.effects))
+        self._free_ride = False
         if applied.opened is not None:  # decision 256: the outcome walks into a lock or the patrol
             announce = _announcement(applied.opened)
             narration = narration[:NARRATION_CHARS - len(announce)] + announce
@@ -1307,7 +1325,7 @@ class Storyteller(GameMaster):
             changes = tuple(c for c in changes if not (isinstance(c, OfferChange) and c.answer == "pay"))
         hours = next((c.passes for c in changes if isinstance(c, TimePasses)), "minutes")
         plain = SPEECH.sub(" ", said)
-        self._worked = 0 if rolling or check is not None or not said_in.WORKS.search(plain) else self._weeks_worked or WORK_MINUTES.get(hours, 0)
+        self._worked = 0 if rolling or check is not None or not (self._weeks_worked or said_in.WORKS.search(plain)) else self._weeks_worked or WORK_MINUTES.get(hours, 0)
         self._sold = None if rolling or failed or not said_in.SELLS.search(plain) else self._handed_over(changes)
         hard = []
         counted = company = 0
@@ -1660,7 +1678,7 @@ class Storyteller(GameMaster):
                 way = self._travels(f"{change.by or ''} {getattr(self, '_said_words', '')}", destination)
                 if way == "broom" and failed:  # the storm won (376)
                     return None, ""
-                return Move(destination_id=destination, along=getattr(self, "_rival", None), way=way, told=change.takes), ""
+                return Move(destination_id=destination, along=getattr(self, "_rival", None), way=way, told=change.takes, free=self._free_ride), ""
             case Joins() | Leaves():
                 if placeholder(change.who):
                     return None, ""
@@ -1872,6 +1890,8 @@ class Storyteller(GameMaster):
                     offer = meant[0] if len(meant) == 1 else None
                 if offer is None or change.answer is None or failed:
                     return None, ""
+                if change.answer == "take" and now.service is not None and str(now.service.offer_id) == offer:
+                    return None, ""  # reported for the post, "take" once more: no news (measured, 394)
                 return AnswerOffer(offer_id=int(offer), answer=change.answer), ""
             case FoundChange():  # decision 284: only as the win of a roll
                 if not getattr(self, "_won", False):
@@ -1934,6 +1954,12 @@ class Storyteller(GameMaster):
         found = schedule.agenda(self.content, clock.day, schedule.minute_of(clock.time))
         return tuple(found.now) if found else ()
 
+    def _across(self) -> str | None:
+        """Where the ferry goes from this very place, if it goes to one place only (394)."""
+        here = self._status().location_id
+        over = {r.b if r.a == here else r.a for r in self.content.routes if r.fare_pennies and here in (r.a, r.b)}
+        return next(iter(over)) if len(over) == 1 else None
+
     def _heads_for(self, said: str) -> str | None:
         """The place the player's own words set out for ("I walk to the library", "Ich gehe zum See"), when it is known,
         elsewhere and near (decision 318)."""
@@ -1955,12 +1981,10 @@ class Storyteller(GameMaster):
                 rf"\b{WALK_WORDS}\b[^.!?;]*\b(?:to|into)\s+(?:the|my|our)\s+{OWN_ROOM}\b(?!\s+(?:of|at)\b)", plain, re.IGNORECASE) \
                 and not said_in.not_now(plain):
             found.append((0, room))
-        # the skiff cast off, crossed the lake for six turns, and the game had never left the landing (measured, 394);
-        # a word over the water is no crossing: only where a ferry goes from this very place, and to one place only
-        over = {r.b if r.a == here else r.a for r in content.routes if r.fare_pennies and here in (r.a, r.b)}
+        over = self._across()  # the skiff cast off, crossed the lake for six turns, and the game had never left the landing (measured, 394)
         said_all = " ".join(re.findall(r"[^\W\d_]+(?:['’]\w+)?|[.,;!?]", said))  # what is called to the ferryman counts too
-        if not found and len(over) == 1 and (said_in.boards(plain) or said_in.boards(said_all)):
-            found.append((0, next(iter(over))))
+        if not found and over is not None and (said_in.boards(plain) or said_in.boards(said_all)):
+            found.append((0, over))
         locked = self._locked()  # there the reply says whether they want in or only look at the door (decision 316)
         self._sought = self._at_hand = self._absent = None
         if not found:  # decision 322: "Ich suche Wendel": they are where the game has them, not where the story puts them
@@ -2326,6 +2350,10 @@ class Storyteller(GameMaster):
         away, plain = content.away(status.location_id), SPEECH.sub(" ", head)
         works = said_in.WORKS.search(plain if away else weeks.STUDIES.sub(" ", plain)) is not None  # "I work hard in the lessons" earns nothing
         days = time.day - time.since
+        post = graduation.schooling(self.conn, self.campaign_id, self.player_id, content, time.day).service
+        if post is not None and not (away and content.locations[content.top(status.location_id)].name in post.place):
+            post = None  # a month at one's post is a month of work, whatever the words say; elsewhere the words decide (394)
+        works = works or post is not None
         if works and days:  # beside the lessons there is an evening, else six days of the week
             self._weeks_worked = max(1, days * 6 // 7) * (120 if time.lessons else 480)
         company = self._kept_company(head) if days else {}
@@ -2337,12 +2365,13 @@ class Storyteller(GameMaster):
                                 ("season", climate.season_name(content, time.day)), ("place", status.location_name)):
                 task = task.replace("{" + word + "}", str(value))
             lines += ["", "# The time that has passed", task, *([WEEKS_SETTLED, *(f"- {line}" for line in settled)] if settled else [])]
-        lines += [WEEKS_WHY.format(why=time.why.rstrip("."))] if time.why else []
+        lines += [WEEKS_WHY.format(why=time.why.rstrip(".")) + (WEEKS_ONLY.format(span=weeks.span(days)) if days else "")] if time.why else []
         if days and away and any(price.daily for price in content.prices):
             lines.append(WEEKS_LIVING.format(days=days, costs=self._over_days([price for price in content.prices if price.daily], days)))
         if self._weeks_worked and content.wages:
             shifts = self._weeks_worked / 480
-            lines.append(WEEKS_WORK.format(wages=self._over_days(content.wages, shifts), work=f"{round(shifts)} days" if not time.lessons else
+            lines.append(WEEKS_WORK.format(wages=self._over_days(content.wages, shifts), work=f"{round(shifts)} days" + (
+                f" at their post in the service of {post.name}, which pays them: {post.post}" if post is not None else "") if not time.lessons else
                                            f"some evenings beside the lessons, as much as {max(1, round(shifts))} whole days"))
         lines += [f"The character has {rules.format_money(status.money_pennies)}."] if days and (away or self._weeks_worked) else []
         lines += [WEEKS_TAIL.format(tail=tail)] if tail else []
@@ -2497,6 +2526,16 @@ class Storyteller(GameMaster):
         names = [move.to, *((self.content.locations[key].name, *words("places").get(key, ())) if key in self.content.locations else ())]
         parts = {word for name in names for word in re.findall(r"\w{4,}", name.casefold())}
         return not _says(YOU_GO, told) and not any(re.search(rf"\b{re.escape(part)}", told.casefold()) for part in parts)
+
+    def _steps_out(self, changes: tuple, story: str) -> tuple:
+        """The changes with the way out of a house in a town, when the story has them in the street and proposes no move (measured: out of
+        the alehouse, over the square, and three turns later still in the alehouse, decision 394)."""
+        here = self._status().location_id
+        town = self.content.top(here)
+        if town == here or not self.content.away(here) or any(isinstance(change, (MoveTo, GoToSleep)) for change in changes) \
+                or here in self._locked() or not _says(INTO_THE_STREET, SPEECH.sub(" ", story)):
+            return changes
+        return (MoveTo(to=self.content.locations[town].name), *changes)
 
     def _arriving(self, changes: tuple, goal: str) -> tuple:
         """The changes with the move to where the player's words set out for. A move that ends on the way there is taken
@@ -2829,6 +2868,8 @@ class Storyteller(GameMaster):
         if common and found is not None and plain in FAR_WORDS and not self._full_name(found, said):
             minutes = content.path_minutes(here, found)  # "the dungeon" alone is not the one in a far town (339)
             found = found if minutes is not None and minutes <= WORD_REACH else None
+        if found is not None and near and _says(ROADS, said) and not _says(ROADS, places[found]):
+            found = None  # "Kesselhaven road", new, near Sturmhagen: three hours' walk, and they stood in Kesselhaven (measured, 394)
         if found is not None or not common or placeholder(said):
             return found
         bare = re.sub(r"\s*\([^()]*\)", "", said).strip()

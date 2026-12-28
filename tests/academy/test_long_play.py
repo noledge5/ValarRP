@@ -323,3 +323,66 @@ def test_whoever_boards_the_ferry_crosses_the_lake(conn, words, crosses):
     before = status(conn).money_pennies
     teller(conn, FakeTransport(story("The skiff groans against the chop of the lake.", []))).play("t", words)
     assert (status(conn).location_id, before - status(conn).money_pennies) == (("kesselhaven", 2) if crosses else ("ferry_landing", 0))
+
+
+def serves(conn, where="meerwacht"):
+    from tests.academy.test_graduation import passes, write
+    passes(conn, day=1, bed=8), write(conn, state="taken")
+    put(conn, 24 * 60 - 12 * 60, where, "farsight")
+
+
+@pytest.mark.parametrize("where, works", [("meerwacht_watch", True), ("sturmhagen", False)])
+def test_weeks_at_ones_post_are_paid_and_do_not_stop_for_the_college_bed(conn, where, works):
+    serves(conn, where)
+    before = status(conn).money_pennies
+    wage = {"type": "receive", "giver": "the League", "what": "money", "item": None, "amount": "9 Groschen", "reason": "two weeks of service"}
+    transport = FakeTransport(story("Two weeks of columns and rain.", [wage]), NIGHT, NIGHT, NIGHT)
+    teller(conn, transport).play("t", "//Please jump ahead two weeks.")
+    told = transport.requests[0]["body"]["messages"][-1]["content"]
+    assert ("in the service of the League, which pays them" in told) is works and "bed and board at the college" not in told
+    assert status(conn).clock.day == 16 and (status(conn).money_pennies == before + 90) is works
+
+
+def test_a_span_cut_short_is_told_as_short(conn):
+    serves(conn, "sturmhagen")
+    conn.execute("UPDATE offer SET status = 'open', until_day = 6")
+    transport = FakeTransport(story("Rain on the roofs.", []), NIGHT, NIGHT, NIGHT)
+    teller(conn, transport).play("t", "//Please jump ahead one month.")
+    told = transport.requests[0]["body"]["messages"][-1]["content"]
+    assert status(conn).clock.day == 6 and "Only four days went by" in told
+
+
+@pytest.mark.parametrize("words, told, place", [
+    ("Right, I'm going, no need to wake the whole tavern.",
+     "You turn and push through the smoke-filled room, but you reach the door and step out into the cold, damp air of Sturmhagen.", "sturmhagen"),
+    ("Note to self: next time, wait for the stuffed shirt.", "You pull your coat tight as you step back into the street.", "sturmhagen"),
+    ("Great weather.", "You look out into the rain and shrug.", "sturmhagen_alehouse"),
+    ("Great weather.", "A prospector steps out into the street and swears.", "sturmhagen_alehouse"),
+    ("Great weather.", "[[The barkeep]]“If you step out into the street now, you drown,” the barkeep says.", "sturmhagen_alehouse"),
+])
+def test_whoever_steps_into_the_street_is_there(conn, words, told, place):
+    put(conn, 24 * 60 - 4 * 60, "sturmhagen_alehouse", "farsight")
+    teller(conn, FakeTransport(story(told, []))).play("t", words)
+    assert status(conn).location_id == place
+
+
+def test_the_road_to_a_village_is_not_the_village(conn):
+    put(conn, 24 * 60 - 9 * 60, "sturmhagen", "farsight")
+    road = {"type": "move", "to": "Kesselhaven road", "new_place": "The muddy wagon track leading south.", "near": "Sturmhagen", "away": "10 minutes", "direction": "south"}
+    teller(conn, FakeTransport(story("You cross the bridge out of Sturmhagen and take the muddy road.", [road]))).play("t", "I walk out of town, down the Kesselhaven road.")
+    now = status(conn)
+    assert now.location_name == "Kesselhaven road" and now.clock.time < "16:00"
+
+
+@pytest.mark.parametrize("die, place", [(19, "ferry_landing"), (2, "kesselhaven")])
+def test_a_ferryman_talked_round_rows_for_nothing(conn, die, place):
+    from valar.models import SubmitRoll
+    put(conn, 24 * 60 - 9 * 60, "kesselhaven", "farsight")
+    conn.execute("UPDATE player SET money_pennies = 1")
+    roll = {"skill": "Persuasion", "difficulty": "easy", "against": None, "duration": "moment", "win": "nothing", "item": None, "source": None, "worth": 0,
+            "loss": False, "reason": "Convince the ferryman to take you across without the proper fare"}
+    told = "He nods once. You step aboard as he casts off the mooring line." if die > 10 else "He spits into the water and turns away."
+    game = teller(conn, FakeTransport(story("The ferryman crosses his arms.", [], roll), story(told, [])))
+    game.play("t", "Hey, how about you take me across to the other side for free?")
+    assert game.roll("r", SubmitRoll(value=die)).corrections == ()
+    assert (status(conn).location_id, status(conn).money_pennies) == (place, 1)

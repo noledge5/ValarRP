@@ -338,7 +338,7 @@ def halts(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: C
                           schedule.minute_of(trial.start)) if trial is not None else Halt(
             first, u("you have no Circle yet, and so no bed of your own at the college"), minute))
     now = graduation.schooling(conn, campaign_id, player_id, content, first)
-    if now.bed_until:
+    if now.bed_until and now.service is None and not content.away(player["location_id"]):  # who lives and works elsewhere has left it (394)
         found.append(Halt(now.bed_until, u("the last day of your bed and board at the college")))
     found += [Halt(row["due_day"], u("the day your debt to {name} is due", name=row["name"])) for row in conn.execute(
         "SELECT d.due_day, n.name FROM debt d JOIN npc n ON n.campaign_id = d.campaign_id AND n.npc_id = d.npc_id"

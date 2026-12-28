@@ -82,6 +82,7 @@ class Move(BaseModel):
     # how they travel and how long the story says it took, in minutes (decision 378): set by the code
     way: SkipJsonSchema[Literal["foot", "cart", "horse", "coach", "ship", "broom"]] = "foot"
     told: SkipJsonSchema[int | None] = Field(default=None, gt=0, le=1_000_000)
+    free: SkipJsonSchema[bool] = False  # the ferryman was talked round: a roll won the fare (394), set by the code
 
 
 class SneakMove(BaseModel):
