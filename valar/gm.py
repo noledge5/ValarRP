@@ -1185,12 +1185,27 @@ class GameMaster:
                     lines.append(OFFER_TOLD[effect.status].format(name=graduation.name_of(self.conn, self.campaign_id, effect.offer_id)))
                 case "set_duel":  # decision 268
                     who = self._npc_names().get(effect.npc_id, effect.npc_id)
-                    lines.append(f"Duel with {who} over" if effect.over else f"Duel with {who}: {effect.wins} to {effect.losses}")
+                    lines.append(self._duel_told(effect, who, turn.check))
                 case "set_demerits" if effect.demerits and self.content.detention is not None:
                     lines.append(f"Demerits: {effect.demerits} of {self.content.detention.demerits}")
                 case "adjust_formula" if effect.points:
                     lines.append(f"{rules.FORMULAS[effect.formula_id].name} mastery rises by {effect.points}.")
         return lines
+
+    def _duel_told(self, effect, who: str, check) -> str:
+        """The duel's score as the storyteller hears it: who took the exchange, and at the end that it is over and who won. With
+        the bare numbers the story read them out, and the beaten character fought on (measured, 396)."""
+        if effect.over:
+            if not effect.wins and not effect.losses:
+                return f"Duel with {who} over"
+            won = effect.wins > effect.losses
+            return (f"The duel is decided, {effect.wins} to {effect.losses}: {'the character' if won else who} wins it,"
+                    f" {who if won else 'the character'} is beaten. It ends here: tell how, and nobody strikes again. Leave the numbers out of the story.")
+        score = f"the duel stands {effect.wins} to {effect.losses} (the character first; two win it)"
+        if check is None or check.die is None:
+            return f"Duel with {who}: {score}"
+        won = check.outcome in ("success", "critical_success")
+        return (f"This exchange goes to {'the character' if won else who}; {score} and goes on. Leave the numbers out of the story.")
 
     def _npc_id(self, given: str, names: dict[str, str]) -> str:
         """An NPC ID from what the model names: the ID itself or the name of a new or known person."""
