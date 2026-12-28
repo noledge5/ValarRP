@@ -34,19 +34,19 @@ DARES = (  # someone resists, or the body or the hands are put to a test: the di
 PLAIN = (  # what anyone does without a second thought; every act of the sentence must be one of these
     "go", "walk", "run", "head", "stroll", "wander", "return", "come", "leave", "enter", "arrive", "turn", "stop", "stay", "wait", "stand", "sit",
     "lie down", "lean", "rest", "sleep", "wake", "get up", "get dressed", "dress", "wash", "bathe", "shave", "comb", "yawn", "stretch",
-    "look", "watch", "see", "listen", "smell", "glance", "stare", "gaze", "peer", "admire", "read", "leaf through", "browse", "write", "sketch", "draw a", "count", "eat", "drink", "taste",
-    "chew", "sip", "breakfast", "cook", "make tea", "pour", "light", "blow out", "say", "tell", "ask", "answer", "reply", "talk", "chat", "speak", "greet", "thank",
+    "look", "watch", "see", "listen", "smell", "glance", "stare", "gaze", "peer", "admire", "read", "leaf through", "browse", "write", "copy it", "copy out", "copy down", "copy the recipe", "copy the page", "sketch", "draw a", "count", "eat", "drink", "taste",
+    "chew", "sip", "breakfast", "cook", "make tea", "pour", "light", "get a fire going", "get the fire going", "blow out", "say", "tell", "ask", "answer", "reply", "talk", "chat", "speak", "greet", "thank",
     "apologise", "apologize", "introduce", "call", "whisper", "mumble", "sigh", "laugh", "smile", "grin", "nod", "shrug", "wave", "bow", "frown",
     "wink", "blush", "cry", "sing", "hum", "whistle", "give", "hand", "show", "offer", "pay", "buy", "order", "pack", "unpack", "put", "lay", "place",
     "open", "close", "shut", "knock on", "knock at", "pick up", "pull up", "fold", "hang", "clean", "sweep", "tidy", "fetch", "carry", "bring", "feed", "pet",
     "sit down", "stand up", "join", "accompany", "meet", "visit", "think", "wonder", "remember", "decide", "consider", "enjoy", "relax", "feel",
     "take a seat", "take a bite", "take a sip", "take a walk", "take a look", "take notes", "take my", "take off", "do my homework", "start", "begin", "finish",
-    "keep", "spend", "warm", "dry", "climb the stairs", "climb the steps", "climb into bed", "climb out of bed", "climb the hundred steps",
+    "keep", "spend", "warm", "dry", "make a fire", "build a fire", "lay a fire", "climb the stairs", "climb the steps", "climb into bed", "climb out of bed", "climb the hundred steps",
 )
 # plain words that are no longer plain with this beside them: a favour that costs the other, danger, someone's eyes, haste
 WEIGHTY = re.compile(
     r"\b(?:try|tries|attempt|manage|risk|dare|secretly|unnoticed|unseen|without\s+(?:being|anyone|anybody|him|her|them|making)|quietly|stealthily"
-    r"|as\s+fast\s+as|for\s+my\s+life|away\s+from\s+(?:him|her|them|the)|race|fire|storm|ice|icy|rope|ledge|roof|cliff|cellar\s+window|window|poison\w*"
+    r"|as\s+fast\s+as|for\s+my\s+life|away\s+from\s+(?:him|her|them|the)|race|(?<!by the )(?<!at the )(?<!near the )(?<!beside the )(?<!before the )(?<!around the )fire(?!\s+(?:under|beneath|in\s+the\s+(?:hearth|stove|grate|oven|fireplace)|going))|storm|ice|icy|rope|ledge|roof|cliff|cellar\s+window|window|poison\w*"
     r"|traps?|blood\w*|wound\w*|locked|guards?|patrol|hidden|secret\w*|beasts?|wolf|wolves|bear|horse|broom|knife|dagger|sword|weapon"
     r"|lend|loan|borrow|let\s+me|allow|permission|hid(?:e|es|ing)|excuse\s+me\s+from|discount|cheaper|for\s+free|confess|admit|truth|lie|alibi|pretend\w*|fake|bribe"
     r"|rebel\w*|enem(?:y|ies)|besieg\w+|conspir\w+|mutin\w+|riot\w*|revolt\w*|uprising"  # "I open the gate to the rebels" (388)
@@ -71,6 +71,14 @@ _IF = re.compile(r"^~\s*(?:if|when|once|as\s+soon\s+as|unless|in\s+case)\b", re.
 _VERB = re.compile(
     r"^(?:(?:and|then|but|so|now|first|after\s+that|afterwards|finally|slowly|calmly)[\s,]+)*i\s+(?:(?:just|simply|only|then|also|first|now|slowly|calmly|quickly|politely|briefly"
     r"|softly|gladly|\w+ly)\s+)*(.+)$", re.IGNORECASE | re.S)
+# a second act of the same "I": "I walk up to him and threaten him" was read as "walk up to him" alone, and no die fell (measured, 395).
+# What is done to someone or something begins with a bare verb and its object; "bread and the cheese" does not. One's own ("shake my head") is no gamble
+_DOES = re.compile(
+    r"^(?:(?:then|quietly|quickly|slowly|\w+ly)\s+)*(?!(?:and|or|but|not|as|like|than|with|without|for|from|of|to|into|onto|in|on|at|by|over|under|through|across|behind|after|before|until|till"
+    r"|about|around|near|where|when|while|because|since|that|which|who|if|is|are|was|were|be|has|have|had|all|even|both|then|so|just|only|she|he|they|it|we|you)\b|(?!(?:bring|fling|swing|wring)\b)\w+ing\b|(?:slip|tuck|stuff|stash|slide)\b[^.!?;]*\b(?:in|into|under)\s+my\b)"
+    r"[a-z]{2,}(?:\s+(?:up|down|out|off|in|over|away|back))?\s+(?:him|her|them|it|the|an?|his|their|its|some|any|one|every|both|as\s+(?:many|much))\b"
+    r"|^(?:(?:then|\w+ly)\s+)*(?:swim|climb|jump|leap|crawl|sneak|creep|hide|break|squeeze|dive|ride|haggle|bargain|flirt|fight|duel|gamble|bet|train|practi[sc]e|search|hunt|fish|forage|gather"
+    r"|brew|work|steal|beg|perform|dance|race|escape|flee|follow|spy|eavesdrop|dig|track|sell)\b", re.IGNORECASE)
 _NEXT = re.compile(r"[.,;:!?\n]+\s*|\s+(?:and\s+then|and|then|but|while)\s+", re.IGNORECASE)
 _QUESTION_ONLY = re.compile(r"^[^.!]*\?\s*$", re.S)
 _AUTHOR = re.compile(r"^\s*author['’]s\s+note\s*:", re.IGNORECASE)
@@ -103,7 +111,7 @@ def _acts(plain: str) -> list[str]:
         if said_so:
             found.append(said_so.group(1).strip())
             doing = True
-        elif doing and re.match(r"[a-z]+", part) and _PLAIN.match(part):
+        elif doing and re.match(r"[a-z]+", part) and (_PLAIN.match(part) or _DARES.match(part) or _DOES.match(part)):
             found.append(part)
         else:
             found.append("~" + part)

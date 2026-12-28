@@ -809,6 +809,6 @@ def test_the_rival_comes_along_to_a_new_place(conn):  # decision 338
 def test_asking_about_a_locked_place_does_not_try_its_lock(conn, words, rolls):  # decision 339
     at(conn, "library", DAY)
     conn.execute("UPDATE npc SET location_id = 'library' WHERE npc_id = 'kessler'")
-    teller(conn, FakeTransport(story("Magister Weil lifts his head and puts down the pen without saying a word.", [
-        {"type": "move", "to": "Sealed Stacks"}]))).play("t1", words)
+    reply = story("Magister Weil lifts his head and puts down the pen without saying a word.", [{"type": "move", "to": "Sealed Stacks"}])
+    teller(conn, FakeTransport(reply, reply, reply)).play("t1", words)  # a lock picked is asked for once more if the reply forgot the roll (395)
     assert (conn.execute("SELECT count(*) FROM open_roll").fetchone()[0] > 0) is rolls
