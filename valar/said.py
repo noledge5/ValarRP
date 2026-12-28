@@ -181,6 +181,9 @@ def _named(names, text: str):
 _IDLE_MEAL = _rx(r"\b(?:if|unless|enough|hop(?:e|ing)|hungry|starving|(?:better|worse)\s+than|smells?|here\s+(?:only\s+|just\s+)?for|finish)\b")
 
 
+_FOR_THE_TABLE = _rx(r"\b(?:pick|gather|collect|catch|fish|hunt|shoot|buy|get(?!\s+(?:dressed|ready|changed|up|down|there|going))|fetch|bring|cook|bake|make|prepare|peel|cut|keep|save|leave|pack|steal|find|look|plan|wish|want|choose)\b")
+
+
 def attends(names: set[str], plain: str) -> bool:
     """The words go to the lesson or meal: not skipping it, not after or before it, not only talking about it."""
     found = _named(names, plain)
@@ -194,6 +197,8 @@ def attends(names: set[str], plain: str) -> bool:
         return False  # "Lunch is overrated", said in the library, and they stood in the dining hall (394)
     if _IDLE_MEAL.search(lead):  # "I've got enough left to finish my breakfast", said in a sickbed at half past one (394)
         return False
+    if re.search(rf"\bfor\s+{_ARTICLE}$", lead, re.IGNORECASE) and _FOR_THE_TABLE.search(re.split(r"\s(?:and|then)\s|,", lead)[-1]):
+        return False  # "I pick mushrooms for supper", at noon by the lake, and they sat in the dining hall at half past six (395)
     talk = [m.end() for m in _TALK.finditer(lead)]
     if talk and not re.search(rf"\b(?:to|into|in|at)\s+{_ARTICLE}$", re.split(r"\s(?:and|then)\s", lead)[-1], re.IGNORECASE):
         return False

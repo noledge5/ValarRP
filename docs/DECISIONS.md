@@ -2191,3 +2191,25 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Money out of somebody's trunk is in the purse when the roll is won, also when its owner is elsewhere. It had been told and never came.
      - Names. A name a letter off, or a wrong first name before a known family, is put right, and words stand under whoever says them.
        First-years are called students, young men and young women.
+395. **Brewing played through: every act counts for the die, and the world says what grows where** (a recipe from the library, herbs from the
+     shore, a draught in the cellar, sold, poured into soup and smeared on a latch; five rounds with two free models, every turn read).
+     Brewing still has no rules of its own (391). What went wrong were general things:
+     - The die (extends 377). Only the first act of a sentence was weighed: "I walk up to him and threaten him" was read as walking, counted as
+       everyday, and no die could fall. Now every act behind the same "I" counts, when it dares something or is done to someone or something.
+       "Bread and the cheese", "shake my head" and "the bench creaks" are still none. Of 411 sentences typed in test plays, eight are judged
+       otherwise, all of them rightly. Sitting by a fire or lighting one under a kettle is no danger any more.
+     - Gathering (extends 348). "I go out and gather the plants the recipe names" brought nothing into the pack, and berries of a bog seven hours away
+       hung on the shore below the castle. When the words go for what grows wild, `valar/gathering.py` tells the storyteller from the world's
+       entries what grows within an hour and a half on foot in this season, and what of the things spoken of does not, with the nearest place.
+       What is common there comes without a roll, three kinds a turn at most; what is rare is won by one; what does not grow there does not come.
+       A plant's entry names its nearest place too, so that a recipe can be chosen by it.
+     - The world's own things keep their entry: "Sleep nettle" from the shore became a second, new thing beside the world's sleep nettle.
+     - What the die did not bring is not there. A brew boiled over, was filled into bottles all the same, and a theft was rolled for them. And what the
+       die did bring is theirs: filling it into a bottle is neither a theft nor a second bottle. The same goes for a note one writes and keeps.
+     - What goes into the pot is used up, whatever comes of it, and what is poured out is out of the pack. One nettle had done for three brews.
+     - A failed brew costs no coins: 15 Pfennig had gone, and the story knew nothing of it. Where money is in play it stays as it was (341).
+     - "I pick mushrooms for supper" at noon took the character to supper at half past six. Food for a meal is no way to the meal, and gathering takes an hour.
+     - A question for a recipe, or for something "that puts people to sleep", brings the world's plants for it (extends 392).
+     The storyteller's task is word for word the same in all 31 inputs of the off-the-rails bench, old beside new; the new lines come only in turns that
+     gather, brew or put away what the die has just settled. Seen and left alone: a small model sometimes starts the brew when the player only lights the
+     fire, and picks an odd skill for a sale.

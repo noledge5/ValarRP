@@ -1192,6 +1192,9 @@ def _ware(
     campaign page whose value the code limits to `most`. That value counts from then on, in trade too."""
     world = campaign_wiki(conn, campaign_id, wiki or default_wiki())
     page_id = slug(gain.item) or "ware"
+    # the world's own entry by its title too: "Sleep nettle" has the page sleepnettle, and a second one was made (395)
+    page_id = page_id if page_id in world.pages else next(
+        (key for key, other in world.pages.items() if other.game.item is not None and slug(other.title) == page_id), page_id)
     page = world.pages.get(page_id)
     if page is not None and page.game.item is not None and page.game.item.value_pennies is not None:
         known = page.game.item.value_pennies

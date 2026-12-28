@@ -10,6 +10,7 @@ TEXTS: dict[str, str] = {
     "wants_all": "{who} wants all of it at once, {amount}; the money stays in your purse",
     "not_here_paid": "“{who}” is not here; the money stays in your purse",
     "found_not_won": "“{item}” into the pack (found things come into the pack only as the win of a roll)",
+    "does_not_grow": "{item} (it does not grow around here now)",
     "failed_gives": "{who} gives nothing, the attempt failed",
     "no_place": "go to “{to}” (there is no such place)",
     "way_took": "{place} is {far} away: {way} it took {took}, not what the story said",

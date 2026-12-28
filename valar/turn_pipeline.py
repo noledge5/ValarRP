@@ -15,12 +15,13 @@ import json
 import random
 import re
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from pydantic import BaseModel
 
-from valar import apply, approach, climate, continent, dice, drift, graduation, hearing, queries, resolve, rules, schedule, speech, travel, weeks
+from valar import apply, approach, climate, continent, dice, drift, gathering, graduation, hearing, queries, resolve, rules, schedule, speech, travel, weeks
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -497,6 +498,19 @@ TAKING = ("The player's words take something in a house where everything belongs
 TRIFLE = ('The player\'s words pick up something that lies about outdoors. A trifle (a stone, a feather) needs no roll: tell it and'
           ' propose {"type": "receive", "giver": "found", "what": "item", "item": "what it is", "amount": "0", "reason": "picked'
           ' up"}. Anything of worth, or somebody\'s, needs the roll (win: item).')
+MADE = ('What the character writes, draws or carves themselves is theirs and needs no roll: tell it, and if they keep it, propose'
+        ' {"type": "receive", "giver": "found", "what": "item", "item": "what it is", "amount": "0", "reason": "made"}.')
+ALL_DAY = re.compile(r"\b(?:until|till|all\s+(?:day|morning|afternoon)|whole|hours?|evening|night|dusk|dark)\b", re.IGNORECASE)
+MADE_OF = re.compile(r"\b(?:brew(?:ing)?|cook(?:ing)?|bak(?:e|ing)|boil(?:ing)?|distil(?:l|ling)?|steep(?:ing)?|roast(?:ing)?|stew(?:ing)?|(?:prepar(?:e|ing)|mix(?:ing)?|mak(?:e|ing))\b[^.!?;]*"
+                     r"\b(?:draughts?|potions?|poisons?|antidotes?|salves?|ointments?|tinctures?|teas?|soup|broth|remedy|concoctions?))\b", re.IGNORECASE)
+POURED = re.compile(r"(?<!to )(?<!him )(?<!her )(?<!them )\b(?:pour|tip|empty|drink|swallow|sprinkle|smear|spread|spill|drizzle|down)\s+((?:\w+\s+){0,6}?\w+)(?=\s+(?:in|into|on|onto|over|out|down|to|and|at|with)\b|[.,;!]|$)",
+                    re.IGNORECASE)  # it is out of the bottle, wherever it lands
+USED_UP = ('What goes into the pot is used up, whether it turns out well or not: propose {{"type": "hand_over", "item": "its name", "quantity": 1, "to": null}}'
+           " for each thing of the pack that went in, once it is in (not while they only lay things out). Growing things in the pack: {pack}.")
+MISSED = ("The try at the {item} failed, the die has settled it: there is none, nothing to fill, take or put away. Tell that plainly;"
+          " propose no roll and no receive for it. Trying again from the start is open to them.")
+OWN_HANDS = re.compile(r"\b(?:write|copy|draw|sketch|scribble|jot|fold|carve|whittle|sew|knit)\b[^.!?;]*\b(?:put|slip|stuff|pack|hide|tuck|stash|slide|shove)\s+(?:it|them|the\s+(?:note|copy|page|sheet|drawing|sketch|letter))\b",
+                       re.IGNORECASE)
 _POCKETS = r"(?:pack|bag|pockets?|coat|cloak|robes?|satchel|sleeve|jacket|shirt|belt|purse|boot)"
 # "and take my wages from the foreman" is no theft: what is theirs already, or is their due (measured, 394)
 _THEIRS = r"(?!\s+(?:my|(?:the|your)\s+(?:wages?|pay|payment|change|reward|earnings))\b)"
@@ -785,10 +799,16 @@ class Storyteller(GameMaster):
         fights = self._status().duel is not None and not self._bedtime(text) and self._heads_for(text) is None  # else they leave (338)
         magic = can_roll and (uses_magic(text) or fights)  # a duel's turn is a roll (268)
         speaks = can_roll and self._speaks(text)
-        takes = can_roll and not magic and self._takes(SPEECH.sub(" ", text))
+        keeps = can_roll and not magic and self._takes(SPEECH.sub(" ", text))
+        made = keeps and _says(OWN_HANDS, SPEECH.sub(" ", text))  # a note one writes and pockets is no theft (395)
+        stake, came = self._last_stake(SPEECH.sub(" ", text)) if keeps else (None, False)
+        self._missed, self._theirs = (None, stake) if came else (stake, None)
+        gathers = can_roll and not magic and self._goes_gathering(SPEECH.sub(" ", text), memory.last_narration)
+        takes = keeps and not made and not gathers and stake is None  # what the die just brought is theirs already
         # where the words take them, not where they stand: wine out of the cellar, asked for at the landing (355)
         there = self.content.locations[(self._heads_for(text) if takes else None) or self._status().location_id]
-        self._trifle = takes and not there.indoors
+        self._gathers = gathers
+        self._trifle = gathering.KINDS if gathers else int(made or takes and not there.indoors)  # so many a turn
         grasps = takes and there.indoors  # somebody's house: the die decides (348)
         ruled = self._die(text, magic=magic, grasps=grasps, session=session is not None) if can_roll else None
         die = ruled.answer if ruled is not None and ruled.answer != "no" else ""
@@ -889,8 +909,14 @@ class Storyteller(GameMaster):
             lines.append(CHALLENGE)
         if can_roll and _says(STEAL_WORDS, plain := SPEECH.sub(" ", text)) and not _says(NOT_WAITING, plain):
             lines.append(STEALING)
+        elif gathers:
+            lines.append(self._growing(SPEECH.sub(" ", text), memory.history))
         elif self._trifle:
-            lines.append(TRIFLE)
+            lines.append(MADE if made else TRIFLE)
+        elif self._missed is not None:
+            lines.append(MISSED.format(item=self._missed))
+        elif stuff := self._stuff(SPEECH.sub(" ", text)):
+            lines.append(stuff)
         if free and goal is None and self._absent is None and (called := self._called(text)):
             self._absent = called[0]  # only called to: nobody walks for that, and nobody answers (348)
         if free and goal is None and self._absent is not None:
@@ -956,6 +982,7 @@ class Storyteller(GameMaster):
         if can_roll and not rolls:
             changes = self._paid_back(changes, text)
             changes = self._picked(self._given(changes, text, story), text, story)
+            changes = changes if rolls else self._used_up(changes, text, story)
             changes = self._unagreed(changes, text, story)
             changes = self._paid(changes, text, story, memory.last_narration, takes=room is not None and room[0] == "take")
             if short:
@@ -1026,6 +1053,8 @@ class Storyteller(GameMaster):
         somebody's house, a hearing)."""
         if magic or grasps or session or self._trifle:
             return None
+        if self._missed is not None:
+            return dice.Ruling("no", "the die has fallen on it")
         plain = SPEECH.sub(" ", text)
         if self.content.timetable and _says(DUEL_WORDS, plain):
             return dice.Ruling("no", "a challenge")
@@ -1050,6 +1079,86 @@ class Storyteller(GameMaster):
         own = [title(item_id) for item_id, quantity in self._status().inventory.items() if quantity]
         return not any(_names(part, plain) for name in [*self._here()[0].values(), *own] for part in re.findall(r"\w{4,}", name)
                        if part.casefold() not in STOPWORDS)
+
+    def _last_stake(self, plain: str) -> tuple[str | None, bool]:
+        """The thing the last die was about, when the words put it away, and whether it came: a brew that boiled over was filled
+        into bottles, and for a good one a theft was rolled (measured, 395). A thing that was to be taken is still there."""
+        turns = self.conn.execute("SELECT action_json, check_json FROM turn WHERE campaign_id = ? AND player_id = ? ORDER BY turn_id DESC LIMIT 10",
+                                  (self.campaign_id, self.player_id)).fetchall()
+        last = next((i for i, row in enumerate(turns) if row["check_json"]), None)
+        gain = next((g for row in turns[last + 1:] if (g := json.loads(row["action_json"]).get("gain"))), None) if last is not None else None
+        said = [row["player_input"] for row in self.conn.execute("SELECT player_input FROM exchange WHERE campaign_id = ? AND player_id = ?"
+                                                                 " ORDER BY exchange_id DESC LIMIT 3", (self.campaign_id, self.player_id))]
+        rolled = next((i for i, words in enumerate(said) if words.startswith("wurf ")), None)
+        if not gain or gain.get("kind") != "ware" or not gain.get("item") or rolled is None or rolled + 1 >= len(said):
+            return None, False
+        came = json.loads(turns[last]["check_json"])["outcome"] in SUCCESS
+        if not came and (_says(TAKE_WORDS, said[rolled + 1]) or _says(STEAL_WORDS, said[rolled + 1])):
+            return None, False
+        thing = re.findall(r"\w+", gain["item"])[-1]
+        meant = re.search(rf"\b{re.escape(thing)}", plain, re.IGNORECASE) or rolled == 0 and re.search(r"\b(?:it|them)\b", plain, re.IGNORECASE)
+        return (gain["item"], came) if meant else (None, False)
+
+    def _plants_of(self):
+        return self.wiki or default_wiki()
+
+    def _goes_gathering(self, plain: str, before: str) -> bool:
+        """The words go for what grows wild (395); "I pick as many as I need", out where it grows, goes on with it."""
+        if not self.content.timetable or not (gathering.meant(plain, self._plants_of(), False) or gathering.goes_on(plain)):
+            return False
+        indoors = self.content.locations[self._heads_for(plain) or self._status().location_id].indoors
+        return gathering.meant(plain, self._plants_of(), indoors) or not indoors and gathering.goes_on(plain) and bool(gathering.named(before or "", self._plants_of()))
+
+    def _growing(self, plain: str, history: Sequence[str]) -> str:
+        """The task's line for gathering: what grows around here, and of what was spoken of what does not."""
+        noted = [row["text"] for row in self.conn.execute("SELECT text FROM fact WHERE campaign_id = ? AND player_id = ? ORDER BY fact_id DESC LIMIT 12",
+                                                          (self.campaign_id, self.player_id))]
+        told = plain if gathering.named(plain, self._plants_of()) else "\n".join([plain, *history[-6:], *noted])
+        status = self._status()
+        return gathering.brief(self._plants_of(), self.content, status.location_id, status.clock.day, told)
+
+    def _picks(self, item: str) -> tuple[Action | None, str]:
+        """A trifle into the pack. A plant of the world only where and when it grows (395)."""
+        plant = next(iter(gathering.named(item, self._plants_of())), None) if self._gathers else None
+        if plant is None:
+            return PickUp(item=_clean(item)[:60]), ""
+        status = self._status()
+        found = gathering.around(self._plants_of(), self.content, status.location_id, status.clock.day).get(plant.page_id)
+        if found is None:
+            return None, t("does_not_grow", item=plant.title)
+        if found.frequency not in gathering.COMMON:
+            return None, t("found_not_won", item=plant.title)
+        worth = plant.game.item.value_pennies if plant.game.item is not None else 1
+        return PickUp(item=plant.title, worth=max(1, min(10, worth))), ""
+
+    def _grown(self) -> dict[str, str]:
+        """The plants and beasts' parts of the pack, by their names."""
+        pages, title = self._plants_of().pages, self._title_of()
+        return {key: title(key) for key, have in self._status().inventory.items() if have and key in pages and pages[key].type in ("Pflanze", "Tier", "Rohstoff")}
+
+    def _stuff(self, said: str) -> str:
+        """The task's line when something is made of what the pack holds: it goes into the pot (395)."""
+        grown = self._grown() if self.content.timetable and _says(MADE_OF, said) else {}
+        return USED_UP.format(pack=", ".join(grown.values())) if grown else ""
+
+    def _used_up(self, changes: tuple, said: str, story: str, words: str = "") -> tuple:
+        """The changes with what the story puts into the pot, or the player's words pour out, where the reply forgot it (measured:
+        one nettle for three brews, and a draught spilled over the bench was in the pack still, 395)."""
+        if not self.content.timetable or any(isinstance(change, HandOver) for change in changes):
+            return changes
+        if _says(MADE_OF, said):
+            grown = self._grown()
+            return (*changes, *[HandOver(item=page.title, quantity=1, to=None) for page in gathering.found(SPEECH.sub(" ", story), self._plants_of())
+                                if page.page_id in grown][:gathering.KINDS])
+        poured = POURED.search(SPEECH.sub(" ", words or said))  # after a roll in the player's own words, not in its reason
+        thing = self._in_pack(poured[1]) if poured else None
+        return (*changes, HandOver(item=thing, quantity=1, to=None)) if thing else changes
+
+    def _in_pack(self, words: str) -> str | None:
+        """The name of the thing in the pack the words speak of, by its last word: "the draught" is the sleeping draught."""
+        title, spoken = self._title_of(), set(re.findall(r"\w+", words.casefold()))
+        return next((title(key) for key, have in self._status().inventory.items()
+                     if have and re.findall(r"\w+", title(key).casefold())[-1:] and re.findall(r"\w+", title(key).casefold())[-1] in spoken), None)
 
     def _struck(self, text: str) -> str:
         """The player's words strike or grope someone here: said once more beside the task that the die decides
@@ -1195,6 +1304,8 @@ class Storyteller(GameMaster):
         adapter, lines = self._reply_form(roll=False, said=said, check=turn.check)
         if turn.check is not None and turn.check.die is not None and _says(REALM_WORDS, said) and self._realm_kinds(said, turn.check):
             lines.append(REALM_ASKED)  # measured: in the long list of forms alone a small model overlooked it (388)
+        if stuff := self._stuff(said):
+            result.append(stuff)
         task = ["# Task", OUTCOME_TASK, *lines]
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Result of the code", *result, "", *task]),
@@ -1215,6 +1326,7 @@ class Storyteller(GameMaster):
         self._wake(request_id, "o", "\n".join([story, *_places_told(reply.value.changes)]), told=True)
         changes = self._where_meant(tuple(_as_said(change, "", reply.value.text) for change in reply.value.changes), "", story)
         changes = _things_meant(changes, "\n".join([*memory.history, prefix, story]))
+        changes = self._used_up(changes, said, f"{prefix or memory.last_narration}\n{story}", words)
         over = self._across() if turn.check is not None and turn.check.outcome in SUCCESS and _says(FERRY_ASKED, said) else None
         moves = any(isinstance(change, MoveTo) and (change.by == "ship" or self._place_named(change.to) == over) for change in changes)
         if over is not None and (moves or _says(ON_BOARD, SPEECH.sub(" ", story))):
@@ -1763,6 +1875,9 @@ class Storyteller(GameMaster):
                 if failed:
                     return None, t("failed_gives", who=change.giver)
                 npc_id = match(change.giver, here)
+                if change.what == "item" and change.item and not after_roll and (theirs := getattr(self, "_theirs", None)) and \
+                        re.findall(r"\w+", change.item.casefold())[-1:] == re.findall(r"\w+", theirs.casefold())[-1:]:
+                    return None, ""  # the salve won a moment ago, only filled into a jar, came a second time from the healer beside them (395)
                 if change.what == "money" and not after_roll and (self._worked or self._sold):
                     known = {row[0]: row[1] for row in self.conn.execute(
                         "SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
@@ -1775,10 +1890,14 @@ class Storyteller(GameMaster):
                         self._worked, self._sold = 0, None  # paid once a turn
                         return EarnWage(pennies=change.amount, minutes=minutes, npc_id=npc_id, sold=sold, quantity=count,
                                         reason=_clean(change.reason)[:120]), ""
-                if npc_id is None and not after_roll and change.giver.strip().casefold() in FOUND_WORDS:
-                    if getattr(self, "_trifle", False) and change.item:
-                        self._trifle = False  # one a turn
-                        return PickUp(item=_clean(change.item)[:60]), ""
+                trifles = getattr(self, "_trifle", 0)
+                if npc_id is None and not after_roll and (change.giver.strip().casefold() in FOUND_WORDS
+                                                             or trifles and self._gathers and not self._known(change.giver)):
+                    if trifles and change.item:
+                        self._trifle -= 1
+                        return self._picks(change.item)
+                    if getattr(self, "_missed", None) is not None or change.item and self._in_pack(change.item):
+                        return None, ""  # the die has fallen on it, or it is theirs already and only put away (395)
                     return None, t("found_not_won", item=change.item or change.giver)
                 if npc_id is None and change.what == "money" and not after_roll and f"[[{change.giver.strip()}]]".casefold() in self._tells.casefold() \
                         and self._nameless(change.giver) and _says(DEAL_WORDS, f"{self._said}\n{self._said_before()}"):
@@ -2573,8 +2692,16 @@ class Storyteller(GameMaster):
     def _picked(self, changes: tuple, said: str, story: str) -> tuple:
         """The changes with the trifle the player's words pick up outdoors, where the reply forgot it (measured: one in
         three, decision 348)."""
-        if not getattr(self, "_trifle", False) or any(isinstance(c, Receive) for c in changes):
+        if not getattr(self, "_trifle", 0) or any(isinstance(c, Receive) for c in changes):
             return changes
+        if self._gathers:
+            status = self._status()
+            there = gathering.around(self._plants_of(), self.content, status.location_id, status.clock.day)
+            got = [page for page in gathering.found(SPEECH.sub(" ", story), self._plants_of())
+                   if page.page_id in there and there[page.page_id].frequency in gathering.COMMON]
+            wanted = {page.page_id for page in gathering.named(SPEECH.sub(" ", said), self._plants_of())}
+            return (*changes, *(Receive(giver=FOUND, what="item", item=page.title, reason="gathered")
+                                for page in got if not wanted or page.page_id in wanted))[:len(changes) + gathering.KINDS]
         thing = said_in.picked(SPEECH.sub(" ", said))
         if thing is None or thing.split()[-1].casefold() not in story.casefold():
             return changes
@@ -2611,10 +2738,12 @@ class Storyteller(GameMaster):
         told = f"{getattr(self, '_said', '') or ''}\n{getattr(self, '_tells', '') or ''}".casefold()
         return _says(TOWN_PLACES, name) and any(word in told for word in re.findall(r"\w{4,}", name.casefold()))
 
+    def _known(self, who: str) -> bool:
+        return match(who, {row[0]: row[1] for row in self.conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}) is not None
+
     def _nameless(self, who: str | None) -> bool:
         """Somebody the story has without the game knowing them ("the man", "the drover")."""
-        known = {row[0]: row[1] for row in self.conn.execute("SELECT npc_id, name FROM npc WHERE campaign_id = ?", (self.campaign_id,))}
-        return bool(who and who.strip()) and match(who, known) is None and match(who, {key: place.name for key, place in self.content.locations.items()}) is None
+        return bool(who and who.strip()) and not self._known(who) and match(who, {key: place.name for key, place in self.content.locations.items()}) is None
 
     def _said_before(self) -> str:
         row = self.conn.execute("SELECT player_input FROM exchange WHERE campaign_id = ? AND player_id = ?"
@@ -3153,6 +3282,8 @@ class Storyteller(GameMaster):
         minutes = {"minutes": moment, "quarter_hour": 15, "hour": 60}.get(passes)
         if minutes is not None:
             return PassTime(minutes=minutes), ""
+        if getattr(self, "_gathers", False) and passes in ("until", "until_next") and not _says(ALL_DAY, getattr(self, "_said", "") or ""):
+            return PassTime(minutes=60), ""  # mushrooms for supper, picked at noon, and it was supper (measured, 395)
         status = self._status()
         day, minute = status.clock.day, int(status.clock.time[:2]) * 60 + int(status.clock.time[3:])
         found = schedule.agenda(self.content, day, minute)
@@ -3275,7 +3406,9 @@ class Storyteller(GameMaster):
                             pennies=proposal.worth * _coin_said(proposal.worth, words))
         reason = _clean(proposal.reason)[:200]
         # a failure costs coins only where coins are in play (measured: a missed stab paid its victim, decision 341)
-        loss = proposal.loss and not _blow(said) and (gain is not None or _says(MONEY_WORDS, words)
+        # nobody is paid for a brew that boils over (measured: 15 Pfennig gone, and the story knew nothing of it, 395)
+        won_from = gain is not None and (gain.kind == "geld" or gain.source != FUND)
+        loss = proposal.loss and not _blow(said) and (won_from or _says(MONEY_WORDS, words)
                                                       or _says(STAKE_WORDS, words))
         against = match(proposal.against, here)
         body = _skill_named(BODY_SKILL)

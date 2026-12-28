@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Literal
 
-from valar import climate, continent, drift, hearing, knowing, librarian, places, queries, rules, travel
+from valar import climate, continent, drift, gathering, hearing, knowing, librarian, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
@@ -384,7 +384,9 @@ def build_context(
         if number < MAX_WHOLE:  # what it is and where stands in the description: without it nobody can place the entry
             what = flat_text(page.description or "")
             levels[0] = ("full", levels[0][1].replace(f"{page.title}: ", f"{page.title}: {what} " if what else f"{page.title}: ", 1)
-                         + _at_home(world, page, content) + _living(world, page))
+                         + _at_home(world, page, content)
+                         + (gathering.home(world, content, page, seen.location_id, status.clock.day) if page.type == "Pflanze" and content.timetable else "")
+                         + _living(world, page))
         today = drift.now(realms, page.page_id, status.clock.day)
         candidates.append(("genannt", page.page_id, [(level, " ".join(filter(None, (text, today, who)))) for level, text in levels]))
     candidates += [("genannt", page.page_id, _levels(page, known(page), full=True)) for page in named if page.game.template is not None]

@@ -65,7 +65,7 @@ ASKS = re.compile(r"\?|\b(?:ask|asks|asking|inquire|enquire|wonder|look up|look 
 # Whoever brews or wants a remedy asks what the world has for it (decision 392): what a draught is for counts there, however everyday
 # the word ("a sleeping draught", "something that stops bleeding").
 BREWS = re.compile(r"\b(?:brew|brews|draughts?|potions?|poisons?|antidotes?|salves?|ointments?|remedy|remedies|tinctures?|cauldron|concoctions?|"
-                   r"something (?:for|against|that|to) (?:(?:the|my|her|his|their) )?(?:stops?|heals?|helps?|numbs?|sleep|pain|fever|cough|wounds?|bleeding|burns?))\b", re.IGNORECASE)
+                   r"recipes?|something (?:for|against|that|to) (?:(?:[a-z]+ ){0,3}to |(?:the|my|her|his|their) )?(?:stops?|heals?|helps?|numbs?|sleep|pain|fever|cough|wounds?|bleeding|burns?))\b", re.IGNORECASE)
 BREWED_FOR = ("sleep", "asleep", "sleepy", "awake", "stomach", "tooth", "forget", "calm")
 VESSELS = ("brew", "draught", "potion", "concoction", "cauldron")  # they say that somebody brews, not with what
 
