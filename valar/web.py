@@ -267,11 +267,23 @@ class App:
                 apply.create_campaign(conn, campaign_id)
         backup.daily(self.db_path, self.now())  # decision 263
         self.vault = vault.Vault(self.data_dir, content, SETTING.wiki_dir, SETTING.world) if with_vault else None
+        self._go_back()
         atlas.settle(self.data_dir, self.content)  # decision 384: the author's own places on the map
         with closing(db.connect(self.db_path)) as conn:
             apply.cast_names(conn, self.content)
             apply.add_cast(conn, self.content)
         self.dav = vault_dav(self.vault.root) if self.vault is not None else None
+
+    def _go_back(self) -> None:
+        """Once: the texts the author asked to have back as built in; their own versions stay in the engine room's history (399)."""
+        asked = {key for keys_ in self.room.asked_back().values() for key in keys_}
+        if not asked:
+            return
+        for key in sorted(asked):
+            self.room.reset_text(key)
+        if "prompt.world" in asked and self.vault is not None and (own := self.vault.world_to_built_in()) is not None:
+            self.room.keep("prompt.world", own)
+        self.room.went_back()
 
     @property
     def content(self) -> Content:

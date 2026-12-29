@@ -2,8 +2,9 @@
 
 import pytest
 
-from tests.test_web import Browser, make_app, test_wiki  # noqa: F401 (fixture)
-from valar import engine, night, setting, texts, turn_pipeline
+from tests.helpers import FakeTransport
+from tests.test_web import CONTENT, Browser, make_app, test_wiki  # noqa: F401 (fixture)
+from valar import engine, night, setting, texts, turn_pipeline, web
 
 
 @pytest.fixture
@@ -83,3 +84,40 @@ def test_a_language_stored_by_an_older_version_is_passed_over(tmp_path):  # deci
     room = engine.Room(tmp_path)
     room.apply()
     assert "rule.language" not in engine.KNOBS and setting.LANGUAGE == "English"
+
+
+# --- back to the built-in version once, as the author asked (decision 399) ---
+
+
+def open_app(tmp_path, test_wiki):
+    return web.App(tmp_path / "daten", content=CONTENT, wiki=test_wiki, transport=FakeTransport(), environ={}, with_vault=True)
+
+
+def test_the_authors_storyteller_goes_back_to_the_built_in_one_once_and_is_kept(tmp_path, test_wiki):
+    room = engine.Room(tmp_path / "daten")
+    assert room.save_text("prompt.storyteller", "You tell a quiet story. World: {world}") is None
+    assert room.save_text("prompt.world", "A small island.") is None
+    assert room.save_text("prompt.night", "Night prompt of my own.") is None
+    app = open_app(tmp_path, test_wiki)
+    assert app.room.own_text("prompt.storyteller") is None and app.room.own_text("prompt.world") is None
+    assert not turn_pipeline.load_story_prompt().startswith("You tell a quiet story")
+    assert app.room.own_text("prompt.night") == "Night prompt of my own."  # nobody asked for this one
+    kept = [app.room.version("prompt.storyteller", stamp) for stamp in app.room.versions("prompt.storyteller")]
+    assert "You tell a quiet story. World: {world}" in kept
+    assert app.room.save_text("prompt.storyteller", "A later one of my own. {world}") is None  # what they write from now on stays
+    again = open_app(tmp_path, test_wiki)
+    assert again.room.own_text("prompt.storyteller") == "A later one of my own. {world}"
+    engine.Room(tmp_path / "leer").apply()
+
+
+def test_an_edited_world_note_goes_back_once_and_is_kept(tmp_path, test_wiki):
+    first = open_app(tmp_path, test_wiki)
+    note = first.vault.root / "World" / "World.md"
+    note.write_text("---\ntype: world\n---\nA small island of my own.\n", encoding="utf-8")
+    (first.room.dir / engine.RETURNED).unlink()  # as in a data folder from before
+    again = open_app(tmp_path, test_wiki)
+    assert again.vault.world()[1].strip() == again.vault.world_seed.strip()
+    assert any("A small island of my own." in again.room.version("prompt.world", stamp) for stamp in again.room.versions("prompt.world"))
+    note.write_text("---\ntype: world\n---\nA second island.\n", encoding="utf-8")
+    assert open_app(tmp_path, test_wiki).vault.world()[1].strip() == "A second island."
+    engine.Room(tmp_path / "leer").apply()

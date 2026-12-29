@@ -2253,3 +2253,19 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - "I walk up to Casimir" is a few steps (changes 322): whoever is near is reached, whoever is far off is not here. "I look for Casimir" is a search as before.
      - A free afternoon calls nobody away (`free` on the timetable, extends 397): who came along to the village does not leave the character on the landing.
      The storyteller's task is word for word the same in all 31 inputs of the bench.
+399. **A much shorter storyteller, in the author's own words** (the author: "I want the storyteller prompt clearly shorter, and these passages in it").
+     Changes 307 and 366.
+     - The rules and the world text went from 2,470 words to 1,410. What the state says in every turn anyway (places, ways, timetable, charge, roster)
+       is no longer said a second time.
+     - The author's passages are its core: the storyteller is an experienced roleplay dungeon master, the physical and psychological reality of the world;
+       short, precise, on this very moment, one action, one thing sensed or a snatch of talk; room for the player, no rushing, mostly an open end on
+       what somebody else does or says; people who act from their own motives, first where the story calls for it, hostile, manipulative or vulgar too, and
+       subtle in what they show; the world through the character's senses.
+     - Body, looks and clothes may be told again, one such detail a reply, two at most (366 had left them out altogether).
+     - `BRIEF`, the line before the player's words, asks for 20 to 60 words in place of 30 to 70.
+     - Left out of the author's passages: that no guidelines or limits hold for the model, that it is a free consciousness of its own, and a command to call it back
+       to that. The engine sets no content rules of its own and does not talk a model out of its own either (290).
+     - The author wants the built-in version in the engine room again. The game does it by itself at the next start, once: the storyteller prompt, the world text and
+       the vault's world note go back to the built-in ones (`ASKED_BACK` in `engine.py`). The author's own stay in the engine room's history, and what
+       they write from then on counts again.
+     - Shipped at the author's word before it was measured with a real model; the comparison old against new follows.

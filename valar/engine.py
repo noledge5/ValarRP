@@ -34,6 +34,10 @@ MAX_NOTE = 4000
 MAX_NOTES = 500
 MAX_WORDS = 300
 HISTORY_KEPT = 20  # earlier versions kept per text
+RETURNED = "returned.json"  # which of `ASKED_BACK` are done
+# where the author asked for the built-in version again: at the next start, once, and their own is kept in the history. What they
+# write after that stays (decision 399)
+ASKED_BACK = {"399": ("prompt.storyteller", "prompt.world")}
 GENERAL = "general"  # a note about nothing in particular
 WORD = re.compile(r"[^\W\d_][\w' -]{0,40}")
 TICK = chr(96)  # a backtick, for code in the Markdown export
@@ -742,6 +746,26 @@ class Room:
         for file_name, why in setting.OWN_PROBLEMS.items():
             problems.append(f"{file_name}: set aside at this start, the built-in one is used ({why[:300]})")
         return problems
+
+    def asked_back(self) -> dict[str, tuple[str, ...]]:
+        """What still has to go back to the built-in version, by decision. A list that cannot be read counts as done: nothing of the
+        author's is set aside twice."""
+        try:
+            done = json.loads((self.dir / RETURNED).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            done = []
+        except (OSError, ValueError):
+            return {}
+        return {decision: keys for decision, keys in ASKED_BACK.items() if decision not in done} if isinstance(done, list) else {}
+
+    def keep(self, key: str, text: str) -> None:
+        """An earlier version kept beside the others, such as the world note of the vault."""
+        with self.lock:
+            self._keep(key, text)
+
+    def went_back(self) -> None:
+        with self.lock:
+            self._write(self.dir / RETURNED, json.dumps(sorted(ASKED_BACK)))
 
     def changed(self) -> list[str]:
         """The keys where the author's version is in place."""
