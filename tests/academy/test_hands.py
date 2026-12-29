@@ -1,10 +1,13 @@
 """Laying hands on someone (decision 299): a body roll, and a success at a wrong stays a wrong."""
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, SURE, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_backstop import attitude
 from tests.academy.test_edges import alone_with
 from tests.helpers import FakeTransport
 from valar import queries
+from valar.said import after_hidden
 from valar.turn_pipeline import laid_hands
 
 
@@ -52,6 +55,31 @@ def test_words_still_win_a_secret(conn):
     assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.skill_id == "SKILL-301"
     master.roll("t2", 20)
     assert known(conn, "exam papers") and points(conn) == 0
+
+
+@pytest.mark.parametrize("words", ["I flatter Grete a little.", "I press her to let me off the detention.",
+                                   "I lean back and say: \"Fuck off, Grete.\""])
+def test_flattery_and_cheek_win_no_secret(conn, words):
+    """The bench told it: a teacher gave away in class whom he works for, because an insult was rolled as Persuasion and won (400)."""
+    with_grete(conn)
+    transport = FakeTransport(
+        story("She looks at you with one eyebrow raised.",
+              roll={"skill": "Persuasion", "difficulty": "average", "reason": "how she takes it", "against": "Grete Sommerfeld"}),
+        story("The corner of her mouth moves. “Go on, then.”"))
+    master = teller(conn, transport)
+    master.play("t1", words)
+    master.roll("t2", 20)
+    assert not known(conn, "exam papers") and "exam papers" not in transport.requests[-1]["body"]["messages"][-1]["content"]
+
+
+@pytest.mark.parametrize("words, sought", [
+    ("I press Kaltenbach about the count.", True), ("“Tell me the truth, Casimir.”", True), ("“You are lying to me.”", True),
+    ("I try to get her to talk.", True), ("I read him.", True), ("What are you up to?", True), ("What do you know about the fire?", True),
+    ("I tell Ida the truth: I am lost.", False), ("I read Ida my letter.", False), ("I hide behind the shelves.", False),
+    ("I press him for a loan.", False), ("I look up to him.", False), ("I admit it.", False), ("I keep quiet.", False),
+])
+def test_what_is_after_something_hidden(words, sought):
+    assert after_hidden(words) is sought
 
 
 def test_a_slap_that_needs_no_roll_is_still_answered(conn):

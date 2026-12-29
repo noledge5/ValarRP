@@ -7,6 +7,23 @@ she will come to the lake" is a question and no walk."""
 
 import re
 
+# what is after something hidden, in the player's words, spoken ones too (decision 400)
+_OWN_CANDOUR = re.compile(r"\b(?:I\s+(?:\w+\s+)?(?:admit|confess|hide|lie|reveal|keep)|(?:tell|give)\s+(?!me\b)(?:\w+\s+){1,3}the\s+truth)\b", re.IGNORECASE)
+_AFTER_HIDDEN = re.compile(
+    r"\b(?:secrets?|truth|confess\w*|admits?|reveals?|hid(?:e|es|ing|den)|conceal\w*|lying|interrogat\w*|pry|prying|probe|worm|coax"
+    r"|(?:keep(?:s|ing)?|hold(?:s|ing)?)\s+(?:\w+\s+)?(?:from\s+me|back|quiet)|not\s+telling|(?:you|he|she|they|is|are)(?:['’]re|['’]s)?\s+up\s+to|come\s+clean|spill|real\s+reason"
+    r"|(?:press|question|sound|pump|grill)(?:es|s|ing)?\s+(?:him|her|them|(?-i:[A-Z])\w+)(?!\s+(?:to\s+(?:come|go|let|lend|give)|for\s+(?:a|the|my|some)\s+(?:loan|coin|money))\b)"
+    r"|(?:what|how\s+much)\s+(?:\w+\s+){1,4}(?:really|truly)\s+\w+|(?:what|how\s+much)\s+(?:do|does|did)\s+(?:you|he|she|they)\s+know"
+    r"|(?:get|make|bring|talk)\s+(?:\w+\s+){1,3}(?:to\s+talk|talk|into\s+(?:talking|telling))|see\s+through|read\s+(?:him|her|them|(?-i:[A-Z])\w+)(?!\s+(?:my|a|an|the|his|her|their|from|out|aloud|something)))\b",
+    re.IGNORECASE)
+
+
+def after_hidden(text: str) -> bool:
+    """The words want something out of somebody that they hide. Flattery, a loan and plain cheek do not (measured: a teacher told
+    in class whom he works for, because an insult had been rolled as Persuasion and won)."""
+    return _AFTER_HIDDEN.search(_OWN_CANDOUR.sub(" ", text)) is not None
+
+
 SPEECH = re.compile(r"[\"“”„«»][^\"“”„«»]*[\"“”„«»]")
 _END = re.compile(r"[.,;:!?\n]|\s(?:and|but|or|while|before|then|so\s+that)\s", re.IGNORECASE)
 _THEM = r"(?:him|her|them)"

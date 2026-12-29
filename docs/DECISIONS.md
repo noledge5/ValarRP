@@ -2271,7 +2271,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Shipped at the author's word before it was measured with a real model; the comparison old against new follows.
 400. **The storyteller runs the game; the engine is the character sheet, the rules at hand, the dice and the purse** (the author: "I want to rely on the cleverness
      of the model and not have too many rules in an engine"; found with the words "I practise Ember": told as a story, no roll, no charge, nothing learned).
-     Changes 377, 296, 256, 252 and the steps of 50 and 58.
+     Changes 377, 296, 256, 252, 239 and the steps of 50 and 58.
      - **The storyteller decides when the die falls**, by one rule in its prompt (16): it could go either way, someone or something stands against it, and failing changes something, all
        three at once. The word lists of 377 no longer forbid or demand a roll; they can be switched on again in the engine room (`rule.die_by_code`).
      - **Four things always bring the die: an attack, a theft, magic, practising a skill.** When the reply forgets it, the code makes the roll from the player's words and stops the
@@ -2297,4 +2297,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Played with free models: practising Ember, a theft with its hearing, flattery and lies, a broom flight, and a duel that a teacher stops. What that found is mended:
        "Skill up" and "Progress" vanished from the story after a reload; a roll that teaches nothing says so now ("nothing new this time"); slipping somebody's ring into
        one's own pocket is a theft, and the pocket is no missing thing; the night never summons anybody behind a locked door, and "I go to the hearing" keeps a summons.
+     - **Stories measured on 14 scenes of the bench**, the prompt before 399 against this one, two small free models. The checks hold as before (43 of 46 against 39; most of the difference is
+       answers the provider lost). But the replies had grown from 49 and 59 words to 59 and 71, a third of them spoke of a smell, and people talked less: 399 had made "one thing sensed or a
+       snatch of talk" into both. Put right (one to three short sentences, one of the two, air, weather and smells only when they change): 46 and 58 words, about half the smells, more talk
+       again. The weaker model still writes longer than it is asked to.
+     - **A secret comes out only when the player's words are after it** (239 gave it away after any talk won against its owner; the bench told of a teacher who gave himself away because an
+       insult had been rolled and won). `said.after_hidden`.
+     - A roll is announced with "The roll: …"; "You set out to: Marten is lying to a student" was no sentence.
      - **The risk of overdrawing stands before the roll in numbers**: "you hold 0. Storm-burn: 100 %, and 45 % that you collapse, weaker for good". Before, it only said that it risks storm-burn.

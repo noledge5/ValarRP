@@ -1372,7 +1372,8 @@ class Storyteller(GameMaster):
         if turn.status == "rejected":
             return GmResult(request_id, None, turn)
         talk = skill in CONFESSION_SKILLS or not rules.SKILLS  # a secret is talked out of someone, never groped out
-        confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk \
+        sought = opener is not None and said_in.after_hidden(opener[0])  # decision 400: 239 gave it away after any won talk
+        confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk and sought \
             and not (laid and HANDS_NO_FAVOUR) else None
         return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid,
                              words=opener[0] if opener else "")

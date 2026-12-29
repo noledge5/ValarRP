@@ -370,7 +370,7 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.word_skills", "Word skills", hands, "Skills for words meant to change a mind; never for hands.",
              "299", ((T, "WORD_SKILLS"),), "words"),
         Knob("rule.confession_skills", "Skills that can win a secret", hands,
-             "A success on one of these against someone may make them tell a secret.", "239, 299",
+             "A success on one of these against someone makes them tell a secret, when the player's words were after something hidden.", "239, 299, 400",
              ((T, "CONFESSION_SKILLS"),), "words"),
         Knob("rule.library_found", "Entries the librarian finds", sees,
              "At most this many entries of the world come into a turn because the player's words mean them; those named come beside them.",
