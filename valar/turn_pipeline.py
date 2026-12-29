@@ -282,6 +282,7 @@ NIMBLE_SKILLS = ("Acrobatics", "Stealth", "Perception")  # what else a climb or 
 HANDS_POINTS = 20  # laying hands on someone before those in charge, when they take nothing themselves
 NAME_FILLERS = {"von", "van", "der", "the", "magister", "magistra", "mother", "father", "master", "brother", "sister"}
 MAX_CORRECTIONS = 3  # shown per call; measured: one model listed eight bystanders as leaving
+ANNOUNCED_BEFORE = "You set out to:"  # until decision 400; "You set out to: Marten is lying to a student" was no sentence
 ANNOUNCE = t("announce")  # the code's roll announcement (decision 233); a model copying it from the history is cut
 CHANGE_FORMS = (
     '- {"type": "move", "to": "place name", "new_place": null, "near": null, "away": null, "direction": null,'
@@ -430,8 +431,8 @@ OUTCOME_COPIED = ("The last try only repeated what is told already, and the play
 OPENING_TASK = ("Say in a few plain sentences where the character is, what is going on and who is near, and let one person"
                 " speak to them about something ordinary. No threat, no riddle, no omen. Do not list options.")
 # decision 366: how much is told follows the player's words, not the model's mood
-BRIEF = ("One to four plain sentences, about 20 to 60 words with everything people say: this moment and what these words lead to,"
-         " then stop.")
+BRIEF = ("One to three short sentences, about 20 to 50 words with everything people say: this moment and what these words lead to,"
+         " then stop. No scenery.")
 CLOSER = ("The player looks closely: describe plainly what is there to see, hear, smell, feel or find, who is here and what they are doing,"
           " in up to about 150 words. No hints and no hidden meaning.")
 LOOKS = re.compile(r"\b(?:look(?:s|ing)?\s+(?:around|about|at|over|through|into|inside|closer|closely|out)|take\s+a\s+(?:\w+\s+)?look|have\s+a\s+(?:\w+\s+)?look"
@@ -4279,7 +4280,7 @@ def _only_copied(story: str, earlier: str) -> bool:
 def _without_announcement(text: str) -> str:
     """The run-up without paragraphs in which the model wrote the code's announcement itself (measured: Gemini copied
     it from the history, so it stood there twice)."""
-    kept = [part for part in text.split("\n\n") if not part.strip().startswith(ANNOUNCE)]
+    kept = [part for part in text.split("\n\n") if not part.strip().startswith((ANNOUNCE, ANNOUNCED_BEFORE))]
     # its last sentence alone, at the end of the run-up (measured: Gemini Flash-Lite, it stood there twice, 353)
     told = re.sub(rf"\s*{re.escape(t('announce_end'))}\s*$", "", "\n\n".join(kept)).strip()
     return told or text
