@@ -2265,3 +2265,7 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - `BRIEF`, the line before the player's words, asks for 20 to 60 words in place of 30 to 70.
      - Left out of the author's passages: that no guidelines or limits hold for the model, that it is a free consciousness of its own, and a command to call it back
        to that. The engine sets no content rules of its own and does not talk a model out of its own either (290).
+     - The author wants the built-in version in the engine room again. The game does it by itself at the next start, once: the storyteller prompt, the world text and
+       the vault's world note go back to the built-in ones (`ASKED_BACK` in `engine.py`). The author's own stay in the engine room's history, and what
+       they write from then on counts again.
+     - Shipped at the author's word before it was measured with a real model; the comparison old against new follows.

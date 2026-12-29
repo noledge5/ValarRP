@@ -277,6 +277,23 @@ class Vault:
                     self._seed_one(self.root / "World" / "Wiki" / rel, source.read_text(encoding="utf-8"))
             self._save_index()
 
+    def world_to_built_in(self) -> str | None:
+        """The world note as built in again; what the author had written there, or None when it was untouched (399)."""
+        with self.lock:
+            path = self.root / "World" / "World.md"
+            text = note({"type": "world"}, self.world_seed)
+            before = path.read_text(encoding="utf-8") if path.exists() else text
+            if before.replace("\r\n", "\n") == text:
+                return None
+            try:
+                own = parse(before)[1]
+            except (ValueError, yaml.YAMLError):
+                own = before
+            self._write(path, text, digest(text))
+            self._save_index()
+            self._world = None
+            return own
+
     def _renamed(self, key: str, path: Path | None, stem: str) -> Path | None:
         """A place's or person's note under the name of the game's language, when it still has the other language's written name
         (decision 339). A name the author gave stays."""
