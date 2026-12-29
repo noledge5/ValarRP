@@ -38,6 +38,7 @@ DIGS = re.compile(
 TRUTH_AFTER = THREAD_TRUTH_AFTER
 RECENT_DAYS = 7
 CATCH_UP_MINUTES = 12 * 60  # apart this long: the storyteller tells how a person moved on (decision 294)
+LEFT = "Spoke in the last lines but is not here now: {who}. They say and do nothing here."
 MAX_HEARD = 2  # what a person has heard said of the character, newest (decision 295)
 MAX_SEEN_DEEDS = 3  # what a person saw the character do, newest first (decision 294)
 # "I hit him": whoever the last story named may be meant (366)
@@ -300,6 +301,13 @@ def build_context(
         origin = f" From {from_where}." if from_where else ""
         line = f"{npc.name} ({role}): {npc.description}.{origin}{extra}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{beneath}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
+
+    # decision 398: whoever spoke a moment ago and is not here now has gone, to a lesson or their bed, and the story should know it
+    left = [f"{row['name']} (now: {content.locations[row['location_id']].name})" for row in conn.execute(
+        "SELECT npc_id, name, location_id FROM npc WHERE campaign_id = ? AND gone IS NULL ORDER BY name", (campaign_id,))
+        if row["npc_id"] not in present and f"[[{row['name']}]]" in narration and row["location_id"] in content.locations]
+    if left:
+        candidates.append(("leute", "left", [("full", LEFT.format(who=", ".join(left)))]))
 
     # decision 361: the game master's own storylines, those of this place and of the words first, then the latest
     stories = _stories(conn, campaign_id, {seen.location_id, content.anchor(seen.location_id), content.top(seen.location_id)},

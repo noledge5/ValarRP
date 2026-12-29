@@ -186,7 +186,7 @@ def resolve(
     resolution = _resolve(conn, campaign_id, player_id, action, content, wiki)
     if isinstance(resolution, Accepted):
         days = _day_changes(conn, campaign_id, player_id, content, resolution.effects)
-        moves = _cast_moves(conn, campaign_id, content, resolution.effects)
+        moves = _cast_moves(conn, campaign_id, content, resolution.effects, _talking(conn, campaign_id, player_id, action, resolution.effects))
         moves += _own_way(conn, campaign_id, player_id, content, resolution.effects)
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
@@ -598,8 +598,28 @@ def met_cast(content: Content, rows) -> tuple[CastMember, ...]:
         for row in rows if row["role"] and row["npc_id"] not in written)
 
 
-def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect]) -> list[MoveNpc]:
-    """When time passes, the written cast goes where the timetable puts them (decision 254). Companions stay along."""
+TALK_MINUTES = 15  # so long a talk holds somebody whom nothing calls away
+
+
+def _talking(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Action, effects: list[Effect]) -> set[str]:
+    """Who is in the middle of a talk with the character, who stays where they are: those who speak in the story of this turn or
+    of the last (decision 398; measured: five minutes after his last word an opponent was across the lake)."""
+    if any(isinstance(effect, EnterLocation) for effect in effects) \
+            or sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime)) > TALK_MINUTES:
+        return set()
+    last = conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
+                        (campaign_id, player_id)).fetchone()
+    story = (last["narration"] or "") if last is not None else ""
+    named = set(action.talking) if isinstance(action, PassTime) else set()
+    return {row["npc_id"] for row in conn.execute(
+        "SELECT n.npc_id, n.name FROM npc n JOIN player p ON p.campaign_id = n.campaign_id AND p.location_id = n.location_id"
+        " WHERE n.campaign_id = ? AND p.player_id = ?", (campaign_id, player_id)) if row["npc_id"] in named or f"[[{row['name']}]]" in story}
+
+
+def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect],
+                talking: set[str] | frozenset[str] = frozenset()) -> list[MoveNpc]:
+    """When time passes, the written cast goes where the timetable puts them (decision 254). Companions stay along, and so does who is
+    talking with the character, until a lesson, a meal, an appointment or the curfew calls them (decision 398)."""
     minutes = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
     if not minutes or not (content.cast or content.template_roles):
         return []
@@ -636,6 +656,9 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         if row is None or row["follows"] is not None or row["gone"] is not None or member.npc_id in moved_along:
             continue
         target = meeting.get(member.npc_id) or schedule.where(content, member, day, minute)
+        if member.npc_id in talking and member.npc_id not in meeting and not schedule.curfew(content, minute) \
+                and schedule.called(content, member, day, minute) is None:
+            continue
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
     return moves

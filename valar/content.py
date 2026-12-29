@@ -326,6 +326,7 @@ class ScheduleEntry(BaseModel):
 
     what: str = Field(min_length=1)
     kind: Literal["class", "meal", "event", "exam"] = "class"  # exam: made by the code in exam week (decision 266)
+    free: bool = False  # nobody has to be there: who is in a talk stays, and who came along stays along (398)
     start: ClockTime
     end: ClockTime
     location_id: str

@@ -1449,6 +1449,7 @@ timetable:
   teacher: weil
 - what: "Free afternoon: students walk the shore and the woods until supper"
   kind: event
+  free: true
   start: "14:00"
   end: "17:00"
   location_id: lake_shore
@@ -1456,6 +1457,7 @@ timetable:
   except_days: [1]
 - what: "Village afternoon: first-years may take the ferry to Kesselhaven"
   kind: event
+  free: true
   start: "13:00"
   end: "17:00"
   location_id: kesselhaven

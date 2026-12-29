@@ -1656,6 +1656,8 @@ class Storyteller(GameMaster):
             if passing is None and problem:
                 out.corrections.append(t("not_happened", what=problem))
                 passing = PassTime(minutes=rules.TURN_MINUTES) if rules.TURN_MINUTES else None
+            if isinstance(passing, PassTime) and passing.minutes <= resolve.TALK_MINUTES:
+                passing = passing.model_copy(update={"talking": tuple(key for key, name in self._here()[0].items() if f"[[{name}]]" in tells)})
             bed = self._bed() if isinstance(passing, Sleep) else None
             if bed is not None:  # "until tomorrow" is sleep, and sleep is in the Circle's tower (decision 258)
                 try:

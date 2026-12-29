@@ -308,7 +308,7 @@ def names_place(names: tuple[str, ...], plain: str) -> bool:
                for name in names for found in _place(name).finditer(plain))
 
 
-_SEEK = _rx(r"\b(?:look(?:ing)?\s+for|search\s+for|seek\s+out|seek|find|visit|(?:go|walk|run|head|hurry|return|stroll|sneak|come)\s+(?:\w+\s+){0,2}?to)\s+"
+_SEEK = _rx(r"\b(?:look(?:ing)?\s+for|search\s+for|seek\s+out|seek|find|visit|(?:go|walk|run|head|hurry|return|stroll|sneak|come)\s+(?:(?!up\b|over\b|across\b)\w+\s+){0,2}?to)\s+"
             r"(?:(?:see|find|look\s+for|visit|talk\s+to|speak\s+to|speak\s+with|the)\s+)?(?:(?:magister|magistra|brother|mother|rector|old|young|dear)\s+)?$")
 
 
@@ -327,7 +327,9 @@ def seeks(name: str, plain: str) -> bool:
 # someone is spoken to or touched by name: "I ask Casimir", "I play cards with Konrad" (decisions 336 and 354)
 _ADDRESS = _rx(
     r"\b(?:ask|beg|tell|show|give|hand|kiss|hug|greet|challenge|insult|thank|rob|accuse|mock|tease|provoke|watch|follow|shadow|threaten|help|warn"
-    r"|comfort|pester|bribe|blackmail|confront|interrupt|(?:talk|speak|say|apologi[sz]e|confess|lie|whisper|listen|wave|sit|stand|play|dance|drink|eat|bet"
+    r"|comfort|pester|bribe|blackmail|confront|interrupt"
+    # "I walk up to Casimir" is a few steps, not the way across the lake after him (measured: 37 minutes, 398)
+    r"|(?:go|walk|step|stroll|run|rush|storm|stride|head|come|sneak)\s+(?:(?:right|straight|back|quietly|slowly)\s+)?(?:up|over|across)\s+to|(?:talk|speak|say|apologi[sz]e|confess|lie|whisper|listen|wave|sit|stand|play|dance|drink|eat|bet"
     r"|gamble|fight|argue|quarrel|flirt|eavesdrop|spy|join|steal|side)\b(?:\s+(?!and\b|to\b|with\b|from\b|on\b|by\b|at\b)[\w']+){0,3}?\s+(?:to|with|from|on|by|at|beside|next\s+to))"
     r"\s+(?:(?:magister|magistra|brother|mother|rector|old|young|dear|the|quietly|secretly|openly)\s+){0,2}$")
 _BORROWS = _rx(r"\bborrow\s+(?:[\w']+\s+){1,4}from\s+$")
