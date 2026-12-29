@@ -2391,3 +2391,8 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Before the painting, each picture shows its number on the page. What a scene keeps of a person says now that nobody else has this face.
      - A workflow of the author's own may take fewer pictures than four: only as many are ticked and sent, and none is spoken of that is not sent.
      No picture has been painted with it yet; whether two faces still change places is for the author's ComfyUI to show.
+406. **The prompt is painted as it is read** (the author: "I don't want the magic prompter, throw it out of the workflow"). Changes 403.
+     - The built-in workflow for scenes loses the node that had a language model rewrite the prompt before Ideogram saw it. What stands on the page is what is painted, with the numbers and the sentence for each picture of 405.
+     - Its file, the magic prompt LoRA, is no longer needed: three files instead of four. A scene starts sooner, and the same prompt with the same seed gives the same picture.
+     - What it costs: Ideogram 4.6 was trained on captions of a form of their own, which that node wrote. ComfyUI's guide allows for leaving it out where "your own wording has to be sampled
+       literally". Whether faces and place are kept as well without it is not measured. An own workflow with the node can still be pasted in the engine room.

@@ -278,10 +278,11 @@ def test_a_scene_follows_the_pictures_of_the_place_and_the_people(tmp_path, comf
     graph, about = comfy.sent[0]["prompt"], painter.about("szenen", "t1")
     loaded = {key: node["inputs"]["image"] for key, node in graph.items() if node["class_type"] == "LoadImage"}
     assert list(loaded.values()) == [f"valarrp/{name}" for name, _ in comfy.uploaded]  # the fourth place for one is left out
-    caption, latent = (next(n["inputs"] for n in graph.values() if n["class_type"] == kind) for kind in ("Ideogram46MagicPrompt", "ReferenceMultiLatent"))
+    text, latent = (next(n["inputs"] for n in graph.values() if n["class_type"] == kind) for kind in ("CLIPTextEncode", "ReferenceMultiLatent"))
     order = lambda inputs: [graph[v[0]]["inputs"]["image"][0] for k, v in inputs.items() if k.startswith("images.")]  # noqa: E731
-    assert order(caption) == order(latent) == list(loaded)  # both hear of them in the same order, or a face goes to another
-    assert "They talk.\nImage 1 shows the place, the Great Hall" in caption["prompt"] and "Image 3 shows Ida" in caption["prompt"]
+    assert order(latent) == list(loaded)  # in the order of their numbers, or a face goes to another
+    assert "They talk.\nImage 1 shows the place, the Great Hall" in text["text"] and "Image 3 shows Ida" in text["text"]
+    assert "MagicPrompt" not in str(graph) and "Lora" not in str(graph)  # nobody rewrites what the player has read (406)
     assert not any(isinstance(v, list) and v[0] not in graph for node in graph.values() for v in node["inputs"].values())
     assert about["prompt"] == "They talk." and [one[1] for one in about["follows"]] == ["hall", "wendel", "ida"] and "plain_because" not in about
 

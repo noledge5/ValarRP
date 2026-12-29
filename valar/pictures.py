@@ -79,21 +79,17 @@ MAX_WAITING = 20
 MAX_SCENES = 4  # pictures one turn can hold (decision 387)
 
 
-# decision 403: Ideogram 4.6 in ComfyUI (0.48 or newer), after ComfyUI's own template for editing with several pictures. Node
-# 13 writes the caption the model was trained on from the prompt and the pictures; 15 is what makes the painting follow them.
+# decision 403: Ideogram 4.6 in ComfyUI (0.48 or newer), after ComfyUI's own template for editing with several pictures, but
+# without its "magic prompt", which rewrites the prompt before it is painted: what the player reads is what is sent (406). 15 is what
+# makes the painting follow the pictures.
 REFERENCE_WORKFLOW = json.dumps({
     "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "ideogram_4.6_int8_convrot.safetensors", "weight_dtype": "default"}},
     "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3vl_8b_int8_convrot.safetensors", "type": "ideogram4", "device": "default"}},
     "3": {"class_type": "VAELoader", "inputs": {"vae_name": "flux2-vae.safetensors"}},
-    "4": {"class_type": "LoraLoader", "inputs": {"model": ["1", 0], "clip": ["2", 0], "strength_model": 0, "strength_clip": 1,
-                                                 "lora_name": "qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors"}},
     **{str(4 + n): {"class_type": "LoadImage", "inputs": {"image": f"{{image{n}}}"}} for n in range(1, 5)},
     **{str(8 + n): {"class_type": "ImageScaleToTotalPixels", "inputs": {"image": [str(4 + n), 0], "upscale_method": "lanczos",
                                                                         "megapixels": 0.6, "resolution_steps": 32}} for n in range(1, 5)},
-    "13": {"class_type": "Ideogram46MagicPrompt", "inputs": {"clip": ["4", 1], "prompt": "{prompt}", "seed": "{seed}", "max_length": 8192,
-                                                             "temperature": 0.7, "top_k": 20, "top_p": 0.8,
-                                                             **{f"images.image{n}": [str(8 + n), 0] for n in range(1, 5)}}},
-    "14": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": ["13", 0]}},
+    "14": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "{prompt}"}},
     "15": {"class_type": "ReferenceMultiLatent", "inputs": {"positive": ["14", 0], "vae": ["3", 0], "resolution": "keep resolution",
                                                             **{f"images.image{n - 1}": [str(8 + n), 0] for n in range(1, 5)}}},
     "16": {"class_type": "RandomNoise", "inputs": {"noise_seed": "{seed}"}},
