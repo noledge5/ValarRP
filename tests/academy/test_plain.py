@@ -10,6 +10,7 @@ from tests.helpers import FakeTransport
 from valar import bench, context, queries, schedule, turn_pipeline
 from valar.bench import minute
 from valar.content import CONTENT
+from valar.setting import SETTING
 
 
 def last_words(transport, call=0):
@@ -40,7 +41,7 @@ def test_the_story_is_short_unless_the_player_looks(conn, words, closer):
     transport = FakeTransport(story())
     teller(conn, transport).play("t1", words)
     said = last_words(transport)
-    assert ("The player looks closely" in said) is closer and ("Two to four plain sentences" in said) is not closer
+    assert ("The player looks closely" in said) is closer and ("One to four plain sentences" in said) is not closer
 
 
 def test_a_seat_taken_does_not_skip_the_lesson_but_waiting_does(conn):
@@ -87,4 +88,5 @@ def test_the_place_and_the_hour_stand_right_before_the_players_words(conn):
 
 
 def test_the_rules_for_the_storyteller_stay_short():
-    assert len(turn_pipeline.PROMPT_PATH.read_text(encoding="utf-8").split()) < 1250
+    rules = turn_pipeline.PROMPT_PATH.read_text(encoding="utf-8")
+    assert len(rules.split()) < 950 and len(SETTING.world.split()) < 600  # decision 399: it was 2,470 words

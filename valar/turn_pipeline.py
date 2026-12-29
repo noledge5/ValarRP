@@ -413,8 +413,9 @@ OUTCOME_COPIED = ("The last try only repeated what is told already, and the play
 OPENING_TASK = ("Say in a few plain sentences where the character is, what is going on and who is near, and let one person"
                 " speak to them about something ordinary. No threat, no riddle, no omen. Do not list options.")
 # decision 366: how much is told follows the player's words, not the model's mood
-BRIEF = "Two to four plain sentences, about 30 to 70 words with everything people say. Only what these words lead to."
-CLOSER = ("The player looks closely: describe plainly what is there to see, hear or find, who is here and what they are doing,"
+BRIEF = ("One to four plain sentences, about 20 to 60 words with everything people say: this moment and what these words lead to,"
+         " then stop.")
+CLOSER = ("The player looks closely: describe plainly what is there to see, hear, smell, feel or find, who is here and what they are doing,"
           " in up to about 150 words. No hints and no hidden meaning.")
 LOOKS = re.compile(r"\b(?:look(?:s|ing)?\s+(?:around|about|at|over|through|into|inside|closer|closely|out)|take\s+a\s+(?:\w+\s+)?look|have\s+a\s+(?:\w+\s+)?look"
                    r"|examin\w+|inspect\w*|stud(?:y|ies)\s+(?:the|his|her|their|its|this|that)|search\w*|explor\w+|survey\w*|observ\w+|describe"
