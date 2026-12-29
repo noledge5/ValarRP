@@ -2,6 +2,8 @@
 
 Runs with VALAR_SETTING=academy."""
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, clock, conn, story, teller, turn  # noqa: F401 (fixture)
 from tests.academy.test_threads import at, seen, setup
 from tests.helpers import FakeTransport, NO_TIES
@@ -75,6 +77,7 @@ def test_no_way_past_a_lock(conn):
     assert result.status == "awaiting_roll" and "the brass padlock" in str(result.effects)
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_within_a_place_at_night_there_is_no_patrol(conn):
     setup(conn, "farsight_room", at(3, 23, 30))  # after curfew
     turn(conn, "g1", OpenPlace(name="Farsight latrines", description="A washroom."))

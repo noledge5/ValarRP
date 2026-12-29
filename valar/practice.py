@@ -24,6 +24,10 @@ _SHORT = re.compile(r"\b(?:moment|minutes?|briefly|quick(?:ly)?|once|short(?:ly)
 _ANY_MAGIC = re.compile(rf"\b{_VERB}\s+(?:(?:my|the|some|a|little|bit|of|more)\s+){{0,4}}(?:magic|spells?|formulas?|formulae)\b", re.IGNORECASE)
 _WORKS = r"(?:cast(?:s|ing)?|channel(?:s|ing)?|shape|summon|wield|call\s+(?:on|up|upon)|draw(?:\s+(?:on|up|upon))?)"
 _USES = r"(?:use|using|try|with|through)"
+# magic sent at something without a word of casting: "hurl raw Force at his chest", "throw a hard push of force" (measured in a duel, 402)
+_SENDS = r"(?:throw|hurl|fling|send|shoot|launch|loose|release|unleash|slam|drive|hit|strike|push|knock|blast|sweep|lash)"
+_BLAST = r"(?:blast|bolt|wave|burst|surge|push|shove|jolt|lash|gust|thrust|spike|stroke)"
+_STARTS = r"(?:~?\W*(?:(?:and|then|now|first|again|I)\s+|\w+ly\s+)*)"
 
 
 @dataclass(frozen=True)
@@ -42,6 +46,19 @@ def heard(text: str) -> str:
 
 def _effects() -> dict[str, str]:
     return {skill_id: skill.name for skill_id, skill in rules.SKILLS.items() if rules.effect_skill(skill_id)}
+
+
+def sends_effect(text: str) -> str | None:
+    """The effect the character throws at something in these words, as its skill (decision 402)."""
+    for act in dice._acts(_WISH.sub("I ", SPEECH.sub(" ", text))):
+        if re.match(rf"{_STARTS}{_SENDS}\b", act, re.IGNORECASE) is None or _NOT_NOW.search(act):
+            continue
+        for skill_id, name in _effects().items():
+            effect = re.escape(name)
+            if re.search(rf"\b{_BLAST}\s+of\s+(?:my\s+)?(?:(?:raw|pure)\s+)?{effect}\b|\braw\s+{effect}\b", act, re.IGNORECASE) \
+                    or re.match(rf"{_STARTS}(?i:{_SENDS})\s+(?:.{{1,60}}\bwith\s+)?(?:(?:my|all|some)\s+){{0,2}}{effect}\b", act):  # with a capital it is the name
+                return skill_id
+    return None
 
 
 def works_effect(clause: str) -> str | None:

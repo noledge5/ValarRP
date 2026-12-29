@@ -365,11 +365,12 @@ def render_exchange(
 
 
 def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str]], *, waiting: bool, failed: bool = False,
-                 subjects: Iterable[tuple[str, str]] = (), asked: str = "", done: str = "") -> str:
+                 subjects: Iterable[tuple[str, str]] = (), asked: str = "", done: str = "", look: str = "", plain: str = "") -> str:
     """The pictures the author's ComfyUI painted under a turn (decision 346), and what else can be painted where a ComfyUI
     is set (387): the moment, whoever the turn names that has no picture (`subjects`), or the player's own words. `painted`:
-    key, file and words of each. `asked`: the person or creature being painted; `done`: its picture. The script swaps this
-    box; without it the picture is there on the next load."""
+    key, file and words of each. `asked`: the person or creature being painted; `done`: its picture. `look`: the prompt to
+    look over before it is sent (403), in place of the choice; `plain`: why the last one follows no pictures. The script
+    swaps this box; without it the picture is there on the next load."""
     painted = list(painted)
     shown = "".join(
         f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(words or u("Painted scene"))}">'
@@ -379,8 +380,13 @@ def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str]], 
         query = f"zug={quote(turn)}" + (f"&was={quote(asked)}" if asked else "")
         return (f'<div class="szene" data-szene="{e(url)}/szene?{e(query)}" data-wartet>{shown}'
                 f'<p class="klein" role="status">{u("Your ComfyUI is painting …")}</p></div>')
+    if plain:
+        shown += (f'<p class="klein">{e(u("Painted without the pictures it was to follow. {reason}", reason=plain))} '
+                  f'<a href="/werkstatt/text/pictures.scene_workflow">{u("What it needs")}</a></p>')
     if not pictures.COMFY_URL or len(painted) >= pictures.MAX_SCENES:
         return f'<div class="szene">{shown}</div>' if shown else ""
+    if look:
+        return f'<div class="szene">{shown}{look}</div>'
     problem = f'<p class="klein">{u("That did not work. Is ComfyUI running? The reason stands in the engine room under Pictures.")}</p>' if failed else ""
     form = f'<form method="post" action="{e(url)}/szene" data-szene-malen><input type="hidden" name="zug" value="{e(turn)}">'
     first = "" if painted else f'{form}<button class="leise klein">{u("Paint this scene")}</button></form>'
@@ -391,6 +397,21 @@ def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str]], 
             f'<label>{u("In your own words")}<textarea name="worte" rows="2" maxlength="{MAX_PICTURE_WORDS}" required'
             f' placeholder="{u("What is to be seen? A person, a creature, a moment.")}"></textarea></label>'
             f'<button>{u("Paint")}</button></form></details></div></div>')
+
+
+def render_prompt(url: str, turn: str, prompt: str, follow: Iterable[pictures.Reference], *, subject: str = "", words: str = "") -> str:
+    """What is about to go to the author's ComfyUI (decision 403): the whole prompt to change, and the pictures the scene is
+    to follow, each to leave out."""
+    kept = "".join(f'<input type="hidden" name="{name}" value="{e(value)}">' for name, value in (("zug", turn), ("was", subject), ("worte", words)) if value)
+    shown = "".join(
+        f'<label><input type="checkbox" name="vorlage" value="{e(one.kind)}/{e(one.key)}" checked>'
+        f'<img src="{e(picture_url(one.path, f"/bild/ort/{one.key}" if one.kind == "orte" else f"/bild/{one.key}"))}" alt=""><span>{e(one.name)}</span></label>'
+        for one in follow)
+    pick = (f'<fieldset class="vorlagen"><legend>{u("Pictures it follows")}</legend>{shown}</fieldset>'
+            f'<p class="klein">{u("For each one a sentence is added that says what it shows and what to keep.")}</p>') if shown else ""
+    return (f'<form method="post" action="{e(url)}/szene" class="vor-dem-malen" data-szene-malen tabindex="-1">{kept}'
+            f'<label>{u("The prompt for your ComfyUI")}<textarea name="text" rows="11" maxlength="{pictures.MAX_PROMPT}" required>{e(prompt)}</textarea></label>'
+            f'{pick}<div class="zeile"><button>{u("Paint")}</button><button class="leise" name="lassen" value="1" formnovalidate>{u("Leave it")}</button></div></form>')
 
 
 def painted_now(kind: str, key: str, name: str) -> str:
@@ -1017,10 +1038,10 @@ def render_expected(status: queries.StatusResult, url: str, new_id: str, with_ma
                     f"<span><b>{e(x.when)}</b> {e(x.what)} <small>({e(where)})</small></span>{go}</li>")
     now = any(x.now and not x.here for x in status.expected)
     count = len(status.expected)
-    label = u("Expected of you: {count}", count=count) + (u(", one now") if now else "")
+    label = u("Coming up: {count}", count=count) + (u(", one now") if now else "")
     return (f'<details class="glocke{" jetzt" if now else ""}" data-glocke>'
             f'<summary aria-label="{e(label)}" title="{e(label)}">{BELL}<b class="zahl">{count}</b></summary>'
-            f'<div class="erwartet"><p class="klein">{u("Expected of you")}</p><ul>{"".join(rows)}</ul></div></details>')
+            f'<div class="erwartet"><p class="klein">{u("Coming up")}</p><ul>{"".join(rows)}</ul></div></details>')
 
 
 # --- Seitenleiste ---

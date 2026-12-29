@@ -31,6 +31,8 @@ CARDS: dict[str, re.Pattern[str]] = {
     "appointment": _words(r"meet\w*|tomorrow|tonight|later|evening|afternoon|noon|midnight|dawn|dusk|\w+\s+o['’]clock|\d{1,2}:\d\d|(?:mon|tues|wednes|thurs|fri|satur|sun)day"
                           r"|appointment|invit\w+|see\s+you|after\s+(?:the\s+)?(?:lesson|class|dinner|supper|breakfast|lunch|curfew)"),
     "duel": _words(r"duel\w*|challeng\w+|wands?|fight\w*|yield\w*|satisfaction|second"),
+    "timetable": _words(r"lessons?|class(?:es)?|lectures?|timetable|schedule|breakfast|lunch|supper|dinner|meals?|feast|exams?|examinations?|curfew|homework"
+                        r"|what['’]?s\s+next|teach\w*|attend\w*"),  # when the talk is of it (404)
     "thread": _words(r"(?!)"), "gone": _words(r"(?!)"), "found": _words(r"(?!)"),  # by the state alone
     "afield": _words(_WAYS),  # what lies further off, with the distances
     "locked": _words(rf"{_WAYS}|enter\w*|open\w*|lock\w*|doors?|gates?|grille|keys?|break\w*|forc\w+|climb\w*|sneak\w*|slip\w*|into|inside"),

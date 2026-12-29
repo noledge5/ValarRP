@@ -1207,7 +1207,8 @@ class GameMaster:
                 return f"Duel with {who} over"
             won = effect.wins > effect.losses
             return (f"The duel is decided, {effect.wins} to {effect.losses}: {'the character' if won else who} wins it,"
-                    f" {who if won else 'the character'} is beaten. It ends here: tell how, and nobody strikes again. Leave the numbers out of the story.")
+                    f" {who if won else 'the character'} is beaten. It ends here: tell how, and nobody strikes again. How the beaten one takes it is their nature: a proud one"
+                    " is bitter, a sporting one may think better of whoever won. Leave the numbers out of the story.")
         score = f"the duel stands {effect.wins} to {effect.losses} (the character first; two win it)"
         if check is None or check.die is None:
             return f"Duel with {who}: {score}"

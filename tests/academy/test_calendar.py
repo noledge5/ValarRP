@@ -1,5 +1,7 @@
 """Appointments, demerits and detention (decision 265)."""
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, clock, conn, story, teller, turn, where  # noqa: F401
 from tests.helpers import FakeTransport
 from valar import invariants, queries
@@ -37,6 +39,7 @@ def test_an_appointment_lies_ahead(conn):
     assert turn(conn, "a2", Appoint(location_id="library", day=30, start=17 * 60, what="x")).reject_code == "bad_appointment"
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_three_demerits_bring_a_detention(conn):
     turn(conn, "c", JoinCircle(circle_id="farsight"))
     conn.execute("UPDATE npc SET location_id = 'ferry_landing' WHERE npc_id = 'raabe'")

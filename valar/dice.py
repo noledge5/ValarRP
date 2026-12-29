@@ -130,6 +130,19 @@ def only_talk(text: str) -> bool:
     return all(act.startswith("~") for act in _acts(said.SPEECH.sub(" ", text).strip()))
 
 
+# in a duel, what is no exchange of it: a word, a hand held out, a breath (decision 402)
+_PAUSES = re.compile(r"(?:(?:slowly|then|now|just|only|first|again)\s+)*(?:ask|tell|say|(?:answer|reply)\b(?!.*\b(?:with|by|blows?|strikes?|attack))|call\s+(?:out|over|to)|shout|thank|apologi[sz]e|bow|nod|smile|grin|laugh|wait|pause|rest|breathe"
+                     r"|catch\s+my\s+breath|look|watch|listen|hold\s+(?:out|up)\s+(?:my|a|both|an\s+open)\s+(?:\w+\s+)?hands?|(?:offer|give|reach)\s+(?:out\s+)?(?:him|her|them|my|a)\s+(?:(?:my|a)\s+)?hand"
+                     r"|help\s+(?:him|her|them|\w+)\s+(?:up|to\s+(?:his|her|their)\s+feet)|(?:lower|put\s+(?:away|down)|drop|sheathe)\s+(?:my|the)\s+(?:wand|focus|hands?|guard)"
+                     r"|yield|give\s+up|surrender|concede|stop(?=\s*(?:$|here|there|fighting|the\s+duel)))\b", re.IGNORECASE)
+
+
+def pauses(text: str) -> bool:
+    """Nothing in these words strikes, wards or dodges: between two exchanges of a duel people talk, too."""
+    plain = said.SPEECH.sub(" ", text).strip()
+    return plain.endswith("?") or all(_PAUSES.match(re.sub(r"^~?\W*(?:(?:and|then)\s+)?", "", act)) for act in _acts(plain))
+
+
 _FALLBACK = (  # the skill of a roll the player asked for and the storyteller would not propose (decision 400)
     (r"\b(?:pick|open|force)\b[^.!?]*\block|\blockpick", "Locks and Latches"),
     (r"\b(?:sneak|creep|hide|unnoticed|unseen|quietly|silently|tiptoe|slip\s+(?:past|out|away|in))", "Stealth"),

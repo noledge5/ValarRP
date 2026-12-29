@@ -148,7 +148,7 @@ def test_a_remark_does_not_end_the_lesson(conn, words, stays):
     teller(conn, transport).play("t", words)
     assert (status(conn).location_id == "formulae_room") is stays
     if stays:
-        assert status(conn).clock.time == "08:55" and "The lesson goes on (Formulae" in transport.requests[0]["body"]["messages"][-1]["content"]
+        assert status(conn).clock.time == "08:55" and "A lesson goes on here (Formulae" in transport.requests[0]["body"]["messages"][-1]["content"]
 
 
 def test_a_mug_ordered_in_passing_brings_the_prices(conn):

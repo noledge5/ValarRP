@@ -88,8 +88,11 @@ _Avoid_: "exam" alone, which is the one at the end of a term.
 **Offer**: What a power writes to somebody who has passed: a place, what it asks in return, and why it wants them. It may be
 answered or not.
 
-**Roaming**: All of Valar is reachable. Travel costs real time, money and risk; leaving the college counts as
-absence, and the college answers it.
+**Roaming**: All of Valar is reachable. Travel costs real time, money and risk. The college's gate stands open, by day
+and by night.
+
+**Timetable**: What goes on at the college and when: lessons, meals, feasts, bedtime. It is the college's, not the
+character's. Whoever goes there takes part; whoever does not has missed nothing the game holds against them.
 
 **Memory of play**: Everything set down in play (people met, places grown, lore, what was done and seen) is kept and
 recalled when it matters. The bigger and freer the world, the more the game rests on it.
@@ -161,8 +164,8 @@ before the die, never the storyteller's.
 **Reputation**: What people say about the character, as opposed to what each person remembers. It travels through
 people who could plausibly have talked, not to everyone at once, and it shapes how strangers meet the character.
 
-**The college as institution**: Answers like an institution, in steps: points, detention, a talk with the head of
-Circle, probation, expulsion. It never fights back like a person.
+**The college as institution**: Answers what somebody does, never where they are, like an institution, in steps: points, a
+talk with the head of Circle, a hearing, probation, expulsion. It never fights back like a person.
 
 **Expulsion**: Possible after grave or repeated acts and after warnings. It ends life at the college, not the game:
 the character goes on outside, and the world goes on with them.

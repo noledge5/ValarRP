@@ -1,5 +1,7 @@
 """Grades, exams, terms and the school year (decision 266)."""
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, clock, conn, turn  # noqa: F401 (fixture)
 from valar import invariants, queries, schedule
 from valar.content import CONTENT
@@ -22,6 +24,7 @@ def test_the_year_has_terms_holidays_and_exam_days():
     assert any(e.what.startswith("End-of-year feast") for e in schedule.on_day(CONTENT, 280))
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_a_class_attended_a_roll_in_class_and_a_class_missed(conn):
     turn(conn, "c", JoinCircle(circle_id="farsight"))
     turn(conn, "t1", PassTime(minutes=14 * 60 + 20))  # day 2 (Monday), 08:20
@@ -39,6 +42,7 @@ def test_a_class_attended_a_roll_in_class_and_a_class_missed(conn):
     assert invariants.check(conn, CAMPAIGN) == []
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_a_missed_exam_scores_nothing(conn):
     conn.execute("UPDATE campaign SET game_minutes = ?", ((80 - 1) * 1440 + 6 * 60 - 1080,))  # day 80, 06:00
     conn.commit()

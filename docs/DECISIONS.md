@@ -2324,3 +2324,63 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured with two small free models on 14 sentences each: where two became something to each other, or stopped being it, the tie was right in 12 of 12; in everyday talk 14 of 16 stayed
        without a new one, and both times it was the same: thanking somebody who was already fond made them a friend.
        The stories stay as they were (14 scenes of the bench): 22 and 20 of 23 checks hold (400: 21 and 17), 49 and 59 words a reply (46 and 58).
+402. **A duel won** (played with three free models, seven times, three of them to the victory; every turn read against the state). It had never been seen
+     with a real model that the character wins; once they did, story and state agreed on who took the exchange and who won. Around it:
+     - Being heard. "A duel, here, now, before witnesses" was no challenge to the code, so the goading was rolled, and that roll won the first
+       exchange of a duel nobody had taken up. It is a challenge now (extends 396), and nobody takes up a duel before a die that is still in the air.
+     - Magic that is thrown is magic, without a word of casting: "throw a hard push of force", "hurl raw Force", "hit his knees with Force"
+       (extends 377). It was rolled on Athletics. "With all my force" stays muscle.
+     - In a duel only a blow, a ward or a dodge is an exchange (changes 268, where every turn had to roll). A word, a question or a hand held out is
+       told, and where the storyteller rolls for words, that roll wins and loses no exchange. How the beaten one takes it is their nature.
+     - Nobody walks off between the throw and its outcome (extends 398): whoever the run-up names, or the roll is against, stays until it is told.
+       A beaten opponent lay in the sand of one room and stood in another. Whoever answers stays too when the reply keeps their words
+       in "answer" alone.
+     - Points for one deed are taken once: not before the die and again after it. The next deed costs again.
+     - Exhaustion and drink are one state that grows worse, not three that add up (changes 294): three casts had made four points off every roll.
+     The state's line for a duel now says to stop before the blow reaches the other one. Same six turns, old against new, one free model: the
+     outcome was given away before the die in two of six, now in one of five (one call failed).
+     Seen and left alone: a meal or a lesson still calls away whoever is only talked to (398); a small model has a teacher take points three turns
+     in a row; larger models are not measured.
+403. **A scene follows pictures, the prompt is seen first, and it is the Middle Ages** (the author: "for paint this scene we need a workflow that uses
+     references, I'd prefer Ideogram 4.6 … or MiniMax H3 Image; make clear it's in the Middle Ages, because some scene pictures were too modern", and
+     "give me the chance to alter a prompt before it gets sent to Comfy"). Extends 302, 346 and 387.
+     - **A workflow of its own for scenes**, `pictures.scene_workflow`: Ideogram 4.6 in the author's ComfyUI, after ComfyUI's own template for editing with
+       several pictures. The game uploads what it shows anyway: the picture of the place, then of up to three people named in the turn, and adds a
+       sentence for each that says what to keep of it (`pictures.place_reference`, `pictures.person_reference`). Nodes without a picture are left out.
+     - MiniMax H3 Image was the other wish. Its licence excludes the European Union ("Excluded Territories", read in December 2026), for the weights as well
+       as for pictures made with them, so it is not built in. Whoever may use it can paste a workflow of their own.
+     - Ideogram's weights are for non-commercial use and lie behind a sign-in at Hugging Face, so the author loads them. Until they are there, or when that
+       workflow stops, the scene is painted by the workflow without pictures, and a line under it says why, naming the missing file or node.
+     - **The prompt first.** Paint this scene, a person, a creature or one's own words open the whole prompt to change and the pictures to follow, each with
+       a tick. Only what is sent back from there goes to ComfyUI. A changed prompt is kept for Paint again, and is there again when painting
+       failed. On the page of pictures in the engine room every prompt can be changed too. Pictures painted beside play are painted as before, unasked.
+     - **`pictures.period`** stands before every prompt with people or a place, also before one the author has rewritten: the late Middle Ages, around 1400,
+       its clothes, buildings, light and things. It says what is to be seen; modern things are not named, since naming them brings them in. The
+       character seen from behind had no clothes in the prompt at all; now it wears a hooded robe of the college.
+     - The author's own picture for a character still goes to no model (401).
+     - A ComfyUI that answers and refuses is no longer taken for one that is asleep (309).
+     Checked against a real ComfyUI 0.50 without a graphics card and without the weights: it takes the workflow with one, two and three pictures, and with
+     stand-ins for the models all pictures reach both the caption and the painting, in the same order. No picture has been painted with Ideogram
+     yet, so how well faces and the period hold is not measured.
+     Found on the way: a rule for the sheet of 401 had set every row of buttons in the settings and the engine room one below the other.
+404. **The college has a timetable, the character has none** (the author: "lessons and other things run in the school, but I am free to go there or not. The timetable
+     should have no impact on my story if I don't go … I could not paint the scene; the lesson was painted, at which I was not even present. … even freer, less to nothing
+     that is obligatory"). Changes 256, 258, 265, 266, 296, 298, 317 and 398 in the parts named here.
+     - **Two causes of the wrong picture.** The code took the bare name of a lesson or meal for going there: of 42 sentences that stay away from it ("I ditch Storm Lore
+       with Ida"), 28 put the character into the lesson. And in a lesson it dropped every change of place the storyteller proposed. So the story was on the castle wall, and the
+       game, with its pictures, sat in the classroom.
+     - **Only words that go there go there** (`said.attends`): "I go to lunch", "At lunch I sit with Ida", "Off to Storm Lore". All 42 are left where they are now, and 15 of 15 that go still arrive.
+       Whoever leaves a lesson, in the player's words or in the story, has left it.
+     - **Nothing on the timetable is held against anybody.** No absences and no zero for an examination missed; those in older saves count no more. No demerits and no detention by the
+       code; no patrol to roll against after curfew; no question in the night about where they were; the gate stands open. "Expected of you" is "Coming up" and holds appointments only.
+     - **No bell ends a talk**: whoever is talking with the character stays, until an appointment or the character ends it.
+     - The storyteller reads of a lesson only when the character is in it or the talk is of lessons and meals, and then as something that goes on without them. World and
+       lesson rules say so too: no lesson told that they are not in, nobody calls, fetches or scolds them.
+     - **They sleep where they say.** "Under the boat", "by the fire", "right here" is where they wake; "I go to bed" on open land near the college is their own bed.
+     - The opening feast can be waited out, before a Circle is chosen too.
+     - **What stays**, since deeds have consequences: points a teacher takes, locks, an appointment the character made, a hearing, the law, and an examination that knows only what one has learned.
+     - One switch brings the old duties back: `rule.school_binds` in the engine room, off.
+     Played with small free models, the same words under the old and the new rules. Skipping a lesson for the lake: the old game stood in the classroom and then in the dining hall while the
+     story skipped stones; the new one stood at the lake. Walking out of a lesson: the old one asked for a roll, took 20 points and gave two demerits; the new one let them go. One
+     prefect still made a remark about the lesson; the rule against it was sharpened after that and is not measured again. The free models' day was over before the night under the boat
+     was reached: that is covered by tests with written stories only.

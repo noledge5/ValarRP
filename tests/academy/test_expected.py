@@ -1,5 +1,7 @@
 """The side note of what is expected (decision 296), and the roll dialog without numbers."""
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn  # noqa: F401 (fixture)
 from valar import queries, rules, schedule, webview
 from valar.content import CONTENT
@@ -22,6 +24,7 @@ def status(conn):
     return queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_a_lesson_soon_is_expected_with_a_way_to_go_there(conn):
     day, lesson = first_class()
     at(conn, day, schedule.minute_of(lesson.start) - 25)
@@ -33,6 +36,7 @@ def test_a_lesson_soon_is_expected_with_a_way_to_go_there(conn):
     assert "Go now" in html and f'value="I go to the {place}."' in html
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_when_the_character_is_there_no_button_and_once_it_is_over_it_is_gone(conn):
     day, lesson = first_class()
     at(conn, day, schedule.minute_of(lesson.start) + 5)
@@ -43,6 +47,7 @@ def test_when_the_character_is_there_no_button_and_once_it_is_over_it_is_gone(co
     assert not [x for x in status(conn).expected if x.what == lesson.what]
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_the_curfew_is_expected_in_the_common_room(conn):
     conn.execute("UPDATE player SET circle = 'wardstone', location_id = 'library'")
     start = schedule.minute_of(CONTENT.curfew[0])

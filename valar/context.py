@@ -702,7 +702,7 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True, wor
                      " up), the character is sentenced.")
     elif content.away(seen.location_id):
         lines.append("Law here: no watch; whoever is wronged settles it themselves.")
-    if student and content.away(seen.location_id):
+    if student and schedule.BINDS and content.away(seen.location_id):
         lines.append("Away from the college: missed classes count as absence, and a night away is noticed.")
     here = content.top(seen.location_id)
     at = content.locations[here]
@@ -781,6 +781,22 @@ def strengths(conn: sqlite3.Connection, campaign_id: str, npc_ids: list[str]) ->
 RESISTS = tuple(key for key, skill in rules.SKILLS.items() if skill.name in ("Athletics", "Insight", "Perception") and key in rules.CONTEST_PAIRS.values())
 
 
+def _agenda(status: queries.StatusResult, seen: queries.LookResult, content: Content, words: str) -> list[str]:
+    """What the storyteller reads of the timetable. A lesson or meal without the character stands there only when the talk is of such
+    things, and then as something that goes on without them (decision 404): what stood there was told, wherever the character was."""
+    asked = schedule.BINDS or cards.shown("timetable", words) or any(e.what.casefold() in words.casefold() for e in content.timetable)
+    events = tuple(e.what for e in content.timetable if e.kind == "event")
+    lines = []
+    for line in status.agenda:
+        if line.startswith(("Now:", "Next:", "Curfew")):
+            here = line.startswith("Now:") and f"({seen.name}" in line
+            if not travel.near_home(content, seen.location_id) or not (asked or here or any(what in line for what in events)):
+                continue
+            line += "" if here or schedule.BINDS else ", without the character unless the player's words go there"
+        lines.append(line)
+    return lines
+
+
 def _state(status: queries.StatusResult, seen: queries.LookResult, content: Content = CONTENT, words: str = "") -> str:
     """The character's state as a short, fixed block (decision 141)."""
     c = status.condition
@@ -793,8 +809,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     lines += sheet_lines(status)
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
-        agenda = [a for a in status.agenda if travel.near_home(content, seen.location_id) or not a.startswith(("Now:", "Next:", "Curfew"))]
-        lines += [f"Circle: {circle}", *agenda]
+        lines += [f"Circle: {circle}", *_agenda(status, seen, content, words)]
     lines += status.school  # decision 343
     lines += status.calendar  # decision 266
     if status.cup:  # decision 256
@@ -805,8 +820,10 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
         lines.append("Grades this term: " + ", ".join(
             f"{g.subject} {g.grade}" + (f" (absent {g.absent}x)" if g.absent else "") for g in status.grades))
     if status.duel:  # decision 268
-        lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn is one exchange: tell the"
-                     " character's move up to the moment it lands and propose the roll against the opponent, on a"
+        lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn they fight in is one exchange, words and a"
+                     " breath between two are none: tell the"
+                     " character's move, stop before it reaches the opponent (whether it hits, the die decides) and"
+                     " propose the roll against the opponent, on a"
                      f" magic effect with the formula used (or Athletics to dodge); the code counts the score.")
     if status.demerits:  # decision 265
         lines.append(f"Demerits: {status.demerits} (three bring a detention)")

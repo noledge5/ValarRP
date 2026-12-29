@@ -1,5 +1,6 @@
 """One moment of the story as words for a picture (decision 346): where it was, in what light, who was there and what
-could be seen. Read from the save, without a call to the language model."""
+could be seen, and the pictures the game has of the place and the people, for the painting to follow (403). Read from the
+save, without a call to the language model."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import re
 import sqlite3
 from collections.abc import Iterable
 
-from valar import context, queries, speech, webview
+from valar import context, pictures, queries, speech, webview
 from valar.content import Content
 from valar.wiki import default_wiki
 
@@ -15,9 +16,13 @@ MAX_SUBJECTS = 4  # people and creatures of a turn that are offered to be painte
 LOOK_BACK = 12  # turns in which a painted scene is looked for
 MAX_PEOPLE = 3  # more faces than this and an image model mixes them up
 MAX_MOMENT = 500  # characters of the narration
+WORN = "in a long dark hooded robe of heavy wool, belted, and plain leather shoes"  # of the one the picture sees from behind (403)
 MIN_MOMENT = 40  # below this the spoken words stay in: there is nothing else
 LIGHT = ((5, "deep night, only candles, lanterns and moonlight"), (8, "early morning, cold low light"),
          (17, "daylight"), (21, "evening, last light and first candles"), (24, "night, only candles, lanterns and moonlight"))
+
+
+SAID = re.compile(r"^\s*[a-z][^.!?…]{0,40}(?:[.!?…](?=\s|$)|$)")
 
 
 def light(hour: int) -> str:
@@ -29,7 +34,10 @@ def moment(narration: str) -> str:
     told = " ".join(speech.unmarked(narration).split())
     seen = told
     for start, end in reversed(webview.quotes(told)):
-        seen = seen[:start] + seen[end:]
+        before, after = seen[:start], seen[end:]
+        if not before.strip() or before.rstrip()[-1] in ".!?…":  # what stood alone as speech takes its "she says." along (403)
+            after = SAID.sub("", after, count=1)
+        seen = before + after
     seen = " ".join(seen.split())
     if len(seen) < MIN_MOMENT:
         seen = told
@@ -103,7 +111,7 @@ def fields(conn: sqlite3.Connection, content: Content, campaign_id: str, player_
     people = [f"{npc.name}: {npc.description.rstrip('.')}." for npc in named(queries.npcs(conn, campaign_id=campaign_id), told)[:MAX_PEOPLE]]
     gender = conn.execute("SELECT gender FROM player WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()[0]
     parent = content.locations.get(here.parent_id) if here is not None and here.parent_id else None
-    place = (here.name + (f" in {parent.name}" if parent else "")) if here else "the academy"
+    place = (here.name + (f" in {parent.name}" if parent else "")) if here else "the castle college"
     shining = light(int(hour.group(1))) if hour else "natural light"
     if own_words:
         return {"words": own_words.rstrip(".") + ".", "place": place, "light": shining, "people": " ".join(people)}
@@ -112,6 +120,29 @@ def fields(conn: sqlite3.Connection, content: Content, campaign_id: str, player_
         "description": here.description.rstrip(".") + "." if here and here.description else "",
         "light": shining,
         "people": " ".join(people),
-        "character": f"an adult {gender or 'student'}",
+        "character": f"an adult {gender or 'student'} {WORN}",
         "moment": moment(row["narration"]),
     }
+
+
+def references(conn: sqlite3.Connection, content: Content, campaign_id: str, player_id: str, request_id: str, own_words: str = "") -> list[pictures.Reference]:
+    """The pictures a scene can follow (decision 403), as the game shows them: of the place, then of the people `fields`
+    describes. Never the picture the author loaded for a character of their own (401)."""
+    row = conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
+                       (campaign_id, player_id, request_id)).fetchone()
+    if row is None or not row["narration"] or not pictures.REFERENCES:
+        return []
+    here = content.locations.get(place_at(conn, campaign_id, player_id, request_id) or "")
+    people = named(queries.npcs(conn, campaign_id=campaign_id), own_words or speech.unmarked(row["narration"]))[:MAX_PEOPLE]
+    asked = [("orte", here.location_id, here.name)] if here is not None else []
+    return followed([*asked, *(("leute", npc.npc_id, npc.name) for npc in people)])
+
+
+def followed(asked: Iterable) -> list[pictures.Reference]:
+    """The pictures of these places and people, by kind, key and name, as far as there are any."""
+    found = []
+    for kind, key, name in asked:
+        path = webview.place_picture(key) if kind == "orte" else None if webview.own_face(key) else webview.portrait(key)
+        if path is not None:
+            found.append(pictures.Reference(kind, key, name, path))
+    return found[:pictures.MAX_REFERENCES]

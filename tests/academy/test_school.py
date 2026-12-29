@@ -4,6 +4,8 @@ Runs with VALAR_SETTING=academy. Content here is the academy's own data."""
 
 import json
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, clock, conn, story, teller, turn  # noqa: F401 (fixture)
 from tests.helpers import FakeTransport, chat
 from valar import queries
@@ -54,6 +56,7 @@ def test_a_locked_place_takes_a_roll_and_stays_open_after_a_success(conn):
     assert turn(conn, "m4", Move(destination_id="sealed_stacks")).status == "accepted"  # open for good
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_the_curfew_patrol_catches_a_student_and_sends_them_to_bed(conn):
     setup(conn, "farsight_room", NIGHT)
     assert turn(conn, "m1", Move(destination_id="library")).status == "awaiting_roll"
@@ -176,7 +179,7 @@ def test_the_next_lesson_named_during_a_lesson_waits_for_the_bell(conn):
     setup(conn, "infirmary", WEDNESDAY_0700 + 95, circle="wardstone")
     transport = FakeTransport(story("You go down to the vault after the bell.", [{"type": "move", "to": "Crystal Vault"}]))
     teller(conn, transport).play("t1", "I go to Crystal Lore.")
-    assert "Lifeflow and Healing here runs to its end first: tell the rest of it in a sentence, the bell, then the walk" in prompt(transport)
+    assert "Lifeflow and Healing goes on here until then: tell what is left of it in a sentence, then the walk" in prompt(transport)
     assert (status(conn).location_id, clock(conn).time) == ("crystal_vault", "10:30")
 
 

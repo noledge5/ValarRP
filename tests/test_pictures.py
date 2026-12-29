@@ -1,8 +1,11 @@
 """Pictures from the author's ComfyUI (decision 302), against a ComfyUI that only pretends."""
 
+import html
 import io
 import json
+import re
 import time
+import urllib.error
 
 import pytest
 
@@ -13,14 +16,22 @@ WEBP = b"RIFF\x1a\x00\x00\x00WEBPVP8 fake"
 
 
 class FakeComfy:
-    def __init__(self, *, down=False, refuse=False):
-        self.down, self.refuse, self.sent = down, refuse, []
+    def __init__(self, *, down=False, refuse=False, lacks=""):
+        self.down, self.refuse, self.lacks, self.sent, self.uploaded = down, refuse, lacks, [], []
 
     def __call__(self, request, timeout=None):
         if self.down:
             raise OSError("connection refused")
         url = request.full_url
-        if url.endswith("/prompt"):
+        if url.endswith("/upload/image"):
+            name = re.search(rb'filename="([^"]+)"', request.data).group(1).decode()
+            self.uploaded.append((name, request.data))
+            body = {"name": name, "subfolder": "valarrp", "type": "input"}
+        elif url.endswith("/prompt") and self.lacks and self.lacks.encode() in request.data:
+            told = {"error": {"type": "prompt_outputs_failed_validation"}, "node_errors": {"1": {"class_type": "UNETLoader", "errors": [
+                {"type": "value_not_in_list", "message": "Value not in list", "extra_info": {"received_value": self.lacks}}]}}}
+            raise urllib.error.HTTPError(url, 400, "Bad Request", {}, io.BytesIO(json.dumps(told).encode()))
+        elif url.endswith("/prompt"):
             self.sent.append(json.loads(request.data))
             body = {"error": "bad node"} if self.refuse else {"prompt_id": "p1"}
         elif "/history/" in url:
@@ -81,9 +92,15 @@ def test_paint_again_uses_the_prompt_as_it_is_now(tmp_path, comfy, monkeypatch):
     wait(painter)
     assert "Red hair. " in painter.about("leute", "wendel")["prompt"]  # a description without a full stop gets one
     monkeypatch.setattr(pictures, "PORTRAIT_PROMPT", "A charcoal sketch of {name}, {role}. {description}")
+    monkeypatch.setattr(pictures, "PERIOD", "Long ago.")
+    assert painter.next_prompt("leute", "wendel") == "Long ago.\n\nA charcoal sketch of Wendel, student. Red hair."
     assert painter.again("leute", "wendel")
     wait(painter)
-    assert painter.about("leute", "wendel")["prompt"] == "A charcoal sketch of Wendel, student. Red hair."
+    about = painter.about("leute", "wendel")
+    assert about["prompt"] == "Long ago.\n\nA charcoal sketch of Wendel, student. Red hair." and "altered" not in about
+    assert painter.again("leute", "wendel", "Wendel asleep.")  # decision 403: the author's own words are kept for the next time
+    wait(painter)
+    assert painter.about("leute", "wendel")["altered"] and painter.next_prompt("leute", "wendel") == "Wendel asleep."
 
 
 def test_no_address_no_pictures_and_a_silent_comfyui_is_left_alone(tmp_path, monkeypatch):
@@ -121,8 +138,8 @@ def test_a_portrait_is_a_link_to_the_picture_large(tmp_path, monkeypatch):  # de
     (tmp_path / "leute").mkdir()
     (tmp_path / "leute" / "wendel.webp").write_bytes(WEBP)
     monkeypatch.setattr(webview, "OWN_PICTURES", tmp_path)
-    html = webview.render_speech("“Morning.”", ("wendel", "Wendel"))
-    assert '<a class="gross gesicht" href="/bild/wendel' in html and '<img class="bild"' in html
+    said = webview.render_speech("“Morning.”", ("wendel", "Wendel"))
+    assert '<a class="gross gesicht" href="/bild/wendel' in said and '<img class="bild"' in said
 
 
 def test_play_asks_for_the_place_and_the_pages_show_it(tmp_path, test_wiki, monkeypatch):
@@ -181,15 +198,31 @@ def test_a_scene_is_painted_from_the_turn_when_asked(tmp_path, test_wiki, monkey
         monkeypatch.setattr(pictures, "COMFY_URL", "http://comfy.test:8188")
         assert "Paint this scene" in browser.get("/spiel/grete-mueller").text
         asked = browser.post("/spiel/grete-mueller/szene", {"zug": turn}, headers={"HTTP_ACCEPT": "application/json"})
-        assert asked.code == 200 and json.loads(asked.text)["szene"]
+        look = json.loads(asked.text)  # decision 403: first the prompt, nothing is sent yet
+        assert asked.code == 200 and not look["wartet"] and not app.painter.busy() and not comfy.sent and "style=" not in look["szene"]
+        prompt = html.unescape(re.search(r"<textarea[^>]*>(.*?)</textarea>", look["szene"], re.S).group(1))
+        assert prompt.startswith("The late Middle Ages") and "hooded robe" in prompt
+        plain = browser.post("/spiel/grete-mueller/szene", {"zug": turn})  # without the script a page of its own
+        assert plain.code == 200 and "Before it is painted" in plain.text and 'name="text"' in plain.text and not comfy.sent
+        left = browser.post("/spiel/grete-mueller/szene", {"zug": turn, "text": prompt, "lassen": "1"}, headers={"HTTP_ACCEPT": "application/json"})
+        assert "Paint this scene" in json.loads(left.text)["szene"] and not comfy.sent and not app.painter.busy()
+        assert browser.post("/spiel/grete-mueller/szene", {"zug": turn, "text": "x" * (pictures.MAX_PROMPT + 1)}).code == 400
+        sent = browser.post("/spiel/grete-mueller/szene", {"zug": turn, "text": prompt + "\r\nA <red> \"door\"."}, headers={"HTTP_ACCEPT": "application/json"})
+        assert sent.code == 200 and "<red>" not in json.loads(sent.text)["szene"]
         wait(app.painter)
+        assert app.painter.about("szenen", turn)["altered"] and app.painter.about("szenen", turn)["prompt"].endswith('\nA <red> "door".')
         prompt = app.painter.about("szenen", turn)["prompt"]
+        assert comfy.sent[0]["prompt"]["5"]["inputs"]["text"] == prompt
         assert "gathers between the stones." in prompt and "Go home" not in prompt and "night, only candles" in prompt
         state = json.loads(browser.get("/spiel/grete-mueller/szene", f"zug={turn}").text)
         assert not state["wartet"] and f"/bild/szene/{turn}?v=" in state["szene"]
         assert browser.get(f"/bild/szene/{turn}").code == 200 and "Scenes (1)" in browser.get("/werkstatt/bilder").text
         again = browser.post("/spiel/grete-mueller/szene", {"zug": turn, "worte": "A grey  heron on\nthe wall"}, headers={"HTTP_ACCEPT": "application/json"})
         assert again.code == 200  # decision 387: the player's own words, as a second picture beside the first
+        shown = json.loads(again.text)["szene"]
+        assert 'name="worte" value="A grey heron on the wall"' in shown and shown.count("<img") == 1  # the first picture stays in sight
+        own = html.unescape(re.search(r"<textarea[^>]*>(.*?)</textarea>", shown, re.S).group(1))
+        browser.post("/spiel/grete-mueller/szene", {"zug": turn, "worte": "A grey heron on the wall", "text": own})
         wait(app.painter)
         own = app.painter.about("szenen", f"{turn}-2")["prompt"]
         assert "A grey heron on the wall." in own and "gathers between the stones" not in own and app.painter.scenes(turn) == [turn, f"{turn}-2"]
@@ -197,7 +230,7 @@ def test_a_scene_is_painted_from_the_turn_when_asked(tmp_path, test_wiki, monkey
         assert state.count("<img") == 2 and 'alt="A grey heron on the wall."' in state and "This scene once more" in state
         assert browser.post("/spiel/grete-mueller/szene", {"zug": turn, "was": "leute/nobody"}).code == 404
         for _ in range(4):
-            browser.post("/spiel/grete-mueller/szene", {"zug": turn})
+            browser.post("/spiel/grete-mueller/szene", {"zug": turn, "text": "Rain."})
             wait(app.painter)
         assert len(app.painter.scenes(turn)) == pictures.MAX_SCENES
         assert "<form" not in json.loads(browser.get("/spiel/grete-mueller/szene", f"zug={turn}").text)["szene"]
@@ -225,3 +258,85 @@ def test_the_fixed_picture_wins_unless_the_author_wants_their_own(tmp_path, monk
     assert webview.portrait("wendel").parent == shipped and webview.place_picture("hall").parent == shipped
     monkeypatch.setattr(webview, "OWN_FIRST", True)
     assert webview.portrait("wendel").parent.name == "leute" and webview.place_picture("hall").parent.name == "orte"
+
+
+def three(tmp_path):
+    found = []
+    for kind, key, name in (("orte", "hall", "the Great Hall"), ("leute", "wendel", "Wendel"), ("leute", "ida", "Ida")):
+        path = tmp_path / f"{key}.webp"
+        path.write_bytes(WEBP + key.encode())
+        found.append(pictures.Reference(kind, key, name, path))
+    return found
+
+
+def test_a_scene_follows_the_pictures_of_the_place_and_the_people(tmp_path, comfy):  # decision 403
+    painter, follow = pictures.Painter(tmp_path, opener=comfy), three(tmp_path)
+    assert painter.scene("t1", {"words": "They talk.", "place": "hall", "light": "daylight", "people": ""}, "They talk.", follow)
+    wait(painter)
+    assert [name.rsplit("-", 1)[0] for name, _ in comfy.uploaded] == ["orte-hall", "leute-wendel", "leute-ida"]
+    assert all(b'name="subfolder"\r\n\r\nvalarrp\r\n' in data and WEBP in data for _, data in comfy.uploaded)
+    graph, about = comfy.sent[0]["prompt"], painter.about("szenen", "t1")
+    loaded = {key: node["inputs"]["image"] for key, node in graph.items() if node["class_type"] == "LoadImage"}
+    assert list(loaded.values()) == [f"valarrp/{name}" for name, _ in comfy.uploaded]  # the fourth place for one is left out
+    caption, latent = (next(n["inputs"] for n in graph.values() if n["class_type"] == kind) for kind in ("Ideogram46MagicPrompt", "ReferenceMultiLatent"))
+    order = lambda inputs: [graph[v[0]]["inputs"]["image"][0] for k, v in inputs.items() if k.startswith("images.")]  # noqa: E731
+    assert order(caption) == order(latent) == list(loaded)  # both hear of them in the same order, or a face goes to another
+    assert "They talk.\nImage 1 shows the place, the Great Hall" in caption["prompt"] and "Image 3 shows Ida" in caption["prompt"]
+    assert not any(isinstance(v, list) and v[0] not in graph for node in graph.values() for v in node["inputs"].values())
+    assert about["prompt"] == "They talk." and [one[1] for one in about["follows"]] == ["hall", "wendel", "ida"] and "plain_because" not in about
+
+
+def test_without_ideogram_the_scene_is_painted_from_words_and_says_why(tmp_path, monkeypatch):  # decision 403
+    monkeypatch.setattr(pictures, "COMFY_URL", "http://comfy.test:8188")
+    comfy = FakeComfy(lacks="ideogram_4.6_int8_convrot.safetensors")
+    painter = pictures.Painter(tmp_path, opener=comfy)
+    fields = {"words": "They talk.", "place": "hall", "light": "daylight", "people": ""}
+    assert painter.scene("t1", fields, "They talk.", three(tmp_path))
+    wait(painter)
+    about = painter.about("szenen", "t1")
+    assert "does not have ideogram_4.6_int8" in about["plain_because"] and painter.down_until == 0 and painter.last_problem == ""
+    assert comfy.sent[0]["prompt"]["5"]["inputs"]["text"] == "They talk."  # nothing about pictures it does not get
+    box = webview.render_scene("/spiel/x", "t1", [("t1", painter.path("szenen", "t1"), "")], waiting=False, plain=about["plain_because"])
+    assert "Painted without the pictures it was to follow." in box and "/werkstatt/text/pictures.scene_workflow" in box
+    monkeypatch.setattr(pictures, "REFERENCES", False)  # switched off: not even asked
+    comfy.uploaded.clear()
+    assert painter.scene("t2", fields, "They talk.", three(tmp_path))
+    wait(painter)
+    assert not comfy.uploaded and "plain_because" not in painter.about("szenen", "t2")
+
+
+def test_a_prompt_the_player_wrote_is_there_again_after_a_failure(tmp_path, comfy):  # decision 403
+    painter, fields = pictures.Painter(tmp_path, opener=comfy), {"words": "They talk.", "place": "hall", "light": "daylight", "people": ""}
+    comfy.refuse = True
+    painter.scene("t1", fields, "They talk by the fire.")
+    wait(painter)
+    assert painter.drafted("szenen", "t1", fields) == "They talk by the fire."
+    assert "A heron." in painter.drafted("szenen", "t1", fields | {"words": "A heron."})  # another wish starts afresh
+    comfy.refuse = False
+    painter.scene("t1", fields, "They talk by the fire.")
+    wait(painter)
+    assert "by the fire" not in painter.drafted("szenen", "t1", fields)
+
+
+def test_no_she_says_is_left_where_the_words_were(monkeypatch):  # decision 403
+    from valar import scene
+    told = "Ida holds the book against her chest. “Not there,” she says. The rain beats on the windows. “Go,” he mutters, “now.”"
+    assert scene.moment(told) == "Ida holds the book against her chest. The rain beats on the windows."
+    assert scene.moment("“No.” Weil turns the page, says “no” again and lets the candle gutter.") == "Weil turns the page, says again and lets the candle gutter."
+
+
+def test_what_stopped_a_workflow_is_said_in_its_own_words(tmp_path):  # decision 403
+    messages = [["execution_start", {}], ["execution_error", {"node_type": "SamplerCustomAdvanced", "exception_message": "Allocation on device \n", "traceback": ["x" * 999]}]]
+    assert pictures._stopped(messages) == "SamplerCustomAdvanced: Allocation on device"
+    unknown = {"error": {"type": "missing_node_type", "message": "Node not found", "extra_info": {"class_type": "Ideogram46MagicPrompt"}}, "node_errors": {}}
+    assert "does not know the node Ideogram46MagicPrompt" in pictures._refusal(unknown)
+    assert pictures.check_references(pictures.REFERENCE_WORKFLOW) is None and "{image1}" in pictures.check_references(pictures.WORKFLOW)
+    gone = pictures.Reference("leute", "ida", "Ida", tmp_path / "gone.webp")
+    with pytest.raises(pictures.PictureError, match="not there any more"):
+        pictures.Painter(tmp_path)._upload(gone)
+
+
+def test_the_period_stands_before_people_and_places_not_before_a_beast(monkeypatch):  # decision 403
+    person, place = {"name": "Ida", "role": "student", "description": ""}, {"name": "Hall", "within": "", "description": ""}
+    assert all(pictures.prompt_for(kind, fields).startswith("The late Middle Ages, around the year 1400") for kind, fields in (("leute", person), ("orte", place)))
+    assert pictures.prompt_for("welt", {"name": "Snow owl", "what": "a creature", "description": ""}).startswith("A photograph of Snow owl")

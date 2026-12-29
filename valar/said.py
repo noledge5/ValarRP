@@ -196,50 +196,72 @@ def by_morning(plain: str) -> bool:
 # --- the timetable (decisions 258, 335, 354) ---
 
 _LESSON = r"(?:lesson|class|lecture|meal)"
-NOT_ATTENDING = (r"(?:before|after|skip|skips|skipped|skipping|miss|missed|missing|cut|cutting|instead\s+of|without|than|until|not\s+(?:go(?:ing)?\s+)?to"
-                 r"|don't\s+(?:go|come)\s+to)")
 _ARTICLE = r"(?:(?:the|my|this|today's|our|a)\s+)?"
-_ABOUT = _rx(r"\b(?:about|whether|if|of|that|how|why|when|for)\b")
+_WHICH = rf"{_ARTICLE}(?:(?:next|first|last|quick|late|early|morning['’]s|afternoon['’]s)\s+)?$"
 AFTER_CLASS = _rx(rf"\bafter\s+{_ARTICLE}(?:next\s+)?(?:lesson|class|lecture)\b")
-TO_CLASS = _rx(r"\b(?:go|walk|run|head|hurry|stroll|return|make\s+my\s+way|come)\b[^.!?;]*\bto\s+(?:my\s+|the\s+|our\s+)?(?:next\s+)?(?:class(?:es)?|lessons?|lectures?)\b"
-               r"|\battend\s+(?:my\s+|the\s+)?(?:next\s+)?(?:class(?:es)?|lessons?|lectures?)\b")
+CLASSES = frozenset({"class", "classes", "lesson", "lessons", "lecture", "lectures"})
+_TABLE = frozenset({"breakfast", "lunch", "supper", "dinner", "meal", "feast", "opening feast"})
+# decision 404: a lesson or meal is gone to only when the words go there. Its name alone is no reason: "I don't feel like Storm Lore",
+# "I ditch Storm Lore with Ida" and 26 more of 42 such sentences had taken the character into the lesson they stayed away from
+_STAYS_AWAY = _rx(r"\b(?:not|never|no|nobody|neither|nor|without|refus\w+|avoid\w*|rather|than|should|would(?!\s+like\s+to)|could|might|supposed|ought|if|whether|unless|instead\s+of|hate|forget"
+                  r"|skip\w*|miss\w*|cut\w*|ditch\w*|bunk\w*|blow\w*|dodge|ignore|past|while|tell|ask|let(?!['’]s|\s+us)|watch|see|send|persuade|convince|order|help|warn|remind)\b|n['’]t\b")
+_OTHERS_GO = _rx(r"\b(?:they|others|every(?:one|body)|(?:the|all|my|most|many|some)\s+(?:\w+\s+)?\w+s)\s+(?:all\s+|now\s+)?$")
+_ON_THE_WAY = _rx(r"\b(?:go|going|walk|walking|run|running|head|heading|hurry|hurrying|stroll|return|come|get|make\s+(?:my|our)\s+way|trudge|march|rush|dash|slip|sneak|creep|follow|accompany|take|bring|lead|drag"
+                  r"|invite|on\s+(?:my|our)\s+way|off|on|back|over|turn\s+up|show\s+up|late)\b[^.!?;,]*\b(?:to|into)\s+" + _WHICH)
+_MAKES_FOR = _rx(r"\b(?:head|heading|leave|set\s+(?:off|out)|time|stay|sit(?:\s+down)?|arrive|show\s+up|turn\s+up|late|dressed|changed|ready|hall|wait|waiting)\s+(?:\w+\s+)?for\s+" + _WHICH)
+_WALKS_FOR = _rx(r"\b(?:go|walk|run|head|hurry|come|return)\b[^.!?;,]*\bfor\s+" + _WHICH)  # "to the Storm Hall for my examination", but not "to the kitchen for lunch"
+_TAKES_PART = _rx(r"\b(?:attend|attending|join|visit|sit\s+through|take\s+part\s+in|sit|take|face|serve|start|begin)\s+" + _WHICH)
+_SITS_IN = _rx(r"\b(?:am|['’]m|are|['’]re|sit|sitting|settle|seat|listen|listening|arrive|appear|stay|talk|chat|speak|meet|join|whisper|eat|show\s+up|turn\s+up|take\s+notes)\b(?:(?!\b(?:in|at|by|on|outside|near|under)\b)[^.!?;,])*\b(?:in|at)\s+" + _WHICH)
+_EATS = _rx(r"\b(?:have|having|eat|eating|enjoy|grab|share)\s+" + _WHICH)
+_ELSEWHERE = _rx(r"^\s+(?:\w+\s+){0,3}?(?:at|in|by|on|under|outside|near)\s+(?!the\s+(?:storm\s+)?hall\b|peace\b|silence\b|time\b)|^\s+to\b")
+_AT_IT = _rx(rf"^\s*(?:(?:then|and|later|so|well|now)\s+)*(?:at|in)\s+{_WHICH}")
+_THROUGH_IT = _rx(rf"^\s*(?:(?:then|and|later|so|well|now)\s+)*(?:during|over)\s+{_WHICH}")
+_BARE = _rx(rf"^\s*(?:(?:okay|ok|well|then|now|so|next|and|off\s+to|on\s+to|time\s+for|it['’]s\s+time\s+for)\s+)*{_WHICH}")
+_AWAY_FROM_IT = _rx(r"\b(?:go|walk|run|sneak|slip|stay|leave|climb|creep|steal|search|swim|sleep|ride|fly|hide|skip|work|train|practi[sc]e|follow|fetch|wait\s+(?:in|at|by|outside))\b")
+_AT_THE_TABLE = _rx(r"\b(?:sit|eat|listen|ask|whisper|talk|chat|pass|take\s+notes|copy|lean|tell|answer|raise)\b")
 
 
-def _named(names, text: str):
+def attends(names: set[str] | frozenset[str], plain: str) -> bool:
+    """The words go to the lesson or meal, now: "I go to lunch", "At lunch I sit with Ida", "Off to Storm Lore". Who stays away from
+    it, talks of it, lets others go or only does something at that hour is left where they are (decision 404)."""
     pattern = "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True))
-    return re.search(rf"\b(?:{pattern})\b", text, re.IGNORECASE)
+    return any(_goes_there(found, plain) for found in re.finditer(rf"\b(?:{pattern})\b", plain, re.IGNORECASE))
 
 
-_IDLE_MEAL = _rx(r"\b(?:if|unless|enough|hop(?:e|ing)|hungry|starving|(?:better|worse)\s+than|smells?|here\s+(?:only\s+|just\s+)?for|finish)\b")
-
-
-_FOR_THE_TABLE = _rx(r"\b(?:pick|gather|collect|catch|fish|hunt|shoot|buy|get(?!\s+(?:dressed|ready|changed|up|down|there|going))|fetch|bring|cook|bake|make|prepare|peel|cut|keep|save|leave|pack|steal|find|look|plan|wish|want|choose)\b")
-
-
-def attends(names: set[str], plain: str) -> bool:
-    """The words go to the lesson or meal: not skipping it, not after or before it, not only talking about it."""
-    found = _named(names, plain)
-    if found is None:
+def _goes_there(found: re.Match[str], plain: str) -> bool:
+    start = max((m.end() for m in _END.finditer(plain) if m.end() <= found.start()), default=0)
+    end = min((m.start() for m in _END.finditer(plain) if m.start() >= found.end()), default=len(plain))
+    lead, rest = plain[start:found.start()], plain[found.end():end]
+    rest_of_it = re.split(r"[.!?;\n]", plain[found.end():])[0]
+    if _STAYS_AWAY.search(lead) or _IDLE_MEAL.search(lead):
         return False
-    before = plain[:found.start()]
-    lead = before[max((m.end() for m in re.finditer(r"[.;:!?\n]", before)), default=0):]
-    if re.search(rf"\b{NOT_ATTENDING}\s+{_ARTICLE}$", lead, re.IGNORECASE):
-        return False
-    if re.match(r"\s+(?:is|was|isn['’]t|wasn['’]t|sounds?|looks?|smells?|tastes?|will|would|can|could|had|has)\b", plain[found.end():], re.IGNORECASE):
+    if re.match(r"\s+(?:is|was|isn['’]t|wasn['’]t|sounds?|looks?|smells?|tastes?|will|would|can|could|had|has)\b", rest, re.IGNORECASE):
         return False  # "Lunch is overrated", said in the library, and they stood in the dining hall (394)
-    if _IDLE_MEAL.search(lead):  # "I've got enough left to finish my breakfast", said in a sickbed at half past one (394)
-        return False
-    if re.search(rf"\bfor\s+{_ARTICLE}$", lead, re.IGNORECASE) and _FOR_THE_TABLE.search(re.split(r"\s(?:and|then)\s|,", lead)[-1]):
-        return False  # "I pick mushrooms for supper", at noon by the lake, and they sat in the dining hall at half past six (395)
-    talk = [m.end() for m in _TALK.finditer(lead)]
-    if talk and not re.search(rf"\b(?:to|into|in|at)\s+{_ARTICLE}$", re.split(r"\s(?:and|then)\s", lead)[-1], re.IGNORECASE):
-        return False
-    return not (talk and _ABOUT.search(lead[max(talk):]) and not re.search(r"\s(?:and|then)\s", lead[max(talk):]))
+    way = _ON_THE_WAY.search(lead) or found.group().casefold() not in _TABLE and _WALKS_FOR.search(lead) or _MAKES_FOR.search(lead) or _SITS_IN.search(lead) or _TAKES_PART.search(lead)
+    if way is not None:
+        return not _OTHERS_GO.search(lead[:way.start()]) and not (_TAKES_PART.search(lead) and re.match(r"\s+to\b", rest))
+    if _EATS.search(lead):
+        return found.group().casefold() in _TABLE and not _ELSEWHERE.match(rest)
+    if _AT_IT.search(lead):
+        return not _AWAY_FROM_IT.search(rest_of_it)
+    if _THROUGH_IT.search(lead):
+        return _AT_THE_TABLE.search(rest_of_it) is not None and not _AWAY_FROM_IT.search(rest_of_it)
+    opens = start == 0 or re.search(r"[.!?\n]\s*$", plain[:start]) is not None
+    return opens and _BARE.search(lead) is not None and re.match(r"\s*(?:$|with\b|first\b|now\b|then\b|together\b)", rest, re.IGNORECASE) is not None
+
+
+def to_class(plain: str) -> bool:
+    """ "I go to class", now: the next lesson there is (335)."""
+    return attends(CLASSES, plain) and not re.search(r"\b(?:tomorrow|later|soon|some\s?day|one\s+day)\b", plain, re.IGNORECASE)
+
+
+_IDLE_MEAL = _rx(r"\b(?:enough|hop(?:e|ing)|hungry|starving|smells?|here\s+(?:only\s+|just\s+)?for|finish)\b")
 
 
 _CHALLENGES = _rx(
     r"\bchallenge\b[^.!?;]*\b(?:duel|fight|bout|match)\b|\bchallenge\s+(?:you|him|her|them)\b(?=\s*(?:[.,!;”\"]|here|now|$))|\b(?:fight|duel)\s+me\b|\bface\s+me\b(?!\s+(?:when|while|and\s+tell))"
     r"|\b(?:duel|(?:a|this|that|our|to|for)\s+duel\s+(?:with|against))\s+(?:you|him|her|with)\b|\blet['’]?s\s+(?:duel|fight\s+(?:it\s+out|this\s+out)|(?:settle|end)\s+(?:this|it)\s+(?:with\s+(?:our\s+)?(?:wands?|magic)|in\s+a\s+duel))"
+    r"|\ba\s+duel\s*[,:!.]+\s*(?:right\s+)?(?:here|now|tonight|then|you\s+and\s+(?:I|me))\b"
     r"|\bdemand\s+(?:satisfaction|a\s+duel)\b|\b(?:want|have|fight)\s+a\s+duel\b|\b(?:throw|cast|fling)\s+(?:down\s+)?my\s+(?:glove|gauntlet)\b|\bdraw\s+your\s+wand\b|\bwands\s+out\b")
 _NO_CHALLENGE = _rx(r"\b(?:not|never|don['’]t|won['’]t|wouldn['’]t|can['’]t|if|whether|would|could|ask|asks|about|watch|saw|see|heard|yesterday|once)\b")
 _ASKS_DUEL = _rx(r"\b(?:ask|invite|dare)\s+(?:\w+\s+){1,4}(?:(?:for|to)\s+(?:a\s+)?duel|(?:whether|if)\s+(?:he|she|they)(?:['’]d|\s+would|\s+will)\s+(?:duel|fight))\b")

@@ -161,5 +161,22 @@ a.bewegt video.da{opacity:1}
 .szene .melden form p span{flex-basis:100%}
 .szene .melden form p button{padding:.3rem .8rem;border:1px solid var(--kante);border-radius:2rem;background:var(--tafel);color:var(--schrift)}
 .szene .melden form>button{margin-top:.6rem;padding:.4rem 1.1rem;border:1px solid var(--kante);background:var(--tafel);color:var(--akzent);font-weight:600}
+/* Decision 403: the prompt and the pictures to follow, before they go to the author's ComfyUI. */
+.vor-dem-malen{display:grid;gap:.9rem;margin:.6rem 0;padding:1rem;background:var(--feld);border-radius:var(--ecke);outline:0}
+.vor-dem-malen>*{margin:0;min-width:0}
+.vor-dem-malen>label{font-weight:600}
+.vor-dem-malen textarea{field-sizing:content;max-height:62vh;margin-top:.4rem;font-size:1rem;line-height:1.5;font-weight:400;background:var(--tafel)}
+.vorlagen{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:.7rem;padding:0;border:0}
+.vorlagen legend{padding:0 0 .5rem;font-weight:600}
+.vorlagen label{position:relative;display:grid;gap:.3rem;align-content:start;font-size:.9375rem;line-height:1.35;cursor:pointer}
+.vorlagen img{display:block;width:100%;height:6.5rem;object-fit:cover;object-position:50% 25%;border-radius:var(--ecke)}
+.vorlagen input{position:absolute;top:.45rem;left:.45rem;width:1.4rem;height:1.4rem;margin:0}
+.vorlagen input:not(:checked)~img{opacity:.35}
+.vorlagen input:focus-visible~img{outline:2px solid var(--akzent);outline-offset:2px}
+.szene .vor-dem-malen .zeile{align-items:center;gap:.4rem 1rem}
+.szene .vor-dem-malen button{min-height:var(--tipp);padding:.4rem .6rem}
+.szene .vor-dem-malen button:not(.leise){padding:.4rem 1.5rem;background:var(--knopf);color:var(--knopf-schrift);font-weight:600}
+.szene .vor-dem-malen button:not(.leise):hover{color:var(--knopf-schrift);filter:brightness(1.08)}
+.werk-bild>div{flex:1;min-width:0}.werk-bild textarea{margin:.4rem 0;font-size:.875rem;line-height:1.45}
 .gemalt{display:flex;align-items:center;gap:.8rem;margin:.6rem 0}
 .gemalt img{display:block;width:4.5rem;height:4.5rem;object-fit:cover;border-radius:var(--ecke)}

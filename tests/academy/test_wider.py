@@ -1,5 +1,7 @@
 """The wider Valar: the big map, travel, the law, nights away (decision 298)."""
 
+import pytest
+
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_edges import seen
 import io
@@ -47,6 +49,7 @@ def test_the_ferry_costs_its_fare_and_without_it_the_way_is_shut(conn):
     assert code(judge(conn, Move(destination_id="kesselhaven"))) == "no_fare"
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_the_storyteller_sees_the_ways_the_law_and_what_lies_further_afield(conn):
     at(conn, "kesselhaven")
     text = seen(conn)
@@ -90,6 +93,7 @@ def test_the_storyteller_sentences_through_a_change(conn):
     assert money(conn) == 30
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_the_patrol_walks_the_college_not_the_towns(conn):
     at(conn, "kesselhaven", money=50)
     conn.execute("UPDATE player SET circle = 'ironwind'")
@@ -100,6 +104,7 @@ def test_the_patrol_walks_the_college_not_the_towns(conn):
     assert isinstance(judge(conn, Move(destination_id="storm_hall")), AwaitingRoll)  # in the college it does
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_a_night_away_is_noticed_once_and_counts_again_after_coming_back(conn):
     conn.execute("UPDATE player SET circle = 'ironwind'")
     at(conn, "sturmhagen")

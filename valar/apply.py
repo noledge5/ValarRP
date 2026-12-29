@@ -461,6 +461,9 @@ def apply_effects(
                              (campaign_id, effect.story_id, effect.title, effect.now, effect.location_id, int(effect.over),
                               now, now))
             case AddCondition():  # decision 294
+                if effect.instead:
+                    conn.execute("UPDATE body_condition SET until = ? WHERE campaign_id = ? AND npc_id IS ? AND player_id = ?"
+                                 " AND kind = ? AND until > ?", (effect.since, campaign_id, effect.npc_id, player_id, effect.kind, effect.since))
                 conn.execute("INSERT INTO body_condition (campaign_id, npc_id, player_id, kind, text, serious, since, until)"
                              " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (campaign_id, effect.npc_id, player_id, effect.kind,
                                                                   effect.text, int(effect.serious), effect.since, effect.until))

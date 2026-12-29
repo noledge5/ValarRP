@@ -1030,6 +1030,7 @@ class AddCondition(BaseModel):
     serious: bool = False
     since: int = Field(ge=0)
     until: int = Field(ge=0)
+    instead: bool = False  # in place of what holds of the same kind: tired and more tired is one state (decision 402)
 
 
 class SetNpcState(BaseModel):
