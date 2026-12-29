@@ -25,7 +25,7 @@ MOST = 336  # days that pass at once, at most
 CALLED = 25  # percent of the lessons in which the character is called on and has to show what they can do
 HARDER = 2  # every so many school years the lessons ask one step more
 STUDY, IDLE = 2, -5  # what the effort counts for when they are called on
-PRACTICE = 1  # what a good week of practice brings to the skill they name (ticks)
+PRACTICE = 20  # the experience a good week of practice brings to the skill they name
 
 NOTE = "Author's note: "  # as webview.AUTHOR_NOTE writes it (275)
 MONTH = 28  # the academy's year has twelve such months

@@ -172,7 +172,7 @@ def test_text_while_a_roll_is_open_asks_for_the_roll_first(conn):
     transport = FakeTransport(story("You reach out toward the storm-glass with your mind.", roll=attempt))
     master = teller(conn, transport)
     opened = master.play("r1", "I try to sense the storm in the glass.")
-    assert opened.narration.endswith("You set out to: feel the storm in the glass. Now the die decides.")
+    assert opened.narration.endswith("The roll: feel the storm in the glass. Now the die decides.")
     with pytest.raises(gm.RollFirst):
         master.play("r2", "I look around.")
     assert len(transport.requests) == 1

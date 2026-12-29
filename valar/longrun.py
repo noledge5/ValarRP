@@ -107,8 +107,8 @@ class BotModel:
             options.append(lambda: {"type": "new_person", "template": "student", "name": f"Bot Person{self.calls}",
                                     "description": "A pale older student.", "wants": "quiet", "fears": "storms"})
         changes = [rng.choice(options)() for _ in range(rng.choice([0, 0, 1, 1, 2, 3]))]
-        allow_roll = "roll: null, or {" in prompt
-        must_roll = "propose the roll (rule 15)" in prompt
+        must_roll = "propose the roll and stop at the run-up" in prompt or '"roll": {…}' in prompt
+        allow_roll = "roll: null, or {" in prompt or must_roll
         roll = None
         if skills and allow_roll and (must_roll or rng.random() < 0.25):
             roll = {"skill": rng.choice(skills), "difficulty": rng.choice(["easy", "average", "hard", "very_hard"]),

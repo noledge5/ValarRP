@@ -145,7 +145,7 @@ def test_1_a_check_is_announced_and_the_player_rolls(conn, scene, test_wiki):
     opened = game_master.play("r1", "Ich breche die Tür auf.")
     assert opened.turn.status == "awaiting_roll" and opened.notes == ()
     # Before the roll the code narrates (decision 233): no call B, nothing about the outcome
-    assert len(transport.requests) == 1 and opened.narration == "You set out to: Tür aufbrechen. Now the die decides."
+    assert len(transport.requests) == 1 and opened.narration == "The roll: Tür aufbrechen. Now the die decides."
 
     game_master.play("r2", "Ich warte noch.")  # while a roll is open the model can only narrate
     assert action_schema(transport, 1)["properties"]["action"]["properties"]["type"]["enum"] == ["narrate"]
@@ -478,7 +478,7 @@ def test_no_notes_after_a_failed_check(conn, scene, test_wiki):
 
     assert result.turn.check.outcome == "failure" and result.notes == ()
     assert conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 0
-    assert "The character learns and gains nothing from it; no notes." in user_message(transport, 1)
+    assert "The character gains nothing by it; no notes." in user_message(transport, 1)
 
 
 def test_the_opening_tells_a_scene_from_what_occurs_here(conn, test_wiki):

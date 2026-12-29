@@ -220,7 +220,7 @@ def rules_page(room: engine.Room, *, notice: str | None = None, error: str | Non
         if knob.kind == "bool":
             field = (f'<select name="wert" id="{field_id}"><option value="an"{" selected" if value else ""}>{u("on")}</option>'
                      f'<option value="aus"{"" if value else " selected"}>{u("off")}</option></select>')
-        elif knob.kind == "words":
+        elif knob.kind in ("words", "lines"):
             field = f'<textarea name="wert" id="{field_id}" rows="3" spellcheck="false">{e(raw)}</textarea>'
         else:
             mode = ' inputmode="numeric"' if knob.kind == "int" else ""

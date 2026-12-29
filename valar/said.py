@@ -7,6 +7,23 @@ she will come to the lake" is a question and no walk."""
 
 import re
 
+# what is after something hidden, in the player's words, spoken ones too (decision 400)
+_OWN_CANDOUR = re.compile(r"\b(?:I\s+(?:\w+\s+)?(?:admit|confess|hide|lie|reveal|keep)|(?:tell|give)\s+(?!me\b)(?:\w+\s+){1,3}the\s+truth)\b", re.IGNORECASE)
+_AFTER_HIDDEN = re.compile(
+    r"\b(?:secrets?|truth|confess\w*|admits?|reveals?|hid(?:e|es|ing|den)|conceal\w*|lying|interrogat\w*|pry|prying|probe|worm|coax"
+    r"|(?:keep(?:s|ing)?|hold(?:s|ing)?)\s+(?:\w+\s+)?(?:from\s+me|back|quiet)|not\s+telling|(?:you|he|she|they|is|are)(?:['’]re|['’]s)?\s+up\s+to|come\s+clean|spill|real\s+reason"
+    r"|(?:press|question|sound|pump|grill)(?:es|s|ing)?\s+(?:him|her|them|(?-i:[A-Z])\w+)(?!\s+(?:to\s+(?:come|go|let|lend|give)|for\s+(?:a|the|my|some)\s+(?:loan|coin|money))\b)"
+    r"|(?:what|how\s+much)\s+(?:\w+\s+){1,4}(?:really|truly)\s+\w+|(?:what|how\s+much)\s+(?:do|does|did)\s+(?:you|he|she|they)\s+know"
+    r"|(?:get|make|bring|talk)\s+(?:\w+\s+){1,3}(?:to\s+talk|talk|into\s+(?:talking|telling))|see\s+through|read\s+(?:him|her|them|(?-i:[A-Z])\w+)(?!\s+(?:my|a|an|the|his|her|their|from|out|aloud|something)))\b",
+    re.IGNORECASE)
+
+
+def after_hidden(text: str) -> bool:
+    """The words want something out of somebody that they hide. Flattery, a loan and plain cheek do not (measured: a teacher told
+    in class whom he works for, because an insult had been rolled as Persuasion and won)."""
+    return _AFTER_HIDDEN.search(_OWN_CANDOUR.sub(" ", text)) is not None
+
+
 SPEECH = re.compile(r"[\"“”„«»][^\"“”„«»]*[\"“”„«»]")
 _END = re.compile(r"[.,;:!?\n]|\s(?:and|but|or|while|before|then|so\s+that)\s", re.IGNORECASE)
 _THEM = r"(?:him|her|them)"
@@ -365,7 +382,18 @@ def with_whom(plain: str) -> str | None:
 _STOP = (r"(?:to|for|and|with|as|so|from|in|into|on|onto|at|if|that|while|but|of|off|back|before|after|when|now|right|again|instead|over|because|under"
          r"|up|out|by|then|please|too|there|here|is|are|who|which)")
 _THING = rf"((?:(?!{_STOP}\b)[\w'’-]+\s*){{1,4}})"
+_LIFTED = _rx(rf"\b(?:steal|pocket|take|grab|snatch|lift|pilfer|filch|swipe|put|slip|stuff|pack|hide|tuck|conceal|stash|slide|shove|get|pull|draw|fish|pick\s+up|rob)\s+(?:out\s+)?"
+              rf"(?:(?:one|some|two|three)\s+of\s+)?(?:(?:a|an|the|some|one|two|three|his|her|their|{_NAME}['’]s)\s+){{0,2}}{_THING}")
 _COUNTS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+
+
+def lifted(text: str) -> str:
+    """The thing a hand reaches for in the player's words, "" when they name none (decision 400)."""
+    found = _LIFTED.search(text)
+    thing = found[1].strip(" '’-") if found else ""
+    return "" if thing.casefold() in ("it", "them", "him", "her", "one", "that", "this") else thing[:60]
+
+
 NOT_NOW = _rx(r"\b(?:not|don't|never|later|tomorrow|soon|if|when|until|unless|promise|offer|could|would|want|wish)\b")
 
 # "pay" for the bill, not a visit, attention or respects
@@ -421,7 +449,7 @@ _OWN_THING = _rx(rf"\bmy\s+{_THING}")  # "give him my apple pie": the thing of o
 _NO_THING = _rx(r"^(?:hands?|arms?|fingers?|forehead|shoulders?|cheek|mouth|lips|head|heart|life|love|trust|attention|word|honou?r|secrets?|story|stories"
                 r"|information|knowledge|truth|soul|news|promise|help|blessing|name|money|purse|coins?|groschen|pfennigs?|gulden|best|opinion|answers?"
                 r"|thanks|respects?|regards|consent|permission|agreement|debts?|share|part|mother|father|brother|sister|friends?|seat|place|body|back|support|side|time"
-                r"|coat|jacket|cloak|robe|dress|clothes|scarf|handkerchief|gloves?|hat|cap|hood|shoes?|boots?|shirt|belt"
+                r"|pockets?|sleeves?|satchel|pack|backpack|sock|lap|coat|jacket|cloak|robes?|dress|skirt|clothes|scarf|handkerchief|gloves?|hat|cap|hood|shoes?|boots?|shirt|belt"
                 r"|blanket|trunk|bag|pen|quill|notebook|notes|homework|smile|condolences|apology|apologies|reasons?|turn|all|own|report)$")
 _SELLS = _rx(rf"\b(?:sell|pawn)\s+(?:(?:her|him|them|{_NAME})\s+)?(?:the|my|an?|this)\s+{_THING}")
 

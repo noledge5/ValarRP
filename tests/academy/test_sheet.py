@@ -22,7 +22,7 @@ def test_every_skill_stands_there_with_what_it_adds_to_the_die(conn):
     page = shown(conn)
     assert all(f'data-k="sheet-skill-{key}"' in page for key in rules.SKILLS)
     row = item_of(page, "skill-SKILL-201")
-    assert "41 of 100, 3 of 8 steps to 42" in row and "<b>+5</b>" in row and "fremd" not in row
+    assert "41 of 100, 3 of 112 XP to 42" in row and "<b>+5</b>" in row and "fremd" not in row
     assert "never learned" in item_of(page, "skill-SKILL-407")
 
 

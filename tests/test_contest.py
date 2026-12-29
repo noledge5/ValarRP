@@ -123,14 +123,14 @@ def test_3_a_tie_goes_to_the_player(conn, scene):
     assert (result.check.total, result.check.dc, result.check.outcome) == (dc, dc, "success")
 
 
-# --- 4: ticks by the tier of the NPC's total ---
+# --- 4: experience by the NPC's total ---
 
 
 @pytest.mark.parametrize(
     "npc_total, bonus, ticks",
-    [(7, 0, 0), (8, 0, 1), (12, 0, 2), (15, 0, 3), (19, 0, 4), (20, 0, 6), (30, 0, 8), (15, 10, 0), (16, 10, 4)],
+    [(5, 0, 0), (8, 0, 10), (12, 0, 30), (15, 0, 45), (20, 0, 70), (30, 0, 120), (15, 10, 0), (16, 10, 50)],
 )
-def test_4_ticks_follow_the_highest_stage_the_npc_total_reaches(npc_total, bonus, ticks):
+def test_4_the_better_the_other_side_the_more_it_teaches(npc_total, bonus, ticks):
     assert rules.contest_ticks(npc_total, bonus) == ticks
 
 
@@ -141,11 +141,13 @@ def test_4_ticks_on_opening_follow_the_npc_total(conn, scene):
 
 
 def test_4_the_scene_rule_applies(conn, scene):
-    # Stealth has brought ticks in this scene already: no more (decision 58).
+    # Stealth has been taught in this scene already: half of it (decisions 58 and 400).
     shown = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER)
     conn.execute("UPDATE player_skill SET ticked_scene = ? WHERE skill_id = ?", (shown.scene_start, SNEAK))
 
-    assert contest(conn, "c1", 0).effects[0].ticks_on_success == 0
+    opened = contest(conn, "c1", 0).effects[0]
+    assert opened.ticks_on_success == rules.contest_ticks(opened.npc_roll.total, opened.bonus, ticked_this_scene=True) \
+        < rules.contest_ticks(opened.npc_roll.total, opened.bonus)
 
 
 # --- 5: Der NPC-Wurf bleibt ---

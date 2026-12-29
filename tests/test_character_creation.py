@@ -360,7 +360,7 @@ def test_cli_creation_asks_again_after_each_mistake(db_path):
     assert "Alrik Weidner · Level 1 · Zunfthaus" in output
     assert "Money: 1 Gulden, 5 Groschen" in output
     assert "Keepsake: Ein abgegriffener Holzwürfel" in output
-    assert "Klingenwaffen 30 (0 ticks)" in output and "Naturkunde 15 (0 ticks)" in output
+    assert "Klingenwaffen 30 (0 of 90 XP to 31)" in output and "Naturkunde 15 (0 of 60 XP to 16)" in output
 
     code, output = run_main(db_path, "status\n")  # next start: the same character, no new creation
     assert code == 0 and "Create a new character" not in output and "Alrik Weidner · Level 1" in output

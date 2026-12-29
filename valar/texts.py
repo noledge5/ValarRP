@@ -22,7 +22,7 @@ TEXTS: dict[str, str] = {
     "gone_needs_failure": "“{who}” dies or vanishes (only as the price of a failed roll)",
     "found_needs_win": "“{who}” is found again (only as the win of a roll)",
     "as_told": "as told",
-    "announce": "You set out to:",
+    "announce": "The roll:",
     "announce_end": "Now the die decides.",
     "chronicle_talk": "Day {day}, {time}: “{text}”",
     "no_skill": "there is no skill “{skill}”",

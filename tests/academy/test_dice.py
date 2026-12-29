@@ -6,7 +6,7 @@ import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, teller  # noqa: F401 (fixture)
 from tests.helpers import FakeTransport, chat
-from valar import dice, queries
+from valar import dice, queries, rules
 from valar.dice_check import CASES
 
 ROLL = {"skill": "Persuasion", "difficulty": "average", "against": "Ida Kessler", "reason": "talking her round"}
@@ -61,17 +61,69 @@ def play(conn, text, *replies):
     return result, transport, task, schema, queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll, master
 
 
-def test_everyday_doings_leave_no_room_for_a_roll(conn):
+def test_the_storyteller_decides_whether_the_die_falls(conn):  # decision 400: no word list any more
     result, transport, task, schema, roll, master = play(conn, "I ask Ida where she comes from.", told())
-    assert "No roll in this turn" in task and '"roll": null' in task and "RollProposal" not in schema
-    assert result.narration and roll is None and master.die_note["ruling"] == "no"
+    assert 'You decide whether the die falls, by rule 16' in task and '"costs"' in schema and '"against"' in schema
+    assert result.narration and roll is None and len(transport.requests) == 1 and master.die_note["ruling"] == "open"
 
 
-def test_a_plain_dare_is_rolled_even_when_the_first_reply_forgets_it(conn):
-    result, transport, task, _, roll, _ = play(conn, "I try to convince Ida to give me her essay.",
-                                               told("She hands it over at once."), told("You lean closer to her.", roll=ROLL))
-    assert "The die decides this (convince)" in task
-    assert len(transport.requests) == 2 and roll is not None
+def test_the_word_lists_can_be_switched_on_again(conn, monkeypatch):  # decision 377
+    monkeypatch.setattr(dice, "CODE_DECIDES", 1)
+    _, _, task, schema, roll, master = play(conn, "I ask Ida where she comes from.", told())
+    assert "No roll in this turn" in task and '"roll": null' in task and '"against"' not in schema
+    assert roll is None and master.die_note["ruling"] == "no"
+
+
+def test_with_the_word_lists_a_forgotten_roll_is_asked_for_again(conn, monkeypatch):
+    monkeypatch.setattr(dice, "CODE_DECIDES", 1)
+    _, transport, task, _, roll, _ = play(conn, "I try to convince Ida to give me her essay.", told("She hands it over at once."), told("You lean closer to her.", roll=ROLL))
+    assert "This is convince" in task and len(transport.requests) == 2 and roll is not None
+
+
+@pytest.mark.parametrize("words, skill, against", [
+    ("I grab Ida by the collar and slam her against the shelf.", "Athletics", "kessler"),
+    ("I pick Ida's pocket.", "Sleight of Hand", "kessler"),
+    ("I slip Ida's ring into my pocket.", "Sleight of Hand", "kessler"),
+])
+def test_an_attack_and_a_theft_are_rolled_without_a_second_request(conn, words, skill, against):
+    """The storyteller forgot the roll: the code fills it in, and what was told to its end did not happen (decision 400)."""
+    result, transport, task, _, roll, _ = play(conn, words, told("She falls, and the purse is yours.", die={"open": True, "costs": True, "why": "she fights"}))
+    assert len(transport.requests) == 1 and ("always brings the die" in task or "take something in a house" in task)
+    assert rules.SKILLS[roll.skill_id].name == skill and roll.npc_roll.npc_id == against
+    assert "yours" not in result.narration and "the die decides" in result.narration
+
+
+def test_a_pocket_of_ones_own_is_no_missing_thing(conn):  # measured: "your pockets are nothing but thin wool"
+    assert "with them, whatever their words say" not in play(conn, "I slip Ida's ring into my pocket.", told("Your hand hovers over the table, and she reads on."))[2]
+
+
+def test_whoever_cannot_resist_is_no_roll(conn):
+    asleep = {"open": False, "costs": False, "why": "she is fast asleep"}
+    result, transport, _, _, roll, _ = play(conn, "I slap Ida across the face.", told("Her head rolls to the side, and she sleeps on.", die=asleep))
+    assert len(transport.requests) == 1 and roll is None and result.narration == "Her head rolls to the side, and she sleeps on."
+
+
+def test_what_the_player_sent_back_stands_beside_the_rule(conn, monkeypatch):
+    monkeypatch.setattr(dice, "EXAMPLES", tuple(f"I try trick number {n}." for n in range(9)))
+    task = play(conn, "I ask Ida to pass me the ink.", told())[2]
+    assert "I try trick number 8." in task and "I try trick number 2." not in task and "The player has said that these needed a roll" in task
+
+
+def test_sent_back_the_turn_comes_with_a_roll(conn):
+    beside_ida(conn)
+    transport = FakeTransport(told("You lean closer to her.", roll=ROLL))
+    result = teller(conn, transport).play("t1", "I ask Ida to lend me her essay.", demand=True)
+    task = transport.requests[0]["body"]["messages"][-1]["content"]
+    assert "The player has sent the last telling back" in task and result.narration.startswith("You lean closer to her.")
+    assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll is not None
+
+
+def test_sent_back_and_still_no_roll_the_code_rolls(conn):
+    beside_ida(conn)
+    transport = FakeTransport(*[told("She hands it over at once.") for _ in range(4)])
+    result = teller(conn, transport).play("t1", "I try to convince Ida to lend me her essay.", demand=True)
+    roll = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll
+    assert rules.SKILLS[roll.skill_id].name == "Persuasion" and roll.npc_roll.npc_id == "kessler" and "hands it over" not in result.narration
 
 
 def test_what_cannot_fail_is_told_without_a_roll_if_the_storyteller_says_why(conn):
@@ -84,7 +136,7 @@ def test_what_the_code_cannot_tell_the_storyteller_settles_first_and_keeps_to_it
     asks = {"open": True, "costs": True, "why": "it is a lie and she knows the Rector"}
     result, transport, task, schema, roll, master = play(conn, "I tell Ida that the Rector sent me.",
                                                          told("She believes every word of it.", die=asks), told("She frowns and lowers her book.", die=asks, roll=ROLL))
-    assert 'Settle first, in "die"' in task and '"costs"' in schema
+    assert 'say so first in "die"' in task and '"costs"' in schema
     assert len(transport.requests) == 2 and roll is not None and master.die_note["rolled"]
 
 

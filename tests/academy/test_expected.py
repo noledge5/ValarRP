@@ -52,20 +52,19 @@ def test_the_curfew_is_expected_in_the_common_room(conn):
     assert curfew[0].location_id == CONTENT.circles["wardstone"].common_room
 
 
-def test_the_roll_dialog_shows_what_and_why_but_no_numbers():
+def test_the_roll_dialog_shows_what_and_why_and_the_number_it_takes():  # decision 400, before that the numbers were hidden (296)
     roll = queries.OpenRollView(player_id=PLAYER, skill_id="SKILL-401", difficulty="DIFF-03", dc=12, bonus=3,
-                                ticks_on_success=2, reason="a punch at a standing man", minutes=5)
+                                ticks_on_success=30, parts=(("Strength", 1), ("Athletics", 3), ("how things stand", -1)), reason="a punch at a standing man", minutes=5)
 
     class Session:
         conn = None
 
     html = webview.render_roll(Session(), roll, "/spiel/x", "web-" + "0" * 32)
     assert "data-wurf" in html and html.count('name="wurf"') == 20 and "a punch at a standing man" in html
-    assert "DC" not in html and "+3" not in html and "need" not in html
+    assert "You need <b>9 or more</b>." in html and "target 12, Strength +1, Athletics +3, how things stand −1" in html
+    assert "30 XP if it works, 15 if not" in html
 
 
-def test_results_and_memories_show_the_die_but_not_the_numbers_behind_it():
-    assert webview.hide_numbers("d20 15 +5 = 20 against DC 12: success, 2 ticks") == "d20 15: success, 2 ticks"
-    assert webview.hide_numbers("Routine (bonus +6 against DC 10): succeeds without a roll") == \
-        "Routine: succeeds without a roll"
+def test_results_show_their_numbers_and_memories_do_not():
+    assert webview.hide_numbers("d20 15 +5 = 20 against DC 12: success") == "d20 15 +5 = 20 against DC 12: success"  # decision 400
     assert webview.hide_numbers("Remembered by Wendel: hit him (attitude: hostile)") == "Remembered by Wendel: hit him"

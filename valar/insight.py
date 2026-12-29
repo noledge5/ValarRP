@@ -27,6 +27,7 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "borrow": ("borrow_money",), "buy": ("buy_item",), "sentence": ("sentence",), "condition": ("note_condition",),
     "state": ("note_state",), "deed": ("note_deed",), "realm": ("move_realm",), "ruler": ("move_realm",),
     "decree": ("decree",), "repeal": ("repeal_decree",), "abdicate": ("abdicate",), "offer": ("answer_offer",),
+    "growth": ("grow",), "milestone": ("milestone",),
     "roll": ("attempt", "contest", "plead", "sit_final", "duel"),
 }
 

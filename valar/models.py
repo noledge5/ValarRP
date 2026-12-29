@@ -11,6 +11,7 @@ _STRICT = ConfigDict(extra="forbid", frozen=True)
 
 DifficultyId = Literal["DIFF-01", "DIFF-02", "DIFF-03", "DIFF-04", "DIFF-05", "DIFF-06", "DIFF-07"]
 Way = Literal["plain", "careful", "all_in"]  # decision 389
+Growth = Literal["none", "step", "leap"]  # how much a check or a lesson taught, by the storyteller's word (decision 400)
 Outcome = Literal["critical_success", "success", "near_miss", "failure", "fumble"]
 # Duration of a free attempt (decision 59); the code sets the minutes.
 AttemptDuration = Literal["moment", "hour", "half_day"]
@@ -68,6 +69,7 @@ class AttemptAction(BaseModel):
     gain: Gain | None = None  # stake (decision 231)
     loss: bool = False  # a failure costs money; the code decides how much
     formula_id: str | None = None  # a formula cast with an effect skill (decision 255)
+    practice: bool = False  # an exercise is never routine (decision 400)
 
 
 class Move(BaseModel):
@@ -734,6 +736,29 @@ class SubmitRoll(BaseModel):
     value: int = Field(ge=1, le=20, strict=True)
     way: Way = "plain"  # how the character goes about it (decision 389)
     charge: int = Field(default=0, ge=0, le=9)  # magic: so much more than it needs
+    hold: bool = False  # the storyteller says afterwards how much was learned, with Grow (decision 400)
+
+
+class Grow(BaseModel):
+    """The character has learned something (decision 400): from the check `roll` (the request of the die), worth what it was worth
+    when it opened, or without one, from a lesson or something shown. The storyteller says how much, the code reckons it."""
+
+    model_config = _STRICT
+
+    type: Literal["grow"] = "grow"
+    skill_id: str = Field(pattern=r"^SKILL-\d{3}$")
+    much: Growth = "step"
+    roll: str | None = None
+    why: str = Field(default="", max_length=200)
+
+
+class Milestone(BaseModel):
+    """Something truly great is behind the character: a level of its own, beside those from skills (decision 400)."""
+
+    model_config = _STRICT
+
+    type: Literal["milestone"] = "milestone"
+    why: str = Field(min_length=1, max_length=200)
 
 
 Action = Annotated[
@@ -777,6 +802,8 @@ Action = Annotated[
     | SneakMove
     | PassTime
     | LetPass
+    | Grow
+    | Milestone
     | OpenPlace
     | WakePlaces
     | KeepLore
@@ -1552,6 +1579,9 @@ class AdjustSkill(BaseModel):
     skill_id: str = Field(min_length=1)
     points: int = Field(ge=0)
     ticks: int
+    gained: int = 0  # for the line under the story (decision 400): the experience, and where the skill stands after it
+    value: int | None = None
+    now: int = 0
 
 
 class MarkSkillScene(BaseModel):
@@ -1569,6 +1599,16 @@ class GrantAttributePoints(BaseModel):
 
     type: Literal["grant_attribute_points"] = "grant_attribute_points"
     points: int = Field(gt=0)
+
+
+class SetMilestone(BaseModel):
+    """One milestone more, reached at this game minute (decision 400)."""
+
+    model_config = _STRICT
+
+    type: Literal["set_milestone"] = "set_milestone"
+    at: int = Field(ge=0)
+    why: str = Field(min_length=1, max_length=200)
 
 
 class SetFollows(BaseModel):
@@ -1649,6 +1689,7 @@ class AdjustFormula(BaseModel):
     formula_id: str = Field(min_length=1)
     points: int = Field(ge=0)
     ticks: int
+    mastery: int | None = None  # after it, for the line under the story (decision 400)
 
 
 class AdjustAttribute(BaseModel):
@@ -1677,6 +1718,7 @@ Effect = Annotated[
     | AdjustSkill
     | MarkSkillScene
     | GrantAttributePoints
+    | SetMilestone
     | LearnKnowledge
     | CreateNpc
     | SetBond
@@ -1800,6 +1842,10 @@ class CheckResult(BaseModel):
     skill_id: str | None = None  # the skill rolled (decision 256)
     way: Way = "plain"  # decision 389
     charge: int = 0  # magic: drawn beyond what it needs
+    drawn: int = 0  # magic: the charge it took altogether (decision 400)
+    worth: int = 0  # the experience it can teach by its outcome, waiting for the storyteller's word (SubmitRoll.hold)
+    formula_id: str | None = None
+    scene: int = 0
 
 
 class TurnResult(BaseModel):

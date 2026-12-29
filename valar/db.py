@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 47
+SCHEMA_VERSION = 48
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
@@ -174,8 +174,8 @@ CREATE TABLE IF NOT EXISTS scarcity (
 -- `arrived_at`: game minute of arrival at the place. From it and the last midnight
 -- the code derives the current scene (rules.scene_start); nothing is written at midnight.
 
--- No row = skill value 0. `ticks` count towards the next point, `ups` are the raises
--- (level = 1 + sum of raises / 10, not stored).
+-- No row = skill value 0. `ticks` (experience since decision 400) count towards the next point, `ups` are the raises
+-- (level = 1 + sum of raises / 10 + the milestones, not stored).
 -- `ticked_scene`: the scene (its start in game minutes) in which the skill last brought ticks.
 CREATE TABLE IF NOT EXISTS player_skill (
     campaign_id TEXT NOT NULL,
@@ -807,6 +807,15 @@ CREATE TABLE IF NOT EXISTS offer (
 ) STRICT;
 """
 SCHEMA += AFTER_SCHOOL
+# decision 400: the levels the storyteller gave, for what
+MILESTONES = """
+CREATE TABLE IF NOT EXISTS milestone (
+    campaign_id TEXT NOT NULL, player_id TEXT NOT NULL, at INTEGER NOT NULL CHECK (at >= 0), why TEXT NOT NULL CHECK (length(why) BETWEEN 1 AND 200),
+    PRIMARY KEY (campaign_id, player_id, at),
+    FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
+) STRICT;
+"""
+SCHEMA += MILESTONES
 MIGRATIONS[45] = "ALTER TABLE standing RENAME TO standing_old;" + HEARING + """
 INSERT INTO standing (campaign_id, player_id, standing, since_day, until_day)
     SELECT campaign_id, player_id, standing, since_day, until_day FROM standing_old;
@@ -817,6 +826,12 @@ MIGRATIONS[31] = BODIES + ";ALTER TABLE npc ADD COLUMN state TEXT NOT NULL DEFAU
 # decision 293: the edges of a person, and the character's gender
 MIGRATIONS[30] = ("ALTER TABLE npc ADD COLUMN edges TEXT NOT NULL DEFAULT '' CHECK (length(edges) <= 600);"
                   " ALTER TABLE player ADD COLUMN gender TEXT NOT NULL DEFAULT '' CHECK (length(gender) <= 30)")
+# decision 400: experience by a curve instead of a few ticks; what was gathered keeps its share of the way to the next point
+MIGRATIONS[47] = MILESTONES + "".join(
+        f" UPDATE {table} SET ticks = ticks * (30 + 2 * {value}) / (CASE WHEN {value} < 20 THEN 3 WHEN {value} < 40 THEN 5"
+        f" WHEN {value} < 60 THEN 8 WHEN {value} < 80 THEN 12 ELSE 20 END);"
+        for table, value in (("player_skill", "value"), ("player_formula", "mastery"))) \
+    + " UPDATE open_roll SET ticks_on_success = CASE WHEN ticks_on_success > 0 THEN MAX(5, 5 * (dc - 6)) ELSE 0 END"
 MIGRATIONS[25] = ("ALTER TABLE npc ADD COLUMN role TEXT CHECK (role IN ('teacher', 'student', 'staff'));"
                   " ALTER TABLE npc ADD COLUMN home TEXT; ALTER TABLE npc ADD COLUMN circle TEXT")  # decision 284
 MIGRATIONS[24] = RECALL + """

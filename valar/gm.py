@@ -67,6 +67,8 @@ from valar.models import (
     RaiseAttribute,
     RecordFact,
     LetPass,
+    Grow,
+    Milestone,
     Sleep,
     SubmitQuestItems,
     SubmitRoll,
@@ -394,8 +396,11 @@ class GameMaster:
         except vectors.EmbedError:
             pass
 
-    def play(self, request_id: str, player_input: str) -> GmResult:
-        """A free turn. Errors in call A (ModelError) change nothing; if B fails, the action stands."""
+    demanded = False  # the player said that this turn needs a roll (decision 400)
+
+    def play(self, request_id: str, player_input: str, *, demand: bool = False) -> GmResult:
+        """A free turn. Errors in call A (ModelError) change nothing; if B fails, the action stands. `demand`: the die has to fall."""
+        self.demanded = demand
         day = self._status().clock.day
         result = self._play(request_id, player_input)
         self._after_turn(request_id, day, result)
@@ -1098,7 +1103,7 @@ class GameMaster:
                 lines.append(f"Roll: d20 {c.die} {c.bonus:+d} = {c.total} against DC {c.dc}: {OUTCOME_TEXT[c.outcome]}")
             lines += approach.told(c.way, c.outcome, c.charge)
             if c.outcome in FAILED:
-                lines.append("The character learns and gains nothing from it; no notes.")
+                lines.append("The character gains nothing by it; no notes.")
         for effect in turn.effects:
             match effect.type:
                 case "set_realms":  # decision 388
@@ -1289,6 +1294,10 @@ class GameMaster:
                 return f"create page: {action.title}"
             case Sleep():
                 return "sleep"
+            case Grow():  # decision 400
+                return f"learned: {rules.SKILLS[action.skill_id].name if action.skill_id in rules.SKILLS else action.skill_id}"
+            case Milestone():
+                return f"a milestone: {action.why.rstrip('.')}"
             case LetPass():  # decision 393
                 return f"let the time pass until day {action.until_day}" + (
                     f", practising {rules.SKILLS[action.skill].name}" if action.skill in rules.SKILLS else "") + ("" if action.attends else ", without the lessons")

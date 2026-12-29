@@ -159,6 +159,7 @@ valar/
   db.py          schema and connection
   resolve.py     reads state, returns effects; never writes
   approach.py    how the character goes about a weighty roll: carefully, as said, all in, more charge (decision 389)
+  practice.py    what the player's words practise or cast (decision 400); rules.py: the curve of experience
   apply.py       the only code that writes game state
   turns.py       submit_turn(): idempotency, revision, transaction
   queries.py     reads without a turn: look around, status
@@ -182,6 +183,7 @@ valar/
   character.py   character creation
   llm.py         model client: provider chain, schema check, retries, cost and budget
   gm.py          the old game master (two calls), plus history, chronicle and result text both pipelines use
+  cards.py       rule cards: the forms for rare changes stand in the task only when they are needed (decision 400)
   changes.py     the one-call reply: narration, proposed changes, roll; names matched to IDs
   turn_pipeline.py  the one-call game master (default): changes submitted as actions, corrections
   prompts/       storyteller.md, the English prompt of the one-call game master

@@ -2269,3 +2269,39 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        the vault's world note go back to the built-in ones (`ASKED_BACK` in `engine.py`). The author's own stay in the engine room's history, and what
        they write from then on counts again.
      - Shipped at the author's word before it was measured with a real model; the comparison old against new follows.
+400. **The storyteller runs the game; the engine is the character sheet, the rules at hand, the dice and the purse** (the author: "I want to rely on the cleverness
+     of the model and not have too many rules in an engine"; found with the words "I practise Ember": told as a story, no roll, no charge, nothing learned).
+     Changes 377, 296, 256, 252, 239 and the steps of 50 and 58.
+     - **The storyteller decides when the die falls**, by one rule in its prompt (16): it could go either way, someone or something stands against it, and failing changes something, all
+       three at once. The word lists of 377 no longer forbid or demand a roll; they can be switched on again in the engine room (`rule.die_by_code`).
+     - **Four things always bring the die: an attack, a theft, magic, practising a skill.** When the reply forgets it, the code makes the roll from the player's words and stops the
+       story before the outcome. That costs no second request (before, the reply was sent back). Against somebody who cannot resist, the storyteller may say so.
+     - **Practice is an exercise** (`valar/practice.py`): "I practise Ember" is a roll with its price in charge, for a moment in a lesson and an hour otherwise.
+     - **The storyteller sees where things stand**: attributes, skills with their value and bonus, formulas, experience, and everybody's strengths. It says after a roll how much was learned
+       ("learned": none, step, leap), without one ("growth": a lesson, a book), and grants a level for something truly great ("milestone", at most one in seven days). The code counts.
+     - **Experience follows one curve.** A check brings 5 × (DC − 6): 10, 20, 30, 40, 50, 70, 90 from very easy to legendary; a failure half of it, a leap double, the same skill again in the
+       same scene half, magic always the whole (the charge is its price). The next point needs 30 + 2 × the value: 30 at the start, 130 at fifty, 228 at the end. About 320 won checks lead
+       from 0 to 100, as before. Ten skill points are still a level. Older saves keep their share of the way (schema 48).
+     - **The number is shown before the roll** (296 had hidden it): "You need 9 or more", and beneath it what it is made of and what it brings. After it the story window says what
+       rose, how far it is to the next point, and what charge was drawn.
+     - **"That needed a roll"** stands beside "Take back" under a turn told without one. The turn is taken back and told again with a roll, and the sentence joins a short list the storyteller reads
+       beside its rule from then on (the last six; the whole list can be edited in the engine room, `rule.die_examples`).
+     - **Rule cards** (`valar/cards.py`). The forms for rare changes (a loan, a sentence of the law, a duel, a circle, a new place …) stand in the task only when the words or the state call for
+       them. A card is a reminder, never a prohibition: what is proposed without it counts all the same. One request is about a tenth shorter.
+     - **Story and purse agree.** Where the player's own words name more money than the character has, the storyteller knows before it speaks. Where a story hands over money that is not
+       there, the turn is told once more with the reason; it was a correction beneath a story that did not hold.
+     - Found on the way: since 256 every task had said that the character uses magic in this turn.
+     - Measured on 70 fixed sentences with two small free models, 399 against 400 (answers lost to the provider left out). Where a roll belongs it came in 54 of 60 cases before
+       and in 58 of 59 now; the one missed was hiding from the caretaker. Among the everyday sentences the weaker of the two models rolled 3 times in 37 without need (taking notes, leafing
+       through a book, wondering about a wall), the other never in 39; before, the code forbade those. That is the price of the storyteller deciding, and a bigger model should pay less.
+     - Played with free models: practising Ember, a theft with its hearing, flattery and lies, a broom flight, and a duel that a teacher stops. What that found is mended:
+       "Skill up" and "Progress" vanished from the story after a reload; a roll that teaches nothing says so now ("nothing new this time"); slipping somebody's ring into
+       one's own pocket is a theft, and the pocket is no missing thing; the night never summons anybody behind a locked door, and "I go to the hearing" keeps a summons.
+     - **Stories measured on 14 scenes of the bench**, the prompt before 399 against this one, two small free models. The checks hold as before (43 of 46 against 39; most of the difference is
+       answers the provider lost). But the replies had grown from 49 and 59 words to 59 and 71, a third of them spoke of a smell, and people talked less: 399 had made "one thing sensed or a
+       snatch of talk" into both. Put right (one to three short sentences, one of the two, air, weather and smells only when they change): 46 and 58 words, about half the smells, more talk
+       again. The weaker model still writes longer than it is asked to.
+     - **A secret comes out only when the player's words are after it** (239 gave it away after any talk won against its owner; the bench told of a teacher who gave himself away because an
+       insult had been rolled and won). `said.after_hidden`.
+     - A roll is announced with "The roll: …"; "You set out to: Marten is lying to a student" was no sentence.
+     - **The risk of overdrawing stands before the roll in numbers**: "you hold 0. Storm-burn: 100 %, and 45 % that you collapse, weaker for good". Before, it only said that it risks storm-burn.

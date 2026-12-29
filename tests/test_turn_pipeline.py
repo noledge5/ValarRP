@@ -172,7 +172,7 @@ def test_a_roll_stops_at_the_run_up_and_the_outcome_comes_after_the_d20(conn, sc
     opened = master.play("r1", "Ich breche die Tür auf.")
 
     assert opened.turn.status == "awaiting_roll" and len(transport.requests) == 1
-    assert opened.narration == "Du stemmst die Schulter gegen die Tür.\n\nYou set out to: Tür aufbrechen. Now the die decides."
+    assert opened.narration == "Du stemmst die Schulter gegen die Tür.\n\nThe roll: Tür aufbrechen. Now the die decides."
 
     rolled = master.roll("r2", 15)
 
@@ -294,7 +294,7 @@ def test_measured_slips_are_absorbed(conn, scene, test_wiki):
     walks off, and the model writing the code's announcement itself."""
     nobody = [{"type": "joins", "who": "niemand"}, {"type": "leaves", "who": "Hanne"},
               {"type": "receive", "giver": "niemand", "what": "money", "item": None, "amount": 5, "reason": "x"}]
-    run_up = "Du stemmst dich gegen die Tür.\n\nYou set out to: Tür aufbrechen. Now the die decides."
+    run_up = "Du stemmst dich gegen die Tür.\n\nThe roll: Tür aufbrechen. Now the die decides."
     transport = FakeTransport(story("x"), story("Hanne dreht sich weg und geht.", nobody), story(run_up, roll=ATTEMPT))
     master = teller(conn, test_wiki, transport)
 
@@ -303,7 +303,7 @@ def test_measured_slips_are_absorbed(conn, scene, test_wiki):
     assert first.narration == "Hanne dreht sich weg und geht." and npc(conn, "follows") is None
 
     opened = master.play("r2", "Ich breche die Tür auf.")
-    assert opened.narration.count("You set out to:") == 1
+    assert opened.narration.count("The roll:") == 1
 
 
 def test_bystanders_and_repeats_do_not_flood_the_corrections(conn, scene, test_wiki):

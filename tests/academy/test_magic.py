@@ -79,8 +79,10 @@ def test_overdrawing_throws_on_the_storm_burn_table(conn):
     turn(conn, "l1", LearnFormula(formula_id=PUSH))
     conn.execute("UPDATE player SET charge = 0")
     cast_push(conn)
+    burn, lasting = rules.burn_risk(1, attributes := queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).attributes)
+    assert 0 < lasting < burn < 100 and rules.burn_risk(3, attributes)[1] > lasting  # decision 400: the number before the roll
     assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.stakes[-1] == (
-        "Draws 1 charge (Push); you hold 0: overdrawing risks storm-burn")
+        f"Draws 1 charge (Push); you hold 0. Storm-burn: {burn} %, and {lasting} % that you collapse, weaker for good")
     die = Cast.model_validate_json(conn.execute("SELECT cast_json FROM open_roll").fetchone()[0]).burn_die
     result = turn(conn, "r1", SubmitRoll(value=12))
     row = rules.burn_row(die + 1 - rules.MAGIC.overdraw_penalty)
@@ -163,16 +165,22 @@ def test_the_storyteller_learns_in_class_and_casts_with_a_formula(conn):
 
 
 def test_a_turn_with_magic_must_propose_its_roll_and_a_named_formula_is_found(conn):
-    """Measured (decision 256): models told a draw without its roll, and left the formula out of a roll on Push."""
+    """Measured (decision 256): models told a draw without its roll, and left the formula out of a roll on Push. The code fills in
+    both, and nothing is asked twice (decision 400)."""
     put(conn, "formulae_room")
     turn(conn, "l1", LearnFormula(formula_id=PUSH))
     transport = FakeTransport(
-        story("The chair skids away before you even think."),  # no roll: invalid for magic, asked again
+        story("The chair skids away before you even think."),  # told without its roll: that did not happen
         story("You raise your palm toward the chair.", roll={"skill": "Force", "formula": None, "difficulty": "average",
                                                               "reason": "First real Push at the chair", "against": None}),
     )
-    teller(conn, transport).play("t1", "I use Push on the chair.")
-    assert len(transport.requests) == 2
+    result = teller(conn, transport).play("t1", "I use Push on the chair.")
+    assert len(transport.requests) == 1 and "skids" not in result.narration
+    roll = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll
+    assert roll.dc == 12 and roll.stakes[-1] == "Draws 1 charge (Push)"
+    conn.execute("DELETE FROM open_roll")
+    result = teller(conn, transport).play("t2", "I use Push on the chair.")
+    assert len(transport.requests) == 2 and result.narration.startswith("You raise your palm toward the chair.")
     roll = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll
     assert roll.dc == 12 and roll.stakes[-1] == "Draws 1 charge (Push)"
 

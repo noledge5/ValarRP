@@ -221,7 +221,7 @@ def messages(deeds: list[Deed], persons: dict[str, Person], content: Content,
                      f"{rules.ATTITUDE_NAMES[p.attitude]}.")
     lines += ["", "# Circles", ", ".join(c.name for c in content.circles.values())]
     lines += ["", "# Places of the college", ", ".join(loc.name for key, loc in content.locations.items()
-                                                       if not loc.grown and not content.away(key))]
+                                                       if not loc.grown and loc.lock is None and not content.away(key))]
     staff = [p.name for p in persons.values() if p.role in IN_CHARGE]
     lines += ["", "# People in charge", ", ".join(staff) or "none"]
     return [{"role": "system", "content": in_language(PROMPT)}, {"role": "user", "content": "\n".join(lines)}]
@@ -265,6 +265,8 @@ def plan(reply: Night, deeds: list[Deed], persons: dict[str, Person], content: C
         if npc_id is None:
             continue
         hour, minute = (int(x) for x in summons.at.split(":"))
+        if location_id is not None and content.locations[location_id].lock is not None:
+            location_id = None  # called before the Rector behind a warded door: they had to pick the lock to be heard (measured, 400)
         if location_id is None:  # "the Rector's office" is no place of the world: come to where they are at that hour
             member = next((m for m in content.cast if m.npc_id == npc_id), None)  # (measured, decision 313)
             if member is None:

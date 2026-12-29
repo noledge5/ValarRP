@@ -61,14 +61,14 @@ def test_status_shows_the_player(conn, scenario):
 
 def test_status_shows_skills_scene_and_open_roll(conn, roll_scenario):
     attempt(conn, "r1", 0)
-    roll(conn, "r2", 1, value=7)  # 2 Ticks, Szene verbraucht
+    roll(conn, "r2", 1, value=7)  # 30 XP, the scene used
     attempt(conn, "r3", 2, duration="hour")
 
     shown = status(conn)
 
     assert shown.revision == 3
     assert [(s.skill_id, s.name, s.value, s.ticks, s.ticked_this_scene) for s in shown.skills] == [
-        (SKILL, "Klingenwaffen", 30, 2, True)
+        (SKILL, "Klingenwaffen", 30, 30, True)
     ]
     assert shown.open_roll.model_dump() == {
         "player_id": PLAYER,
@@ -76,7 +76,7 @@ def test_status_shows_skills_scene_and_open_roll(conn, roll_scenario):
         "difficulty": "DIFF-03",
         "dc": 12,
         "bonus": 5,
-        "ticks_on_success": 0,
+        "ticks_on_success": 15,
         "reason": shown.open_roll.reason,
         "minutes": 60,
         "npc_roll": None,
@@ -85,6 +85,7 @@ def test_status_shows_skills_scene_and_open_roll(conn, roll_scenario):
         "ways": (),
         "cost": 0,
         "held": 0,
+        "parts": (("Stärke", 2), ("Klingenwaffen", 3)),  # what the bonus is made of (decision 400)
     }
 
 

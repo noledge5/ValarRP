@@ -9,7 +9,7 @@ from valar import approach, climate, db, graduation, hearing, places, rules, sch
 from valar.content import CONTENT, Content
 from valar.db import player_attributes
 from valar.models import CONSEQUENCES, Cast, Frequency, NpcRoll, Way
-from valar.resolve import campaign_wiki, cup, known_formulas, pages_here, stages_for, teachable_formulas
+from valar.resolve import body_conditions, campaign_wiki, cup, known_formulas, milestone_ready, milestones, pages_here, stages_for, teachable_formulas
 from valar.turns import UnknownCampaign
 from valar.ui import u
 from valar.wiki import Page, Wiki, default_wiki
@@ -166,6 +166,11 @@ class OpenRollView(BaseModel):
     ways: tuple[Way, ...] = ()  # how the player can go about it; none for an everyday roll (decision 389)
     cost: int = 0  # magic: the charge it needs
     held: int = 0  # magic: the charge the character holds
+    parts: tuple[tuple[str, int], ...] = ()  # what the bonus is made of (decision 400): (name, value), only what is not 0
+
+    @property
+    def needed(self) -> int:
+        return rules.needed(self.dc, self.bonus)
 
 
 class FormulaView(BaseModel):
@@ -374,6 +379,8 @@ class StatusResult(BaseModel):
     attribute_points: int
     level: int
     level_ups: int = 0  # skill raises since the level began (decision 381)
+    milestone_ready: bool = False  # the story may give a level now (decision 400)
+    wounds: int = 0  # what the body carries, off every check (decision 294)
     background: str  # soft state from creation
     keepsake: str
     skills: list[SkillView]  # only skills with a row of their own, by skill_id
@@ -684,8 +691,10 @@ def status(
         money_pennies=player["money_pennies"],
         attributes=attributes,
         attribute_points=player["attribute_points"],
-        level=rules.level(sum(row["ups"] for row in skills)),
+        level=rules.level(sum(row["ups"] for row in skills), milestones(conn, campaign_id, player_id)[0]),
         level_ups=sum(row["ups"] for row in skills) % rules.SKILL_UPS_PER_LEVEL,
+        milestone_ready=milestone_ready(conn, campaign_id, player_id, game_minutes),
+        wounds=rules.body_malus(body_conditions(conn, campaign_id, player_id, game_minutes)),
         background=player["background"],
         keepsake=player["keepsake"],
         family=player["family"],
@@ -702,7 +711,8 @@ def status(
         ],
         inventory={row["item_id"]: row["quantity"] for row in inventory},
         quests={row["quest_id"]: row["status"] for row in quests},
-        open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content), duel is not None) if open_roll else None,
+        open_roll=_open_roll_view(open_roll, _magic(player, attributes, formulas, game_minutes, content), duel is not None, attributes,
+                                  next((row["value"] for row in skills if row["skill_id"] == open_roll["skill_id"]), 0)) if open_roll else None,
         condition=_condition(player, game_minutes, seed, content),
         circle=content.circles[player["circle"]].name if player["circle"] in content.circles else None,
         agenda=agenda_lines(school, game_minutes) + [_appointment_line(a, content) for a in appointments],
@@ -814,7 +824,21 @@ def _condition(player: sqlite3.Row, game_minutes: int, seed: int, content: Conte
     )
 
 
-def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None, duel: bool = False) -> OpenRollView:
+def _bonus_parts(row: sqlite3.Row, magic: "MagicView | None", formula_id: str | None, attributes: dict[str, int], value: int) -> tuple[tuple[str, int], ...]:
+    """What the bonus of a roll is made of: the attribute, the skill, the formula, and all the rest (tired, hurt, the weather)."""
+    if row["skill_id"] not in rules.SKILLS or not attributes:
+        return ()
+    lead = max(rules.SKILLS[row["skill_id"]].attributes, key=lambda key: rules.attribute_modifier(attributes[key]))
+    parts = [(rules.ATTRIBUTE_NAMES[lead], rules.attribute_modifier(attributes[lead])), (rules.SKILLS[row["skill_id"]].name, rules.skill_bonus(value))]
+    formula = next((f for f in magic.formulas if f.formula_id == formula_id), None) if magic and formula_id else None
+    if formula is not None:
+        parts.append((formula.name, rules.formula_bonus(formula.mastery)))
+    parts.append((u("how things stand"), row["bonus"] - sum(value for _, value in parts)))
+    return tuple(part for part in parts if part[1])
+
+
+def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None, duel: bool = False, attributes: dict[str, int] | None = None,
+                    value: int = 0) -> OpenRollView:
     values = {key: row[key] for key in row.keys() if key not in ("npc_roll_json", "on_success_json", "cast_json")}
     npc_roll = NpcRoll.model_validate_json(row["npc_roll_json"]) if row["npc_roll_json"] else None
     consequences = CONSEQUENCES.validate_json(row["on_success_json"])
@@ -822,17 +846,23 @@ def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None, duel: bo
     cast, held = None, magic.charge if magic else None
     if "cast_json" in row.keys() and row["cast_json"]:  # decision 255: the price of the magic, before the roll
         cast = Cast.model_validate_json(row["cast_json"])
-        stakes += (cast_line(cast, held),)
+        stakes += (cast_line(cast, held, attributes),)
         values |= {"cost": cast.cost, "held": held or 0}
+    values["parts"] = _bonus_parts(row, magic, cast.formula_id if cast else None, attributes or {}, value)
     weighty = approach.weighty(npc_roll is not None, consequences, cast, held)
     return OpenRollView(**values, npc_roll=npc_roll, stakes=stakes, weighty=weighty, ways=approach.offered(weighty, consequences, duel))
 
 
-def cast_line(cast: Cast, charge: int | None) -> str:
+def cast_line(cast: Cast, charge: int | None, attributes: dict[str, int] | None = None) -> str:
     how = rules.FORMULAS[cast.formula_id].name if cast.formula_id in rules.FORMULAS else u("raw, without a formula: one step harder")
     line = u("Draws {cost} charge ({how})", cost=cast.cost, how=how)
     if charge is not None and charge < cast.cost:
-        line += u("; you hold {charge}: overdrawing risks storm-burn", charge=charge)
+        if not attributes:
+            return line + u("; you hold {charge}: overdrawing risks storm-burn", charge=charge)
+        burn, lasting = rules.burn_risk(cast.cost - charge, attributes)
+        line += u("; you hold {charge}. Storm-burn: {burn} %", charge=charge, burn=burn)
+        if lasting:  # "overdrawing risks storm-burn" said nothing of a Constitution lost for good (played, 400)
+            line += u(", and {lasting} % that you collapse, weaker for good", lasting=lasting)
     return line
 
 

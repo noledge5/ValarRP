@@ -101,6 +101,9 @@ from valar.models import (
     JoinNpc,
     PassTime,
     LetPass,
+    Grow,
+    Milestone,
+    SetMilestone,
     LeaveNpc,
     MoveNpc,
     SetCircle,
@@ -772,6 +775,10 @@ def _resolve(
             return _resolve_find_npc(conn, campaign_id, player_id, action, content)
         case LetPass():  # decision 393
             return weeks.pass_by(conn, campaign_id, player_id, action, content)
+        case Grow():  # decision 400
+            return _resolve_grow(conn, campaign_id, player_id, action, content)
+        case Milestone():
+            return _resolve_milestone(conn, campaign_id, player_id, action)
         case PassTime():
             if _check_player(conn, campaign_id, player_id) is None:
                 return Rejected("unknown_player", "There is no such character.")
@@ -957,24 +964,20 @@ def _resolve_attempt(
         return Rejected("unknown_player", "There is no such character.")
     difficulty, extra, cast = _magic(conn, campaign_id, player, action)
     stake = _stake(conn, campaign_id, player, action, difficulty, None, wiki)
-    roll = _open_roll(
-        conn,
-        campaign_id,
-        player,
-        content,
-        skill_id=action.skill_id,
-        difficulty=difficulty,
-        reason=action.reason,
-        minutes=rules.ATTEMPT_MINUTES[action.duration],
-        on_success=stake,
-        extra_bonus=extra,
-        cast=cast,
-    )
+
+    def opened(difficulty: DifficultyId) -> OpenRoll:
+        return _open_roll(conn, campaign_id, player, content, skill_id=action.skill_id, difficulty=difficulty, reason=action.reason,
+                          minutes=rules.ATTEMPT_MINUTES[action.duration], on_success=stake, extra_bonus=extra, cast=cast)
+
+    roll = opened(difficulty)
+    if action.practice and roll.dc - roll.bonus <= rules.ROUTINE_NEEDED:  # an exercise is never routine (decision 400)
+        roll = opened(rules.practice_difficulty(roll.bonus))
     if roll.dc - roll.bonus <= rules.ROUTINE_NEEDED:
         # Routine is not rolled (decision 252): it succeeds, without ticks, and takes its time.
         won = [effect for part in stake if "success" in part.outcomes for effect in part.effects]
         drawn = _cast_effects(conn, campaign_id, player, cast, content, gained=0) if cast else []
-        check = CheckResult(die=None, bonus=roll.bonus, total=None, dc=roll.dc, outcome="success", ticks=0, skill_points=0)
+        check = CheckResult(die=None, bonus=roll.bonus, total=None, dc=roll.dc, outcome="success", ticks=0, skill_points=0,
+                            drawn=cast.cost if cast else 0)
         return Accepted([*won, *drawn, AdvanceTime(minutes=roll.minutes)], check)
     return AwaitingRoll([roll])
 
@@ -1029,8 +1032,7 @@ def _cast_effects(
     over = cast.cost - current
     if over > 0:
         magic = rules.MAGIC
-        total = cast.burn_die + rules.attribute_modifier(attributes[magic.charge_attribute]) - magic.overdraw_penalty * over
-        row = rules.burn_row(total)
+        row = rules.burn_row(rules.burn_total(cast.burn_die, over, attributes))
         if row is None:
             effects.append(SetBurn(malus=player["burn"], label="held it: overdrawn, but no burn"))
         else:
@@ -1042,13 +1044,19 @@ def _cast_effects(
                     effects.append(EnterLocation(location_id=magic.collapse_location, arrived_at=arrive))
                 if magic.collapse_minutes:
                     effects.append(AdvanceTime(minutes=magic.collapse_minutes))
-    if cast.formula_id and gained:
-        row = known_formulas(conn, campaign_id, player["player_id"]).get(cast.formula_id)
-        if row is not None:
-            _, new_ticks, points = rules.add_ticks(row["mastery"], row["ticks"], gained)
-            if points or new_ticks != row["ticks"]:
-                effects.append(AdjustFormula(formula_id=cast.formula_id, points=points, ticks=new_ticks - row["ticks"]))
+    effects += _formula_growth(conn, campaign_id, player["player_id"], cast.formula_id, gained)
     return effects
+
+
+def _formula_growth(conn: sqlite3.Connection, campaign_id: str, player_id: str, formula_id: str | None, gained: int) -> list[Effect]:
+    """What a cast teaches of its formula: the same as of the skill."""
+    row = known_formulas(conn, campaign_id, player_id).get(formula_id) if formula_id and gained else None
+    if row is None:
+        return []
+    mastery, new_ticks, points = rules.add_ticks(row["mastery"], row["ticks"], gained)
+    if not points and new_ticks == row["ticks"]:
+        return []
+    return [AdjustFormula(formula_id=formula_id, points=points, ticks=new_ticks - row["ticks"], mastery=mastery)]
 
 
 # --- The Circle Cup, locks and the curfew patrol (decision 256) ---
@@ -1311,7 +1319,8 @@ def _open_roll(
         "SELECT ticked_scene FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
         (campaign_id, player["player_id"], skill_id),
     ).fetchone()
-    ticked_this_scene = ticked is not None and ticked["ticked_scene"] == scene
+    # magic has its price each time, the charge: whoever pays it learns from every cast (decision 400)
+    ticked_this_scene = cast is None and ticked is not None and ticked["ticked_scene"] == scene
     if npc_roll is None:
         dc = rules.DIFFICULTIES[difficulty].dc
         ticks = rules.ticks_on_success(difficulty, bonus, ticked_this_scene=ticked_this_scene)
@@ -2439,7 +2448,6 @@ def _resolve_submit_roll(
     bonus = open_roll["bonus"] + approach.bonus(way, charge)
     total = action.value + bonus
     result = approach.outcome(action.value, total, open_roll["dc"], way)
-    gained = open_roll["ticks_on_success"] if result in ("success", "critical_success") else 0
 
     effects: list[Effect] = [ClearOpenRoll()]
     # The consequences as fixed when it opened. A level counts if the total reaches it;
@@ -2452,28 +2460,13 @@ def _resolve_submit_roll(
             not isinstance(consequence, LearnKnowledge) or consequence.dc <= reach
         ):
             effects.append(consequence)
-    points = 0
-    if gained:
-        skill_id = open_roll["skill_id"]
-        skill = conn.execute(
-            "SELECT value, ticks FROM player_skill"
-            " WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
-            (campaign_id, player_id, skill_id),
-        ).fetchone()
-        value, ticks = (skill["value"], skill["ticks"]) if skill else (0, 0)
-        _, new_ticks, points = rules.add_ticks(value, ticks, gained)
-        if points or new_ticks != ticks:
-            effects.append(AdjustSkill(skill_id=skill_id, points=points, ticks=new_ticks - ticks))
-        if points:
-            ups_before = conn.execute(
-                "SELECT COALESCE(SUM(ups), 0) FROM player_skill WHERE campaign_id = ? AND player_id = ?",
-                (campaign_id, player_id),
-            ).fetchone()[0]
-            levels = rules.level(ups_before + points) - rules.level(ups_before)
-            if levels:
-                effects.append(GrantAttributePoints(points=levels))  # 1 attribute point per level
-        # Only ticks given use the scene up, a failure does not (decision 58).
-        effects.append(MarkSkillScene(skill_id=skill_id, scene=open_roll["scene"]))
+    # decision 400: a check teaches by how hard it was, a failed one half as much. The storyteller may have the last word on it:
+    # then it waits for Grow.
+    worth = open_roll["ticks_on_success"]
+    gained = 0 if action.hold else rules.xp_for(worth, result)
+    grown = _growth(conn, campaign_id, player_id, open_roll["skill_id"], gained, open_roll["scene"])
+    effects += grown
+    points = sum(effect.points for effect in grown if isinstance(effect, AdjustSkill))
     if cast is not None:  # magic: drawn at every outcome, storm-burn when overdrawn (decision 255)
         player = _check_player(conn, campaign_id, player_id)
         effects += _cast_effects(conn, campaign_id, player, cast.model_copy(update={"cost": cast.cost + charge}), content, gained=gained)
@@ -2499,5 +2492,87 @@ def _resolve_submit_roll(
         skill_id=open_roll["skill_id"],
         way=way,
         charge=charge,
+        drawn=cast.cost + charge if cast is not None else 0,
+        worth=worth if action.hold else 0,
+        formula_id=cast.formula_id if cast is not None else None,
+        scene=open_roll["scene"],
     )
     return Accepted(effects, check)
+
+
+def _growth(conn: sqlite3.Connection, campaign_id: str, player_id: str, skill_id: str, gained: int, scene: int) -> list[Effect]:
+    """The experience a skill gathers, the points it rises by and the levels that come of them."""
+    if gained <= 0:
+        return []
+    skill = conn.execute(
+        "SELECT value, ticks FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
+        (campaign_id, player_id, skill_id),
+    ).fetchone()
+    value, ticks = (skill["value"], skill["ticks"]) if skill else (0, 0)
+    new_value, new_ticks, points = rules.add_ticks(value, ticks, gained)
+    effects: list[Effect] = []
+    if points or new_ticks != ticks:
+        effects.append(AdjustSkill(skill_id=skill_id, points=points, ticks=new_ticks - ticks, gained=gained, value=new_value, now=new_ticks))
+    if points:
+        ups = conn.execute(
+            "SELECT COALESCE(SUM(ups), 0) FROM player_skill WHERE campaign_id = ? AND player_id = ?",
+            (campaign_id, player_id),
+        ).fetchone()[0]
+        if levels := rules.level(ups + points) - rules.level(ups):
+            effects.append(GrantAttributePoints(points=levels))  # 1 attribute point per level
+    effects.append(MarkSkillScene(skill_id=skill_id, scene=scene))  # the same again in this scene teaches less (decisions 58 and 400)
+    return effects
+
+
+def _resolve_grow(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Grow, content: Content) -> Resolution:
+    """What the storyteller says was learned, in experience (decision 400). From a check: what it was worth when it opened, never
+    twice. Without one: a lesson or something shown, once for every skill and scene."""
+    player = _check_player(conn, campaign_id, player_id)
+    if player is None:
+        return Rejected("unknown_player", "There is no such character.")
+    if action.skill_id not in rules.SKILLS:
+        return Rejected("unknown_skill", "There is no such skill.")
+    if action.roll is not None:
+        row = conn.execute("SELECT check_json FROM turn WHERE campaign_id = ? AND player_id = ? AND request_id = ? AND status = 'accepted'",
+                           (campaign_id, player_id, action.roll)).fetchone()
+        check = CheckResult.model_validate_json(row["check_json"]) if row and row["check_json"] else None
+        if check is None or not check.worth or check.skill_id != action.skill_id:
+            return Rejected("nothing_to_learn", "This check has nothing to teach.")
+        if conn.execute("SELECT 1 FROM turn WHERE campaign_id = ? AND player_id = ? AND status = 'accepted'"
+                        " AND json_extract(action_json, '$.type') = 'grow' AND json_extract(action_json, '$.roll') = ?",
+                        (campaign_id, player_id, action.roll)).fetchone():
+            return Rejected("nothing_to_learn", "This check has taught what it had to teach.")
+        gained, scene, formula_id = rules.xp_for(check.worth, check.outcome, action.much), check.scene, check.formula_id
+    else:
+        scene = rules.scene_start(player["arrived_at"], _game_minutes(conn, campaign_id), content.start_minute_of_day)
+        taught = conn.execute("SELECT ticked_scene FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
+                              (campaign_id, player_id, action.skill_id)).fetchone()
+        if taught is not None and taught["ticked_scene"] == scene:
+            return Rejected("nothing_to_learn", "This skill has been taught here already.")
+        gained, formula_id = {"none": 0, "step": 1, "leap": rules.XP_LEAP}[action.much] * rules.XP_LESSON, None
+    effects = _growth(conn, campaign_id, player_id, action.skill_id, gained, scene)
+    if action.roll is not None and not gained:  # the page says so: silence after a roll looked like a fault
+        own = conn.execute("SELECT value, ticks FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
+                           (campaign_id, player_id, action.skill_id)).fetchone()
+        effects.append(AdjustSkill(skill_id=action.skill_id, points=0, ticks=0, value=own["value"] if own else 0, now=own["ticks"] if own else 0))
+    effects += _formula_growth(conn, campaign_id, player_id, formula_id, gained)
+    return Accepted(effects)
+
+
+def milestones(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> tuple[int, int | None]:
+    """How many levels the story has given, and when the last one was."""
+    return tuple(conn.execute("SELECT COUNT(*), MAX(at) FROM milestone WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone())
+
+
+def milestone_ready(conn: sqlite3.Connection, campaign_id: str, player_id: str, now: int) -> bool:
+    last = milestones(conn, campaign_id, player_id)[1]
+    return last is None or now - last >= rules.MILESTONE_DAYS * rules.MINUTES_PER_DAY
+
+
+def _resolve_milestone(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Milestone) -> Resolution:
+    if _check_player(conn, campaign_id, player_id) is None:
+        return Rejected("unknown_player", "There is no such character.")
+    now = _game_minutes(conn, campaign_id)
+    if not milestone_ready(conn, campaign_id, player_id, now):
+        return Rejected("too_soon", "The last level of this kind is too near.")
+    return Accepted([SetMilestone(at=now, why=action.why), GrantAttributePoints(points=1)])

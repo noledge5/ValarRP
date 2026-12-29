@@ -20,6 +20,13 @@ class Ruling:
     why: str  # a few words, for the task and for the author's page of the turn
 
 
+# Decision 400: the storyteller decides whether the die falls, by the one rule in its prompt. 1: the words below decide it first, as before
+CODE_DECIDES = 0
+# What the player sent back with "That needed a roll", newest last: the storyteller reads the latest of them beside the rule
+EXAMPLES: tuple[str, ...] = ()
+EXAMPLES_SHOWN = 6
+EXAMPLES_KEPT = 40
+
 # The engine room's to change (decision 301); rebuild() makes them into patterns again. Every entry is the start of a phrase.
 DARES = (  # someone resists, or the body or the hands are put to a test: the die decides
     "sneak past", "sneak by", "slip past", "creep past", "steal past", "get past", "hide from", "pickpocket", "pick the lock", "pick a lock",
@@ -121,6 +128,32 @@ def _acts(plain: str) -> list[str]:
 def only_talk(text: str) -> bool:
     """Nothing in the player's words is an act of the character: what they say, or a remark typed without quotation marks (394)."""
     return all(act.startswith("~") for act in _acts(said.SPEECH.sub(" ", text).strip()))
+
+
+_FALLBACK = (  # the skill of a roll the player asked for and the storyteller would not propose (decision 400)
+    (r"\b(?:pick|open|force)\b[^.!?]*\block|\blockpick", "Locks and Latches"),
+    (r"\b(?:sneak|creep|hide|unnoticed|unseen|quietly|silently|tiptoe|slip\s+(?:past|out|away|in))", "Stealth"),
+    (r"\b(?:lie|bluff|deceive|pretend|trick|forge|cheat)", "Deception"),
+    (r"\b(?:threaten|intimidate|scare|menace|frighten)", "Intimidation"),
+    (r"\b(?:broom|fly)\b", "Broom Flying"),
+    (r"\b(?:brew|draught|potion|salve)", "Brewing"),
+    (r"\b(?:heal|bandage|wound|fever)", "Healing"),
+    (r"\b(?:tame|beast|horse|wolf|animal|dog)\b", "Beast Lore"),
+    (r"\b(?:balance|somersault|vault|dodge|duck|roll\s+(?:aside|away))", "Acrobatics"),
+    (r"\b(?:climb|swim|jump|leap|run|chase|lift|push|pull|wrestle|break|throw|carry|hit|strike|kick|grab|hold)", "Athletics"),
+    (r"\b(?:search|look|listen|spot|notice|watch|find|examine)", "Perception"),
+    (r"\b(?:read\s+(?:him|her|them|their)|see\s+through|guess|sense\s+whether)", "Insight"),
+    (r"[\"“„]|\b(?:ask|tell|say|talk|convince|persuade|beg|plead|flirt|seduce|haggle|bargain|charm)", "Persuasion"),
+)
+
+
+def skill_for(text: str) -> str | None:
+    """The skill these words come down to, as a name. Only where the storyteller has twice left a demanded roll out."""
+    return next((name for pattern, name in _FALLBACK if re.search(pattern, text, re.IGNORECASE)), None)
+
+
+def is_author(text: str) -> bool:
+    return _AUTHOR.match(text) is not None
 
 
 def ruling(text: str) -> Ruling:

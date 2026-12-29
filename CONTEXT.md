@@ -142,6 +142,16 @@ what is done to them. The world may act *on* the character; the text then stops 
 **Harm**: What is done to a body lasts until it heals. Harm whose outcome is uncertain goes through a roll; death or
 maiming of the character only after a failed roll.
 
+**The die**: Decides what could go either way, where somebody or something stands against it and failing would change something. The
+storyteller judges when that is so; an attack, a theft, magic and practice always are. What it takes is known before the die is thrown.
+_Avoid_: rolling for excitement, or for what this character simply manages.
+
+**Experience**: What the character carries away from doing a thing: more the harder it was, half as much when it failed. The more
+they can already, the more of it the next step takes. The storyteller judges how much was learned, the game counts.
+_Avoid_: "ticks", "progress steps".
+
+**Practice**: Doing a thing in order to get better at it. It is a real exercise with its effort and its price, and it may fail.
+
 **Approach**: How the character goes about something uncertain that weighs: carefully, as said, or all in. The player's to choose
 before the die, never the storyteller's.
 
@@ -185,6 +195,7 @@ comes, the character is late or misses it, and the world answers that.
 
 **The storyteller**: The language model. It plays the people and chooses the shape of each reaction. A strong
 direction keeps it realistic: harsh, cold, neglectful or violent where the person and the act call for it.
+It runs the game: it judges when the die falls and what is learned. The game tells it exactly where things stand, throws and counts.
 
 **The off-the-rails bench**: Fixed scenarios from the author's own play (violence, insolence, theft, seduction,
 truancy, the law, walking away, kindness to the outcast, being attacked first), run against every prompt or model

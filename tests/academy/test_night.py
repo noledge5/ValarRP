@@ -77,3 +77,24 @@ def test_a_summons_to_a_place_that_does_not_exist_is_to_where_they_are(conn):  #
         {"who": "Rector Mechthild Raabe", "place": "Rector's office", "at": "23:30", "what": "the assault"}]))
     assert [r[0] for r in conn.execute("SELECT npc_id FROM appointment")] == ["raabe"]
     assert "# Places of the college" in transport.requests[0]["body"]["messages"][1]["content"]
+
+
+def test_nobody_is_summoned_behind_a_locked_door(conn):
+    """Played with a real model: called before the Rector in the Old Wing, they had to pick the lock to be heard (400)."""
+    deed(conn, "pfaff", "raabe")
+    run_night(conn, night_reply(summons=[{"who": "Rector Mechthild Raabe", "place": "Old Wing", "at": "23:30", "what": "the assault"}]))
+    place = conn.execute("SELECT location_id FROM appointment").fetchone()[0]
+    assert place != "old_wing" and CONTENT.locations[place].lock is None
+
+
+def test_going_to_the_hearing_keeps_the_summons(conn):
+    now = conn.execute("SELECT game_minutes FROM campaign").fetchone()[0]
+    day, minute = now // (24 * 60) + 1, now % (24 * 60)
+    conn.execute("INSERT INTO appointment (campaign_id, player_id, npc_id, location_id, day, start, what, kind, status)"
+                 " VALUES (?, ?, 'raabe', 'library', ?, ?, 'summoned: the assault', 'meeting', 'open')", (CAMPAIGN, PLAYER, day, minute + 90))
+    conn.commit()
+    master = teller(conn, FakeTransport())
+    for words in ("I go to the hearing.", "I go to the summons."):
+        entry, wait = master._called_to(words, day, minute)
+        assert entry.location_id == "library" and wait == 90
+    assert master._called_to("I go to the library.", day, minute) is None
