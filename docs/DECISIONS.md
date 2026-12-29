@@ -2323,3 +2323,4 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        goes to no model, and is deleted with the character, unless the same sheet starts over.
      - Measured with two small free models on 14 sentences each: where two became something to each other, or stopped being it, the tie was right in 12 of 12; in everyday talk 14 of 16 stayed
        without a new one, and both times it was the same: thanking somebody who was already fond made them a friend.
+       The stories stay as they were (14 scenes of the bench): 22 and 20 of 23 checks hold (400: 21 and 17), 49 and 59 words a reply (46 and 58).
