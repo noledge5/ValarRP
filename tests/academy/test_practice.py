@@ -206,3 +206,56 @@ def test_the_story_gives_a_level_at_most_once_a_week(conn):
     assert not status(conn).milestone_ready and turn(conn, "m2", Milestone(why="And another")).reject_code == "too_soon"
     conn.execute("UPDATE campaign SET game_minutes = game_minutes + ?", (rules.MILESTONE_DAYS * 24 * 60,))
     assert status(conn).milestone_ready and turn(conn, "m3", Milestone(why="The beast of the marsh is dead")).status == "accepted"
+
+
+def test_the_time_stands_once_and_what_was_learned_names_itself():
+    html = webview.render_consequences(["d20 17 -1 = 16 against DC 12: success", "Now: Day 3, 16:15", "Skill up: Ember rises to 1", "Progress: Ember +30 XP, 0 of 32 to 2", "Now: Day 3, 16:15"])
+    assert html.count("Now:") == 1 and html.index("Now:") > html.index("Ember rises")
+    assert "<b>Skill up</b> Ember rises to 1" in html and "<b>Progress</b> Ember +30 XP, 0 of 32 to 2" in html
+
+
+# --- the story and the purse agree (decision 400) ---
+
+GIFT = {"type": "pay", "to": "Ida Kessler", "amount": "5 Gulden", "reason": "a gift"}
+FALLS_SHORT = "You dig through your purse. Eight Groschen, no more; Ida looks at them and says nothing."
+
+
+def test_words_that_name_more_than_the_purse_holds_are_told_to_the_storyteller(conn):
+    put(conn, "library", FREE)
+    transport = FakeTransport(story(FALLS_SHORT))
+    result = teller(conn, transport).play("t1", "I give Ida five Gulden.")
+    assert "The character has 8 Groschen, no more: 5 Gulden cannot be paid." in transport.requests[0]["body"]["messages"][-1]["content"]
+    assert result.narration == FALLS_SHORT and result.corrections == ()
+
+
+def test_a_payment_beyond_the_purse_is_told_once_more(conn):
+    put(conn, "library", FREE)
+    told = story("You press five Gulden into Ida's hand, and she closes her fingers.", [GIFT])
+    transport = FakeTransport(told, story(FALLS_SHORT))
+    result = teller(conn, transport).play("t1", "I give Ida everything she asks for.")
+    assert len(transport.requests) == 2 and "5 Gulden cannot be paid" in transport.requests[1]["body"]["messages"][-1]["content"]
+    assert "cannot be paid" not in transport.requests[0]["body"]["messages"][-1]["content"]
+    assert result.narration == FALLS_SHORT and result.corrections == () and status(conn).money_pennies == 8 * dict(rules.CURRENCY)["Groschen"]
+
+
+def test_told_wrong_twice_the_purse_still_holds(conn):
+    put(conn, "library", FREE)
+    told = story("You press five Gulden into Ida's hand, and she closes her fingers.", [GIFT])
+    transport = FakeTransport(told, told)
+    result = teller(conn, transport).play("t1", "I give Ida everything she asks for.")
+    assert len(transport.requests) == 2 and result.corrections and status(conn).money_pennies == 8 * dict(rules.CURRENCY)["Groschen"]
+
+
+def test_a_price_that_is_only_named_is_not_asked_twice(conn):
+    put(conn, "library", FREE)
+    transport = FakeTransport(story("Ida shakes her head at your open purse. “Not for that,” she says.", [GIFT]))
+    teller(conn, transport).play("t1", "I show Ida what I have.")
+    assert len(transport.requests) == 1
+
+
+def test_what_is_borrowed_in_the_same_breath_can_be_spent(conn):
+    put(conn, "library", FREE)
+    loan = {"type": "borrow", "lender": "Ida Kessler", "amount": "5 Gulden", "owed": None, "due": "in a week", "terms": "none"}
+    transport = FakeTransport(story("Ida counts out five Gulden, and you pass them on.", [loan, GIFT | {"to": None}]))
+    teller(conn, transport).play("t1", "I borrow what I need and pass it on.")
+    assert len(transport.requests) == 1

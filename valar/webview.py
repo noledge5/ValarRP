@@ -45,8 +45,8 @@ CONSEQUENCE_LABELS = (
     ("Lessons missed:", "School"),
     ("New formulas learned:", "Knowledge"),
     ("Better now at", "Skill"),
-    ("Skill up:", "Skill"),
-    ("Progress:", "Skill"),
+    ("Skill up:", "Skill up"),
+    ("Progress:", "Progress"),
     ("Charge:", "Magic"),
     ("Money from home:", "Money"),
     ("d20 ", "Check"),
@@ -874,9 +874,12 @@ def render_consequences(lines: list[str]) -> str:
     if not lines:
         return ""
     items = []
-    for line in map(hide_numbers, lines):
+    lines = [line for number, line in enumerate(lines) if not line.startswith("Now:") or not any(later.startswith("Now:") for later in lines[number + 1:])]
+    for line in map(hide_numbers, lines):  # the time once, at the end: what was learned is a step of its own (400)
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ' class="gewachsen"' if line.startswith(("Skill up:", "Level up:")) else ""
+        if label in ("Skill up", "Progress"):  # the words name themselves
+            line = line.partition(":")[2].strip()
         items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(line)}</li>")
     return f'<ul class="folgen" aria-label="{u("Consequences")}">{"".join(items)}</ul>'
 

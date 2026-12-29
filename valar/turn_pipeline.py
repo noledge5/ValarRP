@@ -615,6 +615,11 @@ TIME_TOLD = re.compile(r"\b(?:(?:hours?|minutes|(?:rest|remainder)\s+of\s+the\s+
 LAST_MINUTE = schedule.DAY_MINUTES - 1  # as far as waiting goes: the day after begins with sleep (254)
 NO_FARE = ("The way to {place} costs {fare} (ferry or toll) and the character has {money}: the code does not let them across, so"
            " they do not arrive. Tell it up to the landing or the toll, where it is asked for; propose no move there.")
+# decision 400: story and purse agree. Said beforehand where the player's own words name too much; else the reply is told once more
+BEYOND_PURSE = ("The character has {money}, no more: {named} cannot be paid. Tell how it falls short, in their hand or in the other one's face; propose no payment"
+                " beyond what they have.")
+HANDS_OUT = re.compile(r"\bI\s+(?:\w+\s+){0,2}?(?:pay|give|hand|count|put|slide|toss|buy|rent|bet|stake)\b", re.IGNORECASE)
+HANDED = re.compile(r"\byou\s+(?:\w+\s+){0,2}?(?:pay|hand|give|count|put|slide|push|press|toss|lay|drop|tip|buy)\b", re.IGNORECASE)
 AT_THE_DOOR = " The locked door to {place} is there: they stand before it and stay outside; propose no move behind it."
 AT_DOOR = re.compile(r"\b(?:listen|eavesdrop|knock|(?:look at|examine|study|inspect)\b[^.!?;]*\bdoor)\b", re.IGNORECASE)
 ASKS = re.compile(r"\b(?:i|and|then)\s+(?:\w+ly\s+)?(?:ask|tell|talk|speak|inquire)\b", re.IGNORECASE)
@@ -963,6 +968,9 @@ class Storyteller(GameMaster):
                          " on from this hour; propose no time.")
         if free and not bedtime and self._unpaid is not None:
             lines.append(NO_FARE.format(place=self._unpaid[0], fare=self._unpaid[1], money=self._unpaid[2]))
+        dear = _money_said(SPEECH.sub(" ", text)) if can_roll and _says(HANDS_OUT, SPEECH.sub(" ", text)) else 0
+        if dear > (purse := self._status().money_pennies):
+            lines.append(BEYOND_PURSE.format(money=rules.format_money(purse), named=rules.format_money(dear)))
         if can_roll and self.content.timetable and said_in.challenges(text) and self._status().duel is None:
             lines.append(CHALLENGE)
         if can_roll and _says(STEAL_WORDS, plain := SPEECH.sub(" ", text)) and not _says(NOT_WAITING, plain):
@@ -1008,6 +1016,16 @@ class Storyteller(GameMaster):
             else:
                 adapter, plain = self._reply_form(told=told, roll=can_roll and own is None, speaks=speaks, said=text)
                 reply = self.client.request(self._messages(built, memory, text, ["# Task", *plain, *lines[form:]]), adapter, schema_name="zug")  # with all the hints of this turn (decision 333)
+        told_short = any("it does not reach" in line or "cannot be paid" in line for line in lines[form:])  # known, whatever it proposes
+        if (dear := _beyond(reply.value.changes, purse)) and (own or reply.value.roll) is None and not told_short and _says(HANDED, reply.value.text):
+            # told as paid, and the purse says no (400)
+            short_line = BEYOND_PURSE.format(money=rules.format_money(purse), named=rules.format_money(dear))
+            try:
+                again = self.client.request(self._messages(built, memory, text, ["# Task", *lines[:form], short_line, *(line for line in lines[form:] if line != short_line)]),
+                                            adapter, schema_name="zug")
+                reply = reply if _beyond(again.value.changes, purse) else again
+            except ModelError:
+                pass  # the first telling stands, with its correction
         proposal, whole = own or reply.value.roll, reply.value.text
         if magic and not fights and exercise is None and proposal is not None and (cast := self._cast_named(text)) is not None \
                 and not proposal.formula and not rules.effect_skill(_skill_named(proposal.skill) or ""):
@@ -4159,6 +4177,13 @@ def _as_said(change, said: str, story: str = "", before: str = ""):
         return change.model_copy(update={"amount": amount * value} | (
             {"owed": owed * value} if owed and owed < amount * value else {}))
     return change
+
+
+def _beyond(changes: tuple, purse: int) -> int:
+    """What a reply pays in all, where that is more than the character has and gets in it; else 0 (decision 400)."""
+    pays = sum(change.amount for change in changes if isinstance(change, (Pay, Buy)))
+    gets = sum(change.amount for change in changes if isinstance(change, BorrowChange) or isinstance(change, Receive) and change.what == "money")
+    return pays if pays > purse + gets else 0
 
 
 def _named_coin(amount: int, coin: str, words: str) -> bool:
