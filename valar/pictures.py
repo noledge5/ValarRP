@@ -14,6 +14,7 @@ import hashlib
 import json
 import queue
 import random
+import re
 import sys
 import threading
 import time
@@ -113,7 +114,7 @@ REFERENCES = True  # scenes follow the pictures of the place and the people
 PLACE_REFERENCE = ("Image {number} shows the place, {name}: keep its walls, windows, furniture and stone, seen from where the moment is"
                    " best seen and in the light named above.")
 PERSON_REFERENCE = ("Image {number} shows {name}: keep the face, hair, age and build, so that they are known at once; the pose, the"
-                    " look and the place are those of the moment, the clothes medieval in the same colours.")
+                    " look and the place are those of the moment, the clothes medieval in the same colours. Nobody else has this face.")
 FIELDS["vorlage"] = {"number", "name"}
 MAX_REFERENCES = 4  # the place and three people: as many as the workflow has "{imageN}"
 REFERENCE_TIMEOUT = 900  # seconds; the first picture also loads about 20 GB of models
@@ -131,6 +132,7 @@ class Reference:
     key: str
     name: str
     path: Path
+    called: tuple[str, ...] = ()  # the parts of a person's name the story may use alone: Ida, Weil
 
 
 def check_workflow(text: str) -> str | None:
@@ -177,9 +179,35 @@ def prompt_for(kind: str, fields: dict) -> str:
 
 def with_references(prompt: str, references: Iterable[Reference]) -> str:
     """The prompt with a sentence for each picture sent along, in their order: what it shows and what to keep of it."""
+    references = list(references)
     told = [(PLACE_REFERENCE if one.kind == "orte" else PERSON_REFERENCE).format(number=number, name=one.name)
             for number, one in enumerate(references, start=1)]
-    return "\n".join([prompt, *told])
+    return "\n".join([_numbered(prompt, references), *told])
+
+
+def _numbered(prompt: str, references: list[Reference]) -> str:
+    """The prompt with the number of their picture beside each person it names, once a sentence: "Ida (image 2) hands Weil (image 3)
+    the book". A sentence at the end alone left it to the model which face belongs to which name (405). A number the player wrote stays."""
+    theirs = re.compile(r"\s*\([^()]*\bimage\s*\d")
+    for number, one in enumerate(references, start=1):
+        if one.kind != "leute":
+            continue
+        part = "|".join(map(re.escape, one.called))
+        names = "|".join(filter(None, (re.escape(one.name), rf"(?:{part})(?:\s+(?:{part}))*" if part else "")))
+        last = None  # where they were named last
+
+        def beside(found: re.Match[str], number: int = number) -> str:
+            nonlocal last
+            again = last is not None and not re.search(r"[.!?…:\n]", prompt[last:found.start()])
+            last = found.end()
+            return found[0] if again or theirs.match(prompt, found.end()) else f"{found[0]} (image {number})"
+        prompt = re.sub(rf"\b(?:{names})\b(?:['’]s\b)?", beside, prompt)
+    return prompt
+
+
+def slots(workflow: str | None = None) -> int:
+    """How many pictures the workflow for scenes takes: it may be the author's own, with fewer than the built-in one (405)."""
+    return min(MAX_REFERENCES, len(set(re.findall(r'"\{(image[1-9])\}"', REFERENCE_WORKFLOW if workflow is None else workflow))))
 
 
 def _pruned(graph: dict, images: int) -> dict:
@@ -359,7 +387,7 @@ class Painter:
             if not again and (self.picture(kind, key) or self.tries.get(wish, 0) >= MAX_TRIES or self.now() < self.down_until):
                 return False
             self.waiting.add(wish)
-            self.wishes.put(Wish(kind, key, prompt, random.randrange(1, 2**48), fields, tuple(references)[:MAX_REFERENCES],
+            self.wishes.put(Wish(kind, key, prompt, random.randrange(1, 2**48), fields, tuple(references)[:slots()],
                                  altered=bool(own) and _same(prompt) != _same(own)))
             if self.thread is None or not self.thread.is_alive():
                 self.thread = threading.Thread(target=self._work, name="pictures", daemon=True)

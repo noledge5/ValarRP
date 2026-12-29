@@ -2384,3 +2384,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      story skipped stones; the new one stood at the lake. Walking out of a lesson: the old one asked for a roll, took 20 points and gave two demerits; the new one let them go. One
      prefect still made a remark about the lesson; the rule against it was sharpened after that and is not measured again. The free models' day was over before the night under the boat
      was reached: that is covered by tests with written stories only.
+405. **Every face to its name** (the author: "the people in the reference pictures have to be assigned to the image inputs in the prompt, of course"). Extends 403, where only a sentence at the
+     end of the prompt said which picture shows whom, and the scene itself spoke of "Ida".
+     - Beside each person the prompt names stands the number of their picture, once a sentence: "Ida (image 2) hands Weil (image 3) the book", also where only a first or last name is used. Two of
+       one family are told apart by the whole name. The numbers follow what is ticked. A number the player wrote into the prompt stays as it is.
+     - Before the painting, each picture shows its number on the page. What a scene keeps of a person says now that nobody else has this face.
+     - A workflow of the author's own may take fewer pictures than four: only as many are ticked and sent, and none is spoken of that is not sent.
+     No picture has been painted with it yet; whether two faces still change places is for the author's ComfyUI to show.
