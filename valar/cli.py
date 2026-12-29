@@ -852,6 +852,9 @@ class Session:
         for effect in result.effects:
             if effect.type == "adjust_skill" and effect.value is not None and effect.skill_id in rules.SKILLS:
                 name = u(rules.SKILLS[effect.skill_id].name)
+                if not effect.gained:
+                    lines.append(u("Progress: {skill}, nothing new this time", skill=name))
+                    continue
                 if effect.points:
                     lines.append(u("Skill up: {skill} rises to {value}", skill=name, value=effect.value))
                 lines.append(u("Progress: {skill} +{gained} XP, {now} of {need} to {next}", skill=name, gained=effect.gained, now=effect.now,

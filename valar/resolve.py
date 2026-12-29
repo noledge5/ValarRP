@@ -1032,8 +1032,7 @@ def _cast_effects(
     over = cast.cost - current
     if over > 0:
         magic = rules.MAGIC
-        total = cast.burn_die + rules.attribute_modifier(attributes[magic.charge_attribute]) - magic.overdraw_penalty * over
-        row = rules.burn_row(total)
+        row = rules.burn_row(rules.burn_total(cast.burn_die, over, attributes))
         if row is None:
             effects.append(SetBurn(malus=player["burn"], label="held it: overdrawn, but no burn"))
         else:
@@ -2552,6 +2551,10 @@ def _resolve_grow(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
             return Rejected("nothing_to_learn", "This skill has been taught here already.")
         gained, formula_id = {"none": 0, "step": 1, "leap": rules.XP_LEAP}[action.much] * rules.XP_LESSON, None
     effects = _growth(conn, campaign_id, player_id, action.skill_id, gained, scene)
+    if action.roll is not None and not gained:  # the page says so: silence after a roll looked like a fault
+        own = conn.execute("SELECT value, ticks FROM player_skill WHERE campaign_id = ? AND player_id = ? AND skill_id = ?",
+                           (campaign_id, player_id, action.skill_id)).fetchone()
+        effects.append(AdjustSkill(skill_id=action.skill_id, points=0, ticks=0, value=own["value"] if own else 0, now=own["ticks"] if own else 0))
     effects += _formula_growth(conn, campaign_id, player_id, formula_id, gained)
     return Accepted(effects)
 

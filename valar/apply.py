@@ -740,6 +740,8 @@ def _clear_open_roll(conn: sqlite3.Connection, campaign_id: str, player_id: str)
 def _adjust_skill(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, effect: AdjustSkill
 ) -> None:
+    if not effect.points and not effect.ticks:
+        return  # only for the page: nothing new this time (decision 400)
     # First UPDATE, then INSERT: an upsert would check the CHECKs on the new value alone,
     # and the change in ticks can be negative.
     cursor = conn.execute(

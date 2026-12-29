@@ -846,18 +846,23 @@ def _open_roll_view(row: sqlite3.Row, magic: "MagicView | None" = None, duel: bo
     cast, held = None, magic.charge if magic else None
     if "cast_json" in row.keys() and row["cast_json"]:  # decision 255: the price of the magic, before the roll
         cast = Cast.model_validate_json(row["cast_json"])
-        stakes += (cast_line(cast, held),)
+        stakes += (cast_line(cast, held, attributes),)
         values |= {"cost": cast.cost, "held": held or 0}
     values["parts"] = _bonus_parts(row, magic, cast.formula_id if cast else None, attributes or {}, value)
     weighty = approach.weighty(npc_roll is not None, consequences, cast, held)
     return OpenRollView(**values, npc_roll=npc_roll, stakes=stakes, weighty=weighty, ways=approach.offered(weighty, consequences, duel))
 
 
-def cast_line(cast: Cast, charge: int | None) -> str:
+def cast_line(cast: Cast, charge: int | None, attributes: dict[str, int] | None = None) -> str:
     how = rules.FORMULAS[cast.formula_id].name if cast.formula_id in rules.FORMULAS else u("raw, without a formula: one step harder")
     line = u("Draws {cost} charge ({how})", cost=cast.cost, how=how)
     if charge is not None and charge < cast.cost:
-        line += u("; you hold {charge}: overdrawing risks storm-burn", charge=charge)
+        if not attributes:
+            return line + u("; you hold {charge}: overdrawing risks storm-burn", charge=charge)
+        burn, lasting = rules.burn_risk(cast.cost - charge, attributes)
+        line += u("; you hold {charge}. Storm-burn: {burn} %", charge=charge, burn=burn)
+        if lasting:  # "overdrawing risks storm-burn" said nothing of a Constitution lost for good (played, 400)
+            line += u(", and {lasting} % that you collapse, weaker for good", lasting=lasting)
     return line
 
 

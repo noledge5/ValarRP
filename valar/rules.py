@@ -503,6 +503,17 @@ def burn_row(total: int):
     return next((row for row in MAGIC.burn if total <= row.up_to), None)
 
 
+def burn_total(die: int, over: int, attributes: Mapping[str, int]) -> int:
+    """The throw on the storm-burn table for `over` charge that was not there."""
+    return die + attribute_modifier(attributes[MAGIC.charge_attribute]) - MAGIC.overdraw_penalty * over
+
+
+def burn_risk(over: int, attributes: Mapping[str, int]) -> tuple[int, int]:
+    """How likely in per cent a storm-burn is, and one that costs something for good (decision 400: the numbers before the roll)."""
+    rows = [burn_row(burn_total(die, over, attributes)) for die in range(1, 21)]
+    return 5 * sum(row is not None for row in rows), 5 * sum(row is not None and bool(row.lose) for row in rows)
+
+
 def harder(difficulty: DifficultyId) -> DifficultyId:
     """The next harder tier; DIFF-07 stays."""
     order = list(DIFFICULTIES)

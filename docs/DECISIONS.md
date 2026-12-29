@@ -2291,3 +2291,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - **Story and purse agree.** Where the player's own words name more money than the character has, the storyteller knows before it speaks. Where a story hands over money that is not
        there, the turn is told once more with the reason; it was a correction beneath a story that did not hold.
      - Found on the way: since 256 every task had said that the character uses magic in this turn.
+     - Measured on 70 fixed sentences with two small free models, 399 against 400 (answers lost to the provider left out). Where a roll belongs it came in 54 of 60 cases before
+       and in 58 of 59 now; the one missed was hiding from the caretaker. Among the everyday sentences the weaker of the two models rolled 3 times in 37 without need (taking notes, leafing
+       through a book, wondering about a wall), the other never in 39; before, the code forbade those. That is the price of the storyteller deciding, and a bigger model should pay less.
+     - Played with free models: practising Ember, a theft with its hearing, flattery and lies, a broom flight, and a duel that a teacher stops. What that found is mended:
+       "Skill up" and "Progress" vanished from the story after a reload; a roll that teaches nothing says so now ("nothing new this time"); one's own pocket counts as a theft's hiding
+       place and not as a missing thing; the night never summons anybody behind a locked door, and "I go to the hearing" keeps a summons.
+     - **The risk of overdrawing stands before the roll in numbers**: "you hold 0. Storm-burn: 100 %, and 45 % that you collapse, weaker for good". Before, it only said that it risks storm-burn.

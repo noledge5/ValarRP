@@ -182,6 +182,9 @@ def test_the_outcome_says_how_much_was_learned(conn, learned, xp):
     assert sum(e.gained for r in (result.turn, *result.more) for e in r.effects if e.type == "adjust_skill") == xp
     row = conn.execute("SELECT value * 1000 + ticks FROM player_skill WHERE skill_id = ?", (ATHLETICS,)).fetchone()
     assert (row is None or row[0] == 0) if not xp else row[0] > 0
+    session = cli.Session(conn, io.StringIO(), campaign_id=CAMPAIGN, player_id=PLAYER, content=CONTENT)
+    shown = webview.history_lines(session, "t1", stored_result(conn, CAMPAIGN, "t1/a"))
+    assert ("Progress: Athletics, nothing new this time" in shown) == (not xp)  # silence after a roll looked like a fault
 
 
 def test_what_was_learned_still_stands_there_when_the_story_goes_on(conn):

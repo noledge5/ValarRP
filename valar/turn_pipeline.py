@@ -1545,7 +1545,7 @@ class Storyteller(GameMaster):
 
     def _grows(self, request_id: str, turn: TurnResult, much: str) -> list[tuple[Action, TurnResult]]:
         """What the check taught, by the storyteller's word (decision 400); booked once."""
-        if turn.check is None or not turn.check.worth or much == "none":
+        if turn.check is None or not turn.check.worth:
             return []
         action = Grow(skill_id=turn.check.skill_id, much=much, roll=turn.request_id)
         return [(action, result) for result in self._soft(f"{request_id}/y", action)]

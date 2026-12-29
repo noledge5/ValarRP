@@ -79,8 +79,10 @@ def test_overdrawing_throws_on_the_storm_burn_table(conn):
     turn(conn, "l1", LearnFormula(formula_id=PUSH))
     conn.execute("UPDATE player SET charge = 0")
     cast_push(conn)
+    burn, lasting = rules.burn_risk(1, attributes := queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).attributes)
+    assert 0 < lasting < burn < 100 and rules.burn_risk(3, attributes)[1] > lasting  # decision 400: the number before the roll
     assert queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll.stakes[-1] == (
-        "Draws 1 charge (Push); you hold 0: overdrawing risks storm-burn")
+        f"Draws 1 charge (Push); you hold 0. Storm-burn: {burn} %, and {lasting} % that you collapse, weaker for good")
     die = Cast.model_validate_json(conn.execute("SELECT cast_json FROM open_roll").fetchone()[0]).burn_die
     result = turn(conn, "r1", SubmitRoll(value=12))
     row = rules.burn_row(die + 1 - rules.MAGIC.overdraw_penalty)
