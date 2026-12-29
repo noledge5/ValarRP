@@ -2245,3 +2245,11 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      The storyteller's task gains one line at table and is word for word the same everywhere else in the 31 inputs of the bench.
      A free model then told the evening from the landing to the feast in eleven turns: the neighbours stayed the same, bread and roast were in the pack, the
      question chose nothing, and whoever was asked for space had moved down the bench when the player asked who sits beside them.
+398. **In the middle of a talk** (found while playing on after the duel of 396: a challenge for a second one took the character 37 minutes across the lake).
+     - Nobody is gone between two sentences (extends 254). The opponent had just refused the hand held out to him, and five minutes later the timetable had
+       him in the village, because it was a free afternoon. Whoever speaks in the story of this turn or of the last stays where they are while no more than a
+       quarter of an hour passes. A lesson, a meal, an appointment and the curfew still call them away.
+     - The storyteller knows who has gone (one line, only then): who spoke in the last lines but is not here now, and where they are.
+     - "I walk up to Casimir" is a few steps (changes 322): whoever is near is reached, whoever is far off is not here. "I look for Casimir" is a search as before.
+     - A free afternoon calls nobody away (`free` on the timetable, extends 397): who came along to the village does not leave the character on the landing.
+     The storyteller's task is word for word the same in all 31 inputs of the bench.
