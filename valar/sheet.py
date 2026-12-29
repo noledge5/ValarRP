@@ -2,9 +2,9 @@
 the panel beside the story. Built by the server like every part of the page."""
 
 import html
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
-from valar import cli, drift, queries, rules
+from valar import cli, drift, queries, regard, rules
 from valar.resolve import campaign_wiki
 from valar.setting import said_bare
 from valar.ui import u
@@ -151,6 +151,79 @@ def _skills(status: queries.StatusResult) -> str:
                  u("The number on the right is added to your d20. A check teaches the more the harder it is, a failed one half as much; the better you are, the more the next point needs."))
 
 
+def _skill_lines(status: queries.StatusResult) -> str:
+    """Every skill on a line of its own (decision 401); how it grows stands on the page Skills."""
+    known = {s.skill_id: s.value for s in status.skills}
+    groups: dict[str, list[str]] = {skill.group: [] for skill in rules.SKILLS.values()}
+    for skill_id, skill in sorted(rules.SKILLS.items(), key=lambda row: -known.get(row[0], 0)):
+        value = known.get(skill_id, 0)
+        bonus = rules.check_bonus(skill_id, value, status.attributes)
+        groups[skill.group].append(
+            f'<li{_key("line-" + skill_id)}{"" if value else ' class="fremd"'}><span class="name">{e(u(skill.name))}</span>{_line(value)}'
+            f"<small>{value}</small><b>{_signed(bonus)}</b></li>")
+    body = "".join(f"<div><h4>{e(u(group))}</h4><ul class=\"zeile\">{''.join(rows)}</ul></div>" for group, rows in groups.items())
+    return _part("allskills", u("All skills"), f'<div class="gruppen schmale">{body}</div>',
+                 u("First how far you have come, of 100, then what you add to the d20."))
+
+
+def _taught(session: cli.Session, status: queries.StatusResult) -> dict[str, str]:
+    """Where each formula is to be had: the lessons that teach it, and books in rooms the character knows of."""
+    content = session.content
+    been = queries.places_been(session.conn, session.campaign_id, session.player_id) | {status.location_id}
+    found: dict[str, str] = {}
+    for formula_id, formula in rules.FORMULAS.items():
+        lessons: dict[str, list[str]] = {}
+        for entry in content.timetable:
+            if formula_id in entry.teaches:
+                days = [content.weekdays[day - 1] for day in entry.weekdays] if content.weekdays else []
+                lessons.setdefault(entry.what, []).append(" ".join([*days, entry.start]))
+        said = [u("taught in {lessons}", lessons="; ".join(f"{what}, {', '.join(times)}" for what, times in lessons.items()))] if lessons else []
+        said += [u("a book in the {place}", place=content.locations[key].name) for key in formula.books
+                 if key in content.locations and (not content.locations[key].secret or key in been)]  # nothing gives a hidden room away (345)
+        if said:
+            found[formula_id] = _capital("; ".join(said))
+    return found
+
+
+def _magic(session: cli.Session, status: queries.StatusResult) -> str:
+    """All magic at a glance (decision 401): the spells there are, with roll and price, what goes without one, and what is still to learn."""
+    m = status.magic
+    if m is None:
+        return ""
+    values = {s.skill_id: s.value for s in status.skills}
+
+    def bonus(skill_id: str) -> int:
+        return rules.check_bonus(skill_id, values.get(skill_id, 0), status.attributes)
+
+    def price(cost: int) -> str:
+        return f'<span class="kosten" role="img" aria-label="{u("Costs {cost} charge", cost=cost)}">{_crystals(cost, cost)}</span>'
+
+    known = {f.formula_id: f for f in m.formulas}
+    spells = "".join(
+        f'<li{_key("spell-" + key)}><button type="button" class="nehmen" data-eingabe="{e(u("I cast {formula}.", formula=f.name))}">'
+        f'<span class="name">{e(f.name)}</span>{price(f.cost)}<small>{e(u(rules.FORMULAS[key].description))}</small>'
+        f'<small>{e(u("{effect}, {bonus} on the d20, mastery {value} of 100", effect=u(f.effect), bonus=_signed(bonus(rules.FORMULAS[key].effect) + rules.formula_bonus(f.mastery)), value=f.mastery))}'
+        f'{" " + u("Not enough charge: you would overdraw.") if f.cost > m.charge else ""}</small></button></li>' for key, f in known.items())
+    raw = "".join(
+        f'<li{_key("raw-" + key)}><button type="button" class="nehmen roh" data-eingabe="{e(u("I use {effect} to ", effect=u(rules.SKILLS[key].name)))}">'
+        f'<span class="name">{e(u(rules.SKILLS[key].name))}</span><b>{_signed(bonus(key))}</b></button></li>' for key in rules.MAGIC.effect_skills)
+    taught = _taught(session, status)
+    open_ones = [(key, f) for key, f in rules.FORMULAS.items() if key not in known]
+    missing = "".join(
+        f'<li{_key("unknown-" + key)}><span class="name">{e(f.name)}</span>{price(f.cost)}<small>{e(u(f.description))}</small>'
+        f'<small>{e(u(rules.SKILLS[f.effect].name))}. {e(taught[key] if key in taught else u("No lesson teaches it, and no book you know of"))}.</small></li>'
+        for key, f in open_ones)
+    body = f'<h4>{u("Spells you can cast")}</h4>' + (f'<ul class="formeln">{spells}</ul>' if spells else f'<p>{u("None yet. Lessons, books and people teach them.")}</p>')
+    if m.taught_here:
+        body += f'<p class="hier">{u("To be learned here now: {names}", names=e(", ".join(m.taught_here)))}</p>'
+    body += (f'<h4>{u("Without a spell")}</h4><p class="wozu">{u("The five powers work raw as well: one step harder, and {cost} charge each time.", cost=rules.MAGIC.raw_cost)}</p>'
+             f'<ul class="rohes">{raw}</ul>')
+    if missing:
+        body += (f'<details class="offen"><summary>{u("Spells still to learn ({count})", count=len(open_ones))}</summary>'
+                 f'<ul class="lernbar">{missing}</ul></details>')
+    return _part("magic", u("Magic and spells"), body, u("Tap one to put it into your words. The crystals are what it costs."))
+
+
 def _formulas(status: queries.StatusResult) -> str:
     m = status.magic
     if m is None:
@@ -200,8 +273,25 @@ def _origin(session: cli.Session, status: queries.StatusResult) -> str:
     return _part("origin", u("Where you come from"), body) if body else ""
 
 
-def panels(session: cli.Session, status: queries.StatusResult) -> dict[str, str]:
-    """The pages Character, Bag and Skills, by the key of their tab."""
+def _jumps(parts: Iterable[tuple[str, str]]) -> str:
+    """To the parts of a long page, one tap each."""
+    return '<nav class="sprung" aria-label="' + u("On this page") + '">' + "".join(f'<a href="#sheet-{key}">{title}</a>' for key, title in parts) + "</nav>"
+
+
+def _own_picture(face: str, own: bool) -> tuple[str, str]:
+    """The character's face, and the author's own picture for it (decision 401). Only the script can load one: it cuts and shrinks it."""
+    return (f'<div class="figurbild">{face}</div>', f'<p class="bildwahl nur-js"><label class="leise"><input type="file" accept="image/jpeg,image/png,image/webp" data-bildwahl>'
+            f'<span>{u("Load your own picture")}</span></label><button type="button" class="leise" data-bild-weg{"" if own else " hidden"}>{u("Remove it")}</button></p>'
+            f'<dialog class="zuschnitt" aria-label="{u("Cut out the picture")}"><p>{u("Move the picture until the face sits right.")}</p>'
+            f'<canvas width="768" height="768" tabindex="0"></canvas><label>{u("Closer")}<input type="range" min="100" max="400" value="100" data-naeher></label>'
+            f'<p class="fehler" role="alert" hidden></p><p class="knoepfe"><button type="button" data-bild-nehmen>{u("Take this picture")}</button>'
+            f'<button type="button" class="leise" data-bild-lassen>{u("Cancel")}</button></p>'
+            f"</dialog>")
+
+
+def panels(session: cli.Session, status: queries.StatusResult, *, face: str = "", own_picture: bool = False,
+           small_face: Callable[[str], str] = lambda npc_id: "") -> dict[str, str]:
+    """The pages Character, Bag and Skills, by the key of their tab. `face` and `small_face`: the pictures of the character and of others."""
     m = status.magic
     circle = next((key for key, c in session.content.circles.items() if c.name == status.circle), "")
     who = u("{circle}, level {level}", circle=status.circle, level=status.level) if status.circle else u("Level {level}", level=status.level)
@@ -210,12 +300,21 @@ def panels(session: cli.Session, status: queries.StatusResult) -> dict[str, str]
         told = u("{charge} of {cap} charge, one back every {minutes} minutes", charge=m.charge, cap=m.cap, minutes=m.regen_minutes)
         charge = f'<div class="ladung"{_key("charge")}><span class="kristalle" aria-hidden="true">{_crystals(m.charge, m.cap)}</span><p>{told}</p></div>'
 
-    def sheet(title: str, body: str, below: str = "") -> str:
-        tint = f' data-circle="{e(circle)}"' if circle else ""
-        return f'<div class="figurblatt"{tint}><header><h2>{e(title)}</h2>{below}</header>{body}</div>'
+    def sheet(title: str, body: str) -> str:
+        return f'<div class="figurblatt"{tint}><header><h2>{e(title)}</h2></header>{body}</div>'
+
+    tint = f' data-circle="{e(circle)}"' if circle else ""
+    picture, choose = _own_picture(face, own_picture)
+    jumps = _jumps([("regard", u("People")), *([("magic", u("Magic"))] if m is not None else []), ("allskills", u("Skills"))])
+    character_page = (
+        f'<div class="figurblatt"{tint}><header class="figurkopf">{picture}<div><h2>{e(status.name)}</h2><p>{e(who)}</p>{choose}</div></header>'
+        + charge + jumps + _rule(session, status) + _after_school(status) + _attributes(status) + _condition(status)
+        + _part("regard", u("What people think of you"), regard.overview(session, status, small_face),
+                u("How somebody feels also counts when you roll against them, from −2 to +2."))
+        + _magic(session, status) + _skill_lines(status) + _origin(session, status) + "</div>")
 
     return {
-        "bogen": sheet(status.name, _rule(session, status) + _after_school(status) + _attributes(status) + _condition(status) + _origin(session, status), f"<p>{e(who)}</p>{charge}"),
+        "bogen": character_page,
         "tasche": sheet(u("Bag"), _belongings(session, status)),
         "koennen": sheet(u("Skills"), _formulas(status) + _skills(status)),
     }

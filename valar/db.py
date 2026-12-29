@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 48
+SCHEMA_VERSION = 49
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
@@ -362,6 +362,8 @@ CREATE TABLE IF NOT EXISTS npc_bond (
     npc_id      TEXT NOT NULL,
     player_id   TEXT NOT NULL,
     attitude    INTEGER NOT NULL DEFAULT 0 CHECK (attitude BETWEEN -2 AND 2),
+    tie         TEXT NOT NULL DEFAULT '' CHECK (tie IN ('', 'lover', 'affair', 'friend', 'ally', 'rival', 'enemy')),  -- decision 401
+    tie_since   INTEGER,  -- game minute at which it began
     PRIMARY KEY (campaign_id, npc_id, player_id),
     FOREIGN KEY (campaign_id, npc_id) REFERENCES npc (campaign_id, npc_id),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
@@ -851,6 +853,10 @@ INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
     SELECT rowid * 8 + 6, text || CASE WHEN lasting = '' THEN '' ELSE char(10) || lasting END, campaign_id,
         player_id, 'day', NULL, day FROM day_summary;
 """
+# decision 401: what two people are to each other, beside the attitude
+MIGRATIONS[48] = ("ALTER TABLE npc_bond ADD COLUMN tie TEXT NOT NULL DEFAULT ''"
+                  " CHECK (tie IN ('', 'lover', 'affair', 'friend', 'ally', 'rival', 'enemy'));"
+                  " ALTER TABLE npc_bond ADD COLUMN tie_since INTEGER")
 
 
 def connect(path: str | Path) -> sqlite3.Connection:

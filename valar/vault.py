@@ -38,7 +38,7 @@ from pathlib import Path
 
 import yaml
 
-from valar import apply, places, turns
+from valar import apply, bonds, places, turns
 from valar.content import Content, ThreadDef
 from valar.models import IntroduceNpc, OpenPlace
 from valar.setting import OLDER_NAMES, other_name
@@ -594,8 +594,8 @@ class Vault:
         for row in conn.execute("SELECT npc_id, text FROM npc_memory WHERE campaign_id = ? AND player_id = ?"
                                 " ORDER BY memory_id", (campaign_id, player["player_id"])):
             memories.setdefault(row[0], []).append(row[1])
-        attitudes = {row[0]: row[1] for row in conn.execute(
-            "SELECT npc_id, attitude FROM npc_bond WHERE campaign_id = ? AND player_id = ?",
+        attitudes = {row[0]: ATTITUDES[row[1]] + bonds.told(row[2]) for row in conn.execute(
+            "SELECT npc_id, attitude, tie FROM npc_bond WHERE campaign_id = ? AND player_id = ?",
             (campaign_id, player["player_id"]))}
         secret_folder = self.root / "Secrets" / "Games" / folder.name
         existing = {k: v[0] for k, v in self._notes(folder / "People").items()}
@@ -606,7 +606,7 @@ class Vault:
                     "circle": link(circles.get(row["circle"])), "home": link(names.get(row["home"])),
                     "wants": row["wants"], "fears": row["fears"]}
             generated = [f"- Now: {link(names.get(row['location_id'])) or 'gone'}",
-                         f"- Toward {player['name']}: {ATTITUDES.get(attitudes.get(row['npc_id'], 0), 'neutral')}"]
+                         f"- Toward {player['name']}: {attitudes.get(row['npc_id'], ATTITUDES[0])}"]
             if row["gone"]:
                 generated.append(f"- {row['gone'].capitalize()}: {row['gone_why']}")
             generated += [f"- {line}" for line in memories.get(row["npc_id"], [])]
@@ -625,12 +625,12 @@ class Vault:
             "SELECT lore_id, about, text FROM lore WHERE campaign_id = ? ORDER BY about COLLATE NOCASE, lore_id",
             (campaign_id,))]
         self._export_one(folder / "Lore.md", note({"type": "lore"}, "\n".join(lore)), problems)
-        bonds = []
+        known = []
         for row in rows:
             if row["npc_id"] in memories or row["npc_id"] in attitudes:
-                bonds.append(f"## {link(row['name'])}\n" + f"{ATTITUDES.get(attitudes.get(row['npc_id'], 0))}\n"
+                known.append(f"## {link(row['name'])}\n" + f"{attitudes.get(row['npc_id'], ATTITUDES[0])}\n"
                              + "".join(f"- {line}\n" for line in memories.get(row["npc_id"], [])))
-        self._write(folder / "Bonds.md", note({"type": "bonds"}, "", "\n".join(bonds) or "Nobody yet."))
+        self._write(folder / "Bonds.md", note({"type": "bonds"}, "", "\n".join(known) or "Nobody yet."))
         days = [f"## Day {row['day']}\n{row['text']}" + (f"\n\n{row['lasting']}" if row["lasting"] else "")
                 for row in conn.execute("SELECT day, text, lasting FROM day_summary WHERE campaign_id = ? AND player_id = ?"
                                         " ORDER BY upto", (campaign_id, player["player_id"]))]

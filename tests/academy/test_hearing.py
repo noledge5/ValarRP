@@ -7,7 +7,7 @@ from tests.academy.test_night import night_reply
 from tests.academy.test_story_and_state import ROLL, asked
 from tests.academy.test_places_said import status
 from tests.academy.test_ways import DAY, at
-from tests.helpers import FakeTransport
+from tests.helpers import FakeTransport, NO_TIES
 from valar import db, hearing, turn_pipeline
 from valar.content import CONTENT
 
@@ -218,7 +218,7 @@ def test_a_probation_ends_by_itself(conn):
 def test_a_save_of_schema_37_keeps_its_appointments(tmp_path):
     old = db.connect(tmp_path / "old.db")
     db.init_schema(old)
-    old.executescript("DROP TABLE charge; DROP TABLE standing; DROP TABLE appointment;"
+    old.executescript(NO_TIES + "DROP TABLE charge; DROP TABLE standing; DROP TABLE appointment;"
                       + db.MIGRATIONS[37].split("ALTER TABLE appointment RENAME")[1].split(";", 1)[1].split("INSERT INTO")[0]
                       .replace(", 'hearing'", "")
                       + "ALTER TABLE npc DROP COLUMN origin; PRAGMA foreign_keys = OFF; INSERT INTO appointment (campaign_id, player_id, location_id, day, start, what)"

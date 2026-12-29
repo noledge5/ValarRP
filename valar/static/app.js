@@ -604,6 +604,7 @@ function initPlay() {
 
   document.addEventListener("keydown", (event) => {
     const area = event.target;
+    if (event.key === "Escape" && document.querySelector("dialog.bild-gross[open], dialog.zuschnitt[open]")) return; // it closes only that
     if (area.matches?.("textarea[name=eingabe]") && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       const form = area.form;
@@ -866,6 +867,135 @@ function initPictures() {
   });
 }
 
+// Decision 401: the author's own picture for the character. The browser reads the file, the author cuts out a square, and what is
+// sent is drawn anew: small, and without the place and time a camera writes into it.
+function initOwnPicture() {
+  const SIDE = 768;
+  let image = null, near = 1, at = { x: 0, y: 0 };  // near: 1 fills the square; at: the middle of the cut, in pixels of the file
+  const fingers = new Map();
+  const box = () => document.querySelector("dialog.zuschnitt");
+
+  function cut() {
+    const side = Math.min(image.width, image.height) / near;
+    at.x = Math.min(Math.max(at.x, side / 2), image.width - side / 2);
+    at.y = Math.min(Math.max(at.y, side / 2), image.height - side / 2);
+    return side;
+  }
+  function draw() {
+    const side = cut(), pen = box().querySelector("canvas").getContext("2d");
+    pen.fillStyle = "#fff";
+    pen.fillRect(0, 0, SIDE, SIDE);
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(image, at.x - side / 2, at.y - side / 2, side, side, 0, 0, SIDE, SIDE);
+  }
+  function zoom(value) {
+    near = Math.min(Math.max(value, 1), 4);
+    box().querySelector("[data-naeher]").value = near * 100;
+    draw();
+  }
+  function complain(text) {
+    const line = box().querySelector(".fehler");
+    line.textContent = text;
+    line.hidden = !text;
+  }
+  function show(answer) {  // built and escaped by the server
+    document.querySelector(".figurbild").innerHTML = answer.gross;
+    const head = document.querySelector(".lage .ich");
+    if (head) head.innerHTML = answer.klein;
+    document.querySelector("[data-bild-weg]").hidden = !answer.eigen;
+  }
+  async function send(address, body) {
+    const answer = await fetch(location.pathname + address, { method: "POST", body, headers: {
+      Accept: "application/json", "Content-Type": body instanceof Blob ? "image/jpeg" : "application/x-www-form-urlencoded" } });
+    const said = await answer.json();
+    if (!answer.ok) throw new Error(said.fehler);
+    show(said);
+  }
+
+  document.addEventListener("change", async (event) => {
+    if (!event.target.matches?.("[data-bildwahl]") || !event.target.files.length) return;
+    const file = event.target.files[0];
+    event.target.value = "";  // the same file can be chosen again
+    complain("");
+    box().showModal();
+    try {
+      image = await createImageBitmap(file, { imageOrientation: "from-image" });
+      at = { x: image.width / 2, y: image.height / 2 };
+      zoom(1);
+    } catch {
+      image = null;
+      complain(t("This file is no picture the browser can read. Try a JPG or a PNG."));
+    }
+    box().querySelector("[data-bild-nehmen]").disabled = !image;
+  });
+  document.addEventListener("input", (event) => {
+    if (image && event.target.matches?.("[data-naeher]")) zoom(event.target.value / 100);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (!image || !event.target.matches?.(".zuschnitt canvas")) return;
+    event.target.setPointerCapture(event.pointerId);
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  });
+  document.addEventListener("pointermove", (event) => {
+    const before = fingers.get(event.pointerId);
+    if (!before || !image) return;
+    const now = { x: event.clientX, y: event.clientY };
+    const other = [...fingers].find(([id]) => id !== event.pointerId)?.[1];
+    if (other) {  // two fingers: closer or farther
+      const away = (a) => Math.hypot(a.x - other.x, a.y - other.y) || 1;
+      fingers.set(event.pointerId, now);
+      zoom(near * away(now) / away(before));
+      return;
+    }
+    const scale = cut() / event.target.clientWidth;
+    at.x -= (now.x - before.x) * scale;
+    at.y -= (now.y - before.y) * scale;
+    fingers.set(event.pointerId, now);
+    draw();
+  });
+  for (const over of ["pointerup", "pointercancel"]) document.addEventListener(over, (event) => fingers.delete(event.pointerId));
+  document.addEventListener("keydown", (event) => {
+    const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!way || !image || !event.target.matches?.(".zuschnitt canvas")) return;
+    event.preventDefault();
+    const step = cut() / 20;
+    at.x += way[0] * step;
+    at.y += way[1] * step;
+    draw();
+  });
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest?.("[data-bild-nehmen], [data-bild-lassen], [data-bild-weg]");
+    if (!button) return;
+    if (button.matches("[data-bild-lassen]")) {
+      box().close();
+      return;
+    }
+    button.disabled = true;
+    try {
+      if (button.matches("[data-bild-weg]")) await send("/bild/weg", new URLSearchParams());
+      else {
+        const picture = await new Promise((done) => box().querySelector("canvas").toBlob(done, "image/jpeg", 0.88));
+        await send("/bild", picture);
+        box().close();
+      }
+    } catch (error) {
+      if (!box().open) box().showModal();
+      complain(t("The picture could not be saved. Try again."));
+      reportProblem("skript", `own picture: ${error?.message || error}`);
+    }
+    button.disabled = false;
+  });
+}
+
+// Decision 401: to a part of a long page, without a step in the browser's history.
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.(".sprung a");
+  const part = link && document.querySelector(link.getAttribute("href"));
+  if (!part) return;
+  event.preventDefault();
+  part.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
+
 // Decision 345: a few places move when the character arrives. The photograph stays under the silent loop, so a browser
 // that cannot play it, a reader who asked for less motion and a phone saving data see the still picture.
 let filmsSeen;
@@ -901,3 +1031,4 @@ startFilms();
 initPlay();
 initCreate();
 initPictures();
+initOwnPicture();

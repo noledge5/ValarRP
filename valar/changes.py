@@ -210,12 +210,21 @@ class NewPerson(BaseModel):
     temperament: Annotated[str, _cut(200)] = ""
 
 
+def _usable_tie(said):
+    """"Friends", "close friends": a tie in the model's own words; a word that names none is none, and costs no second request."""
+    if not isinstance(said, str):
+        return None
+    found = re.search(r"\b(friend|all(?:y|ies)|lover|affair|rival|enem(?:y|ies)|none|over)", said.casefold())
+    return None if found is None or re.search(r"\bnot\b|\bno\s", said.casefold()) else {"all": "ally", "ene": "enemy", "ove": "none"}.get(found[1][:3], found[1])
+
+
 class BondChange(BaseModel):
     model_config = _STRICT
     type: Literal["bond"] = "bond"
     who: str = Field(min_length=1, max_length=80)
     memory: str = Field(min_length=1, max_length=200)
     attitude: Literal["better", "worse", "same"] = "same"
+    tie: Annotated[Literal["friend", "ally", "lover", "affair", "rival", "enemy", "none"] | None, BeforeValidator(_usable_tie)] = None
 
 
 class NoteChange(BaseModel):

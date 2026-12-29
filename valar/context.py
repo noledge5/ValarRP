@@ -13,7 +13,7 @@ import zlib
 from dataclasses import dataclass
 from typing import Literal
 
-from valar import cards, climate, continent, drift, gathering, hearing, knowing, librarian, places, queries, rules, travel
+from valar import bonds, cards, climate, continent, drift, gathering, hearing, knowing, librarian, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
@@ -255,7 +255,8 @@ def build_context(
         template = world.pages.get(npc.template_id)
         extra = f" {template.description}" if template and template.description and npc.npc_id not in cast else ""
         soul = "".join(f" {label}: {text}" for label, text in (("Wants", npc.wants), ("Fears", npc.fears)) if text)
-        bond = f" Attitude toward the character: {rules.ATTITUDE_NAMES[npc.attitude]}."
+        since = rules.clock(npc.tie_since, content.start_minute_of_day)[0] if npc.tie_since is not None else None
+        bond = f" Attitude toward the character: {rules.ATTITUDE_NAMES[npc.attitude]}{bonds.told(npc.tie, since)}."
         past = f" So far between them: {' '.join(npc.memories)}" if npc.memories else ""
         # Measured: with the content here, the NPC confessed to mere urging (decision 239).
         if any(note.text == npc.secret for note in notes):

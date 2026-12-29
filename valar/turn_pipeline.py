@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 from pydantic import BaseModel
 
-from valar import apply, approach, cards, climate, continent, dice, drift, gathering, graduation, hearing, practice, queries, resolve, rules, schedule, speech, table, travel, weeks
+from valar import apply, approach, bonds, cards, climate, continent, dice, drift, gathering, graduation, hearing, practice, queries, resolve, rules, schedule, speech, table, travel, weeks
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -369,8 +369,9 @@ CHANGE_FORMS = (
     ' what one sees", "origin": "the town or land they come from", "circle": a student\'s Circle if the story says it, else'
     ' null, "gender": "woman" or "man", "temperament": "two or three words"}: an ordinary person with a trade and a day of'
     ' their own, not a mystery',
-    '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same"}: for each'
-    ' person the character\'s act touched; hurt, insulted, robbed, mocked or frightened is "worse"',
+    '- {"type": "bond", "who": "name", "memory": "one sentence", "attitude": "better" or "worse" or "same", "tie": null or "friend"'
+    ' or "ally" or "lover" or "affair" or "rival" or "enemy" or "none"}: for each person the character\'s act touched; hurt, insulted,'
+    ' robbed, mocked or frightened is "worse". "tie" only when the two have now become that to each other; "none" when it has ended',
     '- {"type": "note", "kind": "fact" or "rumor", "text": "one sentence", "subject": "topic" or null,'
     ' "source": "name" or null}',
     '- {"type": "place", "text": "one sentence"}',
@@ -1885,7 +1886,8 @@ class Storyteller(GameMaster):
             step = {"better": 1 if better else 0, "worse": -1}.get(bond.attitude, 0)
             if npc_id in laid and HANDS_NO_FAVOUR:
                 step = min(step, 0)
-            action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step, was_here=True)
+            tie = None if npc_id in laid and bond.tie in bonds.GOOD else bond.tie  # decision 401; hands laid on win no favour (299)
+            action = RememberNpc(npc_id=npc_id, text=_clean(bond.memory)[:200], step=step, tie=tie, was_here=True)
             kept = self._soft(f"{request_id}/{letter}h{number}", action)
             out.bonds += kept
             if kept and step < 0:

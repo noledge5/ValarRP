@@ -6,7 +6,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import approach, climate, continent, drift, graduation, hearing, places, rules, schedule, travel, weeks
+from valar import approach, bonds, climate, continent, drift, graduation, hearing, places, rules, schedule, travel, weeks
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
@@ -2108,16 +2108,20 @@ def _resolve_remember_npc(conn: sqlite3.Connection, campaign_id: str, player_id:
     player = _check_player(conn, campaign_id, player_id)
     if player is None:
         return Rejected("unknown_player", "There is no such character.")
-    npc = conn.execute("SELECT location_id FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
+    npc = conn.execute("SELECT location_id, description FROM npc WHERE campaign_id = ? AND npc_id = ?", (campaign_id, action.npc_id)).fetchone()
     if npc is None:
         return Rejected("unknown_npc", "There is no such NPC.")
     if npc["location_id"] != player["location_id"] and not action.was_here:
         return Rejected("not_here", "This NPC is not here.")
     old = attitude(conn, campaign_id, action.npc_id, player_id)
     new = max(-2, min(2, old + action.step))
-    if new == old and not action.text.strip():
+    # decision 401: what the attitude does not bear is not kept; the memory of it is
+    was = conn.execute("SELECT tie FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
+                       (campaign_id, action.npc_id, player_id)).fetchone()
+    tie = bonds.change(was[0] if was else "", action.tie, new, npc["description"])
+    if new == old and not action.text.strip() and tie is None:
         return Rejected("nothing_to_learn", "Nothing to remember.")
-    return Accepted([SetBond(npc_id=action.npc_id, attitude=new, text=action.text.strip())])
+    return Accepted([SetBond(npc_id=action.npc_id, attitude=new, text=action.text.strip(), tie=tie)])
 
 
 def _resolve_keep_secret(conn: sqlite3.Connection, campaign_id: str, action: KeepSecret) -> Resolution:

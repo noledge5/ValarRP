@@ -166,6 +166,7 @@ valar/
   context.py     what the model gets each turn, within a budget
   librarian.py   which sleeping entries of the world the player's words wake (decision 385); knowing.py: who knows them
   gathering.py   what grows wild around here and when, for whoever gathers it (decision 395)
+  bonds.py       what two people are to each other: friend, ally, lover, enemy (decision 401); regard.py: what people think of the character, on the page
   table.py       who sits next to the character, food for later, who was asked to keep away (decision 397)
   drift.py       how the realms change week by week (decision 386), by what the character does (388) and decrees (391), from settings/academy/drift.yaml; drift_web.py: the author's sliders
   weeks.py       weeks that pass at once: the player's words, what the time brings, where it stops (decision 393)
@@ -174,6 +175,7 @@ valar/
   wiki.py        world wiki: load, check, index, handovers
   geo.py         map as GeoJSON
   pictures.py    pictures from the author's ComfyUI; scene.py turns one moment of the story into words for it
+  own_picture.py the author's own picture for a character, checked and stripped of a camera's notes (decision 401)
   ground.py      height, water, land and realm at any point of Valar (decision 384); static/gelaende.js is its twin
                  and paints the landscape beneath the map (390)
   plan.py        the college in metres: storeys and rooms, from settings/<name>/plan.yaml

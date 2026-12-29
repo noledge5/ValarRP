@@ -133,6 +133,9 @@ women (church, guilds, villages); inside the college the gift counts for more, t
 **Attitude**: How a person feels about the character, as it stands now. It moves with what the character does and
 does not snap back on its own.
 
+**Tie**: What two people have become to each other, beside the attitude: friend, ally, lover, affair, rival, enemy. The
+storyteller proposes it, the attitude has to bear it, and it can end (decision 401).
+
 **Initiative**: People start things on their own, for their own reasons: threats, theft, seduction, betrayal,
 violence. They do not wait for the character and do not need the scene to be about them.
 
