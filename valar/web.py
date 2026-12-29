@@ -1150,9 +1150,14 @@ class App:
 
     def paint_scene(self, player_id: str, form: Form, *, as_json: bool) -> Response:
         """ComfyUI paints the moment of one turn (decision 346), what the player's own words say, or someone or something the
-        turn names (387), beside play; the save stays as it is."""
+        turn names (387), beside play; the save stays as it is. First the player sees the prompt and the pictures it is to
+        follow, and may change both (403); only what they send back as `text` goes to ComfyUI."""
         turn, subject = form.get("zug"), form.get("was")
         words = "" if subject else " ".join(form.get("worte").split())[:webview.MAX_PICTURE_WORDS]
+        prompt = form.get("text").replace("\r\n", "\n").strip()
+        if len(prompt) > pictures.MAX_PROMPT:
+            raise HttpError("400 Bad Request", u("Too long: at most {n} characters.", n=pictures.MAX_PROMPT))
+        look = ""
         with closing(self._connect()) as conn:
             campaign_id = self._player(conn, player_id)
             fields = scene.fields(conn, self.content, campaign_id, player_id, turn, words) if PICTURE_KEY.fullmatch(turn) else None
@@ -1160,39 +1165,58 @@ class App:
                 raise HttpError("404 Not Found", u("There is no such turn."))
             if not pictures.COMFY_URL:
                 raise HttpError("409 Conflict", u("No ComfyUI address is set."))
+            kind, key, follow = "szenen", turn, []
             if subject:
-                self._paint_subject(conn, player_id, turn, subject)
+                (kind, key), fields = subject.split("/"), self._subject_fields(conn, player_id, turn, subject)
             else:
-                self.painter.scene(turn, fields)
+                follow = scene.references(conn, self.content, campaign_id, player_id, turn, words)
+            if form.get("lassen"):
+                subject = ""
+            elif not prompt:
+                look = webview.render_prompt(play_url(player_id), turn, self.painter.drafted(kind, key, fields), follow, subject=subject, words=words)
+            elif subject:
+                self.painter.ask(kind, key, prompt, again=True, fields=fields)
+            else:
+                ticked = form.all("vorlage")  # only what the turn offers is sent, whatever the form says
+                self.painter.scene(turn, fields, prompt, [one for one in follow if f"{one.kind}/{one.key}" in ticked])
         if as_json:
-            return self.scene_state(player_id, turn, subject)
-        return redirect(play_url(player_id) + "?ok=szene")
+            return self.scene_state(player_id, turn, subject, look)
+        if look:
+            return Response("200 OK", page(u("Paint this scene"), f'<div class="blatt"><h1>{u("Before it is painted")}</h1><div class="szene">{look}</div></div>'))
+        return redirect(play_url(player_id) + ("" if form.get("lassen") else "?ok=szene"))
 
-    def _paint_subject(self, conn: sqlite3.Connection, player_id: str, turn: str, subject: str) -> None:
+    def _subject_fields(self, conn: sqlite3.Connection, player_id: str, turn: str, subject: str) -> dict:
         """Only whom or what the turn offers is painted: the name in the form is not trusted."""
         session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
         told = conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
                             (session.campaign_id, player_id, turn)).fetchone()["narration"]
         if subject not in dict(scene.subjects(session, told)):
             raise HttpError("404 Not Found", u("That is not in this turn."))
-        kind, key = subject.split("/")
-        self._paint_entry(session, kind, key)
+        fields = self._entry_fields(session, *subject.split("/"))
+        if fields is None:
+            raise HttpError("404 Not Found", u("That is not in this turn."))
+        return fields
 
     def _paint_entry(self, session: cli.Session, kind: str, key: str) -> bool:
         """Asks ComfyUI for a picture of a person, a place or a page of the wiki, as the game describes it."""
+        fields = self._entry_fields(session, kind, key)
+        return fields is not None and self.painter.ask(kind, key, again=True, fields=fields)
+
+    def _entry_fields(self, session: cli.Session, kind: str, key: str) -> dict | None:
         if kind == "leute":
             npc = next((npc for npc in queries.npcs(session.conn, campaign_id=session.campaign_id, wiki=session.wiki) if npc.npc_id == key), None)
-            return npc is not None and self.painter.person(npc, again=True)
+            return pictures.person_fields(npc) if npc is not None else None
         if kind == "orte":
             place = session.content.locations.get(key)
             parent = session.content.locations.get(place.parent_id) if place and place.parent_id else None
-            return place is not None and self.painter.place(key, place.name, place.description, parent.name if parent else "", again=True)
+            return pictures.place_fields(place.name, place.description, parent.name if parent else "") if place is not None else None
         found = (session.wiki or default_wiki()).pages.get(key)
         what = {"Tier": "a creature", "Pflanze": "a plant", "Landschaft": "a landscape"}
-        return found is not None and self.painter.thing(key, found.title, what.get(found.type, "a thing"), ties.about(found))
+        return pictures.thing_fields(found.title, what.get(found.type, "a thing"), ties.about(found)) if found is not None else None
 
-    def scene_state(self, player_id: str, turn: str, subject: str = "") -> Response:
-        """The pictures under a turn as they are now: the choice, "being painted" or the picture (decisions 346 and 387)."""
+    def scene_state(self, player_id: str, turn: str, subject: str = "", look: str = "") -> Response:
+        """The pictures under a turn as they are now: the choice, the prompt to look over (`look`, decision 403), "being
+        painted" or the picture (346 and 387)."""
         with closing(self._connect()) as conn:
             campaign_id = self._player(conn, player_id)
             known = conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
@@ -1200,14 +1224,15 @@ class App:
             if known is None or not PICTURE_KEY.fullmatch(turn):
                 raise HttpError("404 Not Found", u("There is no such turn."))
             session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
-            box = self._scene(session, turn, known["narration"], subject)
+            box = self._scene(session, turn, known["narration"], subject, look)
         return Response("200 OK", json.dumps({"szene": box, "wartet": " data-wartet>" in box}, ensure_ascii=False), JSON_TYPE)
 
-    def _scene(self, session: cli.Session, turn: str, narration: str | None, subject: str = "") -> str:
+    def _scene(self, session: cli.Session, turn: str, narration: str | None, subject: str = "", look: str = "") -> str:
         if not PICTURE_KEY.fullmatch(turn):
             return ""
-        painted = [(key, self.painter.path("szenen", key), (self.painter.about("szenen", key).get("fields") or {}).get("words", ""))
-                   for key in self.painter.scenes(turn)]
+        abouts = {key: self.painter.about("szenen", key) for key in self.painter.scenes(turn)}
+        painted = [(key, self.painter.path("szenen", key), (about.get("fields") or {}).get("words", "")) for key, about in abouts.items()]
+        plain = next(reversed(abouts.values())).get("plain_because", "") if abouts else ""
         busy = self.painter.busy()
         kind, _, key = subject.partition("/")
         done = ""
@@ -1220,7 +1245,7 @@ class App:
         return webview.render_scene(
             play_url(session.player_id), turn, painted, asked=subject, done=done,
             waiting=any(kind_ == "szenen" and (key_ == turn or key_.startswith(f"{turn}-")) for kind_, key_ in busy) or bool(subject) and (kind, key) in busy,
-            failed=problem.startswith(f"szenen/{turn}") or bool(subject) and problem == subject,
+            failed=problem.startswith(f"szenen/{turn}") or bool(subject) and problem == subject, look=look, plain=plain,
             subjects=scene.subjects(session, narration) if pictures.COMFY_URL else ())
 
     def older_story(self, player_id: str, before: str) -> Response:
@@ -1537,7 +1562,9 @@ class App:
             if form.get("aktion") == "loeschen":
                 self.painter.forget(kind, key)
                 return redirect("/werkstatt/bilder?ok=bild-weg")
-            done = "bild-nochmal" if self.painter.again(kind, key) else "bild-nicht"
+            prompt = form.get("text").replace("\r\n", "\n").strip()[:pictures.MAX_PROMPT]  # as the author changed it (403)
+            follow = scene.followed(self.painter.about(kind, key).get("follows") or ())
+            done = "bild-nochmal" if self.painter.again(kind, key, prompt, follow) else "bild-nicht"
             return redirect(f"/werkstatt/bilder?ok={done}")
         if path == "/werkstatt/notizen.md" and method == "GET":
             return Response("200 OK", room.notes_markdown(), "text/markdown; charset=utf-8")

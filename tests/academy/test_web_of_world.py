@@ -1,6 +1,7 @@
 """The web of the world: every entry and what play added, with their ties (decision 387). Runs with VALAR_SETTING=academy."""
 
 import json
+import re
 
 import pytest
 
@@ -120,11 +121,42 @@ def test_whom_a_turn_names_can_be_painted_under_it(conn, painting):  # decision 
     browser = Browser(painting)
     box = json.loads(browser.get(f"/spiel/{PLAYER}/szene", f"zug={turn}").text)["szene"]
     assert ">Odo Brack</button>" in box and ">Snow owl</button>" in box and "Glass boar" not in box and "style=" not in box
-    browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "leute/odo_brack"})
+    look = browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "leute/odo_brack"}, headers={"HTTP_ACCEPT": "application/json"})
+    shown = json.loads(look.text)["szene"]  # decision 403: the prompt first, and a portrait follows no picture
+    assert 'name="was" value="leute/odo_brack"' in shown and "Odo Brack, " in shown and "vorlage" not in shown and not painting.painter.busy()
+    browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "leute/odo_brack", "text": "Odo with a black eye."})
     wait(painting.painter)
+    assert painting.painter.about("leute", "odo_brack")["prompt"] == "Odo with a black eye."
     done = json.loads(browser.get(f"/spiel/{PLAYER}/szene", f"zug={turn}&was=leute/odo_brack").text)["szene"]
     assert '<figure class="gemalt">' in done and "/bild/odo_brack?v=" in done and ">Odo Brack</button>" not in done
     assert browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "welt/skarn"}).code == 404
-    browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "welt/snow-owl"})
+    browser.post(f"/spiel/{PLAYER}/szene", {"zug": turn, "was": "welt/snow-owl", "text": "A snow owl."})
     wait(painting.painter)
     assert "/bild/welt/snow-owl?v=" in browser.get(f"/spiel/{PLAYER}").text  # the story shows it where it is named
+
+
+def test_a_scene_offers_the_pictures_of_the_place_and_the_people_and_sends_the_ticked(conn, painting):  # decision 403
+    turn = "web-" + "e" * 32
+    here = conn.execute("SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?", (CAMPAIGN, PLAYER)).fetchone()[0]
+    conn.execute("INSERT INTO exchange (campaign_id, request_id, player_id, player_input, narration, chronicle) VALUES (?, ?, ?, 'I look.', ?, 'Day 1, 10:00: x')",
+                 (CAMPAIGN, turn, PLAYER, "Magister Weil bends over a chart while Vossberg holds the lamp for him, close to the window."))
+    own = webview.own_picture.path(webview.OWN_PICTURES, PLAYER)  # the author's own picture of their character goes to no model (401)
+    own.parent.mkdir(parents=True, exist_ok=True)
+    own.write_bytes(b"mine")
+    url, headers = f"/spiel/{PLAYER}/szene", {"HTTP_ACCEPT": "application/json"}
+    box = json.loads(Browser(painting).post(url, {"zug": turn}, headers=headers).text)["szene"]
+    offered = re.findall(r'name="vorlage" value="([^"]+)" checked', box)
+    assert offered == [f"orte/{here}", "leute/weil", "leute/vossberg"] and PLAYER not in " ".join(offered) and "style=" not in box
+    Browser(painting).post(url, [("zug", turn), ("text", "Weil alone."), ("vorlage", "leute/weil"), ("vorlage", "leute/kehr"), ("vorlage", f"leute/{PLAYER}")])
+    wait(painting.painter)
+    assert [name.rsplit("-", 1)[0] for name, _ in painting.painter.open.uploaded] == ["leute-weil"]  # ticked and offered, nobody else
+    about = painting.painter.about("szenen", turn)
+    assert [one[:2] for one in about["follows"]] == [["leute", "weil"]]
+    listing = Browser(painting).get("/werkstatt/bilder").text
+    assert "Follows the pictures of:" in listing and ">Weil alone.</textarea>" in listing
+    Browser(painting).post(f"/werkstatt/bild/szenen/{turn}", {"aktion": "nochmal", "text": "Weil asleep."})
+    wait(painting.painter)
+    assert painting.painter.about("szenen", turn)["prompt"] == "Weil asleep." and len(painting.painter.open.uploaded) == 2
+    Browser(painting).post(url, {"zug": turn, "text": "Nobody ticked."})
+    wait(painting.painter)
+    assert len(painting.painter.open.uploaded) == 2 and "follows" not in painting.painter.about("szenen", f"{turn}-2")

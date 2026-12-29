@@ -2341,3 +2341,25 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      outcome was given away before the die in two of six, now in one of five (one call failed).
      Seen and left alone: a meal or a lesson still calls away whoever is only talked to (398); a small model has a teacher take points three turns
      in a row; larger models are not measured.
+403. **A scene follows pictures, the prompt is seen first, and it is the Middle Ages** (the author: "for paint this scene we need a workflow that uses
+     references, I'd prefer Ideogram 4.6 … or MiniMax H3 Image; make clear it's in the Middle Ages, because some scene pictures were too modern", and
+     "give me the chance to alter a prompt before it gets sent to Comfy"). Extends 302, 346 and 387.
+     - **A workflow of its own for scenes**, `pictures.scene_workflow`: Ideogram 4.6 in the author's ComfyUI, after ComfyUI's own template for editing with
+       several pictures. The game uploads what it shows anyway: the picture of the place, then of up to three people named in the turn, and adds a
+       sentence for each that says what to keep of it (`pictures.place_reference`, `pictures.person_reference`). Nodes without a picture are left out.
+     - MiniMax H3 Image was the other wish. Its licence excludes the European Union ("Excluded Territories", read in December 2026), for the weights as well
+       as for pictures made with them, so it is not built in. Whoever may use it can paste a workflow of their own.
+     - Ideogram's weights are for non-commercial use and lie behind a sign-in at Hugging Face, so the author loads them. Until they are there, or when that
+       workflow stops, the scene is painted by the workflow without pictures, and a line under it says why, naming the missing file or node.
+     - **The prompt first.** Paint this scene, a person, a creature or one's own words open the whole prompt to change and the pictures to follow, each with
+       a tick. Only what is sent back from there goes to ComfyUI. A changed prompt is kept for Paint again, and is there again when painting
+       failed. On the page of pictures in the engine room every prompt can be changed too. Pictures painted beside play are painted as before, unasked.
+     - **`pictures.period`** stands before every prompt with people or a place, also before one the author has rewritten: the late Middle Ages, around 1400,
+       its clothes, buildings, light and things. It says what is to be seen; modern things are not named, since naming them brings them in. The
+       character seen from behind had no clothes in the prompt at all; now it wears a hooded robe of the college.
+     - The author's own picture for a character still goes to no model (401).
+     - A ComfyUI that answers and refuses is no longer taken for one that is asleep (309).
+     Checked against a real ComfyUI 0.50 without a graphics card and without the weights: it takes the workflow with one, two and three pictures, and with
+     stand-ins for the models all pictures reach both the caption and the painting, in the same order. No picture has been painted with Ideogram
+     yet, so how well faces and the period hold is not measured.
+     Found on the way: a rule for the sheet of 401 had set every row of buttons in the settings and the engine room one below the other.

@@ -48,6 +48,7 @@ RULES_ABOUT = ("The numbers, switches and word lists the code decides by. A chan
                " (when a\nrule fires, what it does) is code: leave a note for Claude at the end.")
 PICTURES_PAGE_ABOUT = ("After every turn the game asks your ComfyUI for whoever is there and the place, if they have no"
                        " picture yet. It never\nwaits for it: a picture shows from the turn after it is done. The"
+                       " prompt under each is what Paint again would send now, and yours to change. The"
                        " written people and places\ncome with fixed pictures; <a href=\"/werkstatt/regeln#rule.own_pictures_first\">a"
                        " switch</a> lets your ComfyUI paint them too.")
 
@@ -265,13 +266,17 @@ def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach
         src = f"/werkstatt/bild/{kind}/{key}"
         shown = {"orte": webview.place_picture, "leute": webview.portrait, "welt": webview.world_file}.get(kind, lambda _: path)(key)
         hidden = "" if shown == path else f'<span class="klein">{u("In play the fixed picture is shown.")}</span>'
+        names = ", ".join(str(one[2]) for one in about.get("follows") or ())
+        follows = (f'<p class="klein">{e(u("Without the pictures it was to follow. {reason}", reason=about["plain_because"]))}</p>' if about.get("plain_because")
+                   else f'<p class="klein">{e(u("Follows the pictures of: {names}", names=names))}</p>' if names else "")
         cards.append(
             f'<li class="werk-bild {kind}"><img src="{e(src)}?v={int(path.stat().st_mtime)}" alt="" loading="lazy">'
             f'<div><b>{e(key)}</b> <span class="klein">{e(about.get("at", ""))}</span>{hidden}'
-            f'<details><summary class="klein">Prompt</summary><p class="klein">{e(about.get("prompt", ""))}</p></details>'
-            f'<form method="post" action="/werkstatt/bild/{kind}/{e(key)}" class="zeile">'
-            f'<button class="leise klein" name="aktion" value="nochmal">{u("Paint again")}</button>'
-            f'<button class="leise klein" name="aktion" value="loeschen">{u("Delete")}</button></form></div></li>')
+            f'{follows}<form method="post" action="/werkstatt/bild/{kind}/{e(key)}">'
+            f'<details><summary class="klein">{u("Prompt")}</summary><textarea name="text" rows="8" maxlength="{pictures.MAX_PROMPT}"'
+            f' aria-label="{u("Prompt")}">{e(painter.next_prompt(kind, key))}</textarea></details>'
+            f'<div class="zeile"><button class="leise klein" name="aktion" value="nochmal">{u("Paint again")}</button>'
+            f'<button class="leise klein" name="aktion" value="loeschen">{u("Delete")}</button></div></form></div></li>')
     people = [c for c in cards if ' leute"' in c]
     places = [c for c in cards if ' orte"' in c]
     scenes = [c for c in cards if ' szenen"' in c]

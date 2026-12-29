@@ -174,7 +174,8 @@ valar/
   search.py      full-text search (FTS5) over wiki sections
   wiki.py        world wiki: load, check, index, handovers
   geo.py         map as GeoJSON
-  pictures.py    pictures from the author's ComfyUI; scene.py turns one moment of the story into words for it
+  pictures.py    pictures from the author's ComfyUI; scene.py turns one moment of the story into words for it and finds
+                 the pictures of the place and the people it is to follow (Ideogram 4.6)
   own_picture.py the author's own picture for a character, checked and stripped of a camera's notes (decision 401)
   ground.py      height, water, land and realm at any point of Valar (decision 384); static/gelaende.js is its twin
                  and paints the landscape beneath the map (390)

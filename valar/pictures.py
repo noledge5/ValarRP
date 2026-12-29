@@ -3,25 +3,34 @@ painted in the background while play goes on and kept in DATEN/bilder. Off while
 ComfyUI that does not answer (the PC is off) costs a turn nothing, the pictures come once it answers again.
 
 The workflow is ComfyUI's API format with placeholders: "{prompt}" inside any text, and "{seed}", "{width}",
-"{height}", "{out_width}", "{out_height}" as whole values. The engine room shows and edits all of it."""
+"{height}", "{out_width}", "{out_height}" as whole values. The engine room shows and edits all of it.
+
+A scene has a workflow of its own (decision 403) that follows pictures the game already has: of the place, and of up to
+three people in it. They are uploaded to the author's ComfyUI and stand in it as "{image1}" to "{image4}"."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import queue
 import random
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterable
 
 COMFY_URL = ""  # e.g. http://192.168.1.179:8188 (the PC in the home network); empty: no pictures
 PORTRAIT_PX = 768  # the side of a portrait as kept (decision 309: big enough to be shown large)
 PLACE_PX = 1024  # the width of a place picture as kept (decision 309)
+PERIOD = ("The late Middle Ages, around the year 1400. Whoever is in the picture wears hand-sewn clothes of that time: long woollen"
+          " robes, tunics, hoods, cloaks, linen shirts, belts, plain leather shoes. Buildings are rough stone, plaster and dark oak"
+          " with small leaded windows; light is the sky, candles, torches or an open fire; furniture is heavy oak, books are"
+          " parchment bound in leather, tools are wood, iron and clay.")  # decision 403: stands before every picture with people or places
 STYLE = ("A real photograph, not a painting or illustration, like a frame from a quiet historical film: natural light,"
          " muted colours, true-to-life skin, hair, wool, leather and stone, shot on a full-frame camera with a 50 mm lens,"
          " shallow depth of field, fine film grain. Nothing modern. No text, no frame, no border.")
@@ -69,8 +78,59 @@ MAX_WAITING = 20
 MAX_SCENES = 4  # pictures one turn can hold (decision 387)
 
 
+# decision 403: Ideogram 4.6 in ComfyUI (0.48 or newer), after ComfyUI's own template for editing with several pictures. Node
+# 13 writes the caption the model was trained on from the prompt and the pictures; 15 is what makes the painting follow them.
+REFERENCE_WORKFLOW = json.dumps({
+    "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "ideogram_4.6_int8_convrot.safetensors", "weight_dtype": "default"}},
+    "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3vl_8b_int8_convrot.safetensors", "type": "ideogram4", "device": "default"}},
+    "3": {"class_type": "VAELoader", "inputs": {"vae_name": "flux2-vae.safetensors"}},
+    "4": {"class_type": "LoraLoader", "inputs": {"model": ["1", 0], "clip": ["2", 0], "strength_model": 0, "strength_clip": 1,
+                                                 "lora_name": "qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors"}},
+    **{str(4 + n): {"class_type": "LoadImage", "inputs": {"image": f"{{image{n}}}"}} for n in range(1, 5)},
+    **{str(8 + n): {"class_type": "ImageScaleToTotalPixels", "inputs": {"image": [str(4 + n), 0], "upscale_method": "lanczos",
+                                                                        "megapixels": 0.6, "resolution_steps": 32}} for n in range(1, 5)},
+    "13": {"class_type": "Ideogram46MagicPrompt", "inputs": {"clip": ["4", 1], "prompt": "{prompt}", "seed": "{seed}", "max_length": 8192,
+                                                             "temperature": 0.7, "top_k": 20, "top_p": 0.8,
+                                                             **{f"images.image{n}": [str(8 + n), 0] for n in range(1, 5)}}},
+    "14": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": ["13", 0]}},
+    "15": {"class_type": "ReferenceMultiLatent", "inputs": {"positive": ["14", 0], "vae": ["3", 0], "resolution": "keep resolution",
+                                                            **{f"images.image{n - 1}": [str(8 + n), 0] for n in range(1, 5)}}},
+    "16": {"class_type": "RandomNoise", "inputs": {"noise_seed": "{seed}"}},
+    "17": {"class_type": "BasicGuider", "inputs": {"model": ["1", 0], "conditioning": ["15", 0]}},
+    "18": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}},
+    "19": {"class_type": "Ideogram4Scheduler", "inputs": {"steps": 12, "width": "{width}", "height": "{height}", "mu": 1.25, "std": 2.25,
+                                                          "alpha": 0.25}},
+    "20": {"class_type": "EmptyFlux2LatentImage", "inputs": {"width": "{width}", "height": "{height}", "batch_size": 1}},
+    "21": {"class_type": "SamplerCustomAdvanced", "inputs": {"noise": ["16", 0], "guider": ["17", 0], "sampler": ["18", 0],
+                                                             "sigmas": ["19", 0], "latent_image": ["20", 0]}},
+    "22": {"class_type": "VAEDecode", "inputs": {"samples": ["21", 0], "vae": ["3", 0]}},
+    "23": {"class_type": "ImageScale", "inputs": {"image": ["22", 0], "upscale_method": "lanczos", "width": "{out_width}",
+                                                  "height": "{out_height}", "crop": "disabled"}},
+    "24": {"class_type": "SaveAnimatedWEBP", "inputs": {"images": ["23", 0], "filename_prefix": "valarrp/scene", "fps": 6,
+                                                        "lossless": False, "quality": 80, "method": "default"}},
+}, indent=1)
+REFERENCES = True  # scenes follow the pictures of the place and the people
+PLACE_REFERENCE = ("Image {number} shows the place, {name}: keep its walls, windows, furniture and stone, seen from where the moment is"
+                   " best seen and in the light named above.")
+PERSON_REFERENCE = ("Image {number} shows {name}: keep the face, hair, age and build, so that they are known at once; the pose, the"
+                    " look and the place are those of the moment, the clothes medieval in the same colours.")
+FIELDS["vorlage"] = {"number", "name"}
+MAX_REFERENCES = 4  # the place and three people: as many as the workflow has "{imageN}"
+REFERENCE_TIMEOUT = 900  # seconds; the first picture also loads about 20 GB of models
+MAX_PROMPT = 6000  # characters of a prompt the player looked over
+
+
 class PictureError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Reference:
+    """A picture a scene follows: of a place or a person, and the file the game shows of it."""
+    kind: str  # "orte" or "leute"
+    key: str
+    name: str
+    path: Path
 
 
 def check_workflow(text: str) -> str | None:
@@ -84,6 +144,11 @@ def check_workflow(text: str) -> str | None:
     if "{prompt}" not in text:
         return 'No "{prompt}" in it: put {prompt} where the text of the picture goes.'
     return None
+
+
+def check_references(text: str) -> str | None:
+    return check_workflow(text) or (None if '"{image1}"' in text else
+                                    'No "{image1}" in it: put "{image1}" to "{image4}" as the image of the Load Image nodes.')
 
 
 def check_prompt(kind: str) -> Callable[[str], str | None]:
@@ -106,11 +171,59 @@ def prompt_for(kind: str, fields: dict) -> str:
     """The prompt as it is now: the engine room may have changed it. A picture under a turn is painted from the turn, or
     from the player's own words (decision 387)."""
     wanted = {"leute": PORTRAIT_PROMPT, "orte": PLACE_PROMPT, "szenen": SCENE_PROMPT, "worte": WORDS_PROMPT, "welt": WORLD_PROMPT}
-    return wanted["worte" if kind == "szenen" and "words" in fields else kind].format(**fields)
+    asked = wanted["worte" if kind == "szenen" and "words" in fields else kind].format(**fields)
+    return asked if kind == "welt" or not PERIOD.strip() else f"{PERIOD.strip()}\n\n{asked}"  # a creature alone wears nothing
+
+
+def with_references(prompt: str, references: Iterable[Reference]) -> str:
+    """The prompt with a sentence for each picture sent along, in their order: what it shows and what to keep of it."""
+    told = [(PLACE_REFERENCE if one.kind == "orte" else PERSON_REFERENCE).format(number=number, name=one.name)
+            for number, one in enumerate(references, start=1)]
+    return "\n".join([prompt, *told])
+
+
+def _pruned(graph: dict, images: int) -> dict:
+    """The graph without the Load Image nodes there is no picture for, and without what hangs on them: a list of pictures
+    ("images.image3") loses that one, any other node goes with its picture."""
+    empty = {f"{{image{number}}}" for number in range(images + 1, MAX_REFERENCES + 1)}
+    gone = {key for key, node in graph.items() if empty & {v for v in node.get("inputs", {}).values() if isinstance(v, str)}}
+    while True:
+        linked = {key: [name for name, value in node.get("inputs", {}).items() if isinstance(value, list) and value and value[0] in gone]
+                  for key, node in graph.items() if key not in gone}
+        lost = {key for key, names in linked.items() if any("." not in name for name in names)}
+        if not lost:
+            return {key: {**node, "inputs": {name: value for name, value in node.get("inputs", {}).items() if name not in linked[key]}}
+                    for key, node in graph.items() if key not in gone}
+        gone |= lost
+
+
+def _refusal(answer: object) -> str:
+    """Why ComfyUI did not take a workflow, in words that say what to do: a file or a node it does not have."""
+    if not isinstance(answer, dict):
+        return str(answer)[:300]
+    problems = [problem for node in (answer.get("node_errors") or {}).values() if isinstance(node, dict) for problem in node.get("errors", [])]
+    missing = [str((problem.get("extra_info") or {}).get("received_value")) for problem in problems if problem.get("type") == "value_not_in_list"]
+    error = answer.get("error") or {}
+    if missing:
+        return "it does not have " + ", ".join(dict.fromkeys(missing))
+    if isinstance(error, dict) and error.get("type") == "missing_node_type":
+        node = (error.get("extra_info") or {}).get("class_type") or error.get("message", "")
+        return f"it does not know the node {node}. A newer ComfyUI may"
+    told = "; ".join(f"{problem.get('message', '')}: {problem.get('details', '')}" for problem in problems)
+    return (told or (f"{error.get('message', '')} {error.get('details', '')}" if isinstance(error, dict) and error else str(error or answer))).strip()[:300]
+
+
+def _stopped(messages: object) -> str:
+    """What stopped a workflow that ran: the node and its own words, without the whole trace."""
+    for one in messages if isinstance(messages, list) else ():
+        if isinstance(one, list) and len(one) == 2 and one[0] == "execution_error" and isinstance(one[1], dict):
+            return f"{one[1].get('node_type', '?')}: {' '.join(str(one[1].get('exception_message', '')).split())}"[:300]
+    return str(messages or "")[-300:]
 
 
 def fill(workflow: str, values: dict) -> dict:
-    """The graph with the placeholders filled: whole values keep their type, {prompt} goes into the text."""
+    """The graph with the placeholders filled: whole values keep their type, {prompt} goes into the text. Where there are
+    fewer pictures than "{imageN}", the nodes for the others are left out (decision 403)."""
     def walk(node):
         if isinstance(node, dict):
             return {k: walk(v) for k, v in node.items()}
@@ -122,7 +235,7 @@ def fill(workflow: str, values: dict) -> dict:
                 return values[name]
             return node.replace("{prompt}", values["prompt"])
         return node
-    return walk(json.loads(workflow))
+    return walk(_pruned(json.loads(workflow), sum(1 for name in values if name.startswith("image"))))
 
 
 def _size(kind: str) -> dict:
@@ -138,11 +251,30 @@ class Wish:
     prompt: str
     seed: int
     fields: dict | None = None  # what the prompt was filled from, so "paint again" can use the current prompt (303)
+    references: tuple[Reference, ...] = ()  # the pictures it follows (403)
+    altered: bool = False  # the player changed the prompt before it was sent: "paint again" keeps their words (403)
+
+
+def _same(text: str) -> str:
+    return " ".join(text.split())
 
 
 def _sentence(text: str) -> str:
     text = (text or "").strip()
     return text if not text or text[-1] in ".!?…\"'”’" else text + "."
+
+
+def person_fields(npc) -> dict:
+    return {"name": npc.name, "role": npc.template_title or "someone", "description": _sentence(npc.description)}
+
+
+def place_fields(name: str, description: str, within: str = "") -> dict:
+    return {"name": name, "within": f" in {within}" if within else "", "description": _sentence(description)}
+
+
+def thing_fields(name: str, what: str, description: str) -> dict:
+    """Of a beast, a plant, a thing or a landscape (decision 387)."""
+    return {"name": name, "what": what, "description": _sentence(description)}
 
 
 class Painter:
@@ -158,6 +290,7 @@ class Painter:
         self.lock = threading.Lock()
         self.down_until = 0.0
         self.last_problem = ""
+        self.unpainted: dict[tuple[str, str], Wish] = {}  # what failed, so that a prompt the player wrote is not lost (403)
         self.painted = 0
         self.thread: threading.Thread | None = None
 
@@ -189,17 +322,11 @@ class Painter:
 
     # --- wishes ---
 
-    def person(self, npc, *, again: bool = False) -> bool:
-        fields = {"name": npc.name, "role": npc.template_title or "someone", "description": _sentence(npc.description)}
-        return self.ask("leute", npc.npc_id, again=again, fields=fields)
+    def person(self, npc) -> bool:
+        return self.ask("leute", npc.npc_id, fields=person_fields(npc))
 
-    def place(self, location_id: str, name: str, description: str, within: str = "", *, again: bool = False) -> bool:
-        fields = {"name": name, "within": f" in {within}" if within else "", "description": _sentence(description)}
-        return self.ask("orte", location_id, again=again, fields=fields)
-
-    def thing(self, page_id: str, name: str, what: str, description: str) -> bool:
-        """A beast, a plant, a thing or a landscape (decision 387), always because the player asked."""
-        return self.ask("welt", page_id, again=True, fields={"name": name, "what": what, "description": _sentence(description)})
+    def place(self, location_id: str, name: str, description: str, within: str = "") -> bool:
+        return self.ask("orte", location_id, fields=place_fields(name, description, within))
 
     def scenes(self, turn: str) -> list[str]:
         """The keys of the pictures under a turn, in the order they were asked for."""
@@ -209,19 +336,22 @@ class Painter:
     def _scene_keys(turn: str) -> list[str]:
         return [turn, *(f"{turn}-{number}" for number in range(2, MAX_SCENES + 1))]
 
-    def scene(self, turn: str, fields: dict) -> bool:
+    def scene(self, turn: str, fields: dict, prompt: str = "", references: Iterable[Reference] = ()) -> bool:
         """One moment of the story (decision 346), or what the player's own words say (387), beside the pictures the turn
-        has. The player asked for it: tried also after a failure. One at a time."""
+        has. The player asked for it: tried also after a failure. One at a time. `prompt`: as they looked it over (403)."""
         waiting = self.busy()
         keys = self._scene_keys(turn)
         free = [key for key in keys if not self.picture("szenen", key)]
-        return bool(free) and not any(("szenen", key) in waiting for key in keys) and self.ask("szenen", free[0], again=True, fields=fields)
+        return bool(free) and not any(("szenen", key) in waiting for key in keys) and self.ask(
+            "szenen", free[0], prompt, again=True, fields=fields, references=references)
 
-    def ask(self, kind: str, key: str, prompt: str = "", *, again: bool = False, fields: dict | None = None) -> bool:
+    def ask(self, kind: str, key: str, prompt: str = "", *, again: bool = False, fields: dict | None = None,
+            references: Iterable[Reference] = ()) -> bool:
         """Queue a picture; False when there is nothing to do (off, painted, waiting, ComfyUI down, given up)."""
         if not COMFY_URL or kind not in KINDS:
             return False
-        prompt = prompt or prompt_for(kind, fields or {})
+        own = prompt_for(kind, fields) if fields else ""
+        prompt = prompt or own
         with self.lock:
             wish = (kind, key)
             if wish in self.waiting or len(self.waiting) >= MAX_WAITING:
@@ -229,24 +359,35 @@ class Painter:
             if not again and (self.picture(kind, key) or self.tries.get(wish, 0) >= MAX_TRIES or self.now() < self.down_until):
                 return False
             self.waiting.add(wish)
-            self.wishes.put(Wish(kind, key, prompt, random.randrange(1, 2**48), fields))
+            self.wishes.put(Wish(kind, key, prompt, random.randrange(1, 2**48), fields, tuple(references)[:MAX_REFERENCES],
+                                 altered=bool(own) and _same(prompt) != _same(own)))
             if self.thread is None or not self.thread.is_alive():
                 self.thread = threading.Thread(target=self._work, name="pictures", daemon=True)
                 self.thread.start()
         return True
 
-    def again(self, kind: str, key: str) -> bool:
-        """Paint a picture once more with a new seed, from today's portrait or place prompt (decision 303); a picture
-        painted before the fields were kept uses the prompt it was painted from."""
+    def drafted(self, kind: str, key: str, fields: dict) -> str:
+        """The prompt to look over before a picture is painted (403): as the player left it if painting that failed."""
+        keys = [key for key in self._scene_keys(key) if not self.picture(kind, key)][:1] if kind == "szenen" else [key]
+        failed = self.unpainted.get((kind, keys[0])) if keys else None
+        return failed.prompt if failed is not None and failed.fields == fields else prompt_for(kind, fields)
+
+    def next_prompt(self, kind: str, key: str) -> str:
+        """What a picture would be painted from now: today's prompt (decision 303), or the one it was painted from where
+        the player had changed that (403) or its fields were not kept yet."""
         about = self.about(kind, key)
-        prompt = about.get("prompt")
-        fields = about["fields"] if isinstance(about.get("fields"), dict) else None
-        if fields is not None:
+        if isinstance(about.get("fields"), dict) and not about.get("altered"):
             try:
-                prompt = prompt_for(kind, fields)
+                return prompt_for(kind, about["fields"])
             except (KeyError, IndexError, ValueError):
                 pass
-        return bool(prompt) and self.ask(kind, key, prompt, again=True, fields=fields)
+        return about.get("prompt") or ""
+
+    def again(self, kind: str, key: str, prompt: str = "", references: Iterable[Reference] = ()) -> bool:
+        """Paint a picture once more with a new seed, from `prompt` or what `next_prompt` says."""
+        fields = self.about(kind, key).get("fields")
+        prompt = prompt or self.next_prompt(kind, key)
+        return bool(prompt) and self.ask(kind, key, prompt, again=True, fields=fields if isinstance(fields, dict) else None, references=references)
 
     def forget(self, kind: str, key: str) -> None:
         for path in (self.path(kind, key), self.path(kind, key).with_suffix(".json")):
@@ -262,10 +403,12 @@ class Painter:
                 return
             try:
                 self.paint(wish)
+                self.unpainted.pop((wish.kind, wish.key), None)
                 self.painted += 1
                 self.last_problem = ""
             except (OSError, PictureError, ValueError, KeyError) as error:
                 self.last_problem = f"{wish.kind}/{wish.key}: {error}"
+                self.unpainted[(wish.kind, wish.key)] = wish
                 print(f"Pictures: {self.last_problem}", file=sys.stderr)
                 with self.lock:
                     if not isinstance(error, OSError):  # decision 309: ComfyUI away (the PC asleep) costs no try
@@ -279,32 +422,70 @@ class Painter:
                 with self.lock:
                     self.waiting.discard((wish.kind, wish.key))
 
-    def _call(self, path: str, body: dict | None = None, timeout: float = 20) -> bytes:
-        data = json.dumps(body).encode() if body is not None else None
-        request = urllib.request.Request(COMFY_URL.rstrip("/") + path, data=data,
-                                         headers={"Content-Type": "application/json"} if data else {})
-        with self.open(request, timeout=timeout) as answer:
-            return answer.read()
+    def _call(self, path: str, body: dict | bytes | None = None, timeout: float = 20, content: str = "application/json") -> bytes:
+        data = json.dumps(body).encode() if isinstance(body, dict) else body
+        request = urllib.request.Request(COMFY_URL.rstrip("/") + path, data=data, headers={"Content-Type": content} if data else {})
+        try:
+            with self.open(request, timeout=timeout) as answer:
+                return answer.read()
+        except urllib.error.HTTPError as error:  # it is there and says no: not the same as a PC that sleeps (309)
+            if not 400 <= error.code < 500:
+                raise
+            told = error.read(65536)
+            try:
+                raise PictureError(f"ComfyUI refused the workflow: {_refusal(json.loads(told))}") from None
+            except ValueError:
+                raise PictureError(f"ComfyUI answered with error {error.code}.") from None
+
+    def _upload(self, reference: Reference) -> str:
+        """Puts a picture into ComfyUI's input folder, under valarrp, and gives the name its Load Image node knows it by. The
+        name goes by the content, so a portrait painted anew is not taken for the old one."""
+        try:
+            data = reference.path.read_bytes()
+        except OSError:  # deleted since it was offered; not a ComfyUI that is away
+            raise PictureError(f"The picture of {reference.name} is not there any more.") from None
+        name = f"{reference.kind}-{reference.key}-{hashlib.sha256(data).hexdigest()[:12]}{reference.path.suffix}"
+        edge = "valarrp" + hashlib.sha256(data).hexdigest()[:32]
+        parts = [f'--{edge}\r\nContent-Disposition: form-data; name="{field}"\r\n\r\n{value}\r\n'.encode()
+                 for field, value in (("subfolder", "valarrp"), ("type", "input"), ("overwrite", "true"))]
+        parts += [f'--{edge}\r\nContent-Disposition: form-data; name="image"; filename="{name}"\r\n'
+                  f"Content-Type: application/octet-stream\r\n\r\n".encode(), data, f"\r\n--{edge}--\r\n".encode()]
+        kept = json.loads(self._call("/upload/image", b"".join(parts), 60, f"multipart/form-data; boundary={edge}"))
+        return f"{kept['subfolder']}/{kept['name']}" if kept.get("subfolder") else kept["name"]
 
     def paint(self, wish: Wish) -> Path:
-        graph = fill(WORKFLOW, {"prompt": wish.prompt, "seed": wish.seed, **_size(wish.kind)})
+        """Paints a wish. A scene follows its pictures (decision 403); where that workflow does not run, it is painted by the
+        one without, and `about` says why."""
+        plain = ""
+        if wish.references and REFERENCES:
+            asked = with_references(wish.prompt, wish.references)
+            try:
+                images = {f"image{number}": self._upload(one) for number, one in enumerate(wish.references, start=1)}
+                return self._paint(wish, asked, REFERENCE_WORKFLOW, images, REFERENCE_TIMEOUT)
+            except PictureError as error:
+                plain = str(error)
+                print(f"Pictures: {wish.kind}/{wish.key} without the pictures to follow: {plain}", file=sys.stderr)
+        return self._paint(wish, wish.prompt, WORKFLOW, {}, TIMEOUT, plain)
+
+    def _paint(self, wish: Wish, prompt: str, workflow: str, images: dict, timeout: float, plain: str = "") -> Path:
+        graph = fill(workflow, {"prompt": prompt, "seed": wish.seed, **_size(wish.kind), **images})
         sent = json.loads(self._call("/prompt", {"prompt": graph, "client_id": "valarrp"}))
         prompt_id = sent.get("prompt_id")
         if not prompt_id:
-            raise PictureError(f"ComfyUI refused the workflow: {str(sent.get('error') or sent)[:300]}")
+            raise PictureError(f"ComfyUI refused the workflow: {_refusal(sent)}")
         started = self.now()
         while True:
             history = json.loads(self._call(f"/history/{prompt_id}")).get(prompt_id) or {}
             status = history.get("status") or {}
             if status.get("status_str") == "error":
-                raise PictureError("ComfyUI stopped with an error: " + str(status.get("messages", ""))[-300:])
+                raise PictureError("ComfyUI stopped with an error: " + _stopped(status.get("messages")))
             images = [i for out in (history.get("outputs") or {}).values() for i in out.get("images", [])]
             if status.get("completed") and images:
                 break
             if status.get("completed"):
                 raise PictureError("The workflow made no picture.")
-            if self.now() - started > TIMEOUT:
-                raise PictureError("No picture after five minutes.")
+            if self.now() - started > timeout:
+                raise PictureError(f"No picture after {round(timeout / 60)} minutes.")
             time.sleep(1)
         image = images[0]
         query = urllib.parse.urlencode({"filename": image["filename"], "subfolder": image.get("subfolder", ""),
@@ -319,6 +500,8 @@ class Painter:
         part.replace(target)
         target.with_suffix(".json").write_text(json.dumps(
             {"prompt": wish.prompt, "seed": wish.seed, "at": time.strftime("%Y-%m-%d %H:%M"), "file": image["filename"],
-             **({"fields": wish.fields} if wish.fields else {})},
+             **({"fields": wish.fields} if wish.fields else {}), **({"altered": True} if wish.altered else {}),
+             **({"follows": [[one.kind, one.key, one.name] for one in wish.references]} if wish.references else {}),
+             **({"plain_because": plain} if plain else {})},
             ensure_ascii=False, indent=1), encoding="utf-8")
         return target

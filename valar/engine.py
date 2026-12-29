@@ -246,6 +246,10 @@ def _texts() -> dict[str, Text]:
     ]
     from valar import pictures
     items += [
+        Text("pictures.period", "The Middle Ages in every picture", "Pictures",
+             "Stands before every prompt with people or a place, so that a picture shows the Middle Ages and nothing modern. Say"
+             " what is to be seen: naming modern things to forbid them rather brings them in.", "403",
+             *_attribute("valar.pictures", "PERIOD"), check=_not_empty),
         Text("pictures.portrait", "A portrait", "Pictures",
              "The text ComfyUI paints a person from: {name}, {role} (what they are, e.g. teacher, student) and"
              " {description} (as the game knows them) are filled in. Already painted portraits stay; Paint again on the"
@@ -271,6 +275,22 @@ def _texts() -> dict[str, Text]:
              " text node, and \"{seed}\", \"{width}\", \"{height}\", \"{out_width}\", \"{out_height}\" as whole"
              " values. The first picture it saves is kept; a WebP keeps the data folder small.", "302",
              *_attribute("valar.pictures", "WORKFLOW"), check=pictures.check_workflow),
+        Text("pictures.scene_workflow", "The workflow for scenes that follow pictures", "Pictures",
+             "Paint this scene sends along the pictures of the place and of up to three people in it. The built-in workflow is"
+             " Ideogram 4.6 and needs ComfyUI 0.48 or newer and four files: ideogram_4.6_int8_convrot.safetensors in"
+             " models/diffusion_models and qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors in models/loras, both from"
+             " huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy (sign in there and accept the terms: not for commercial use);"
+             " qwen3vl_8b_int8_convrot.safetensors in models/text_encoders, from huggingface.co/Comfy-Org/Qwen3-VL; and"
+             " flux2-vae.safetensors in models/vae, from huggingface.co/Comfy-Org/flux2-dev. Until they are there, a scene is"
+             " painted by the workflow above, without the pictures. Placeholders as above, and \"{image1}\" to \"{image4}\" as"
+             " the image of the Load Image nodes: the place first, then the people; nodes without a picture are left out.", "403",
+             *_attribute("valar.pictures", "REFERENCE_WORKFLOW"), check=pictures.check_references),
+        Text("pictures.place_reference", "What a scene keeps of the place", "Pictures",
+             "Added to the prompt when the picture of the place is sent along: {number} is its number, {name} the place.", "403",
+             *_attribute("valar.pictures", "PLACE_REFERENCE"), check=pictures.check_prompt("vorlage")),
+        Text("pictures.person_reference", "What a scene keeps of a person", "Pictures",
+             "Added to the prompt for each person whose picture is sent along: {number} and {name}.", "403",
+             *_attribute("valar.pictures", "PERSON_REFERENCE"), check=pictures.check_prompt("vorlage")),
     ]
     for key in sorted(_MESSAGES):
         items.append(Text(f"message.{key}", key.replace("_", " ").capitalize(), "Messages",
@@ -300,6 +320,9 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.comfy_url", "ComfyUI's address", "Pictures",
              "Where the game asks for pictures, e.g. http://192.168.1.179:8188 (the PC in the home network; the"
              " Synology does not reach Tailscale addresses). Empty: no pictures.", "302", ((P, "COMFY_URL"),), "url"),
+        Knob("rule.scene_references", "Scenes follow the pictures of the place and the people", "Pictures",
+             "On: Paint this scene sends those pictures along, so that a face and a room stay the same; the workflow for it is among"
+             " the texts, Pictures. Off: scenes are painted from words alone.", "403", ((P, "REFERENCES"),), "bool"),
         Knob("rule.own_pictures_first", "Your ComfyUI's pictures first", "Pictures",
              "The written people and places come with fixed pictures. On: your ComfyUI paints them too, and its picture is"
              " shown instead as soon as there is one. Off: ComfyUI paints only who and what the game invented.", "345",

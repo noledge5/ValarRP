@@ -556,6 +556,7 @@ function initPlay() {
     const next = box.nextElementSibling;
     box.remove();
     if (answer.wartet) watchScene(next);
+    $(".vor-dem-malen", next)?.focus({ preventScroll: true }); // the prompt to look over (403), not its field: no keyboard on a phone
   }
 
   function watchScene(box) {
