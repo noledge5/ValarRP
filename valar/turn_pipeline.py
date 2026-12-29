@@ -567,7 +567,10 @@ CALLED = re.compile(  # the name spoken words begin with, titles and a greeting 
 FOUND_WORDS = {"found", "find", "the room", "the shelf", "the table", "the ground", "the floor"}
 LETTER = re.compile(r"\b(?:letter|note|write|message)\b", re.IGNORECASE)
 STEAL_WORDS = re.compile(r"\b(?:steal|pickpocket|pilfer|filch|swipe|rob)\b(?!\s+(?:away|out|in|into|off|up|down|through|past)\b)|\b(?:(?:take|pull|draw|lift|fish|slip|snatch)\b[^.!?;]*\b(?:out\s+of|from)\s+"
-                         r"(?:his|her|their|the\s+(?:\w+\s+)?\w+['’]s|\w+['’]s)\s+(?:\w+\s+)?(?:pocket|coat|cloak|belt|bag|jacket|robes?|purse|satchel))\b", re.IGNORECASE)
+                         r"(?:his|her|their|the\s+(?:\w+\s+)?\w+['’]s|\w+['’]s)\s+(?:\w+\s+)?(?:pocket|coat|cloak|belt|bag|jacket|robes?|purse|satchel))\b"
+                         # somebody's thing into one's own pocket: with its owner present it was a story without a die (measured, 400)
+                         r"|\b(?:slip|sneak|palm|stash|tuck|slide)\s+(?:his|her|their|\w+['’]s)\s+(?:\w+\s+){1,3}?(?:in|into|up|under)\s+my\s+(?:\w+\s+)?"
+                         r"(?:pockets?|coat|cloak|bag|jacket|robes?|sleeve|satchel|pack|boot)\b", re.IGNORECASE)
 ROBS_CHEST = re.compile(r"\b(?:open|search|rummage|go\s+through|break\s+(?:into|open)|pick|force)\b[^.!?;]*(?:['’]s|\b(?:his|her|their))\s+(?:\w+\s+)?"
                         r"(?:trunk|chest|drawer|desk|locker|cupboard|coffer|strongbox|box)\b", re.IGNORECASE)
 FARE_ROUTE = r"(?:ferryman|ferrywoman|boatman|coachman)"
@@ -706,6 +709,7 @@ FINAL_SET = ("The player's words ask to sit the final examination, and the Recto
              " whoever hears of it may think it early or late. No day passes.")
 SET_NAMES = {"final": {"exam", "examination", "final exam", "final examination", "finals"}, "hearing": {"hearing"}, "detention": {"detention"},
              "meeting": {"meeting", "appointment"}}
+SUMMONED = "summoned:"  # how a summons of the night begins (valar.night)
 PREPARES = re.compile(r"\b(?:practi[sc]e|study|prepare|revise|train|ready\s+myself|get\s+ready|learn|read\s+up)\b", re.IGNORECASE)
 FINAL_LATER = ("The character's final examination is on {day}, in {days} days, at {start} at {place}, and not before: until then no examiner sits there, nobody"
                " examines them, and nothing they show now counts.")
@@ -1544,7 +1548,7 @@ class Storyteller(GameMaster):
         if turn.check is None or not turn.check.worth or much == "none":
             return []
         action = Grow(skill_id=turn.check.skill_id, much=much, roll=turn.request_id)
-        return [(action, result) for result in self._soft(f"{request_id}/w", action)]
+        return [(action, result) for result in self._soft(f"{request_id}/y", action)]
 
     # --- opening ---
 
@@ -1859,10 +1863,10 @@ class Storyteller(GameMaster):
                 skill_id = match(change.skill, names)
                 if skill_id is not None and skill_id != rolled_skill:
                     action = Grow(skill_id=skill_id, much=change.much, why=_clean(change.why)[:200])
-                    out.steps += [(action, result) for result in self._soft(f"{request_id}/{letter}w1", action)]
+                    out.steps += [(action, result) for result in self._soft(f"{request_id}/{letter}y1", action)]
             for change in [c for c in changes if isinstance(c, MilestoneChange)][:0 if failed else 1]:
                 action = Milestone(why=_clean(change.why)[:200])
-                out.steps += [(action, result) for result in self._soft(f"{request_id}/{letter}m1", action)]
+                out.steps += [(action, result) for result in self._soft(f"{request_id}/{letter}y2", action)]
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
         # decision 299: whoever the character lays hands on never thinks better of them for it, whatever the die said
         worsened: set[str] = set()
@@ -3462,9 +3466,14 @@ class Storyteller(GameMaster):
     def _called_to(self, plain: str, day: int, minute: int) -> tuple[ScheduleEntry, int] | None:
         """The examination, hearing, detention or meeting set for today, where the player's words go to it: in the hall at half past six for
         four in the afternoon, they stood about and showed the empty benches what they can do (measured, 394)."""
-        for row in self.conn.execute("SELECT * FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open' AND day = ? AND start > ?"
-                                     " AND start - ? <= ? ORDER BY start", (self.campaign_id, self.player_id, day, minute, minute, APPOINTMENT_MINUTES)):
-            if said_in.attends(SET_NAMES[row["kind"]], plain) and not _says(PREPARES, plain) and row["location_id"] in self.content.locations:
+        rows = self.conn.execute("SELECT * FROM appointment WHERE campaign_id = ? AND player_id = ? AND status = 'open' AND day = ? AND start > ?"
+                                 " AND start - ? <= ? ORDER BY start", (self.campaign_id, self.player_id, day, minute, minute, APPOINTMENT_MINUTES)).fetchall()
+        heard = any(row["kind"] == "hearing" for row in rows)
+        for row in rows:
+            names = SET_NAMES[row["kind"]]
+            if row["what"].startswith(SUMMONED) and not heard:  # called before the Rector at half past eight: "I go to the hearing" (400)
+                names = names | {"hearing", "summons"}
+            if said_in.attends(names, plain) and not _says(PREPARES, plain) and row["location_id"] in self.content.locations:
                 clock = [f"{at // 60:02d}:{at % 60:02d}" for at in (row["start"], min(row["start"] + 60, LAST_MINUTE))]
                 return ScheduleEntry(what=row["what"], kind="event", day=day, start=clock[0], end=clock[1], location_id=row["location_id"]), row["start"] - minute
         return None

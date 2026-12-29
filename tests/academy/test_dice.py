@@ -83,6 +83,7 @@ def test_with_the_word_lists_a_forgotten_roll_is_asked_for_again(conn, monkeypat
 @pytest.mark.parametrize("words, skill, against", [
     ("I grab Ida by the collar and slam her against the shelf.", "Athletics", "kessler"),
     ("I pick Ida's pocket.", "Sleight of Hand", "kessler"),
+    ("I slip Ida's ring into my pocket.", "Sleight of Hand", "kessler"),
 ])
 def test_an_attack_and_a_theft_are_rolled_without_a_second_request(conn, words, skill, against):
     """The storyteller forgot the roll: the code fills it in, and what was told to its end did not happen (decision 400)."""
@@ -90,6 +91,10 @@ def test_an_attack_and_a_theft_are_rolled_without_a_second_request(conn, words, 
     assert len(transport.requests) == 1 and ("always brings the die" in task or "take something in a house" in task)
     assert rules.SKILLS[roll.skill_id].name == skill and roll.npc_roll.npc_id == against
     assert "yours" not in result.narration and "the die decides" in result.narration
+
+
+def test_a_pocket_of_ones_own_is_no_missing_thing(conn):  # measured: "your pockets are nothing but thin wool"
+    assert "with them, whatever their words say" not in play(conn, "I slip Ida's ring into my pocket.", told("Your hand hovers over the table, and she reads on."))[2]
 
 
 def test_whoever_cannot_resist_is_no_roll(conn):

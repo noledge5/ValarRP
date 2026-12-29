@@ -432,7 +432,7 @@ _OWN_THING = _rx(rf"\bmy\s+{_THING}")  # "give him my apple pie": the thing of o
 _NO_THING = _rx(r"^(?:hands?|arms?|fingers?|forehead|shoulders?|cheek|mouth|lips|head|heart|life|love|trust|attention|word|honou?r|secrets?|story|stories"
                 r"|information|knowledge|truth|soul|news|promise|help|blessing|name|money|purse|coins?|groschen|pfennigs?|gulden|best|opinion|answers?"
                 r"|thanks|respects?|regards|consent|permission|agreement|debts?|share|part|mother|father|brother|sister|friends?|seat|place|body|back|support|side|time"
-                r"|coat|jacket|cloak|robe|dress|clothes|scarf|handkerchief|gloves?|hat|cap|hood|shoes?|boots?|shirt|belt"
+                r"|pockets?|sleeves?|satchel|pack|backpack|sock|lap|coat|jacket|cloak|robes?|dress|skirt|clothes|scarf|handkerchief|gloves?|hat|cap|hood|shoes?|boots?|shirt|belt"
                 r"|blanket|trunk|bag|pen|quill|notebook|notes|homework|smile|condolences|apology|apologies|reasons?|turn|all|own|report)$")
 _SELLS = _rx(rf"\b(?:sell|pawn)\s+(?:(?:her|him|them|{_NAME})\s+)?(?:the|my|an?|this)\s+{_THING}")
 

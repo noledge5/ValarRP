@@ -1,6 +1,7 @@
 """Practising is an exercise with a die and a price, and the page says what it brought (decision 400).
 Runs with VALAR_SETTING=academy."""
 
+import io
 import json
 
 import pytest
@@ -11,6 +12,7 @@ from tests.helpers import FakeTransport, chat
 from valar import cli, practice, queries, rules, turn_pipeline, webview
 from valar.content import CONTENT
 from valar.models import AttemptAction, Grow, Milestone, SubmitRoll
+from valar.turns import stored_result
 
 EMBER, ATHLETICS, SPARK, GLOW = "SKILL-102", "SKILL-401", "FORM-121", "FORM-122"
 FREE = 3 * 24 * 60 + 60  # a day without a lesson in the hall at this hour
@@ -180,6 +182,23 @@ def test_the_outcome_says_how_much_was_learned(conn, learned, xp):
     assert sum(e.gained for r in (result.turn, *result.more) for e in r.effects if e.type == "adjust_skill") == xp
     row = conn.execute("SELECT value * 1000 + ticks FROM player_skill WHERE skill_id = ?", (ATHLETICS,)).fetchone()
     assert (row is None or row[0] == 0) if not xp else row[0] > 0
+
+
+def test_what_was_learned_still_stands_there_when_the_story_goes_on(conn):
+    """Found while playing with a real model: the line was gone from the story window as soon as the next turn was told."""
+    put(conn, "practice_hall", FREE)
+    turn(conn, "o", AttemptAction(skill_id=ATHLETICS, difficulty="DIFF-05", duration="moment", reason="The wall bars"))
+    place = {"type": "new_place", "name": "Rope Loft", "text": "A loft full of old climbing ropes."}
+    growth = {"type": "growth", "skill": "Beast Lore", "much": "step", "why": "the mouse in the ropes"}
+    transport = FakeTransport(chat(json.dumps({"text": "Your hands find the last bar, and above it a hatch.", "changes": [place, growth], "roll": None, "learned": "step"})),
+                              story("The ropes smell of tar and dust."))
+    master = teller(conn, transport)
+    master.roll("t1", 20)
+    master.play("t2", "I look around the loft.")
+    session = cli.Session(conn, io.StringIO(), campaign_id=CAMPAIGN, player_id=PLAYER, content=CONTENT)
+    shown = webview.history_lines(session, "t1", stored_result(conn, CAMPAIGN, "t1/a"))
+    assert any(line.startswith("Skill up: Athletics") for line in shown) and any(line.startswith("Progress: Athletics +50 XP") for line in shown)
+    assert any(line.startswith("Progress: Beast Lore +") for line in shown)
 
 
 def test_nothing_is_lost_when_the_story_of_the_outcome_fails(conn):
