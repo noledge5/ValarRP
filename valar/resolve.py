@@ -6,7 +6,7 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from valar import approach, bonds, climate, continent, drift, graduation, hearing, places, rules, schedule, travel, weeks
+from valar import approach, bonds, climate, continent, drift, graduation, hearing, places, rules, schedule, table, travel, weeks
 from valar.content import CastMember, Content, edges_text
 
 from valar.db import npc_attributes, player_attributes
@@ -189,7 +189,8 @@ def resolve(
     resolution = _resolve(conn, campaign_id, player_id, action, content, wiki)
     if isinstance(resolution, Accepted):
         days = _day_changes(conn, campaign_id, player_id, content, resolution.effects)
-        moves = _cast_moves(conn, campaign_id, content, resolution.effects, _talking(conn, campaign_id, player_id, action, resolution.effects))
+        moves = _cast_moves(conn, campaign_id, content, resolution.effects, _talking(conn, campaign_id, player_id, action, resolution.effects),
+                            _in_the_act(conn, campaign_id, player_id, action, resolution.effects))
         moves += _own_way(conn, campaign_id, player_id, content, resolution.effects)
         calendar = _calendar(conn, campaign_id, player_id, content, resolution.effects)
         calendar += _marks(conn, campaign_id, player_id, content, resolution.effects, resolution.check)
@@ -526,6 +527,7 @@ def _resolve_duel(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
     return Accepted([SetDuel(npc_id=action.npc_id)])
 
 
+NO_BLOW = ("Persuasion", "Deception", "Intimidation", "Insight")  # rolled in a duel, these win no exchange of it (402)
 DUEL_PAUSE = 60  # minutes: when this long passes at once, nobody is fighting any more (decision 338)
 
 
@@ -551,8 +553,8 @@ def _duel_left(conn: sqlite3.Connection, campaign_id: str, player_id: str, conte
 
 def _duel_exchange(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content,
                    check: CheckResult | None) -> list[Effect]:
-    """Every real roll during a duel is an exchange: success or better wins it; two exchanges win the duel."""
-    if check is None or check.die is None:
+    """Every real roll during a duel is an exchange, but for words (402): success or better wins it; two exchanges win the duel."""
+    if check is None or check.die is None or check.skill_id in rules.SKILLS and rules.SKILLS[check.skill_id].name in NO_BLOW:
         return []
     on = conn.execute("SELECT npc_id, wins, losses FROM duel WHERE campaign_id = ? AND player_id = ?",
                       (campaign_id, player_id)).fetchone()
@@ -619,10 +621,29 @@ def _talking(conn: sqlite3.Connection, campaign_id: str, player_id: str, action:
         " WHERE n.campaign_id = ? AND p.player_id = ?", (campaign_id, player_id)) if row["npc_id"] in named or f"[[{row['name']}]]" in story}
 
 
+def _in_the_act(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Action, effects: list[Effect]) -> set[str]:
+    """Who is part of what the die decides just now: nobody whom the run-up names walks off between the throw and its outcome.
+    Measured: whoever was goaded into a duel was in the next hall when he took it up, and a beaten one lay in the sand of one
+    room and stood in another (decision 402)."""
+    if not isinstance(action, SubmitRoll) or any(isinstance(effect, EnterLocation) for effect in effects) \
+            or sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime)) > TALK_MINUTES:
+        return set()
+    last = conn.execute("SELECT player_input, narration FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
+                        (campaign_id, player_id)).fetchone()
+    told = f"{last['player_input']}\n{last['narration'] or ''}" if last is not None else ""
+    opened = conn.execute("SELECT npc_roll_json FROM open_roll WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)).fetchone()
+    against = json.loads(opened[0])["npc_id"] if opened is not None and opened[0] else None
+    return {row["npc_id"] for row in conn.execute(
+        "SELECT n.npc_id, n.name FROM npc n JOIN player p ON p.campaign_id = n.campaign_id AND p.location_id = n.location_id"
+        " WHERE n.campaign_id = ? AND p.player_id = ?", (campaign_id, player_id))
+        if row["npc_id"] == against or any(re.search(rf"\b{re.escape(part)}\b", told) for part in table.name_parts(row["name"]))}
+
+
 def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect],
-                talking: set[str] | frozenset[str] = frozenset()) -> list[MoveNpc]:
+                talking: set[str] | frozenset[str] = frozenset(), busy: set[str] | frozenset[str] = frozenset()) -> list[MoveNpc]:
     """When time passes, the written cast goes where the timetable puts them (decision 254). Companions stay along, and so does who is
-    talking with the character, until a lesson, a meal, an appointment or the curfew calls them (decision 398)."""
+    talking with the character, until a lesson, a meal, an appointment or the curfew calls them (decision 398). `busy` stay whatever
+    calls."""
     minutes = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
     if not minutes or not (content.cast or content.template_roles):
         return []
@@ -633,7 +654,7 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         for row in conn.execute("SELECT npc_id, template_id, name, description, location_id, follows, gone, role, home,"
                                 " circle FROM npc WHERE campaign_id = ?", (campaign_id,))
     }
-    moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)}
+    moved_along = {effect.npc_id for effect in effects if isinstance(effect, MoveNpc)} | busy
     if not _breaks_duel(effects):  # nobody leaves a duel for a lesson (decision 338)
         moved_along |= {row["npc_id"] for row in conn.execute("SELECT npc_id FROM duel WHERE campaign_id = ?", (campaign_id,))}
     meeting = {  # decision 265: whoever has an appointment with the character waits there
@@ -2258,6 +2279,9 @@ def _resolve_keep_lore(conn: sqlite3.Connection, campaign_id: str, player_id: st
     return Accepted([AddLore(about=" ".join(action.about.split()), text=text)])
 
 
+ONE_STATE = ("exhaustion", "drink")  # these grow worse; they do not add up
+
+
 def _resolve_note_condition(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NoteCondition) -> Resolution:
     """A condition for the character or a person here (decision 294). The same condition twice at once is kept once."""
     player = _check_player(conn, campaign_id, player_id)
@@ -2276,8 +2300,15 @@ def _resolve_note_condition(conn: sqlite3.Connection, campaign_id: str, player_i
                         " AND until > ? AND lower(text) = lower(?)", (campaign_id, action.npc_id, player_id, now, text))
     if same.fetchone() is not None:
         return Rejected("condition_known", "That is known already.")
+    until, instead = now + action.hours * 60, action.kind in ONE_STATE
+    if instead:  # measured: a duel wore the character out three times, and every roll after it cost four points (402)
+        on = conn.execute("SELECT max(serious) AS serious, max(until) AS until FROM body_condition WHERE campaign_id = ? AND npc_id IS ?"
+                          " AND player_id = ? AND kind = ? AND until > ?", (campaign_id, action.npc_id, player_id, action.kind, now)).fetchone()
+        if on["serious"] and not action.serious:
+            return Rejected("condition_known", "They are worse off than that already.")
+        until = max(until, on["until"] or 0) if action.serious == bool(on["serious"]) else until
     return Accepted([AddCondition(npc_id=action.npc_id, kind=action.kind, text=text, serious=action.serious, since=now,
-                                  until=now + action.hours * 60)])
+                                  until=until, instead=instead)])
 
 
 def _resolve_note_state(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: NoteState) -> Resolution:

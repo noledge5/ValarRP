@@ -240,6 +240,7 @@ def attends(names: set[str], plain: str) -> bool:
 _CHALLENGES = _rx(
     r"\bchallenge\b[^.!?;]*\b(?:duel|fight|bout|match)\b|\bchallenge\s+(?:you|him|her|them)\b(?=\s*(?:[.,!;”\"]|here|now|$))|\b(?:fight|duel)\s+me\b|\bface\s+me\b(?!\s+(?:when|while|and\s+tell))"
     r"|\b(?:duel|(?:a|this|that|our|to|for)\s+duel\s+(?:with|against))\s+(?:you|him|her|with)\b|\blet['’]?s\s+(?:duel|fight\s+(?:it\s+out|this\s+out)|(?:settle|end)\s+(?:this|it)\s+(?:with\s+(?:our\s+)?(?:wands?|magic)|in\s+a\s+duel))"
+    r"|\ba\s+duel\s*[,:!.]+\s*(?:right\s+)?(?:here|now|tonight|then|you\s+and\s+(?:I|me))\b"
     r"|\bdemand\s+(?:satisfaction|a\s+duel)\b|\b(?:want|have|fight)\s+a\s+duel\b|\b(?:throw|cast|fling)\s+(?:down\s+)?my\s+(?:glove|gauntlet)\b|\bdraw\s+your\s+wand\b|\bwands\s+out\b")
 _NO_CHALLENGE = _rx(r"\b(?:not|never|don['’]t|won['’]t|wouldn['’]t|can['’]t|if|whether|would|could|ask|asks|about|watch|saw|see|heard|yesterday|once)\b")
 _ASKS_DUEL = _rx(r"\b(?:ask|invite|dare)\s+(?:\w+\s+){1,4}(?:(?:for|to)\s+(?:a\s+)?duel|(?:whether|if)\s+(?:he|she|they)(?:['’]d|\s+would|\s+will)\s+(?:duel|fight))\b")

@@ -2324,3 +2324,20 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Measured with two small free models on 14 sentences each: where two became something to each other, or stopped being it, the tie was right in 12 of 12; in everyday talk 14 of 16 stayed
        without a new one, and both times it was the same: thanking somebody who was already fond made them a friend.
        The stories stay as they were (14 scenes of the bench): 22 and 20 of 23 checks hold (400: 21 and 17), 49 and 59 words a reply (46 and 58).
+402. **A duel won** (played with three free models, seven times, three of them to the victory; every turn read against the state). It had never been seen
+     with a real model that the character wins; once they did, story and state agreed on who took the exchange and who won. Around it:
+     - Being heard. "A duel, here, now, before witnesses" was no challenge to the code, so the goading was rolled, and that roll won the first
+       exchange of a duel nobody had taken up. It is a challenge now (extends 396), and nobody takes up a duel before a die that is still in the air.
+     - Magic that is thrown is magic, without a word of casting: "throw a hard push of force", "hurl raw Force", "hit his knees with Force"
+       (extends 377). It was rolled on Athletics. "With all my force" stays muscle.
+     - In a duel only a blow, a ward or a dodge is an exchange (changes 268, where every turn had to roll). A word, a question or a hand held out is
+       told, and where the storyteller rolls for words, that roll wins and loses no exchange. How the beaten one takes it is their nature.
+     - Nobody walks off between the throw and its outcome (extends 398): whoever the run-up names, or the roll is against, stays until it is told.
+       A beaten opponent lay in the sand of one room and stood in another. Whoever answers stays too when the reply keeps their words
+       in "answer" alone.
+     - Points for one deed are taken once: not before the die and again after it. The next deed costs again.
+     - Exhaustion and drink are one state that grows worse, not three that add up (changes 294): three casts had made four points off every roll.
+     The state's line for a duel now says to stop before the blow reaches the other one. Same six turns, old against new, one free model: the
+     outcome was given away before the die in two of six, now in one of five (one call failed).
+     Seen and left alone: a meal or a lesson still calls away whoever is only talked to (398); a small model has a teacher take points three turns
+     in a row; larger models are not measured.

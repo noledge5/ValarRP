@@ -501,6 +501,7 @@ LACKS = ("The character has no {what} with them, whatever their words say: they 
 CHALLENGE = ("The player's words challenge someone to a formal duel of magic. That needs no roll: whoever is challenged answers as they"
              ' are, and may refuse. If they accept in your story, propose {"type": "duel", "with": "name"}; end before the first strike,'
              " the next turns are the duel. A brawl with fists is no duel.")
+FINED = "The points for this are taken already: {points}. Nobody takes any for it again."
 # decision 394 (measured: a hand on the glass, and the Rector wrote a Circle into the ledger that nobody had chosen)
 NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass claims nobody: by its light it"
                  " only hints which effect lies nearest to them. Unless the player's own words name the Circle they take, nobody names it for them or"
@@ -852,7 +853,8 @@ class Storyteller(GameMaster):
         self._threads_open = any(item.section == "faeden" for item in built.items)
         can_roll = self._status().open_roll is None
         demand = can_roll and self.demanded  # the player's word: this needs a roll (400)
-        fights = self._status().duel is not None and not self._bedtime(text) and self._heads_for(text) is None  # else they leave (338)
+        fights = self._status().duel is not None and not self._bedtime(text) and self._heads_for(text) is None \
+            and (uses_magic(text) or not dice.pauses(text))  # else they leave (338), or only talk (402)
         magic = can_roll and (uses_magic(text) or fights)  # a duel's turn is a roll (268)
         speaks = can_roll and self._speaks(text)
         exercise = self._exercise(text, waited=waited is not None) if can_roll and session is None and not fights and not self._bedtime(text) else None
@@ -1102,7 +1104,10 @@ class Storyteller(GameMaster):
         if (bedtime or nap is not None) and not rolls:  # by day too: they lay down in the tower and stood at the lake (324)
             changes = self._to_bed(changes, walk=bedtime or _says(BED_WORDS, SPEECH.sub(" ", text)))
         changes = self._spaced(changes, text)
-        applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text, tells=story,
+        self._said_now = text
+        # who answers stays too when their words stand in "answer" alone (measured: he refused a duel and was across the court, 402)
+        tells = self._answered(story, reply.value.answer) if speaks and not rolls else story
+        applied = self._apply(request_id, changes, check=None, manifest=manifest, said=text, tells=tells,
                               appointment=appointment, ending=ending, rolling=rolls)
         if waited is not None:
             applied.steps.insert(0, waited)
@@ -1152,7 +1157,6 @@ class Storyteller(GameMaster):
                 else:  # awaiting the roll: the code announces it (decision 233)
                     announce = _announcement(turn)
                     story = (_without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce).strip()
-        self._said_now = text
         if turn is None and speaks:
             story = self._answered(story, reply.value.answer)[:NARRATION_CHARS]
         rolled = [(stored_action(self.conn, self.campaign_id, turn.request_id), turn)] if (
@@ -1184,7 +1188,7 @@ class Storyteller(GameMaster):
     def _cast_named(self, text: str) -> RollProposal | None:
         """The magic the player's words name themselves: a formula, or an effect."""
         formula_id = next((key for key, formula in rules.FORMULAS.items() if _casts(formula.name, text)), None)
-        skill_id = rules.FORMULAS[formula_id].effect if formula_id else practice.works_effect(SPEECH.sub(" ", text))
+        skill_id = rules.FORMULAS[formula_id].effect if formula_id else practice.works_effect(SPEECH.sub(" ", text)) or practice.sends_effect(text)
         return self._casting(skill_id, formula_id) if skill_id is not None else None
 
     def _casting(self, skill_id: str, formula_id: str | None) -> RollProposal:
@@ -1362,7 +1366,7 @@ class Storyteller(GameMaster):
         against = status.open_roll.npc_roll.npc_id if status.open_roll and status.open_roll.npc_roll else None
         skill = rules.SKILLS[status.open_roll.skill_id].name if status.open_roll and status.open_roll.skill_id in rules.SKILLS else ""
         # decision 299: the act the roll was opened for, in the player's words
-        opener = self.conn.execute("SELECT player_input FROM exchange WHERE campaign_id = ? AND player_id = ?"
+        opener = self.conn.execute("SELECT player_input, request_id FROM exchange WHERE campaign_id = ? AND player_id = ?"
                                    " AND player_input NOT LIKE 'wurf %' ORDER BY exchange_id DESC LIMIT 1",
                                    (self.campaign_id, self.player_id)).fetchone()
         # rolled against the one it is done to: they would have stopped it, so it is unwanted whatever the verb
@@ -1377,7 +1381,16 @@ class Storyteller(GameMaster):
         confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk and sought \
             and not (laid and HANDS_NO_FAVOUR) else None
         return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid,
-                             words=opener[0] if opener else "")
+                             words=opener[0] if opener else "", fined=self._fined(opener[1]) if opener else "")
+
+    def _fined(self, request_id: str) -> str:
+        """The points somebody took in the run-up to a roll: "10, duelling (Henrike Vossberg)". Measured: she took them for the same
+        blow before the die and after it (decision 402)."""
+        taken = [effect for (effects,) in self.conn.execute(
+            "SELECT effects_json FROM turn WHERE campaign_id = ? AND player_id = ? AND status = 'accepted'"
+            " AND substr(request_id, 1, length(?) + 1) = ? || '/'", (self.campaign_id, self.player_id, request_id, request_id))
+            for effect in json.loads(effects) if effect.get("type") == "award_points" and effect.get("points", 0) < 0]
+        return f"{-sum(e['points'] for e in taken)}, {taken[0]['reason']}" if taken else ""
 
     def _realm_kinds(self, said: str, check: CheckResult | None) -> tuple[type[BaseModel], ...]:
         """Which changes to a realm this turn may propose (decision 388): where the words touch on such things, and out in the world
@@ -1461,6 +1474,7 @@ class Storyteller(GameMaster):
         budget_warning: bool = False,
         laid: dict[str, str] | None = None,
         words: str = "",
+        fined: str = "",
     ) -> GmResult:
         """The second call: narrate what the code decided about a roll (or routine), with its own changes."""
         action = stored_action(self.conn, self.campaign_id, turn.request_id)
@@ -1480,6 +1494,8 @@ class Storyteller(GameMaster):
             result.append(FLOWN)
         if turn.check is not None and turn.check.skill_id is not None and rules.SKILLS[turn.check.skill_id].name in WORD_SKILLS and not SPEECH.search(text):
             result.append(WORDS_TOLD)
+        if fined:
+            result.append(FINED.format(points=fined))
         said = f"{text}\n{probe or ''}\n{words}"
         adapter, lines = self._reply_form(roll=False, said=said, told=f"{prefix or memory.last_narration}\n{probe or ''}", check=turn.check)
         if turn.check is not None and turn.check.worth:
@@ -1521,7 +1537,7 @@ class Storyteller(GameMaster):
             changes = tuple(change for change in changes if not isinstance(change, (MoveTo, TimePasses)))
         applied = self._apply(request_id, changes, check=turn.check, letter="b",
                               rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {},
-                              settled=frozenset(effect.type for effect in turn.effects))
+                              settled=frozenset([*(effect.type for effect in turn.effects), *(("award_points",) if fined else ())]))
         self._free_ride = False
         applied.steps += self._grows(request_id, turn, reply.value.learned)
         if applied.opened is not None:  # decision 256: the outcome walks into a lock or the patrol
@@ -1631,7 +1647,8 @@ class Storyteller(GameMaster):
                 pass
         here, attitudes = self._here()
         if rolling:  # what the die decides has not happened yet (measured: a theft in everybody's mouth that failed, 336)
-            changes = tuple(c for c in changes if not isinstance(c, (Receive, DeedChange, BondChange, RealmChange, RulerChange, *RULING, OfferChange)) and not (
+            # nor has anybody taken up a duel the die is asked for (measured: the goading itself won the first exchange, 402)
+            changes = tuple(c for c in changes if not isinstance(c, (DuelChange, Receive, DeedChange, BondChange, RealmChange, RulerChange, *RULING, OfferChange)) and not (
                 isinstance(c, HandOver) and not any(len(w) > 3 and w.casefold() in said.casefold() for w in c.item.split())))
         if any(isinstance(c, Pay) and self._claimed(c, said) is not None for c in changes):  # paid back is said once, not in both forms (392)
             changes = tuple(c for c in changes if not (isinstance(c, OfferChange) and c.answer == "pay"))
@@ -4076,6 +4093,8 @@ def uses_magic(text: str) -> bool:
     Circle magically conjures a snack" was rolled as a raw draw, 394)."""
     if not rules.FORMULAS:
         return False
+    if practice.sends_effect(text) is not None:
+        return True
     names = [formula.name for formula in rules.FORMULAS.values()]
     for words in SPEECH.findall(text):  # a formula called out loud: "“Flare!” I shout"
         if len(words.split()) <= 3 and "?" not in words and any(_casts(name, words) for name in names):

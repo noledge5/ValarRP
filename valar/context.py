@@ -805,8 +805,10 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
         lines.append("Grades this term: " + ", ".join(
             f"{g.subject} {g.grade}" + (f" (absent {g.absent}x)" if g.absent else "") for g in status.grades))
     if status.duel:  # decision 268
-        lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn is one exchange: tell the"
-                     " character's move up to the moment it lands and propose the roll against the opponent, on a"
+        lines.append(f"DUEL on with {status.duel} (best of three exchanges). Each turn they fight in is one exchange, words and a"
+                     " breath between two are none: tell the"
+                     " character's move, stop before it reaches the opponent (whether it hits, the die decides) and"
+                     " propose the roll against the opponent, on a"
                      f" magic effect with the formula used (or Athletics to dodge); the code counts the score.")
     if status.demerits:  # decision 265
         lines.append(f"Demerits: {status.demerits} (three bring a detention)")

@@ -64,14 +64,14 @@ def read(stored: dict | None) -> Seats | None:
 _TITLE = re.compile(r"\b(?:Magister|Magistra|Mother|Brother|Rector|the\s+prefect)\s+(?=[A-Z])", re.IGNORECASE)
 
 
-def _names(name: str) -> list[str]:
+def name_parts(name: str) -> list[str]:
     return [part for part in name.split() if len(part) > 2 and part[0].isupper() and part not in {"Magister", "Magistra", "Mother", "Brother", "Rector"}]
 
 
 def side_of(name: str, words: str) -> str:
     """The side on which the player's words sit down by this person, seen from the character."""
     words = _TITLE.sub("", words)
-    for part in _names(name):
+    for part in name_parts(name):
         for found in re.finditer(rf"\b{re.escape(part)}\b", words):
             before = re.split(r"[.!?;]", words[:found.start()])[-1]
             if _NOT.search(before):
@@ -105,7 +105,7 @@ def told_off(words: str, names: dict[str, str], company: Iterable[str]) -> list[
     """Who is asked to keep away: who is named, else the only one who came along."""
     if not wants_space(words):
         return []
-    named = [key for key, name in names.items() if any(re.search(rf"\b{re.escape(part)}\b", words, re.IGNORECASE) for part in _names(name))]
+    named = [key for key, name in names.items() if any(re.search(rf"\b{re.escape(part)}\b", words, re.IGNORECASE) for part in name_parts(name))]
     near = [key for key in company if key in names]
     return named or (near if len(near) == 1 else [])
 
@@ -115,7 +115,7 @@ def still_off(key: str, name: str, said: Iterable[str], names: dict[str, str], c
     for words in said:
         if key in told_off(words, names, company):
             return True
-        if _AGAIN.search(words) and any(re.search(rf"\b{re.escape(part)}\b", words, re.IGNORECASE) for part in _names(name)):
+        if _AGAIN.search(words) and any(re.search(rf"\b{re.escape(part)}\b", words, re.IGNORECASE) for part in name_parts(name)):
             return False
     return False
 
