@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-from valar import apply, approach, atlas, cli, continent, days, gm, graduation, hearing, journal, pictures, queries, resolve, rules, schedule, sheet, trades, travel
+from valar import apply, approach, atlas, bonds, cli, continent, days, gm, graduation, hearing, journal, own_picture, pictures, queries, regard, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.icons import icon
@@ -29,7 +29,7 @@ from valar.wiki import default_wiki
 STORY_EXCHANGES = 20  # this many exchanges the game page shows at once
 MAX_STORY_EXCHANGES = 200  # without the script: this far “Older turns” reaches
 # tabs of the side bar
-# decision 296 (replaces 280's grouping): attitudes are hidden; the People tab groups by where someone is
+# the People tab groups by where someone is (decision 296); how they stand with the character is a badge beside the name (401)
 PLACES_OF_PEOPLE = {1: "Here", 0: "Elsewhere", -9: "Dead or vanished"}
 GONE_GROUP = -9  # decision 282
 TABS = {"bogen": "Character", "status": "Day", "personen": "People", "karte": "Map",
@@ -65,6 +65,7 @@ CONSEQUENCE_LABELS = (
     ("Learned:", "Knowledge"),
     ("New:", "New"),
     ("Remembered by", "Person"),
+    ("You and ", "Person"),
     ("Place changed:", "Place"),
     ("New campaign page:", "New"),
     ("Noted", "Note"),
@@ -120,10 +121,16 @@ def short_money(pennies: int) -> str:
     return " ".join(f"{count} {SHORT_COINS.get(name, name)}" for count, name in parts)
 
 
-def face(key: str, name: str, circle: str = "") -> str:
+def circle_of(session: cli.Session, status: queries.StatusResult) -> str:
+    return next((key for key, circle in session.content.circles.items() if circle.name == status.circle), "")
+
+
+def face(key: str, name: str, circle: str = "", *, large: bool = False) -> str:
     """The character's own picture where there is one, else their initials in the colour of their Circle."""
     if (painted := portrait(key)) is not None:
-        return f'<img class="ich-bild" src="{e(picture_url(painted, f"/bild/{key}"))}" alt="">'
+        src = e(picture_url(painted, f"/bild/{key}"))
+        image = f'<img class="ich-bild" src="{src}" alt="">'
+        return f'<a class="gross" href="{src}" target="_blank" aria-label="{e(name)}">{image}</a>' if large else image
     words = [word for word in name.split() if word[:1].isupper()] or [name]
     letters = words[0][:1] + (words[-1][:1] if len(words) > 1 else "")
     return f'<span class="ich-bild"{f' data-circle="{e(circle)}"' if circle else ""} aria-hidden="true">{e(letters)}</span>'
@@ -530,10 +537,16 @@ def _painted(kind: str, key: str) -> Path | None:
     return path if path is not None and path.is_file() else None
 
 
+def own_face(player_id: str) -> Path | None:
+    """The picture the author loaded for a character of theirs (decision 401); it comes before any other."""
+    path = own_picture.path(OWN_PICTURES, player_id) if OWN_PICTURES is not None else None
+    return path if path is not None and path.is_file() else None
+
+
 def portrait(npc_id: str) -> Path | None:
     """The picture of a person: for the written cast the photograph that ships in static/bilder (<npc_id>.webp, .png or
     .jpg, decision 345), for everyone else the one ComfyUI made in DATEN/bilder/leute (decision 304)."""
-    if OWN_FIRST and (own := _painted("leute", npc_id)) is not None:
+    if (own := own_face(npc_id)) is not None or OWN_FIRST and (own := _painted("leute", npc_id)) is not None:
         return own
     for suffix in PORTRAIT_TYPES:
         path = PORTRAIT_DIR / f"{npc_id}{suffix}"
@@ -1338,7 +1351,8 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     notes = queries.facts(session.conn, campaign_id=session.campaign_id, player_id=session.player_id)
     cast = {member.npc_id: member for member in session.content.cast}
     circles = session.content.circles
-    groups: dict[int, list[str]] = {}  # decision 280: by how they stand with the character, closest first
+    spoken = queries.spoken_with(session.conn, session.campaign_id, session.player_id)
+    groups: dict[int, list[str]] = {}
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
         where = u("here") if npc.location_id == status.location_id else (place.name if place else npc.location_id)
@@ -1346,18 +1360,18 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
             n.text for n in notes
             if n.source_npc_id == npc.npc_id or (n.subject and n.subject.casefold() in npc.name.casefold())
         ]
-        known = "".join(f"<li>{e(text)}</li>" for text in [*npc.memories, *about])
+        known = "".join(f"<li>{e(text)}</li>" for text in [*map(bonds.to_you, npc.memories), *about])
         member = cast.get(npc.npc_id)  # decision 261: who they are at school, and their Circle
         role = (schedule.title_in_year(member.title, schedule.year_of(session.content, status.clock.day)[0])
                 if member and member.title else npc.template_title)
         circle = circles[member.circle].name if member and member.circle in circles else ""
-        tags = ", ".join(part for part in (role, circle, where) if part)  # decision 296: attitudes stay hidden
+        tags = ", ".join(part for part in (role, circle, where) if part)
         tags = (u("with you") + ", " if npc.follows else "") + tags
         if npc.gone:  # decision 282
             tags = f"{u('dead') if npc.gone == 'dead' else u('vanished')}, " + ", ".join(p for p in (role, circle) if p)
         group = GONE_GROUP if npc.gone else (1 if npc.location_id == status.location_id else 0)
         groups.setdefault(group, []).append(
-            f'<li{key_attr("npc-" + npc.npc_id)}>{small_face(npc.npc_id)}<div><b>{e(npc.name)}</b> <small>{e(tags)}</small><p>{e(npc.description)}</p>'
+            f'<li{key_attr("npc-" + npc.npc_id)}>{small_face(npc.npc_id)}<div><b>{e(npc.name)}</b> {regard.badge(regard.word(npc, spoken))}<small>{e(tags)}</small><p>{e(npc.description)}</p>'
             + (f'<ul class="punkte">{known}</ul>' if known else "") + "</div></li>"
         )
     if not groups:
@@ -1424,7 +1438,8 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
     """The panel beside the story, one page at a time; the links to them stand in the two navs (decision 381). The
     script marks pages with news."""
     panels = {
-        **sheet.panels(session, status),
+        **sheet.panels(session, status, face=face(status.player_id, status.name, circle_of(session, status), large=True),
+                       own_picture=own_face(status.player_id) is not None, small_face=small_face),
         "status": render_status(session, status),
         "schau": render_look(session, with_master),
         "karte": render_map(session, with_master, url),

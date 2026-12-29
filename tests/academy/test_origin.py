@@ -39,8 +39,8 @@ def test_an_unknown_family_is_refused_and_none_is_fine(conn):
     assert queries.status(conn, campaign_id=CAMPAIGN, player_id=player_id).family == ""
 
 
-def test_people_are_grouped_by_where_they_are_and_attitudes_stay_hidden(conn):
-    """Decision 296 (replaces 280's grouping): the player reads people from the story, not from a label."""
+def test_people_are_grouped_by_where_they_are_with_a_word_for_how_they_stand(conn):
+    """Decision 296 for the groups; the word beside the name is decision 401, the number behind it stays hidden."""
     conn.execute("INSERT INTO npc_bond (campaign_id, npc_id, player_id, attitude) VALUES (?, 'pfaff', ?, 2)", (CAMPAIGN, PLAYER))
     conn.execute("INSERT INTO npc_bond (campaign_id, npc_id, player_id, attitude) VALUES (?, 'brandt', ?, -1)", (CAMPAIGN, PLAYER))
     here = conn.execute("SELECT location_id FROM player").fetchone()[0]
@@ -49,7 +49,8 @@ def test_people_are_grouped_by_where_they_are_and_attitudes_stay_hidden(conn):
     s = session(conn)
     page = webview.render_people(s, queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER))
     assert page.index("Here") < page.index("Wendel Pfaff") < page.index("Elsewhere") < page.index("Matthis Brandt")
-    assert not any(word in page for word in ("Close to you", "Wary of you", "friendly", "hostile"))
+    assert page.index("Wendel Pfaff") < page.index(">Friend<") < page.index("Matthis Brandt") < page.index(">Wary of you<")
+    assert "attitude" not in page and ">Stranger<" in page
 
 
 def test_notes_on_a_thread_gather_as_a_lead_without_its_title(conn):

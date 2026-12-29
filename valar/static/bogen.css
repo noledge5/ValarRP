@@ -5,7 +5,7 @@
 .figurblatt header p{margin:0;color:var(--leise)}
 .figurblatt h3{margin:0 0 .4rem}
 .figurblatt h4{margin:0 0 .5rem;font-weight:600;color:var(--leise)}
-.figurblatt .teil{margin-bottom:1.8rem}
+.figurblatt .teil{margin-bottom:1.8rem;scroll-margin-top:.9rem}
 .figurblatt p{margin:0}
 .figurblatt .wozu{color:var(--leise);font-size:.9375rem;margin-bottom:.8rem}
 .figurblatt ul{list-style:none;margin:0;padding:0}
@@ -46,5 +46,60 @@
 .figurblatt .zeilen+.habe{margin-top:.8rem}
 .figurblatt .hier{margin-top:.8rem;color:var(--akzent)}
 
+/* decision 401: the character's page has everything on it, and the author's own picture at its head */
+.figurkopf{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 1.1rem;align-items:center}
+.figurkopf h2{margin:0;font-size:1.5rem}
+.figurbild a{display:block}
+.figurbild .ich-bild{width:7.5rem;height:7.5rem;font-size:2.2rem}
+.bildwahl{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.2rem}
+.bildwahl :is(label,button){display:inline-flex;align-items:center;min-height:var(--tipp);padding:0;border:0;background:none;color:var(--akzent);font-size:.9375rem;font-weight:400;
+  text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em;cursor:pointer}
+.bildwahl input{position:absolute;width:1px;height:1px;opacity:0}
+.bildwahl label:focus-within{outline:2px solid var(--akzent);outline-offset:2px}
+.zuschnitt{width:min(94vw,26rem);max-height:96vh;overflow:auto;padding:1.1rem;color:var(--schrift);background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke)}
+.zuschnitt::backdrop{background:rgba(18,22,34,.6)}
+.zuschnitt canvas{display:block;width:100%;height:auto;aspect-ratio:1;margin:.7rem 0;border-radius:var(--ecke);background:var(--feld);cursor:move;touch-action:none}
+.zuschnitt label{display:grid;grid-template-columns:auto 1fr;gap:.8rem;align-items:center}
+.zuschnitt input{min-height:var(--tipp);accent-color:var(--akzent)}
+.zuschnitt .fehler{color:var(--warn)}
+.zuschnitt .knoepfe{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.7rem}
+.figurblatt>.ladung{margin:-.4rem 0 1.2rem}
+.sprung{display:flex;gap:.5rem;margin-bottom:1.6rem}
+.sprung a{flex:1;display:grid;place-items:center;min-height:var(--tipp);padding:0 .5rem;border:1px solid var(--kante);border-radius:var(--ecke);background:var(--grund);text-decoration:none}
+.sprung a:hover{border-color:var(--akzent)}
+
+/* what people think: the word says it, colour and marks repeat it */
+.band{display:inline-block;padding:0 .5rem;border-radius:1rem;font-size:.875rem;line-height:1.5;white-space:nowrap;color:var(--leise);background:var(--feld)}
+.band[data-band=liebe]{color:var(--violett);background:color-mix(in srgb,var(--violett) 13%,var(--tafel))}
+.band[data-band=gut]{color:var(--gut);background:color-mix(in srgb,var(--gut) 13%,var(--tafel))}
+.band[data-band=wach]{color:var(--eigen);background:color-mix(in srgb,var(--eigen) 13%,var(--tafel))}
+.band[data-band=feind]{color:var(--warn);background:color-mix(in srgb,var(--warn) 13%,var(--tafel))}
+.waerme{width:3.4rem;height:.65rem;margin-right:.6rem;fill:var(--kante)}
+.waerme .an{fill:var(--leise)}
+.waerme:is([data-waerme="3"],[data-waerme="4"]) .an{fill:var(--gut)}.waerme[data-waerme="1"] .an{fill:var(--eigen)}.waerme[data-waerme="0"] .an{fill:var(--warn)}
+.figurblatt .summe{font-weight:600;margin-bottom:.6rem}
+.ansehen li{display:grid;grid-template-columns:2.6rem minmax(0,1fr);gap:0 .8rem;padding:.6rem 0;border-top:1px solid var(--kante)}
+.ansehen li:first-child{border-top:0}
+.ansehen .bild{display:block;width:2.6rem;height:2.6rem;object-fit:cover;border-radius:50%;background:var(--kante)}
+.ansehen small{display:block}
+.ansehen q{color:var(--leise);font-size:.9375rem;quotes:none}
+.ansehen+.wozu,.summe+.wozu{margin-top:.6rem}
+
+/* every skill on one line; every spell, known or not */
+.zeile{display:grid;gap:.1rem}
+.zeile li{display:grid;grid-template-columns:minmax(0,1fr) 4.5rem 1.8rem 2rem;gap:0 .7rem;align-items:center;min-height:1.9rem}
+.zeile small,.zeile b{text-align:right;font-variant-numeric:tabular-nums}
+.zeile .fremd{color:var(--leise)}.zeile .fremd b{font-weight:400}
+.rohes{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:.5rem}
+.rohes .nehmen{min-height:var(--tipp)}
+#sheet-magic h4{margin-top:1.2rem}#sheet-magic .wozu+h4{margin-top:0}
+#sheet-magic .offen{margin-top:1.2rem}
+#sheet-magic .offen summary{display:flex;align-items:center;min-height:var(--tipp);color:var(--akzent);font-weight:600}
+.lernbar{display:grid;gap:.5rem}
+.lernbar li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .8rem;align-content:start;padding:.6rem .9rem;border:1px dashed var(--kante);border-radius:var(--ecke)}
+.lernbar .name{font-weight:600;line-height:1.3}
+.lernbar small{grid-column:1/-1}
+
 /* where the panel is wide enough, two beside each other */
-@container (min-width:27rem){.zahlen,.habe,.formeln,.gruppen{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (min-width:44rem){.gruppen.schmale{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (min-width:27rem){.zahlen,.habe,.formeln,.lernbar,.gruppen:not(.schmale){grid-template-columns:repeat(2,minmax(0,1fr))}}

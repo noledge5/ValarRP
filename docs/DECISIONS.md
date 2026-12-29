@@ -2305,3 +2305,21 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        insult had been rolled and won). `said.after_hidden`.
      - A roll is announced with "The roll: …"; "You set out to: Marten is lying to a student" was no sentence.
      - **The risk of overdrawing stands before the roll in numbers**: "you hold 0. Storm-burn: 100 %, and 45 % that you collapse, weaker for good". Before, it only said that it risks storm-burn.
+401. **The character page has everything on it** (the author: "I don't see all the skills in the character sheet, and I want a summary of what people think of me … a full
+     overview of all skills and magic and spells I can cast … and the ability to load my own profile pic"). Extends 197, 379 and 381; replaces the hidden attitudes of 296.
+     - **All skills**, all 23, one line each: how far, and what it adds to the d20; what was never learned stands there in grey. The page Skills stays as the one with experience and attributes.
+     - **Magic and spells**: the spells the character can cast with their price in crystals, what they add to the die and what they do (a tap puts one into the player's words); the five
+       powers without a spell; and all spells still to learn, with the lesson or the book that teaches them. A hidden room is not named before the character has been there (345).
+     - **What people think**: one word for each and five marks from cold to warm, the closest first, with the last thing they remember of the character. A line sums it up ("1 lover, 2 friends,
+       1 enemy"). The same word stands beside each name under People. The number behind it stays the code's.
+     - **A tie** (`valar/bonds.py`, column `npc_bond.tie`, schema 49): what two people have become to each other, beside the attitude. Friend, ally, lover, affair, rival, enemy. The storyteller proposes
+       it in the change `bond`, or says that it is over; the code keeps it only where the attitude bears it: a friend or a lover is at least fond, an enemy at least wary. A friendship or an
+       alliance ends by itself when the attitude turns cold; a love outlives a quarrel, not open hatred. Hands laid on somebody win no friend (299). No love is written down
+       with anybody the world describes as a child. The storyteller reads the tie in every turn ("they are friends (since day 12)"), so that it does not forget who loves whom, and the
+       night knows it too. When it changes, a line under the story says so.
+     - Whoever has no tie is called by the attitude: friend, likes you, neutral, wary of you, enemy. Stranger is who has never spoken in the character's story and remembers nothing of them.
+     - **The author's own picture** for a character: a file from phone or computer, cut square on the page. The browser draws it anew as a JPEG of 768 pixels; the server takes a JPEG only, at most
+       1.5 MB and 1,024 pixels a side, takes it apart and leaves out whatever a camera wrote beside the picture (place, time, device). It lies in DATEN/bilder/eigene, comes before any painted one,
+       goes to no model, and is deleted with the character, unless the same sheet starts over.
+     - Measured with two small free models on 14 sentences each: where two became something to each other, or stopped being it, the tie was right in 12 of 12; in everyday talk 14 of 16 stayed
+       without a new one, and both times it was the same: thanking somebody who was already fond made them a friend.

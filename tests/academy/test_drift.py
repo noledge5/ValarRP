@@ -6,7 +6,7 @@ from collections import Counter
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller, turn  # noqa: F401 (fixture)
 from tests.academy.test_climate import day
 from tests.academy.test_taking import put
-from tests.helpers import FakeTransport
+from tests.helpers import FakeTransport, NO_TIES
 from tests.test_web import Browser
 from valar import apply, context, db, drift, engine, queries, setting, web
 from valar.content import CONTENT
@@ -254,7 +254,7 @@ def test_the_numbers_stand_in_the_engine_room():
 
 
 def test_a_game_from_before_the_drift_goes_on(conn):
-    conn.executescript("DROP TABLE world_condition; DROP TABLE world_ruler; DROP TABLE world_happening; PRAGMA user_version = 42;")
+    conn.executescript(NO_TIES + "DROP TABLE world_condition; DROP TABLE world_ruler; DROP TABLE world_happening; PRAGMA user_version = 42;")
     db.init_schema(conn)
     assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     day(conn, 100)

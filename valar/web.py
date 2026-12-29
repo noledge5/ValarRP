@@ -47,7 +47,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, atlas, backup, character, cli, db, drift, drift_web, engine, engine_web, gm, insight, insight_web, journal, keys, llm, pictures, places, queries, rewind, rules, scene, speech, templates, ties, ties_web, turn_pipeline, vault, webview
+from valar import apply, atlas, backup, character, cli, db, drift, drift_web, engine, engine_web, gm, insight, insight_web, journal, keys, llm, own_picture, pictures, places, queries, rewind, rules, scene, speech, templates, ties, ties_web, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.icons import icon
 from valar.setting import SETTING
@@ -352,6 +352,9 @@ class App:
         if method == "POST":
             if not same_origin(environ):
                 raise HttpError("403 Forbidden", u("Request from another site refused."))
+            own = re.fullmatch(r"/spiel/([^/]+)/bild", path)
+            if own:  # decision 401: the one request that is a picture and no form
+                return self.set_face(own.group(1), read_picture(environ))
             form = read_form(environ)
         elif method != "GET":
             raise HttpError("405 Method Not Allowed", u("Only GET and POST."))
@@ -385,7 +388,8 @@ class App:
             picture = webview.portrait(npc_id) if re.fullmatch(r"[a-z0-9_\-]{1,60}", npc_id) else None
             if picture is None:
                 raise HttpError("404 Not Found", "No such picture.")
-            return Response("200 OK", picture.read_bytes(), webview.PORTRAIT_TYPES[picture.suffix], cache="public, max-age=86400")
+            private = picture.parent.name == own_picture.FOLDER
+            return Response("200 OK", picture.read_bytes(), webview.PORTRAIT_TYPES[picture.suffix], cache=f"{'private' if private else 'public'}, max-age=86400")
         if path == "/" and method == "GET":
             return self.index(notice=shown_notice(NOTICES, query.get("ok")))
         if path == "/erschaffen" and method == "GET" and query.get("vorlage"):  # decision 278
@@ -431,7 +435,7 @@ class App:
             return self.engine_room(path, method, query, form)
         if path == "/fehler" and method == "POST":
             return self.client_error(form, environ)
-        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung|/szene|/punkt|/ort|/ort/weg)?", path)
+        match = re.fullmatch(r"/spiel/([^/]+)(/zug|/verlauf|/melden|/zurueck|/erzaehlung|/szene|/punkt|/ort|/ort/weg|/bild/weg)?", path)
         if match:
             player_id, sub = match.group(1), match.group(2)
             if sub == "/verlauf" and method == "GET":
@@ -445,6 +449,8 @@ class App:
                 return self.map_point(player_id, query)
             if sub in ("/ort", "/ort/weg") and method == "POST":
                 return self.map_place(player_id, form, away=sub == "/ort/weg")
+            if sub == "/bild/weg" and method == "POST":
+                return self.set_face(player_id, None)
             if sub == "/zurueck" and method == "POST":  # decision 275
                 return self.take_back(player_id, form)
             if sub == "/erzaehlung" and method == "POST":  # decision 275
@@ -571,9 +577,27 @@ class App:
             apply.delete_character(conn, campaign_id, player_id)
         rewind.forget(self.db_path, player_id)
         self.drafts.pop(player_id, None)
-        if form.get("dann") == "neu":
+        if form.get("dann") == "neu":  # the same sheet, and the same picture
             return redirect(f"/erschaffen?vorlage={quote(player_id, safe='')}")
+        own_picture.drop(self.painter.folder, player_id)
         return redirect("/?ok=figur_geloescht")
+
+    def set_face(self, player_id: str, picture: bytes | None) -> Response:
+        """The author's own picture for a character, or none any more (decision 401). Answers with the face for the page."""
+        with closing(self._connect()) as conn:
+            campaign_id = self._player(conn, player_id)
+            status = queries.status(conn, campaign_id=campaign_id, player_id=player_id, content=self.content)
+        try:
+            if picture is None:
+                own_picture.drop(self.painter.folder, player_id)
+            else:
+                own_picture.keep(self.painter.folder, player_id, picture)
+        except own_picture.NoPicture:
+            raise HttpError("400 Bad Request", u("This is no picture the game can keep.")) from None
+        circle = next((key for key, c in self.content.circles.items() if c.name == status.circle), "")
+        answer = {"klein": webview.face(player_id, status.name, circle), "gross": webview.face(player_id, status.name, circle, large=True),
+                  "eigen": webview.own_face(player_id) is not None}
+        return Response("200 OK", json.dumps(answer, ensure_ascii=False), JSON_TYPE)
 
     def saved_characters(self, players: Iterable[str]) -> tuple[str, str]:
         """The saved characters (decision 278) as a list for the sheet, and their Forget forms. The forms stand outside
@@ -1083,7 +1107,7 @@ class App:
 <textarea name="eingabe" rows="1"{limit} placeholder="{e(placeholder)}" aria-label="{u("Input")}" enterkeyhint="send">{e(draft.text) if draft else ""}</textarea>
 <button class="senden" aria-label="{u("Send")}">{icon("senden")}<span>{u("Send")}</span></button>
 </form>"""
-        circle = next((key for key, c in session.content.circles.items() if c.name == status.circle), "")
+        circle = webview.circle_of(session, status)
         parts = {
             "lage": webview.render_situation(status, url, bell, circle),
             "kulisse": webview.render_backdrop(behind),
@@ -1920,6 +1944,19 @@ def read_form(environ: Mapping) -> Form:
         return Form(parse_qs(text, keep_blank_values=True, max_num_fields=MAX_FIELDS))
     except (UnicodeDecodeError, ValueError):
         raise HttpError("400 Bad Request", u("Form not readable.")) from None
+
+
+def read_picture(environ: Mapping) -> bytes:
+    """A picture as the page's script sends it: a JPEG as the whole body, nothing else and no larger than one needs to be."""
+    if environ.get("CONTENT_TYPE", "").strip().lower() != "image/jpeg":
+        raise HttpError("415 Unsupported Media Type", u("A JPEG only."))
+    try:
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        raise HttpError("400 Bad Request", u("Invalid length.")) from None
+    if length <= 0 or length > own_picture.MAX_BYTES:
+        raise HttpError("413 Content Too Large", u("Input too large."))
+    return environ["wsgi.input"].read(length)
 
 
 def wants_stream(environ: Mapping[str, str]) -> bool:

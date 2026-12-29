@@ -1,6 +1,6 @@
 """Recall of older moments (decision 283): the index follows its tables, the search keeps to what is not in view."""
 
-from tests.helpers import CAMPAIGN, PLAYER, add_campaign, add_player
+from tests.helpers import add_campaign, add_player, CAMPAIGN, NO_TIES, PLAYER
 from valar import db, recall
 from valar.content import CONTENT
 
@@ -126,7 +126,7 @@ def test_an_older_save_gets_its_index(db_path):
         conn.execute(f"ALTER TABLE npc DROP COLUMN {column}")
     conn.execute("ALTER TABLE player DROP COLUMN gender")
     conn.execute("ALTER TABLE player DROP COLUMN away_pressed")
-    conn.executescript("DROP TABLE body_condition; DROP TABLE deed;")
+    conn.executescript(NO_TIES + "DROP TABLE body_condition; DROP TABLE deed;")
     note(conn, "The lantern of the north gate is cracked.")
     exchange(conn, "r1", "I ask about the gate.", "The north gate stays shut after dark.")
     conn.execute("ALTER TABLE npc DROP COLUMN origin")

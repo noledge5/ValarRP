@@ -357,3 +357,7 @@ class FakeTransport:
     def prompts(self) -> list[str]:
         """Everything that went to the model, one text per call."""
         return ["\n".join(m["content"] for m in r["body"]["messages"]) for r in self.requests]
+
+
+# A save from before schema 49 has no ties between people (decision 401): tests that rebuild an older save take them out
+NO_TIES = "ALTER TABLE npc_bond DROP COLUMN tie; ALTER TABLE npc_bond DROP COLUMN tie_since;"

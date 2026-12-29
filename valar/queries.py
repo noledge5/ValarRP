@@ -1,6 +1,7 @@
 """Queries: look around, show state, examine. They only read and are no turns
 (decision 56): no log, no revision, no time."""
 
+import re
 import sqlite3
 
 from pydantic import BaseModel, ConfigDict
@@ -72,6 +73,8 @@ class NpcView(BaseModel):
     wants: str = ""  # decision 197: fixed at the first meeting
     fears: str = ""
     attitude: int = 0  # attitude to the character who asks, -2 to 2; 0 without a character too
+    tie: str = ""  # what the two are to each other (decision 401), a key of bonds.TIES
+    tie_since: int | None = None  # game minute at which it began
     memories: list[str] = []  # what happened between the two, oldest first, at most MAX_NPC_MEMORY_SHOWN
     secret: str = ""  # only for the game master, never for the page (decision 239)
     origin: str = ""  # where they come from (decision 371)
@@ -564,10 +567,10 @@ def player_body(conn: sqlite3.Connection, campaign_id: str, player_id: str, now:
         " AND since <= ? AND until > ? ORDER BY condition_id", (campaign_id, player_id, now, now))]
 
 
-def _bonds(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> tuple[dict[str, int], dict[str, list[str]]]:
-    """Attitude and the last lines of memory of all NPCs towards a character (decision 197)."""
-    attitudes = {row["npc_id"]: row["attitude"] for row in conn.execute(
-        "SELECT npc_id, attitude FROM npc_bond WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
+def _bonds(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> tuple[dict[str, sqlite3.Row], dict[str, list[str]]]:
+    """Attitude, tie and the last lines of memory of all NPCs towards a character (decisions 197 and 401)."""
+    stands = {row["npc_id"]: row for row in conn.execute(
+        "SELECT npc_id, attitude, tie, tie_since FROM npc_bond WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id)
     )}
     memories: dict[str, list[str]] = {}
     for row in conn.execute(
@@ -575,12 +578,22 @@ def _bonds(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> tuple[
         (campaign_id, player_id),
     ):
         memories.setdefault(row["npc_id"], []).append(row["text"])
-    return attitudes, {npc: lines[-rules.MAX_NPC_MEMORY_SHOWN:] for npc, lines in memories.items()}
+    return stands, {npc: lines[-rules.MAX_NPC_MEMORY_SHOWN:] for npc, lines in memories.items()}
+
+
+def spoken_with(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> set[str]:
+    """The names, in small letters, of everybody who has spoken in this character's story (decision 401)."""
+    said: set[str] = set()
+    for row in conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? AND narration LIKE '%[[%'",
+                            (campaign_id, player_id)):
+        said.update(name.strip().casefold() for name in re.findall(r"\[\[([^\[\]|]{1,80})", row[0]))
+    return said
 
 
 def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {})) -> NpcView:
     template = wiki.pages.get(row["template_id"])
-    attitudes, memories = bonds
+    stands, memories = bonds
+    stand = stands.get(row["npc_id"])
     return NpcView(
         npc_id=row["npc_id"],
         name=row["name"],
@@ -597,7 +610,9 @@ def _npc_view(row: sqlite3.Row, wiki: Wiki, bonds: tuple[dict, dict] = ({}, {}))
         origin=row["origin"] if "origin" in row.keys() else "",
         state=row["state"] if "state" in row.keys() else "",
         state_at=row["state_at"] if "state_at" in row.keys() else None,
-        attitude=attitudes.get(row["npc_id"], 0),
+        attitude=stand["attitude"] if stand else 0,
+        tie=stand["tie"] if stand else "",
+        tie_since=stand["tie_since"] if stand else None,
         memories=memories.get(row["npc_id"], []),
     )
 

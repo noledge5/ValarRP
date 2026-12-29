@@ -17,7 +17,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter
 
-from valar import hearing, rules, schedule
+from valar import bonds, hearing, rules, schedule
 from valar.content import Content
 from valar.llm import ModelClient
 from valar.models import Appoint, CloseNight, NoteState, SpreadWord
@@ -102,6 +102,7 @@ class Person:
     circle: str | None
     edges: str
     attitude: int
+    tie: str = ""  # what they are to the character (decision 401)
 
 
 @dataclass(frozen=True)
@@ -163,14 +164,14 @@ def unspread(conn: sqlite3.Connection, campaign_id: str, player_id: str, content
 def people(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content) -> dict[str, Person]:
     """Everyone not gone, with role and Circle from the written cast or the save (decision 284)."""
     cast = {member.npc_id: member for member in content.cast}
-    bonds = {row[0]: row[1] for row in conn.execute(
-        "SELECT npc_id, attitude FROM npc_bond WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id))}
+    stands = {row[0]: (row[1], row[2]) for row in conn.execute(
+        "SELECT npc_id, attitude, tie FROM npc_bond WHERE campaign_id = ? AND player_id = ?", (campaign_id, player_id))}
     out = {}
     for row in conn.execute("SELECT npc_id, name, role, circle, edges FROM npc WHERE campaign_id = ? AND gone IS NULL",
                             (campaign_id,)):
         member = cast.get(row[0])
         out[row[0]] = Person(row[0], row[1], member.role if member else row[2], member.circle if member else row[3],
-                             row[4], bonds.get(row[0], 0))
+                             row[4], *stands.get(row[0], (0, "")))
     return out
 
 
@@ -218,7 +219,7 @@ def messages(deeds: list[Deed], persons: dict[str, Person], content: Content,
         circle = content.circles[p.circle].name if p.circle in content.circles else None
         role = ", ".join(x for x in (p.role, circle and f"{circle} Circle") if x)
         lines.append(f"- {p.name} ({role or 'no post'}). {p.edges} Attitude toward the character: "
-                     f"{rules.ATTITUDE_NAMES[p.attitude]}.")
+                     f"{rules.ATTITUDE_NAMES[p.attitude]}{bonds.told(p.tie)}.")
     lines += ["", "# Circles", ", ".join(c.name for c in content.circles.values())]
     lines += ["", "# Places of the college", ", ".join(loc.name for key, loc in content.locations.items()
                                                        if not loc.grown and loc.lock is None and not content.away(key))]

@@ -10,7 +10,7 @@ from tests.academy.test_night import night_reply
 from tests.academy.test_places_said import status
 from tests.academy.test_story_and_state import asked
 from tests.academy.test_ways import NIGHT, at
-from tests.helpers import FakeTransport
+from tests.helpers import FakeTransport, NO_TIES
 from valar import apply, cli, db, graduation, hearing, schedule, sheet, webview
 from valar.content import CONTENT
 from valar.models import AnswerOffer, AskFinal, DeedNow, SitFinal, WorldDrift
@@ -460,11 +460,11 @@ def test_a_game_of_schema_45_goes_on(tmp_path):
     for table in ("standing", "appointment"):
         made = old.execute("SELECT sql FROM sqlite_master WHERE name = ?", (table,)).fetchone()[0]
         old.executescript(f"DROP TABLE {table}; " + made.replace(", 'graduate'", "").replace(", 'final'", ""))
-    old.executescript("DROP TABLE final_exam; DROP TABLE offer; PRAGMA foreign_keys = OFF;"
+    old.executescript(NO_TIES + "DROP TABLE final_exam; DROP TABLE offer; PRAGMA foreign_keys = OFF;"
                       " INSERT INTO appointment (campaign_id, player_id, location_id, day, start, what, kind) VALUES ('c', 'p', 'library', 3, 600, 'read', 'hearing');"
                       " INSERT INTO standing (campaign_id, player_id, standing, since_day, until_day) VALUES ('c', 'p', 'probation', 4, 60); PRAGMA user_version = 45;")
     db.init_schema(old)
-    assert old.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 48
+    assert old.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
     assert [tuple(row) for row in old.execute("SELECT day, what, kind, status FROM appointment")] == [(3, "read", "hearing", "open")]
     assert [tuple(row) for row in old.execute("SELECT standing, since_day, until_day FROM standing")] == [("probation", 4, 60)]
     old.execute("UPDATE appointment SET kind = 'final'")

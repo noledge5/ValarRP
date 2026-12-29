@@ -9,7 +9,7 @@ import secrets
 import sqlite3
 from collections.abc import Mapping
 
-from valar import character, rules, schedule
+from valar import bonds, character, rules, schedule
 from valar.content import CONTENT, Content, edges_text
 from valar.setting import SETTING, other_name
 from valar.db import DEFAULT_ATTRIBUTE
@@ -639,6 +639,14 @@ def _set_bond(conn: sqlite3.Connection, campaign_id: str, player_id: str, effect
         " ON CONFLICT (campaign_id, npc_id, player_id) DO UPDATE SET attitude = excluded.attitude",
         (campaign_id, effect.npc_id, player_id, effect.attitude),
     )
+    key = (campaign_id, effect.npc_id, player_id)
+    old = conn.execute("SELECT tie FROM npc_bond WHERE campaign_id = ? AND npc_id = ? AND player_id = ?", key).fetchone()[0]
+    tie = old if effect.tie is None else "" if effect.tie == bonds.OVER else effect.tie
+    if tie and not bonds.holds(tie, effect.attitude):  # decision 401: no friend who has come to hate the character
+        tie = ""
+    if tie != old:
+        conn.execute("UPDATE npc_bond SET tie = ?, tie_since = ? WHERE campaign_id = ? AND npc_id = ? AND player_id = ?",
+                     (tie, _game_minutes_now(conn, campaign_id) if tie else None, *key))
     if effect.text:
         conn.execute(
             "INSERT INTO npc_memory (campaign_id, npc_id, player_id, text, game_minutes) VALUES (?, ?, ?, ?, ?)",

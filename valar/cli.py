@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TextIO
 
-from valar import apply, approach, character, context, db, drift, gm, graduation, llm, places, queries, rules, turn_pipeline, weeks
+from valar import apply, approach, bonds, character, context, db, drift, gm, graduation, llm, places, queries, rules, turn_pipeline, weeks
 from valar.content import CONTENT, Content
 from valar.setting import SETTING
 from valar.models import (
@@ -915,6 +915,8 @@ def bond_and_place_lines(session: "Session", results) -> list[str]:
                 who = names.get(effect.npc_id, effect.npc_id)
                 memory = f": {effect.text}" if effect.text else ""
                 lines.append(f"Remembered by {who}{memory} (attitude: {rules.ATTITUDE_NAMES[effect.attitude]})")
+                if effect.tie:
+                    lines.append(bonds.news(effect.tie, who))
             elif effect.type == "add_place_memory":
                 lines.append(f"Place changed: {effect.text}")
     return lines

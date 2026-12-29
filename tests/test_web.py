@@ -97,10 +97,11 @@ class Browser:
         self.app = app
         self.host = host
 
-    def call(self, method: str, path: str, data: dict | None = None, *, query: str = "", headers: dict | None = None) -> Page:
+    def call(self, method: str, path: str, data: dict | None = None, *, query: str = "", headers: dict | None = None,
+             raw: bytes | None = None) -> Page:
         environ: dict = {}
         setup_testing_defaults(environ)
-        body = urlencode(data or {}, doseq=True).encode()
+        body = urlencode(data or {}, doseq=True).encode() if raw is None else raw
         environ.update(
             REQUEST_METHOD=method,
             PATH_INFO=path,

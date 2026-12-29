@@ -155,6 +155,7 @@ class RememberNpc(BaseModel):
     npc_id: str = Field(min_length=1)
     text: str = Field(default="", max_length=200)
     step: Literal[-1, 0, 1] = 0
+    tie: Literal["lover", "affair", "friend", "ally", "rival", "enemy", "none"] | None = None  # what the two have become (401)
     was_here: bool = False  # decision 352: with the character in this turn, before its minutes took one of them elsewhere
 
 
@@ -960,6 +961,7 @@ class SetBond(BaseModel):
     npc_id: str = Field(min_length=1)
     attitude: int = Field(ge=-2, le=2)
     text: str = ""
+    tie: Literal["lover", "affair", "friend", "ally", "rival", "enemy", "none"] | None = None  # None: as it was (decision 401)
 
 
 class SetSecret(BaseModel):
