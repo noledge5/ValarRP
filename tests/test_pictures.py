@@ -278,12 +278,61 @@ def test_a_scene_follows_the_pictures_of_the_place_and_the_people(tmp_path, comf
     graph, about = comfy.sent[0]["prompt"], painter.about("szenen", "t1")
     loaded = {key: node["inputs"]["image"] for key, node in graph.items() if node["class_type"] == "LoadImage"}
     assert list(loaded.values()) == [f"valarrp/{name}" for name, _ in comfy.uploaded]  # the fourth place for one is left out
-    caption, latent = (next(n["inputs"] for n in graph.values() if n["class_type"] == kind) for kind in ("Ideogram46MagicPrompt", "ReferenceMultiLatent"))
+    text, latent = (next(n["inputs"] for n in graph.values() if n["class_type"] == kind) for kind in ("CLIPTextEncode", "ReferenceMultiLatent"))
     order = lambda inputs: [graph[v[0]]["inputs"]["image"][0] for k, v in inputs.items() if k.startswith("images.")]  # noqa: E731
-    assert order(caption) == order(latent) == list(loaded)  # both hear of them in the same order, or a face goes to another
-    assert "They talk.\nImage 1 shows the place, the Great Hall" in caption["prompt"] and "Image 3 shows Ida" in caption["prompt"]
+    assert order(latent) == list(loaded)  # in the order of their numbers, or a face goes to another
+    assert "They talk.\nImage 1 shows the place, the Great Hall" in text["text"] and "Image 3 shows Ida" in text["text"]
+    assert "MagicPrompt" not in str(graph) and "Lora" not in str(graph)  # nobody rewrites what the player has read (406)
     assert not any(isinstance(v, list) and v[0] not in graph for node in graph.values() for v in node["inputs"].values())
     assert about["prompt"] == "They talk." and [one[1] for one in about["follows"]] == ["hall", "wendel", "ida"] and "plain_because" not in about
+
+
+def person(name, *called, kind="leute"):
+    return pictures.Reference(kind, name.lower(), name, None, called)
+
+
+@pytest.mark.parametrize("told, sent", [  # decision 405: which face belongs to which name stands beside the name
+    ("Ida Kessler: Small and quick. Ida hands Weil the book.", "Ida Kessler (image 2): Small and quick. Ida (image 2) hands Weil (image 3) the book."),
+    ("Ida looks at Ida's hands, and Ida laughs. Then Ida goes.", "Ida (image 2) looks at Ida's hands, and Ida laughs. Then Ida (image 2) goes."),
+    ("Ida’s hair is wet.", "Ida’s (image 2) hair is wet."),
+    ("Magister Konstantin Weil nods; Magister Weil waits.", "Magister Konstantin Weil (image 3) nods; Magister Weil waits."),
+    ("Ida (the girl in image 4) and Weil.", "Ida (the girl in image 4) and Weil (image 3)."),  # the player's own number stays
+    ("Idaho and Grete in the Library.", "Idaho and Grete in the Library."),
+])
+def test_each_name_carries_the_number_of_its_picture(told, sent):
+    follow = [person("Library", kind="orte"), person("Ida Kessler", "Ida", "Kessler"), person("Magister Konstantin Weil", "Konstantin", "Weil")]
+    text = pictures.with_references(told, follow).split("\n")
+    assert text[0] == sent and [line[:13] for line in text[1:]] == ["Image 1 shows", "Image 2 shows", "Image 3 shows"]
+
+
+def test_without_the_place_the_numbers_move_up():
+    assert pictures.with_references("Ida and Weil.", [person("Ida Kessler", "Ida"), person("Konstantin Weil", "Weil")]).startswith("Ida (image 1) and Weil (image 2).\nImage 1 shows Ida")
+
+
+def test_two_of_one_family_are_told_apart(tmp_path, monkeypatch):
+    from valar import scene
+    monkeypatch.setattr(webview, "portrait", lambda key: tmp_path / key)
+    monkeypatch.setattr(webview, "own_face", lambda key: None)
+    follow = scene.followed([("leute", "a", "Ida Kessler"), ("leute", "b", "Jost Kessler")])
+    assert pictures.with_references("Kessler nods at Jost.", follow).startswith("Kessler nods at Jost (image 2).")
+
+
+def test_a_workflow_of_the_authors_own_may_take_fewer_pictures(tmp_path, comfy, monkeypatch):
+    """An own workflow with three: the fourth was described in the prompt and never sent."""
+    graph = json.loads(pictures.REFERENCE_WORKFLOW)
+    mine = json.dumps({key: node for key, node in graph.items() if "{image4}" not in node["inputs"].values() and key != "12"})
+    mine = json.dumps({key: {**node, "inputs": {k: v for k, v in node["inputs"].items() if not (isinstance(v, list) and v[0] == "12")}} for key, node in json.loads(mine).items()})
+    assert pictures.slots() == 4 and pictures.slots(mine) == 3 and pictures.check_references(mine) is None
+    monkeypatch.setattr(pictures, "REFERENCE_WORKFLOW", mine)
+    path = tmp_path / "jost.webp"
+    path.write_bytes(WEBP)
+    follow = [*three(tmp_path), pictures.Reference("leute", "jost", "Jost", path, ("Jost",))]
+    box = webview.render_prompt("/spiel/x", "t1", "They talk.", follow)
+    assert box.count(" checked>") == 3 and 'value="leute/jost">' in box and "Your workflow takes 3 of them." in box
+    painter = pictures.Painter(tmp_path, opener=comfy)
+    painter.scene("t1", {"words": "They talk.", "place": "hall", "light": "daylight", "people": ""}, "Ida and Jost talk.", follow)
+    wait(painter)
+    assert len(comfy.uploaded) == 3 and "Jost" not in str(painter.about("szenen", "t1")["follows"])
 
 
 def test_without_ideogram_the_scene_is_painted_from_words_and_says_why(tmp_path, monkeypatch):  # decision 403

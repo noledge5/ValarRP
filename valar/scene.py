@@ -62,11 +62,16 @@ def place_at(conn: sqlite3.Connection, campaign_id: str, player_id: str, request
     return row[0] if row else None
 
 
+def called(name: str) -> list[str]:
+    """The parts of a name a text may use alone."""
+    return [part for part in name.split() if part not in webview.NAME_SKIP and len(part) > 2]
+
+
 def named(people: Iterable, told: str) -> list:
     """The people a text names by any part of their name, in its order."""
     found = []
     for npc in people:
-        words = [name for name in npc.name.split() if name not in webview.NAME_SKIP and len(name) > 2]
+        words = called(npc.name)
         here = re.search(r"\b(?:" + "|".join(map(re.escape, words)) + r")\b", told) if words else None
         if here:
             found.append((here.start(), npc))
@@ -140,9 +145,11 @@ def references(conn: sqlite3.Connection, content: Content, campaign_id: str, pla
 
 def followed(asked: Iterable) -> list[pictures.Reference]:
     """The pictures of these places and people, by kind, key and name, as far as there are any."""
-    found = []
+    asked, found = list(asked), []
+    parts = [part for kind, _, name in asked if kind == "leute" for part in called(name)]
     for kind, key, name in asked:
         path = webview.place_picture(key) if kind == "orte" else None if webview.own_face(key) else webview.portrait(key)
         if path is not None:
-            found.append(pictures.Reference(kind, key, name, path))
+            alone = tuple(part for part in called(name) if parts.count(part) == 1) if kind == "leute" else ()  # two of one family: only the whole name
+            found.append(pictures.Reference(kind, key, name, path, alone))
     return found[:pictures.MAX_REFERENCES]

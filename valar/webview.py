@@ -403,12 +403,14 @@ def render_prompt(url: str, turn: str, prompt: str, follow: Iterable[pictures.Re
     """What is about to go to the author's ComfyUI (decision 403): the whole prompt to change, and the pictures the scene is
     to follow, each to leave out."""
     kept = "".join(f'<input type="hidden" name="{name}" value="{e(value)}">' for name, value in (("zug", turn), ("was", subject), ("worte", words)) if value)
+    follow, takes = list(follow), pictures.slots()
     shown = "".join(
-        f'<label><input type="checkbox" name="vorlage" value="{e(one.kind)}/{e(one.key)}" checked>'
-        f'<img src="{e(picture_url(one.path, f"/bild/ort/{one.key}" if one.kind == "orte" else f"/bild/{one.key}"))}" alt=""><span>{e(one.name)}</span></label>'
-        for one in follow)
+        f'<label><input type="checkbox" name="vorlage" value="{e(one.kind)}/{e(one.key)}"{" checked" if at < takes else ""}>'
+        f'<img src="{e(picture_url(one.path, f"/bild/ort/{one.key}" if one.kind == "orte" else f"/bild/{one.key}"))}" alt=""><span data-bild="{u("Image")}">{e(one.name)}</span></label>'
+        for at, one in enumerate(follow))
+    most = " " + u("Your workflow takes {n} of them.", n=takes) if len(follow) > takes else ""
     pick = (f'<fieldset class="vorlagen"><legend>{u("Pictures it follows")}</legend>{shown}</fieldset>'
-            f'<p class="klein">{u("For each one a sentence is added that says what it shows and what to keep.")}</p>') if shown else ""
+            f'<p class="klein">{u("Every name in the prompt gets the number of its picture, and a sentence for each picture says what to keep of it.")}{most}</p>') if shown else ""
     return (f'<form method="post" action="{e(url)}/szene" class="vor-dem-malen" data-szene-malen tabindex="-1">{kept}'
             f'<label>{u("The prompt for your ComfyUI")}<textarea name="text" rows="11" maxlength="{pictures.MAX_PROMPT}" required>{e(prompt)}</textarea></label>'
             f'{pick}<div class="zeile"><button>{u("Paint")}</button><button class="leise" name="lassen" value="1" formnovalidate>{u("Leave it")}</button></div></form>')

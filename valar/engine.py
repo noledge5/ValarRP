@@ -277,13 +277,14 @@ def _texts() -> dict[str, Text]:
              *_attribute("valar.pictures", "WORKFLOW"), check=pictures.check_workflow),
         Text("pictures.scene_workflow", "The workflow for scenes that follow pictures", "Pictures",
              "Paint this scene sends along the pictures of the place and of up to three people in it. The built-in workflow is"
-             " Ideogram 4.6 and needs ComfyUI 0.48 or newer and four files: ideogram_4.6_int8_convrot.safetensors in"
-             " models/diffusion_models and qwen3vl_8b_ideogram_4.6_magic_prompt_lora_bf16.safetensors in models/loras, both from"
+             " Ideogram 4.6 and needs ComfyUI 0.48 or newer and three files: ideogram_4.6_int8_convrot.safetensors in"
+             " models/diffusion_models, from"
              " huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy (sign in there and accept the terms: not for commercial use);"
              " qwen3vl_8b_int8_convrot.safetensors in models/text_encoders, from huggingface.co/Comfy-Org/Qwen3-VL; and"
              " flux2-vae.safetensors in models/vae, from huggingface.co/Comfy-Org/flux2-dev. Until they are there, a scene is"
              " painted by the workflow above, without the pictures. Placeholders as above, and \"{image1}\" to \"{image4}\" as"
-             " the image of the Load Image nodes: the place first, then the people; nodes without a picture are left out.", "403",
+             " the image of the Load Image nodes: the place first, then the people; nodes without a picture are left out. A workflow with fewer Load Image nodes gets"
+             " fewer pictures. Beside each name in the prompt the game writes the number of its picture: Ida (image 2).", "403",
              *_attribute("valar.pictures", "REFERENCE_WORKFLOW"), check=pictures.check_references),
         Text("pictures.place_reference", "What a scene keeps of the place", "Pictures",
              "Added to the prompt when the picture of the place is sent along: {number} is its number, {name} the place.", "403",
