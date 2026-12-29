@@ -36,24 +36,25 @@ def test_skills_use_known_attributes_and_skip_the_gift_skill():
 @pytest.mark.parametrize(
     "difficulty, dc, ticks",
     [
-        ("DIFF-01", 8, 1),
-        ("DIFF-02", 10, 1),
-        ("DIFF-03", 12, 2),
-        ("DIFF-04", 14, 3),
-        ("DIFF-05", 16, 4),
-        ("DIFF-06", 20, 6),
-        ("DIFF-07", 24, 8),
+        ("DIFF-01", 8, 10),
+        ("DIFF-02", 10, 20),
+        ("DIFF-03", 12, 30),
+        ("DIFF-04", 14, 40),
+        ("DIFF-05", 16, 50),
+        ("DIFF-06", 20, 70),
+        ("DIFF-07", 24, 90),
     ],
 )
 def test_difficulty_table_matches_the_rules(difficulty, dc, ticks):
-    assert rules.DIFFICULTIES[difficulty] == rules.Difficulty(dc, ticks)
+    """Decision 400: the harder a check, the more it teaches."""
+    assert (rules.DIFFICULTIES[difficulty].dc, rules.DIFFICULTIES[difficulty].ticks) == (dc, ticks)
 
 
 def test_difficulty_table_covers_exactly_the_model_literal():
     assert set(rules.DIFFICULTIES) == set(get_args(DifficultyId))
 
 
-@pytest.mark.parametrize("bonus, ticks", [(0, 2), (6, 2), (7, 0), (8, 0)])
+@pytest.mark.parametrize("bonus, ticks", [(0, 30), (6, 30), (7, 0), (8, 0)])
 def test_no_ticks_when_at_most_a_5_was_needed(bonus, ticks):
     # DIFF-03 has DC 12: with bonus 7 a 5 is enough (routine), with bonus 6 it takes a 6.
     assert rules.ticks_on_success("DIFF-03", bonus) == ticks
@@ -78,9 +79,9 @@ def test_outcome(die, total, dc, expected):
 
 @pytest.mark.parametrize(
     "target, cost",
-    [(1, 3), (20, 3), (21, 5), (40, 5), (41, 8), (60, 8), (61, 12), (80, 12), (81, 20), (100, 20)],
+    [(1, 30), (2, 32), (11, 50), (21, 70), (41, 110), (61, 150), (81, 190), (100, 228)],
 )
-def test_ticks_per_point_by_band_of_the_target_value(target, cost):
+def test_the_better_a_skill_the_more_the_next_point_needs(target, cost):  # decision 400
     assert rules.ticks_per_point(target) == cost
 
 
@@ -90,21 +91,43 @@ def test_ticks_per_point_refuses_values_outside_the_scale(target):
         rules.ticks_per_point(target)
 
 
-def test_from_0_to_100_takes_960_ticks():  # RULES.md: "rund 960 Ticks"
-    assert sum(rules.ticks_per_point(v) for v in range(1, 101)) == 960
+def test_the_way_to_mastery_stays_as_long_as_it_was():
+    """About as many successes as before decision 400 at the difficulty that fits the skill: some 320 from 0 to 100."""
+    checks = 0.0
+    for value in range(100):
+        tier = rules.practice_difficulty(2 + rules.skill_bonus(value))
+        checks += rules.ticks_per_point(value + 1) / rules.DIFFICULTIES[tier].ticks
+    assert 280 < checks < 420
+
+
+@pytest.mark.parametrize("outcome, much, xp", [
+    ("success", "step", 50), ("critical_success", "step", 50), ("near_miss", "step", 25), ("failure", "step", 25), ("fumble", "step", 25),
+    ("success", "leap", 100), ("failure", "leap", 50), ("success", "none", 0),
+])
+def test_what_a_check_teaches(outcome, much, xp):  # decision 400
+    assert rules.xp_for(50, outcome, much) == xp
+
+
+@pytest.mark.parametrize("bonus, dc", [(-5, 8), (2, 8), (3, 10), (5, 12), (9, 16), (12, 20), (18, 24), (30, 24)])
+def test_an_exercise_is_as_hard_as_it_has_to_be(bonus, dc):
+    assert rules.DIFFICULTIES[rules.practice_difficulty(bonus)].dc == dc
+
+
+@pytest.mark.parametrize("dc, bonus, number", [(12, 5, 7), (12, 0, 12), (8, 10, 2), (24, 2, 20), (12, -3, 15)])
+def test_the_number_to_roll(dc, bonus, number):
+    assert rules.needed(dc, bonus) == number
 
 
 @pytest.mark.parametrize(
     "start, gained, expected",
     [
-        ((0, 0), 2, (0, 2, 0)),  # no point yet
-        ((0, 2), 1, (1, 0, 1)),  # genau 3 Ticks
-        ((19, 0), 4, (20, 1, 1)),  # Rest bleibt
-        ((0, 0), 8, (2, 2, 2)),  # two raises at once
-        ((20, 0), 8, (21, 3, 1)),  # Skill 21 kostet 5 Ticks (Band 21-40)
-        ((99, 15), 8, (100, 0, 1)),  # Skill 100 erreicht, Ticks verfallen
-        ((100, 0), 8, (100, 0, 0)),  # at the end of the scale
-        ((10, 1), 0, (10, 1, 0)),
+        ((0, 0), 20, (0, 20, 0)),  # no point yet
+        ((0, 20), 10, (1, 0, 1)),  # exactly 30
+        ((19, 0), 70, (20, 2, 1)),  # 68 for the 20th point, the rest stays
+        ((0, 0), 80, (2, 18, 2)),  # two raises at once: 30 + 32
+        ((99, 200), 90, (100, 0, 1)),  # skill 100 reached, the rest is lost
+        ((100, 0), 90, (100, 0, 0)),  # at the end of the scale
+        ((10, 10), 0, (10, 10, 0)),
     ],
 )
 def test_add_ticks(start, gained, expected):
@@ -170,9 +193,9 @@ def test_scene_starts_at_the_later_of_arrival_and_midnight(arrived_at, game_minu
     assert rules.scene_start(arrived_at, game_minutes, 480) == scene
 
 
-def test_no_ticks_when_the_skill_already_ticked_in_this_scene():  # decision 58
-    assert rules.ticks_on_success("DIFF-04", 0) == 3
-    assert rules.ticks_on_success("DIFF-04", 0, ticked_this_scene=True) == 0
+def test_the_same_skill_again_in_a_scene_teaches_half():  # decisions 58 and 400
+    assert rules.ticks_on_success("DIFF-04", 0) == 40
+    assert rules.ticks_on_success("DIFF-04", 0, ticked_this_scene=True) == 20
     assert rules.ticks_on_success("DIFF-01", 5, ticked_this_scene=False) == 0  # Routine bleibt Routine
 
 

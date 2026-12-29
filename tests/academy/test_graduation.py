@@ -464,7 +464,7 @@ def test_a_game_of_schema_45_goes_on(tmp_path):
                       " INSERT INTO appointment (campaign_id, player_id, location_id, day, start, what, kind) VALUES ('c', 'p', 'library', 3, 600, 'read', 'hearing');"
                       " INSERT INTO standing (campaign_id, player_id, standing, since_day, until_day) VALUES ('c', 'p', 'probation', 4, 60); PRAGMA user_version = 45;")
     db.init_schema(old)
-    assert old.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 47
+    assert old.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 48
     assert [tuple(row) for row in old.execute("SELECT day, what, kind, status FROM appointment")] == [(3, "read", "hearing", "open")]
     assert [tuple(row) for row in old.execute("SELECT standing, since_day, until_day FROM standing")] == [("probation", 4, 60)]
     old.execute("UPDATE appointment SET kind = 'final'")

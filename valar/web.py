@@ -123,6 +123,7 @@ TAKE_BACK_HELP = (
     "Undo your last input and everything it changed: time, place, money, people and the story. Your text comes back"
     " into the field. Again takes back the one before."
 )
+NEEDED_A_ROLL_HELP = "Sends this turn back: the storyteller tells it again and lets the die decide. It remembers what you sent back."
 CHAIN_HELP = (
     "You can choose from the model list of every provider with a key; at OpenRouter only models that\ncan do strict JSON,"
     " prices in euros per million tokens (input/output) including the fee. After the chosen slots come the\nother"
@@ -859,9 +860,16 @@ class App:
         self.journal.touch()  # someone plays now: counts for the session (decision 207)
         with self.lock:
             backup.daily(self.db_path, self.now())  # decision 263: the first turn of a day keeps yesterday's world
+        demand = form.get("nochmal") == "wurf" and bool(text) and not roll and not opening  # "That needed a roll" (decision 400)
         self.lock.acquire()
         jobs = None
         try:
+            if demand and (refused := self._sent_back(player_id, request_id, text)):
+                with closing(self._connect()) as conn:
+                    self._player(conn, player_id)
+                    response = self.play_response(conn, player_id, as_json, notice=refused)
+                self.lock.release()
+                return response
             with closing(self._connect()) as conn:
                 campaign_id = self._player(conn, player_id)
                 self.sync_vault(conn, campaign_id)  # decision 291: the author's edits first
@@ -870,6 +878,7 @@ class App:
                     kind = "" if roll else (form.get("art") if form.get("art") in ("rede", "regie") else "handlung")
                     point = rewind.keep(self.db_path, player_id, rewind.Draft(text=text if not roll else "", kind=kind))
                 session, problem = self._session(conn, player_id, out, request_id)
+                session.demand = demand
                 master = session.game_master
                 if on_text is not None and master is not None:  # decision 270
                     master.client.on_text = on_text
@@ -883,8 +892,13 @@ class App:
                 except RequestIdConflict:
                     problem = u("This form was already sent with a different input. Please reload the page.")
                 finally:
-                    if point is not None and not left_a_turn(conn, campaign_id, request_id):
+                    left = left_a_turn(conn, campaign_id, request_id)
+                    if point is not None and not left:
                         rewind.drop(point)  # the input left no turn behind: nothing to take back
+                    if demand and left:  # the storyteller learns from it (400)
+                        self.room.add_line("rule.die_examples", text)
+                    elif demand:  # the words are not lost
+                        self.drafts[player_id] = rewind.Draft(text=text, kind=form.get("art") or "handlung")
                 self.sync_vault(conn, campaign_id)  # decision 291: what the turn changed, into the notes
                 self.paint_here(session)  # decision 302: whoever and wherever is not painted yet, beside play
                 response = self.play_response(
@@ -899,6 +913,34 @@ class App:
         else:
             self.lock.release()
         return response
+
+    def _sent_back(self, player_id: str, request_id: str, text: str) -> str:
+        """Puts the game back to before the last input, so that the same words are told again, with a roll (decision 400). Returns
+        why not, or "". Sent twice it goes back once. Call it with the lock and no open connection."""
+        with closing(self._connect()) as conn:
+            if known_request(conn, self._player(conn, player_id), request_id):
+                return ""
+        before = rewind.last(self.db_path, player_id)
+        if request_id in self.taken_back or before is None or before.text != text:
+            return u("There is no such input any more. Please reload the page.")
+        rewind.take_back(self.db_path, player_id)
+        self.taken_back.add(request_id)
+        return ""
+
+    def _needed_a_roll(self, conn: sqlite3.Connection, session: cli.Session, player_id: str, url: str) -> str:
+        """The button under a turn that was told without a roll (decision 400), or ""."""
+        said = rewind.last(self.db_path, player_id)
+        row = conn.execute("SELECT request_id, player_input, narration FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
+                           (session.campaign_id, player_id)).fetchone()
+        if said is None or not said.text or said.kind == "regie" or row is None or row["narration"] is None or said.text not in row["player_input"] \
+                or session.status().open_roll is not None or conn.execute(
+                    "SELECT 1 FROM turn WHERE campaign_id = ? AND request_id GLOB ? || '/*' AND (check_json IS NOT NULL OR status = 'awaiting_roll')",
+                    (session.campaign_id, row["request_id"])).fetchone():
+            return ""
+        return (f'<form method="post" action="{e(url)}" data-zug class="nochmal"><input type="hidden" name="request_id" value="{new_request_id()}">'
+                f'<input type="hidden" name="nochmal" value="wurf"><input type="hidden" name="art" value="{e(said.kind)}">'
+                f'<input type="hidden" name="eingabe" value="{e(said.text)}">'
+                f'<button title="{e(u(NEEDED_A_ROLL_HELP))}">{u("That needed a roll")}</button></form>')
 
     def start_catch_up(self, player_id: str, request_id: str, jobs: list[tuple[str, tuple]]) -> None:
         """What the player need not wait for (decision 311), in a thread of its own. It is handed the lock of the
@@ -980,6 +1022,8 @@ class App:
             f"<button>{u('Take back the last input')}</button></form></details>"
             if steps_back else ""
         )
+        if steps_back and with_master and self.model_settings()[0].pipeline == "one_call":
+            take_back = self._needed_a_roll(conn, session, player_id, url) + take_back
         story = webview.render_story(
             session, url, undo=take_back, output=output, current=current, said=said, limit=story_limit, reports=self._reports(player_id),
             scenes=lambda turn, told: self._scene(session, turn, told),

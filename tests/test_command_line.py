@@ -218,7 +218,7 @@ def test_4_a_whole_run_from_standard_input(tmp_path):
     assert "[Day 1, 08:00 · Zunfthaus] > schau" in output  # inputs stand in the log
     assert "Open check: Klingenwaffen, DC 12 (average), bonus +5" in output
     assert "Rejected: A check is open. Roll first. (roll_pending)" in output
-    assert "d20 7 +5 = 12 against DC 12: success, 2 ticks" in output
+    assert "d20 7 +5 = 12 against DC 12: success" in output and "Progress: Klingenwaffen +30 XP, 30 of 90 to 31" in output
     assert "Money: 3 Groschen" in output
     assert "> gehe Zunfthaus" not in output  # after `ende` nothing more is read
 
@@ -253,7 +253,7 @@ def test_status_shows_money_clock_figure_and_open_roll(session):
     assert "Testfigur · Level 1 · Zunfthaus" in output
     assert "Day 1, 08:00 · Revision 1" in output
     assert "Money: 3 Groschen" in output
-    assert "Klingenwaffen 30 (0 ticks)" in output
+    assert "Klingenwaffen 30 (0 of 90 XP to 31)" in output
     assert "Open check: Klingenwaffen, DC 12" in output
     assert "Roll now" in output
 
@@ -266,9 +266,9 @@ def test_routine_succeeds_without_a_roll(session):
     assert "Roll now" not in output and "Day 1, 08:05 · Revision 1" in output
 
 
-def test_second_success_in_the_scene_says_why_there_are_no_ticks(session):
-    output = play(session, "versuche Klingenwaffen 3 moment a", "wurf 7", "versuche Klingenwaffen 3 moment b")
-    assert "No ticks: the skill already earned ticks this scene." in output
+def test_a_second_success_in_the_scene_teaches_half(session):
+    output = play(session, "versuche Klingenwaffen 3 moment a", "wurf 7", "versuche Klingenwaffen 3 moment b", "wurf 8")
+    assert "Progress: Klingenwaffen +15 XP, 45 of 90 to 31" in output
 
 
 def test_look_shows_exits_with_direction_distance_and_time(session):

@@ -163,16 +163,22 @@ def test_the_storyteller_learns_in_class_and_casts_with_a_formula(conn):
 
 
 def test_a_turn_with_magic_must_propose_its_roll_and_a_named_formula_is_found(conn):
-    """Measured (decision 256): models told a draw without its roll, and left the formula out of a roll on Push."""
+    """Measured (decision 256): models told a draw without its roll, and left the formula out of a roll on Push. The code fills in
+    both, and nothing is asked twice (decision 400)."""
     put(conn, "formulae_room")
     turn(conn, "l1", LearnFormula(formula_id=PUSH))
     transport = FakeTransport(
-        story("The chair skids away before you even think."),  # no roll: invalid for magic, asked again
+        story("The chair skids away before you even think."),  # told without its roll: that did not happen
         story("You raise your palm toward the chair.", roll={"skill": "Force", "formula": None, "difficulty": "average",
                                                               "reason": "First real Push at the chair", "against": None}),
     )
-    teller(conn, transport).play("t1", "I use Push on the chair.")
-    assert len(transport.requests) == 2
+    result = teller(conn, transport).play("t1", "I use Push on the chair.")
+    assert len(transport.requests) == 1 and "skids" not in result.narration
+    roll = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll
+    assert roll.dc == 12 and roll.stakes[-1] == "Draws 1 charge (Push)"
+    conn.execute("DELETE FROM open_roll")
+    result = teller(conn, transport).play("t2", "I use Push on the chair.")
+    assert len(transport.requests) == 2 and result.narration.startswith("You raise your palm toward the chair.")
     roll = queries.status(conn, campaign_id=CAMPAIGN, player_id=PLAYER).open_roll
     assert roll.dc == 12 and roll.stakes[-1] == "Draws 1 charge (Push)"
 

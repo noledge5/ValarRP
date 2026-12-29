@@ -365,7 +365,18 @@ def with_whom(plain: str) -> str | None:
 _STOP = (r"(?:to|for|and|with|as|so|from|in|into|on|onto|at|if|that|while|but|of|off|back|before|after|when|now|right|again|instead|over|because|under"
          r"|up|out|by|then|please|too|there|here|is|are|who|which)")
 _THING = rf"((?:(?!{_STOP}\b)[\w'’-]+\s*){{1,4}})"
+_LIFTED = _rx(rf"\b(?:steal|pocket|take|grab|snatch|lift|pilfer|filch|swipe|put|slip|stuff|pack|hide|tuck|conceal|stash|slide|shove|get|pull|draw|fish|pick\s+up|rob)\s+(?:out\s+)?"
+              rf"(?:(?:one|some|two|three)\s+of\s+)?(?:(?:a|an|the|some|one|two|three|his|her|their|{_NAME}['’]s)\s+){{0,2}}{_THING}")
 _COUNTS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+
+
+def lifted(text: str) -> str:
+    """The thing a hand reaches for in the player's words, "" when they name none (decision 400)."""
+    found = _LIFTED.search(text)
+    thing = found[1].strip(" '’-") if found else ""
+    return "" if thing.casefold() in ("it", "them", "him", "her", "one", "that", "this") else thing[:60]
+
+
 NOT_NOW = _rx(r"\b(?:not|don't|never|later|tomorrow|soon|if|when|until|unless|promise|offer|could|would|want|wish)\b")
 
 # "pay" for the bill, not a visit, attention or respects

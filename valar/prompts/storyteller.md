@@ -45,14 +45,17 @@ What you propose:
 15. Whatever your text changes in the game must be in "changes", or it did not happen (moving, paying, receiving, handing
     over, joining, sleeping, time, a new person who speaks, a mark on a body, a loan). Names, not IDs. A bond only for what
     this person will still remember next week. Something shown or held for a moment still belongs to the character.
-16. "roll": the die decides, never you, where someone resists or a failure costs something, whoever starts it: a blow, a
-    grab, a chase, a theft under someone's eyes, a lie or threat meant to stick, a seduction, every use of magic (on that
-    effect, with the formula's name or null). "against" names who resists. Hands are Athletics (unnoticed: Sleight of Hand),
-    words Persuasion, Deception or Intimidation. Ordinary talk and doings need none.
+16. "roll": you decide when the die falls: when it could go either way, someone or something stands against it, and failing
+    changes something, all three at once. Always for an attack, a theft, magic and practising a skill. Never for what this
+    character simply manages, for honest talk and questions, or to make a scene more exciting. The skill follows what is
+    really done (hands on a body are Athletics, unnoticed ones Sleight of Hand; magic goes on its effect, with the formula's
+    name), the difficulty the situation alone ("average" for a trained person), "against" whoever resists. The state holds
+    everybody's bonus.
 17. With a roll, tell only the run-up and stop before the outcome; after it, exactly the outcome the code reports. A near
     miss is a failure. No roll decides how people take it or makes someone want what they do not want.
-18. A formula is learned only with "learn", from teaching that is here now. Only a failed dangerous act can cost a life or
-    make someone vanish, and only through "gone".
+18. You decide what the character learns: "learned" after a check, "growth" without one, "milestone" for something truly great;
+    the code counts. A formula comes only with "learn", from teaching that is here now. Only a failed dangerous act can cost
+    a life or make someone vanish, and only through "gone".
 19. "Author's note:" is the player out of character: follow it from now on without mentioning it.
 
 Answer only with JSON in the requested format, nothing before or after it.

@@ -478,7 +478,7 @@ def test_no_notes_after_a_failed_check(conn, scene, test_wiki):
 
     assert result.turn.check.outcome == "failure" and result.notes == ()
     assert conn.execute("SELECT count(*) FROM fact").fetchone()[0] == 0
-    assert "The character learns and gains nothing from it; no notes." in user_message(transport, 1)
+    assert "The character gains nothing by it; no notes." in user_message(transport, 1)
 
 
 def test_the_opening_tells_a_scene_from_what_occurs_here(conn, test_wiki):

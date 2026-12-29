@@ -10,7 +10,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from valar.models import AttemptDuration, DifficultyId, Frequency, Outcome, RouteKind
+from valar.models import AttemptDuration, DifficultyId, Frequency, Growth, Outcome, RouteKind
 from valar.setting import SETTING
 
 _DATA = SETTING.rules
@@ -57,32 +57,73 @@ def check_bonus(skill_id: str, skill_value: int, attributes: Mapping[str, int]) 
 # --- Schwierigkeit (DIFF) ---
 
 
+# Experience points (decision 400): the harder a check, the more it teaches; the better a skill, the more the next point needs.
+# In the code and the save they are called ticks, as they always were.
+XP_PER_DC = 5  # for every point of the DC above XP_FROM
+XP_FROM = 6
+XP_BASE = 30  # the next skill point needs this much
+XP_PER_SKILL = 2  # and so much more for every point the skill has already
+XP_FAILED = 50  # percent of it for a check that failed: one learns from that too
+XP_AGAIN = 50  # percent for the same skill again in the same scene; magic pays with charge instead
+XP_LEAP = 2  # times as much when the storyteller calls it a leap
+XP_LESSON = 20  # learned without a check: a lesson followed, a trick shown
+
+
+def check_xp(dc: int) -> int:
+    """What a check against this DC teaches when it succeeds: 30 at DC 12, 70 at DC 20."""
+    return max(XP_PER_DC, XP_PER_DC * (dc - XP_FROM))
+
+
+def share(xp: int, percent: int) -> int:
+    return (xp * percent + 99) // 100
+
+
 @dataclass(frozen=True)
 class Difficulty:
     dc: int  # Schwierigkeitsgrad (SG)
-    ticks: int  # ticks on success
+
+    @property
+    def ticks(self) -> int:
+        return check_xp(self.dc)
 
 
 DIFFICULTIES: dict[DifficultyId, Difficulty] = {
-    "DIFF-01": Difficulty(8, 1),
-    "DIFF-02": Difficulty(10, 1),
-    "DIFF-03": Difficulty(12, 2),
-    "DIFF-04": Difficulty(14, 3),
-    "DIFF-05": Difficulty(16, 4),
-    "DIFF-06": Difficulty(20, 6),
-    "DIFF-07": Difficulty(24, 8),  # proposal, still open
+    "DIFF-01": Difficulty(8),
+    "DIFF-02": Difficulty(10),
+    "DIFF-03": Difficulty(12),
+    "DIFF-04": Difficulty(14),
+    "DIFF-05": Difficulty(16),
+    "DIFF-06": Difficulty(20),
+    "DIFF-07": Difficulty(24),  # proposal, still open
 }
 
 ROUTINE_NEEDED = 5  # Against grinding: if a 5 at most was needed, there are no ticks
 
 
 def ticks_on_success(difficulty: DifficultyId, bonus: int, *, ticked_this_scene: bool = False) -> int:
-    """Possible ticks, worked out when it opens. None for routine and none if the same skill
-    has brought ticks in this scene (decisions 50 and 58)."""
-    d = DIFFICULTIES[difficulty]
-    if ticked_this_scene or d.dc - bonus <= ROUTINE_NEEDED:
+    """Possible experience, worked out when it opens. None for routine, and only a part if the same skill
+    has brought some in this scene (decisions 50, 58 and 400)."""
+    return xp_open(DIFFICULTIES[difficulty].dc, bonus, ticked_this_scene=ticked_this_scene)
+
+
+def xp_open(dc: int, bonus: int, *, ticked_this_scene: bool = False) -> int:
+    if dc - bonus <= ROUTINE_NEEDED:
         return 0
-    return d.ticks
+    return share(check_xp(dc), XP_AGAIN) if ticked_this_scene else check_xp(dc)
+
+
+def xp_for(worth: int, outcome: Outcome, much: Growth = "step") -> int:
+    """What a check that was worth so much teaches after all: by its outcome and by the storyteller's word."""
+    if much == "none":
+        return 0
+    won = outcome in ("success", "critical_success")
+    return (worth if won else share(worth, XP_FAILED)) * (XP_LEAP if much == "leap" else 1)
+
+
+def practice_difficulty(bonus: int) -> DifficultyId:
+    """How hard an exercise is: the easiest tier that is no routine any more. Whoever is better practises harder things (decision 400)."""
+    tiers = sorted(DIFFICULTIES, key=lambda key: DIFFICULTIES[key].dc)
+    return next((key for key in tiers if DIFFICULTIES[key].dc - bonus > ROUTINE_NEEDED), tiers[-1])
 
 
 # --- contest (MECH-05, decisions 63 and 100) ---
@@ -98,12 +139,8 @@ def contest_difficulty(npc_total: int) -> DifficultyId | None:
 
 
 def contest_ticks(npc_total: int, bonus: int, *, ticked_this_scene: bool = False) -> int:
-    """Possible ticks of a contest: by the tier of the NPC's total; routine (DC − bonus ≤ 5)
-    and the scene rule count with the NPC's total as DC."""
-    difficulty = contest_difficulty(npc_total)
-    if difficulty is None or ticked_this_scene or npc_total - bonus <= ROUTINE_NEEDED:
-        return 0
-    return DIFFICULTIES[difficulty].ticks
+    """Possible experience of a contest: the NPC's total is the DC."""
+    return xp_open(npc_total, bonus, ticked_this_scene=ticked_this_scene)
 
 
 # --- Ausgang einer Probe (MECH-03, -04, -07) ---
@@ -122,18 +159,22 @@ def outcome(die: int, total: int, dc: int) -> Outcome:
     return "failure"
 
 
+def needed(dc: int, bonus: int) -> int:
+    """The number the d20 has to show: a natural 20 always works, a 1 never does."""
+    return max(2, min(20, dc - bonus))
+
+
 # --- Fortschritt (PROG) ---
 
 # (highest skill value of the band, ticks for +1 skill point); PROG-01 to PROG-05
-PROGRESS_BANDS = ((20, 3), (40, 5), (60, 8), (80, 12), (100, 20))
 SKILL_UPS_PER_LEVEL = 10
 
 
 def ticks_per_point(target_value: int) -> int:
-    """Ticks to reach the skill value `target_value`. The target value's band counts."""
+    """Experience to go from the point before to the skill value `target_value`: 30 for the first, 54 for the 13th, 228 for the last."""
     if not 1 <= target_value <= MAX_SKILL:
         raise ValueError(f"Skill value outside 1..{MAX_SKILL}: {target_value}")
-    return next(cost for upper, cost in PROGRESS_BANDS if target_value <= upper)
+    return XP_BASE + XP_PER_SKILL * (target_value - 1)
 
 
 def add_ticks(value: int, ticks: int, gained: int) -> tuple[int, int, int]:
@@ -153,9 +194,12 @@ def add_ticks(value: int, ticks: int, gained: int) -> tuple[int, int, int]:
     return value, ticks, points
 
 
-def level(skill_ups: int) -> int:
-    """Starting level 1; one level more per 10 skill raises (in any skills)."""
-    return 1 + skill_ups // SKILL_UPS_PER_LEVEL
+def level(skill_ups: int, milestones: int = 0) -> int:
+    """Starting level 1; one level more per 10 skill raises (in any skills) and for every milestone (decision 400)."""
+    return 1 + skill_ups // SKILL_UPS_PER_LEVEL + milestones
+
+
+MILESTONE_DAYS = 7  # at most one in so many days
 
 
 # --- time and scene (decisions 53, 57, 59) ---

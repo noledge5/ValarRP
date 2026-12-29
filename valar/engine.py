@@ -33,6 +33,7 @@ MAX_TEXT = 400_000  # characters; content.yaml is about 60 000
 MAX_NOTE = 4000
 MAX_NOTES = 500
 MAX_WORDS = 300
+MAX_LINES, LINE_CHARS = 40, 160  # sentences in a list of them (400)
 HISTORY_KEPT = 20  # earlier versions kept per text
 RETURNED = "returned.json"  # which of `ASKED_BACK` are done
 # where the author asked for the built-in version again: at the next start, once, and their own is kept in the history. What they
@@ -73,7 +74,7 @@ class Knob:
     about: str
     decisions: str
     targets: tuple[tuple[str, str], ...]  # (module, attribute), all set to the same value
-    kind: str  # "int", "bool", "words", "line" or "url"
+    kind: str  # "int", "bool", "words", "lines", "line" or "url"
     low: int = 0
     high: int = 10_000
     after: tuple[str, str] | None = None  # (module, function) to call after setting
@@ -339,11 +340,20 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.coach_km", "A day by mail coach (km)", "The road", "With changed horses.", "376", (("valar.travel", "COACH_KM"),), "int", 10, 250),
         Knob("rule.ship_km", "A day by ship (km)", "The road", "Told to the storyteller.", "376", (("valar.travel", "SHIP_KM"),), "int", 20, 400),
         Knob("rule.broom_km", "A day by broom (km)", "The road", "", "376", (("valar.travel", "BROOM_KM"),), "int", 1, 200),
+        Knob("rule.die_examples", "These needed a roll", "The die",
+             "What you sent back in play with “That needed a roll”, one in a line, the newest last. The storyteller reads the last six of them beside its rule.",
+             "400", (("valar.dice", "EXAMPLES"),), "lines"),
+        Knob("rule.die_by_code", "The code decides first whether the die falls", "The die",
+             "0: the storyteller decides by its rule 16. 1: the two lists below decide it wherever they fit, as before decision 400. An attack, a theft and magic always bring a roll.",
+             "377, 400", (("valar.dice", "CODE_DECIDES"),), "int", 0, 1),
+        Knob("rule.cards_on_demand", "Rules for rare things only when they come up", "What the storyteller sees",
+             "1: the forms for a loan, a sentence of the law, a duel and other rare things stand in the storyteller's task only when the words or the state"
+             " call for them. 0: all of them in every turn.", "400", (("valar.cards", "ON_DEMAND"),), "int", 0, 1),
         Knob("rule.die_words", "Words the die decides", "The die",
-             "What the character does begins with one of these: always a roll. The first words of the act (sneak past, lie to).",
+             "Only with the switch above. What the character does begins with one of these: always a roll. The first words of the act (sneak past, lie to).",
              "377", (("valar.dice", "DARES"),), "words", after=("valar.dice", "rebuild")),
         Knob("rule.plain_words", "Everyday doings", "The die",
-             "Every act of the sentence begins with one of these and nothing weighty stands beside it: never a roll.", "377",
+             "Only with the switch above. Every act of the sentence begins with one of these and nothing weighty stands beside it: never a roll.", "377",
              (("valar.dice", "PLAIN"),), "words", after=("valar.dice", "rebuild")),
         Knob("rule.harm_words", "Words for a blow", hands,
              "Words that make an act an assault whatever the die says. List every form (slap, slaps, slapped).", "299",
@@ -450,8 +460,8 @@ def _knobs() -> dict[str, Knob]:
              " and what is learned from it. Whoever studies hard is called on half as often again.", "393", (("valar.weeks", "CALLED"),), "int", 0, 100),
         Knob("rule.weeks_harder", "Lessons get a step harder every so many school years", world, "Only while weeks pass at once.", "393",
              (("valar.weeks", "HARDER"),), "int", 1, 10),
-        Knob("rule.weeks_practice", "What a good week of practice brings", world, "Ticks for the skill the player names, while weeks pass at once.", "393",
-             (("valar.weeks", "PRACTICE"),), "int", 0, 20),
+        Knob("rule.weeks_practice_xp", "What a good week of practice brings", world, "Experience for the skill the player names, while weeks pass at once.", "393, 400",
+             (("valar.weeks", "PRACTICE"),), "int", 0, 200),
         Knob("rule.news_km", "News travels so many km a day", world, "", "374, 386", (("valar.drift", "NEWS_KM"),), "int", 1, 500),
         Knob("rule.news_days", "People speak of it for so many days", world, "", "374, 386", (("valar.drift", "NEWS_DAYS"),), "int", 0, 365),
         Knob("rule.news_shown", "News of the realms named in the state", world, "0: the storyteller hears of them only when they are asked"
@@ -472,6 +482,17 @@ def _knobs() -> dict[str, Knob]:
              "258", ((T, "APPOINTMENT_MINUTES"),), "int", 0, 48 * 60),
         Knob("rule.routine_needed", "A roll that needed at most this teaches nothing", turn, "Against grinding.", "",
              ((Ru, "ROUTINE_NEEDED"),), "int", 0, 20),
+        Knob("rule.xp_per_dc", "Experience: so much for every point of the target number above 6", turn, "5: an average check (12) teaches 30, a very hard one (20) 70.",
+             "400", ((Ru, "XP_PER_DC"),), "int", 1, 50),
+        Knob("rule.xp_base", "Experience: the next skill point needs at least", turn, "", "400", ((Ru, "XP_BASE"),), "int", 1, 1000),
+        Knob("rule.xp_per_skill", "Experience: and so much more for every point the skill has", turn, "2: a skill of 50 needs 130 for the next point.",
+             "400", ((Ru, "XP_PER_SKILL"),), "int", 0, 100),
+        Knob("rule.xp_failed", "Experience from a failed check (percent)", turn, "", "400", ((Ru, "XP_FAILED"),), "int", 0, 100),
+        Knob("rule.xp_again", "Experience for the same skill again in the same scene (percent)", turn, "Magic always teaches in full: it costs charge.",
+             "400", ((Ru, "XP_AGAIN"),), "int", 0, 100),
+        Knob("rule.xp_leap", "A leap teaches so many times as much", turn, "The storyteller says when it is one.", "400", ((Ru, "XP_LEAP"),), "int", 1, 10),
+        Knob("rule.xp_lesson", "Experience learned without a check", turn, "A lesson followed, a trick shown.", "400", ((Ru, "XP_LESSON"),), "int", 0, 500),
+        Knob("rule.milestone_days", "A level from the story at most every so many days", turn, "", "400", ((Ru, "MILESTONE_DAYS"),), "int", 1, 365),
         Knob("rule.passive_base", "Passive checks: this plus the bonus", turn, "", "", ((Ru, "PASSIVE_BASE"),), "int",
              0, 30),
         Knob("rule.skill_ups_per_level", "Skill points per level", turn, "", "", ((Ru, "SKILL_UPS_PER_LEVEL"),), "int",
@@ -512,6 +533,8 @@ def shown(knob: Knob, value: Any) -> str:
         return "on" if value else "off"
     if knob.kind == "words":
         return ", ".join(value)
+    if knob.kind == "lines":
+        return "\n".join(value)
     return str(value)
 
 
@@ -631,8 +654,8 @@ class Room:
     def _raw(knob: Knob, stored: Any) -> str:
         if knob.kind == "bool":
             return "an" if stored is True else "aus"
-        if knob.kind == "words":
-            return ", ".join(str(w) for w in stored) if isinstance(stored, list) else ""
+        if knob.kind in ("words", "lines"):
+            return (", " if knob.kind == "words" else "\n").join(str(w) for w in stored) if isinstance(stored, list) else ""
         return str(stored)
 
     def parse(self, key: str, raw: str) -> tuple[Any, str | None]:
@@ -652,6 +675,9 @@ class Room:
             return (raw, None) if WORD.fullmatch(raw) else (None, "A single name.")
         if knob.kind == "url":
             return (raw.rstrip("/"), None) if not raw or URL.fullmatch(raw) else (None, "An address like http://192.168.1.179:8188, or empty.")
+        if knob.kind == "lines":  # whole sentences, one in a line (decision 400)
+            lines = dict.fromkeys(" ".join(re.sub(r"[^\w\s.,;:!?'’()-]", "", line).split())[:LINE_CHARS] for line in raw.splitlines())
+            return tuple(line for line in lines if line)[-MAX_LINES:], None
         found = [w.strip() for w in re.split(r"[,\n]", raw) if w.strip()]
         seen: list[str] = []
         for word in found:
@@ -678,6 +704,11 @@ class Room:
             self._save_values(own, key, before, value)
             self._put(KNOBS[key], value)
         return None
+
+    def add_line(self, key: str, line: str) -> str | None:
+        """One sentence more in a list of them, as the newest (decision 400)."""
+        lines = [one for one in self.value(key) if one != line]
+        return self.set_value(key, "\n".join([*lines, line]))
 
     def reset_value(self, key: str) -> None:
         with self.lock:
@@ -711,7 +742,7 @@ class Room:
 
     @staticmethod
     def _put(knob: Knob, value: Any) -> None:
-        if knob.kind == "words":
+        if knob.kind in ("words", "lines"):
             value = tuple(value)
         for module, attribute in knob.targets:
             setattr(importlib.import_module(module), attribute, value)

@@ -59,6 +59,12 @@ def count(db_path: Path, player_id: str) -> int:
     return sum(1 for copy in _copies(db_path) if _about(copy).get("player_id") == player_id)
 
 
+def last(db_path: Path, player_id: str) -> Draft | None:
+    """This character's last input, as taking back would return it."""
+    about = next((about for copy in _copies(db_path) if (about := _about(copy)).get("player_id") == player_id), None)
+    return Draft(text=str(about.get("text", "")), kind=str(about.get("kind", "handlung"))) if about is not None else None
+
+
 def take_back(db_path: Path, player_id: str) -> Draft | None:
     """Puts the save back as it was before this character's last input; returns that input, or None when there is
     nothing to take back. Call it with no other write open on the save."""

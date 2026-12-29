@@ -139,8 +139,8 @@ def _skills(status: queries.StatusResult) -> str:
         of = " or ".join(u(rules.ATTRIBUTE_NAMES[a]) for a in skill.attributes)
         if value:
             grown = u("{value} of 100", value=value)
-            if own and own.ticks and value < rules.MAX_SKILL:
-                grown += ", " + u("{ticks} of {need} steps to {next}", ticks=own.ticks, need=rules.ticks_per_point(value + 1), next=value + 1)
+            if value < rules.MAX_SKILL:
+                grown += ", " + u("{ticks} of {need} XP to {next}", ticks=own.ticks, need=rules.ticks_per_point(value + 1), next=value + 1)
         else:
             grown = u("never learned")
         groups.setdefault(skill.group, []).append(
@@ -148,7 +148,7 @@ def _skills(status: queries.StatusResult) -> str:
             f"<b>{_signed(bonus)}</b>{_line(value)}<small>{e(grown)}</small><small class=\"von\">{e(of)}</small></li>")
     columns = "".join(f"<div><h4>{e(u(group))}</h4><ul class=\"koennen\">{''.join(rows)}</ul></div>" for group, rows in groups.items())
     return _part("skills", u("Skills"), f'<div class="gruppen">{columns}</div>',
-                 u("The number on the right is added to your d20. The line grows when a roll teaches you something."))
+                 u("The number on the right is added to your d20. A check teaches the more the harder it is, a failed one half as much; the better you are, the more the next point needs."))
 
 
 def _formulas(status: queries.StatusResult) -> str:

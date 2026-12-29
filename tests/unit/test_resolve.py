@@ -167,7 +167,7 @@ def test_attempt_awaits_a_roll_with_dc_bonus_and_ticks(conn, roll_scenario):
     assert run_action(conn, an_attempt()) == AwaitingRoll(
         [
             OpenRoll(
-                skill_id=SKILL, difficulty="DIFF-03", dc=12, bonus=5, ticks_on_success=2, reason=REASON,
+                skill_id=SKILL, difficulty="DIFF-03", dc=12, bonus=5, ticks_on_success=30, reason=REASON,
                 minutes=5, scene=0,
             )
         ]
@@ -177,11 +177,11 @@ def test_attempt_awaits_a_roll_with_dc_bonus_and_ticks(conn, roll_scenario):
 @pytest.mark.parametrize(
     "skills, attributes, difficulty, bonus, dc, ticks",
     [
-        ({SKILL: 0}, {}, "DIFF-03", 0, 12, 2),  # alles Durchschnitt
-        ({}, {}, "DIFF-03", 0, 12, 2),  # a skill without an entry counts 0
-        ({SKILL: 18}, {"STR": 12}, "DIFF-04", 2, 14, 3),  # +1 (Skill) +1 (STR 12)
-        ({SKILL: 30}, {"STR": 8, "GES": 14}, "DIFF-06", 5, 20, 6),  # DEX is better
-        ({SKILL: 30}, {"STR": 8, "GES": 8}, "DIFF-07", 2, 24, 8),
+        ({SKILL: 0}, {}, "DIFF-03", 0, 12, 30),  # alles Durchschnitt
+        ({}, {}, "DIFF-03", 0, 12, 30),  # a skill without an entry counts 0
+        ({SKILL: 18}, {"STR": 12}, "DIFF-04", 2, 14, 40),  # +1 (Skill) +1 (STR 12)
+        ({SKILL: 30}, {"STR": 8, "GES": 14}, "DIFF-06", 5, 20, 70),  # DEX is better
+        ({SKILL: 30}, {"STR": 8, "GES": 8}, "DIFF-07", 2, 24, 90),
     ],
 )
 def test_attempt_calculates_from_the_players_values(
@@ -237,20 +237,21 @@ def test_roll_resolves_with_the_values_stored_at_opening(conn, roll_scenario):
     assert result == Accepted(
         [
             ClearOpenRoll(),
-            AdjustSkill(skill_id=SKILL, points=0, ticks=2),
+            AdjustSkill(skill_id=SKILL, points=0, ticks=30, gained=30, value=30, now=30),
             MarkSkillScene(skill_id=SKILL, scene=0),
             AdvanceTime(minutes=5),
         ],
-        CheckResult(die=7, bonus=5, total=12, dc=12, outcome="success", ticks=2, skill_points=0, skill_id=SKILL),
+        CheckResult(die=7, bonus=5, total=12, dc=12, outcome="success", ticks=30, skill_points=0, skill_id=SKILL),
     )
 
 
 @pytest.mark.parametrize("die", [1, 4, 5, 6])
-def test_roll_without_success_only_closes_the_roll_and_takes_time(conn, roll_scenario, die):
+def test_roll_without_success_teaches_half(conn, roll_scenario, die):  # decision 400
     open_the_roll(conn)
     result = run_action(conn, SubmitRoll(value=die))
-    assert result.effects == [ClearOpenRoll(), AdvanceTime(minutes=5)]  # no MarkSkillScene
-    assert result.check.ticks == 0
+    assert result.effects == [ClearOpenRoll(), AdjustSkill(skill_id=SKILL, points=0, ticks=15, gained=15, value=30, now=15),
+                              MarkSkillScene(skill_id=SKILL, scene=0), AdvanceTime(minutes=5)]
+    assert result.check.ticks == 15
 
 
 def test_roll_at_the_end_of_the_scale_changes_no_skill(conn, make_roll_scenario):
@@ -265,12 +266,12 @@ def test_roll_at_the_end_of_the_scale_changes_no_skill(conn, make_roll_scenario)
 def test_several_skill_ups_at_once_and_levels_are_counted_in_total(conn, make_roll_scenario):
     make_roll_scenario(skills={SKILL: 0}, attributes={"STR": 20})  # Bonus +5
     apply.apply_effects(conn, CAMPAIGN, PLAYER, [AdjustSkill(skill_id="SKILL-102", points=9, ticks=0)])
-    open_the_roll(conn, difficulty="DIFF-07")  # SG 24, braucht 19; 8 Ticks = zwei Punkte (3 + 3)
+    open_the_roll(conn, difficulty="DIFF-07")  # DC 24, takes a 19; 90 XP are two points (30 + 32)
     result = run_action(conn, SubmitRoll(value=19))
     assert result.check.skill_points == 2
     assert result.effects == [
         ClearOpenRoll(),
-        AdjustSkill(skill_id=SKILL, points=2, ticks=2),  # 8 ticks: 6 for two points, 2 are left
+        AdjustSkill(skill_id=SKILL, points=2, ticks=28, gained=90, value=2, now=28),
         GrantAttributePoints(points=1),  # 9 + 2 = 11 Aufstiege: Level 2
         MarkSkillScene(skill_id=SKILL, scene=0),
         AdvanceTime(minutes=5),
@@ -353,8 +354,8 @@ def test_attempt_stores_the_current_scene(conn, roll_scenario, arrived_at, game_
     assert run_action(conn, an_attempt()).effects[0].scene == scene
 
 
-@pytest.mark.parametrize("ticked_scene, ticks", [(None, 2), (0, 0), (5, 2)])
-def test_attempt_shows_no_ticks_when_the_skill_ticked_in_this_scene(conn, roll_scenario, ticked_scene, ticks):
+@pytest.mark.parametrize("ticked_scene, ticks", [(None, 30), (0, 15), (5, 30)])
+def test_attempt_shows_half_when_the_skill_was_taught_in_this_scene(conn, roll_scenario, ticked_scene, ticks):
     if ticked_scene is not None:
         apply.apply_effects(conn, CAMPAIGN, PLAYER, [MarkSkillScene(skill_id=SKILL, scene=ticked_scene)])
     assert run_action(conn, an_attempt()).effects[0].ticks_on_success == ticks

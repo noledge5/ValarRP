@@ -171,6 +171,7 @@ a.figur-karte:hover{border-color:var(--akzent)}
 .folgen{list-style:none;margin:.2rem 0 0;padding:.6rem 1rem;border:1px solid var(--kante);border-radius:var(--ecke);display:grid;gap:.2rem;color:var(--leise);font-size:.9375rem;line-height:1.45}
 .folgen b{color:var(--schrift);font-weight:600;margin-right:.3rem}
 .folgen .schlecht,.folgen .schlecht b{color:var(--warn)}
+.folgen .gewachsen,.folgen .gewachsen b{color:var(--gut);font-weight:600}
 .ausgabe{white-space:pre-wrap;margin:0;font-size:1rem;color:var(--leise)}
 .leer{color:var(--leise);margin:3rem 0;font-size:1.125rem}
 .wartet .denkt{color:var(--leise)}
@@ -198,10 +199,12 @@ a.figur-karte:hover{border-color:var(--akzent)}
 /* quiet tools under a turn */
 .werkzeug{display:flex;flex-wrap:wrap;gap:0 1.3rem}
 .werkzeug .melden[open]{flex-basis:100%}
+.nochmal button{padding:0;border:0;background:none;font-size:.9375rem}
+.verworfen{opacity:.45}
 .melden{font-size:.9375rem;line-height:1.45}
-.melden summary,.szene form button{list-style:none;display:inline-flex;align-items:center;min-height:var(--tipp);color:var(--leise);font-weight:400}
+.melden summary,.szene form button,.nochmal button{list-style:none;display:inline-flex;align-items:center;min-height:var(--tipp);color:var(--leise);font-weight:400}
 .melden summary::-webkit-details-marker{display:none}
-.melden summary:hover,.melden[open] summary{color:var(--akzent)}
+.melden summary:hover,.nochmal button:hover,.melden[open] summary{color:var(--akzent)}
 .melden summary.gemeldet{color:var(--gut)}
 .melden form{padding:.9rem 1rem 1rem;background:var(--feld);border-radius:var(--ecke);margin-bottom:.8rem}
 .aendern textarea{font-size:1.0625rem;line-height:1.55}

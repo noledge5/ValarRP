@@ -11,6 +11,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter,
 from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from valar import rules
+from valar.models import Growth
 from valar.setting import current_names
 from valar.wiki import slug
 
@@ -274,6 +275,24 @@ class LearnSpell(BaseModel):
     formula: str = Field(min_length=1, max_length=60)
 
 
+class GrowthChange(BaseModel):
+    """The character learned something without a check (decision 400): how much it is worth, the code reckons."""
+
+    model_config = _STRICT
+    type: Literal["growth"] = "growth"
+    skill: str = Field(min_length=1, max_length=60)
+    much: Literal["step", "leap"] = "step"
+    why: Annotated[str, _cut(200)] = ""
+
+
+class MilestoneChange(BaseModel):
+    """Something truly great is behind the character: a level, seldom (decision 400)."""
+
+    model_config = _STRICT
+    type: Literal["milestone"] = "milestone"
+    why: Annotated[str, _cut(200)] = Field(min_length=1)
+
+
 class CirclePoints(BaseModel):
     """A teacher or prefect here gives or takes Circle points for what the character did (decision 256)."""
 
@@ -534,7 +553,7 @@ class OfferChange(BaseModel):
     answer: Annotated[Literal["take", "decline", "leave", "pay"] | None, _one_of("take", "decline", "leave", "pay", otherwise=None)] = None
 Change = (MoveTo | Joins | Leaves | Pay | Receive | HandOver | GoToSleep | ChooseCircle | LearnSpell | CirclePoints
           | MakeAppointment | ThreadChange | GoneChange | FoundChange | DuelChange | TimePasses | NewPerson | BondChange | NoteChange | PlaceChange | LoreChange
-          | NewPlaceChange | StoryChange
+          | NewPlaceChange | StoryChange | GrowthChange | MilestoneChange
           | ConditionChange | StateChange | DeedChange | BorrowChange | Buy | SentenceChange | RealmChange | RulerChange
           | DecreeChange | RepealChange | AbdicateChange | OfferChange)
 HARD = (MoveTo, Joins, Leaves, Pay, Receive, HandOver, GoToSleep, ChooseCircle, LearnSpell, CirclePoints,
@@ -631,6 +650,11 @@ class Die(BaseModel):
         return self.open and self.costs
 
 
+def _usable_growth(value):
+    """How much a check taught; what no one can read counts as the usual step (decision 400)."""
+    return value if value in ("none", "step", "leap") else "step"
+
+
 def _usable_die(value):
     try:
         return Die.model_validate(value) if value is not None and not isinstance(value, Die) else value
@@ -650,6 +674,7 @@ class StoryReply(BaseModel):
     ideas: SkipJsonSchema[Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)]] = Field(default=(), max_length=3)
 
     answer: SkipJsonSchema[Annotated[Answer | None, BeforeValidator(_usable_answer)]] = None  # asked for by `speaks`
+    learned: SkipJsonSchema[Annotated[Growth, BeforeValidator(_usable_growth)]] = "step"  # asked for by `learns`
 
     @model_validator(mode="before")
     @classmethod
@@ -675,44 +700,20 @@ class StoryReply(BaseModel):
         return self
 
 
-class MagicReply(StoryReply):
-    """A reply to a turn in which the character uses magic (decision 256): it must propose the roll."""
-
-    @model_validator(mode="after")
-    def _rolled(self) -> "MagicReply":
-        if self.roll is None:
-            raise ValueError("the character uses magic: propose the roll on its effect with the formula (null when"
-                             " drawing raw), and narrate only the run-up")
-        return self
-
-
-class GraspReply(StoryReply):
-    """A reply to a turn in which the character takes something in somebody's house (decision 355)."""
-
-    @model_validator(mode="after")
-    def _rolled(self) -> "GraspReply":
-        if self.roll is None:  # it was told of magic, and three models in a row went to bed with the bottle (measured)
-            raise ValueError("the player's words take a thing that is not theirs: propose the roll for it (win: item), end the text"
-                             " just before the hand closes on it, and propose no move and no sleep")
-        return self
-
-
 class WeighedReply(StoryReply):
-    """A reply to a turn where the storyteller settles whether the die is asked for (decision 377): what it says and what
-    it does must agree."""
+    """A reply to a turn where the storyteller settles whether the die is asked for (decisions 377 and 400): it may not say that
+    the die decides and then decide itself."""
 
     @model_validator(mode="after")
     def _agrees(self) -> "WeighedReply":
         if self.die is not None and self.die.asks and self.roll is None:
             raise ValueError("die says the outcome is open and failing costs something: propose the roll and end the text before the"
                              " outcome")
-        if self.die is not None and not self.die.asks and self.roll is not None:
-            raise ValueError("die says no roll is needed: leave roll null and tell it to its end")
         return self
 
 
 class RuledReply(StoryReply):
-    """A reply to a turn in which the code has settled that the die decides (decision 377)."""
+    """A reply to a turn in which the die has to fall: sent back when it does not (the player asked for it, 400; the code, 377)."""
 
     @model_validator(mode="after")
     def _rolled(self) -> "RuledReply":
@@ -722,31 +723,60 @@ class RuledReply(StoryReply):
         return self
 
 
+class AskedReply(StoryReply):
+    """The player said that this needed a roll (decision 400): there is no way around it."""
+
+    @model_validator(mode="after")
+    def _rolled(self) -> "AskedReply":
+        if self.roll is None:
+            raise ValueError("the player wants the die to decide this: propose the roll and end the text before the outcome")
+        return self
+
+
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
-                  kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                  speaks: bool = False, grasps: bool = False, die: str = "") -> TypeAdapter:
+                  kinds: tuple[type[BaseModel], ...] | None = None, must: str = "",
+                  speaks: bool = False, die: str = "", learns: bool = False) -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
-    places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field. `die`: "yes" or "open" (decision 377)."""
+    places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field. `die`: "yes" or "open"
+    (decision 377). `must`: the die has to fall (decision 400); "code": where the reply forgets it, the code rolls, so nothing is
+    asked twice; "again": the reply is sent back; "own": the code rolls anyway. `learns`: an outcome says how much was learned."""
     members = []
     for model in kinds or Change.__args__:
         if model is NewPerson:
             if not templates:
                 continue
             model = create_model("NewPerson", __base__=NewPerson, template=(Literal[templates], ...))
+        if model is GrowthChange:
+            model = create_model("GrowthChange", __base__=GrowthChange, skill=(Literal[skills], ...))
         members.append(model)
     change = members[0] if len(members) == 1 else Annotated[Union[tuple(members)], Field(discriminator="type")]
     fields: dict = {"changes": (Annotated[tuple[change, ...], FirstChanges], Field(default=(), max_length=MAX_CHANGES))}
     if roll:
         proposal = create_model("RollProposal", __base__=RollProposal, skill=(Literal[skills], ...))
-        fields["roll"] = (proposal | None, None)
+        if must == "code":
+            def usable(value):
+                try:
+                    return proposal.model_validate(value) if value is not None else None
+                except ValidationError:
+                    return None
+
+            schema = proposal.model_json_schema()
+            shown = {"anyOf": [schema, {"type": "null"}]} if die else schema
+            fields["roll"] = (Annotated[proposal | None, BeforeValidator(usable), WithJsonSchema(shown)], None)
+        else:
+            fields["roll"] = (proposal | None, None)
+    elif must == "own":  # the code rolls for this one: a roll in the reply is no mistake, only not needed (400)
+        fields["roll"] = (Annotated[None, BeforeValidator(lambda value: None), WithJsonSchema({"type": "null"})], None)
     else:
         fields["roll"] = (None, None)
     if speaks:  # in the schema it must be there; a reply without it still counts
         fields["answer"] = (Annotated[Answer | None, BeforeValidator(_usable_answer), WithJsonSchema(Answer.model_json_schema())], None)
+    if learns:
+        fields["learned"] = (Annotated[Growth, BeforeValidator(_usable_growth), WithJsonSchema({"enum": ["none", "step", "leap"], "type": "string"})], "step")
     if roll and die:
         fields["die"] = (Annotated[Die | None, BeforeValidator(_usable_die), WithJsonSchema(Die.model_json_schema())], None)
-    base = MagicReply if roll and must_roll else GraspReply if roll and grasps else RuledReply if roll and die == "yes" else (
-        WeighedReply if roll and die else StoryReply)
+    base = StoryReply if not roll or must == "code" else AskedReply if must == "again" else RuledReply if die == "yes" else (
+        WeighedReply if die else StoryReply)
     return TypeAdapter(create_model("StoryReply", __base__=base, **fields))
 
 

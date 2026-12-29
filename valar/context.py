@@ -13,10 +13,11 @@ import zlib
 from dataclasses import dataclass
 from typing import Literal
 
-from valar import climate, continent, drift, gathering, hearing, knowing, librarian, places, queries, rules, travel
+from valar import cards, climate, continent, drift, gathering, hearing, knowing, librarian, places, queries, rules, travel
 from valar import said as said_in
 from valar import schedule
 from valar.content import CONTENT, Content, edges_text
+from valar.db import npc_attributes
 from valar.resolve import THREAD_TRUTH_AFTER, campaign_wiki
 from valar.wiki import FREQUENCIES, Page, Wiki, default_wiki, flat_text, proper_names
 
@@ -239,6 +240,7 @@ def build_context(
     circles = {row[0]: row[1] for row in conn.execute("SELECT npc_id, circle FROM npc WHERE campaign_id = ?",
                                                       (campaign_id,))}
 
+    strong = strengths(conn, campaign_id, [npc.npc_id for npc in seen.npcs]) if rules.FORMULAS else {}
     # 2. NPCs present, with their template's sentence, what they want and fear, attitude and memory (197).
     present = {npc.npc_id: npc for npc in seen.npcs}
     cast = {member.npc_id: member for member in content.cast}
@@ -299,7 +301,8 @@ def build_context(
             witnessed += " Has heard said of the character: " + " ".join(_sentence(line) for line in reversed(heard))
         from_where = npc.origin or (member.origin if member else "")  # decision 371; a game begun before it has none written down
         origin = f" From {from_where}." if from_where else ""
-        line = f"{npc.name} ({role}): {npc.description}.{origin}{extra}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{beneath}"
+        resists = f" On the d20: {strong[npc.npc_id]}." if npc.npc_id in strong and (len(present) <= 3 or _name_said(npc.name, spoken)) else ""
+        line = f"{npc.name} ({role}): {npc.description}.{origin}{extra}{resists}{body}{now_line}{bond}{past}{witnessed}{witnessed_debt}{catch_up}{beneath}"
         candidates.append(("leute", f"npc:{npc.npc_id}", [("summary", line)]))
 
     # decision 398: whoever spoke a moment ago and is not here now has gone, to a lesson or their bed, and the story should know it
@@ -431,7 +434,7 @@ def build_context(
             used.add(key)
 
     return TurnContext(
-        state=_state(status, seen, content),
+        state=_state(status, seen, content, f"{player_input}\n{narration}" if player_input else ""),
         items=tuple(items),
         dropped=tuple(dropped),
         actions=_actions(status, seen),
@@ -689,7 +692,7 @@ def _way(e: queries.Exit) -> str:
     return f"{e.name} ({', '.join(extra)}" + (f"; {e.danger})" if e.danger else ")")
 
 
-def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> list[str]:
+def _wider(seen: queries.LookResult, content: Content, student: bool = True, words: str = "") -> list[str]:
     """Decision 298: the law where the character is, being away from the college, and the big map beyond the ways."""
     lines = []
     law = content.law_at(seen.location_id)
@@ -704,6 +707,8 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
     at = content.locations[here]
     lines.append(f"Position on the map (metres east and north of the ferry landing): {content.locations[seen.location_id].x},"
                  f" {content.locations[seen.location_id].y}")
+    if words and content.locations[seen.location_id].indoors and not cards.shown("afield", words):  # the long list only when it is about the way (400)
+        return lines
     earth = continent.of(content)
     if earth is not None and content.away(seen.location_id):  # decision 382: what sleeps round about, and how names sound there
         towns = [(far, site) for far, site in earth.near(at.x, at.y) if site.site_id != here]
@@ -729,7 +734,53 @@ def _wider(seen: queries.LookResult, content: Content, student: bool = True) -> 
     return lines
 
 
-def _state(status: queries.StatusResult, seen: queries.LookResult, content: Content = CONTENT) -> str:
+def sheet_lines(status: queries.StatusResult) -> list[str]:
+    """The character sheet in numbers (decision 400): the storyteller decides about checks and growth, so it has to see where the
+    character stands. The bonus of a skill already holds the attribute, the skill and what weighs on every check now."""
+    values = {skill.skill_id: skill for skill in status.skills}
+    weighs = status.condition.malus - (status.magic.burn if status.magic else 0) - status.wounds
+    trained, rest = [], []
+    for skill_id, skill in rules.SKILLS.items():
+        own = values.get(skill_id)
+        value = own.value if own else 0
+        bonus = f"{skill.name} {rules.check_bonus(skill_id, value, status.attributes) + weighs:+d}"
+        if value or own and own.ticks:
+            need = "" if value >= rules.MAX_SKILL else f", {own.ticks} of {rules.ticks_per_point(value + 1)} XP"
+            trained.append((-value, f"{bonus} ({value}{need})"))
+        else:
+            rest.append(bonus)
+    lines = [f"Level {status.level} · " + ", ".join(
+        f"{rules.ATTRIBUTE_NAMES[key]} {value} ({rules.attribute_modifier(value):+d})" for key, value in status.attributes.items())]
+    if trained:
+        lines.append("Skills, bonus on the d20 (skill value, XP to the next point): " + ", ".join(text for _, text in sorted(trained)))
+    if rest:
+        lines.append("Untrained: " + ", ".join(rest))
+    if weighs:
+        lines.append(f"In every bonus above already: {weighs:+d} for exhaustion, weather, wounds and storm-burn")
+    if status.magic is not None:
+        lines.append("Formulas: " + (", ".join(
+            f"{f.name} ({f.effect} {rules.formula_bonus(f.mastery):+d} more, costs {f.cost} charge, mastery {f.mastery})"
+            for f in status.magic.formulas) or "none") + f". Without a formula: {rules.MAGIC.raw_cost} charge and one step harder")
+    return lines
+
+
+def strengths(conn: sqlite3.Connection, campaign_id: str, npc_ids: list[str]) -> dict[str, str]:
+    """What people set against the character: their bonus in the skills that answer another's (decision 400)."""
+    against = sorted(set(rules.CONTEST_PAIRS.values()))
+    found = {}
+    for npc_id in npc_ids:
+        own = dict(conn.execute("SELECT skill_id, value FROM npc_skill WHERE campaign_id = ? AND npc_id = ?", (campaign_id, npc_id)).fetchall())
+        attributes = npc_attributes(conn, campaign_id, npc_id)
+        bonus = {skill_id: rules.check_bonus(skill_id, own.get(skill_id, 0), attributes) for skill_id in against}
+        found[npc_id] = ", ".join(f"{rules.SKILLS[skill_id].name} {bonus[skill_id]:+d}" for skill_id in against if skill_id in RESISTS)
+    return found
+
+
+# what a character runs into most: held, seen through, noticed
+RESISTS = tuple(key for key, skill in rules.SKILLS.items() if skill.name in ("Athletics", "Insight", "Perception") and key in rules.CONTEST_PAIRS.values())
+
+
+def _state(status: queries.StatusResult, seen: queries.LookResult, content: Content = CONTENT, words: str = "") -> str:
     """The character's state as a short, fixed block (decision 141)."""
     c = status.condition
     hunger = "" if rules.MEALS_PROVIDED else f" · Hunger: {c.hunger_name}"
@@ -738,6 +789,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
         f"Character: {status.name}{hunger} · Exhaustion: {c.exhaustion_name}"
         f" · Money: {rules.format_money(status.money_pennies)}",
     ]
+    lines += sheet_lines(status)
     if status.agenda:  # the academy (decision 254)
         circle = status.circle or "none yet (the Trial of the Circles decides; the player chooses)"
         agenda = [a for a in status.agenda if travel.near_home(content, seen.location_id) or not a.startswith(("Now:", "Next:", "Curfew"))]
@@ -773,7 +825,7 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     if seen.exits:
         close = [e for e in seen.exits if _close(e.minutes)] or sorted(seen.exits, key=lambda e: e.minutes)[:3]
         lines.append("Ways: " + ", ".join(_way(e) for e in close))
-    lines += _wider(seen, content, student=status.standing not in hearing.OUT)
+    lines += _wider(seen, content, student=status.standing not in hearing.OUT, words=words)
     if status.open_roll:
         roll = status.open_roll
         lines.append(

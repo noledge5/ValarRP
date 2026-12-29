@@ -311,12 +311,10 @@ def test_what_is_taken_from_a_place_is_in_the_pack(conn):
     put(conn, "brewing_cellar")
     conn.execute("UPDATE campaign SET game_minutes = ?", (25 * 60,))
     grab = climb("Sleight of Hand") | {"win": "item", "item": "truth potion", "source": "Brewing Cellar", "worth": "5 Pfennig"}
-    refused = story("You pocket the bottle and go back to your tower.")
-    fake = FakeTransport(refused, story("Your hand nears the cool neck of the bottle.", roll=grab),
-                         story("The bottle vanishes up your sleeve."))
+    fake = FakeTransport(story("Your hand nears the cool neck of the bottle.", roll=grab), story("The bottle vanishes up your sleeve."))
     master = teller(conn, fake)
     master.play("t1", "I take a bottle of it with me.")
-    assert "take a thing that is not theirs" in str(fake.requests[1]["body"])
+    assert "take something in a house where everything belongs to someone" in str(fake.requests[0]["body"])
     master.roll("t2", 19)
     assert "truth-potion" in {row[0] for row in conn.execute("SELECT item_id FROM inventory WHERE quantity > 0")}
 

@@ -67,6 +67,7 @@ from valar.models import (
     Effect,
     EnterLocation,
     GrantAttributePoints,
+    SetMilestone,
     LearnKnowledge,
     MarkSkillScene,
     MoveNpc,
@@ -331,6 +332,8 @@ def apply_effects(
                 _mark_skill_scene(conn, campaign_id, player_id, effect)
             case GrantAttributePoints():
                 _grant_attribute_points(conn, campaign_id, player_id, effect)
+            case SetMilestone():
+                conn.execute("INSERT INTO milestone (campaign_id, player_id, at, why) VALUES (?, ?, ?, ?)", (campaign_id, player_id, effect.at, effect.why))
             case LearnKnowledge():
                 _learn_knowledge(conn, campaign_id, player_id, effect)
             case CreateNpc():

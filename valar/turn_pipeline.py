@@ -18,16 +18,20 @@ import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import SimpleNamespace
 
 from pydantic import BaseModel
 
-from valar import apply, approach, climate, continent, dice, drift, gathering, graduation, hearing, queries, resolve, rules, schedule, speech, table, travel, weeks
+from valar import apply, approach, cards, climate, continent, dice, drift, gathering, graduation, hearing, practice, queries, resolve, rules, schedule, speech, table, travel, weeks
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
     Answer,
     CirclePoints,
     DuelChange,
+    GrowthChange,
+    MilestoneChange,
+    StoryReply,
     MakeAppointment,
     ThreadChange,
     GoneChange,
@@ -136,6 +140,8 @@ from valar.models import (
     JoinNpc,
     PassTime,
     LetPass,
+    Grow,
+    Milestone,
     WeeksPassed,
     LeaveNpc,
     Move,
@@ -268,6 +274,9 @@ def _says(words: re.Pattern[str], text: str | None) -> bool:
 WORD_SKILLS = ("Persuasion", "Deception", "Intimidation")  # words meant to change a mind
 CONFESSION_SKILLS = (*WORD_SKILLS, "Insight")  # only talk wins a secret (decision 239)
 BODY_SKILL = "Athletics"
+HANDS_SKILL = "Sleight of Hand"
+BLOW, THEFT = "laying hands on someone", "a theft"
+BOUND = (BLOW, THEFT)  # with magic and what is taken in somebody's house: the die always falls (decision 400)
 CARDS_SKILL = "Insight"
 NIMBLE_SKILLS = ("Acrobatics", "Stealth", "Perception")  # what else a climb or a jump may be rolled on
 HANDS_POINTS = 20  # laying hands on someone before those in charge, when they take nothing themselves
@@ -312,6 +321,10 @@ CHANGE_FORMS = (
     '- {"type": "sleep"}',
     '- {"type": "circle", "name": "Circle name"}: only when the player chooses their Circle at the Trial',
     '- {"type": "learn", "formula": "formula name"}: the character learns a formula that is taught here now',
+    '- {"type": "growth", "skill": "skill name", "much": "step" or "leap", "why": "short"}: the character has learned something without'
+    " a roll in this turn (a lesson really followed, somebody showed them how, hours over a book); the code reckons the XP",
+    '- {"type": "milestone", "why": "one sentence"}: a level of its own, seldom, when something truly great has just been brought to its'
+    " end (a year's examinations, an enemy beaten for good, a town saved), never for a good roll",
     '- {"type": "points", "by": "teacher or prefect here", "amount": -5, "reason": "short"}: Circle points for what the'
     ' character did, taken or given by someone here who may; amount below 0 takes points (-5: "five from Wardstone",'
     ' "five more off"), above 0 gives them, only for merit (at most 20 either way; the text names the same number)',
@@ -372,6 +385,7 @@ CHANGE_FORMS = (
     ' world your text just set down that should stay true later (a custom, a feature of a place, a rule of the house);'
     ' never a secret, never what the character learned (that is note), never what a new_place already says',
 )
+MAX_GROWTH = 1  # skills that grow without a check in one turn (decision 400)
 MAX_LORE = 2  # lines of lore per call (decision 289)
 MAX_NEW_PLACES, MAX_STORIES = 2, 2  # places out in the world and storylines per call (decision 361)
 MAX_WOKEN = 6  # towns of the continent that one turn's words wake (382)
@@ -408,6 +422,9 @@ FORMULA_FIELD = ' (with magic also "formula": "formula name" or null)'
 # decision 301: the plain instructions of the tasks, for the engine room
 OUTCOME_TASK = ("Narrate the outcome exactly as the code decided it, and propose its changes. Go on from where the run-up"
                 " stopped, repeating none of it; never mention a roll, a die or luck with one.")
+LEARNED = ('"learned" is yours to say: what the character takes from this check in {skill} (now {value}, {now} of {need} XP to the next'
+           ' point). "step" as a rule ({step} XP); "leap" seldom, when something really clicked ({leap} XP); "none" when it was mere luck or'
+           " nothing new.")
 OUTCOME_COPIED = ("The last try only repeated what is told already, and the player never read what came of it. Begin after its last"
                   " sentence: who does or says what now that the result stands. No sentence from before.")
 OPENING_TASK = ("Say in a few plain sentences where the character is, what is going on and who is near, and let one person"
@@ -465,13 +482,16 @@ AT_HAND = ("{who}, whom they look for, is right here at {place}: nobody walks an
            " propose no move.")
 ABSENT = "{who} is not here now: nobody answers or acts for them, and they do not turn up. Tell that they are not to be found here."
 # decision 377: whether the die is asked for is settled before the story
-DIE_DECIDES = ("The die decides this ({why}), not you: propose the roll, tell only the run-up and stop before the outcome. Only"
-               " if it cannot go either way at all (nobody can resist, or it cannot succeed) say so in \"die\" and tell it to its"
-               " end without a roll.")
-DIE_WEIGHED = ("Settle first, in \"die\", whether the die is asked for. open: could it really go either way, because someone"
-               " resists, may see through it, or the act itself is hard? costs: would failing cost the character something in this"
-               " moment? why: a few words. Both true: propose the roll and stop before the outcome. Otherwise no roll: tell it to"
-               " its end. Friendly requests, honest talk and everyday handiwork need none; people answer as they are.")
+DIE_DECIDES = ("This is {why}, and that always brings the die: propose the roll, tell only the run-up and stop before the outcome. Only"
+               " if nobody can resist at all (asleep, bound, senseless) or it cannot succeed, say so in \"die\" (open: false) and tell it to"
+               " its end without a roll.")
+DIE_WEIGHED = ("You decide whether the die falls, by rule 16, and say so first in \"die\". open: could it really go either way, because"
+               " someone resists, may see through it, or the act itself is hard for this character? costs: would failing change something"
+               " in this moment? why: a few words. Both true: propose the roll and stop before the outcome. Otherwise no roll: tell it to its end.")
+DIE_HINT = "What is hard about it: {what}."
+DIE_EXAMPLES = "The player has said that these needed a roll: {them}."
+DIE_DEMANDED = ("The player has sent the last telling back: this needs a roll. Propose it on the skill that fits best, tell only the run-up and"
+                " stop before the outcome.")
 DIE_NOT = "No roll in this turn ({why}): tell it to its end."
 DIE_FORM = '"die": {"open": true or false, "costs": true or false, "why": "…"}, '
 LACKS = ("The character has no {what} with them, whatever their words say: they reach for it and find it is not there. Nobody"
@@ -503,6 +523,9 @@ TAKING = ("The player's words take something in a house where everything belongs
           " what it is, source: found, or whose it is; against: who might notice, or null; easy when nobody is near) and end the"
           " story just before the hand closes on it. Whatever else the player's words want after it waits for the die: propose no"
           " move and no sleep.")  # decision 348
+# decision 400 (found with the player's words "I practice Ember": told as a story, no roll, no charge, nothing learned)
+PRACTICE = ("The character practises {what}{hour}: a real exercise that can fail{price}. The code rolls for it, you propose no roll. Tell where they"
+            " stand and how they begin, and stop before it works or fails. Who is here may watch or say a word.")
 TRIFLE = ('The player\'s words pick up something that lies about outdoors. A trifle (a stone, a feather) needs no roll: tell it and'
           ' propose {"type": "receive", "giver": "found", "what": "item", "item": "what it is", "amount": "0", "reason": "picked'
           ' up"}. Anything of worth, or somebody\'s, needs the roll (win: item).')
@@ -795,7 +818,7 @@ class Storyteller(GameMaster):
     # --- a free turn ---
 
     def _play(self, request_id: str, player_input: str) -> GmResult:
-        text = _check_input(player_input)
+        text = practice.heard(_check_input(player_input))
         stored = self._stored(request_id, text)
         if stored is not None:
             if stored.narration is None and stored.turn_request_id:  # the outcome's narration failed: fetch it
@@ -815,10 +838,14 @@ class Storyteller(GameMaster):
         session = self._session(request_id, text)  # a hearing, or the wish for one (343)
         memory = self._memory()
         built = self._context(text, memory.last_narration)
+        self._threads_open = any(item.section == "faeden" for item in built.items)
         can_roll = self._status().open_roll is None
+        demand = can_roll and self.demanded  # the player's word: this needs a roll (400)
         fights = self._status().duel is not None and not self._bedtime(text) and self._heads_for(text) is None  # else they leave (338)
         magic = can_roll and (uses_magic(text) or fights)  # a duel's turn is a roll (268)
         speaks = can_roll and self._speaks(text)
+        exercise = self._exercise(text, waited=waited is not None) if can_roll and session is None and not fights and not self._bedtime(text) else None
+        own = exercise[0] if exercise is not None else None  # the code's own proposal for the die (400)
         keeps = can_roll and not magic and self._takes(SPEECH.sub(" ", text))
         made = keeps and _says(OWN_HANDS, SPEECH.sub(" ", text))  # a note one writes and pockets is no theft (395)
         stake, came = self._last_stake(SPEECH.sub(" ", text)) if keeps else (None, False)
@@ -831,15 +858,25 @@ class Storyteller(GameMaster):
         self._served = takes and self._from_the_table(SPEECH.sub(" ", text), there.location_id, memory.last_narration)
         self._trifle = gathering.KINDS if gathers else 2 if self._served else int(made or takes and not there.indoors)  # so many a turn
         grasps = takes and there.indoors and not self._served  # somebody's house: the die decides (348)
-        ruled = self._die(text, magic=magic, grasps=grasps, session=session is not None) if can_roll else None
+        ruled = self._die(text, magic=magic or own is not None, grasps=grasps, session=session is not None) if can_roll and not demand else None
         die = ruled.answer if ruled is not None and ruled.answer != "no" else ""
-        adapter, lines = self._reply_form(roll=can_roll and (ruled is None or ruled.answer != "no"), must_roll=magic, grasps=grasps,
-                                          speaks=speaks, die=die, said=text)
+        # decision 400: an attack, a theft and magic always bring the die. The reply is not sent back for it: what it forgets, the code fills in
+        bound = "" if not can_roll or own is not None else "magic" if magic else "taking" if grasps else ruled.why if ruled is not None and ruled.why in BOUND else ""
+        told = memory.last_narration or ""
+        adapter, lines = self._reply_form(told=told, roll=can_roll and own is None and (ruled is None or ruled.answer != "no"), must="own" if own is not None else "again" if demand else "code" if bound else "",
+                                          magic=magic and own is None, grasps=grasps, speaks=speaks, die=die, said=text)
         form = len(lines)  # what follows are the hints of this turn
+        if exercise is not None:
+            lines.append(exercise[1])
         appointment = self._appointment(text) if can_roll else None
         struck = self._struck(text) if can_roll and not magic else ""
+        if demand and own is None:
+            lines.append(DIE_DEMANDED)
         if ruled is not None:
             lines.append({"yes": DIE_DECIDES, "open": DIE_WEIGHED, "no": DIE_NOT}[ruled.answer].replace("{why}", ruled.why))
+            if ruled.answer == "open":
+                lines += [DIE_HINT.format(what=ruled.why)] if ruled.why else []
+                lines += [DIE_EXAMPLES.format(them="; ".join(f"“{one}”" for one in dice.EXAMPLES[-dice.EXAMPLES_SHOWN:]))] if dice.EXAMPLES else []
         if struck:
             lines.append(struck)
         if appointment is not None:  # decision 258: the code walks there and waits; the model tells it
@@ -961,27 +998,39 @@ class Storyteller(GameMaster):
         try:
             reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
         except ModelError as error:
-            if not (magic or grasps or die) or error.code != "invalid_reply":
+            if error.code != "invalid_reply" or not (demand or die):
                 raise
-            # decision 256: a model that will not roll for magic still gets its turn, without the rule
-            adapter, plain = self._reply_form(roll=can_roll, speaks=speaks, said=text)
-            lines = plain + lines[form:]  # with all the hints of this turn (decision 333)
-            reply = self.client.request(self._messages(built, memory, text, ["# Task", *lines]), adapter, schema_name="zug")
+            if demand:  # sent back and still no roll: the code rolls (400)
+                own = self._rolls_anyway(text, "demanded")
+                if own is None:
+                    raise
+                reply = SimpleNamespace(value=StoryReply.model_construct(text="", changes=(), roll=None), budget_warning=False)
+            else:
+                adapter, plain = self._reply_form(told=told, roll=can_roll and own is None, speaks=speaks, said=text)
+                reply = self.client.request(self._messages(built, memory, text, ["# Task", *plain, *lines[form:]]), adapter, schema_name="zug")  # with all the hints of this turn (decision 333)
+        proposal, whole = own or reply.value.roll, reply.value.text
+        if magic and not fights and exercise is None and proposal is not None and (cast := self._cast_named(text)) is not None \
+                and not proposal.formula and not rules.effect_skill(_skill_named(proposal.skill) or ""):
+            proposal = proposal.model_copy(update={"skill": cast.skill, "formula": cast.formula})  # "I cast Ember" draws charge, whatever it is rolled on (400)
+        if proposal is None and bound and not (die and reply.value.die is not None and not reply.value.die.open):
+            proposal = self._rolls_anyway(text, bound)
+            if proposal is not None:  # told to its end without the die: that did not happen, the run-up is the announcement
+                reply = SimpleNamespace(value=reply.value.model_copy(update={"text": "", "changes": ()}), budget_warning=reply.budget_warning)
         story = self._voiced(_unrepeated(_story(reply.value.text), "\n".join(memory.history)))
         if at_glass:
             story = said_in.unclaimed({key: circle.name for key, circle in self.content.circles.items()}, story)
         manifest = built.manifest() | {"history": len(memory.history), "chronicle": len(memory.chronicle),
                                        "recalled": len(memory.recalled)}
         if ruled is not None:  # kept with the turn (decision 377)
-            said_so = reply.value.die if die else None
+            said_so = reply.value.die if die else None  # what the storyteller said of it
             manifest["die"] = {"ruling": ruled.answer, "why": said_so.why if said_so else ruled.why,
-                               "rolled": reply.value.roll is not None}
+                               "rolled": proposal is not None}
             self.die_note = manifest["die"]
         changes = reply.value.changes
         self._wake(request_id, "s", "\n".join([story, *_places_told(changes)]), told=True)
         changes = self._where_meant(tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in changes), text, story)
         changes = _things_meant(changes, "\n".join([*memory.history, text, story]))
-        rolls = can_roll and reply.value.roll is not None
+        rolls = can_roll and proposal is not None
         if session is not None:  # the code sets the days of the Rector's hall (measured: a second one, missed, 344)
             changes = tuple(change for change in changes if not isinstance(change, MakeAppointment))
         if session is not None and session.kind in ("rolls", "opens"):  # the code's roll, and nobody walks out by the story (343)
@@ -991,8 +1040,8 @@ class Storyteller(GameMaster):
             changes = tuple(change for change in changes if not (isinstance(change, (NoteChange, LoreChange)) and any(
                 circle.name in change.text for circle in self.content.circles.values())))
         changes = self._own_choice(changes, text, memory.last_narration)
-        meets = rolls and self._sought is not None and _named_in(self._sought, reply.value.roll.against or "")
-        if goal is not None and (not rolls or meets or grasps or self._patrolled(goal)):  # the roll is where the other one is (336)
+        meets = rolls and self._sought is not None and _named_in(self._sought, proposal.against or "")
+        if goal is not None and (not rolls or meets or exercise is not None or grasps or self._patrolled(goal)):  # the roll is where the other one is (336)
             changes = self._arriving(changes, goal)
         if at_hand is not None or held and goal is None:  # reminded of what is on, they were in the next hall (measured, 393)
             changes = tuple(change for change in changes if not isinstance(change, MoveTo))
@@ -1005,11 +1054,11 @@ class Storyteller(GameMaster):
             changes = tuple(change for change in changes if not (isinstance(change, MoveTo) and self._untold(change, f"{text}\n{story}")))
         if goal is None and not rolls and not held and at_hand is None and session is None and status.duel is None:
             changes = self._steps_out(changes, story)
-        if rolls and (travel.said(SPEECH.sub(" ", text)) == "broom" or getattr(reply.value.roll, "skill", None) == travel.BROOM_SKILL):
+        if rolls and (travel.said(SPEECH.sub(" ", text)) == "broom" or proposal is not None and proposal.skill == travel.BROOM_SKILL):
             # nobody has landed before the die fell (measured, 378; "I try a loop around the tower" says no broom, 396)
             changes = tuple(change for change in changes if isinstance(change, MoveTo) and self._out_of_door(change, story)
                             or not isinstance(change, (MoveTo, TimePasses)))
-        listens = goal is not None and self._door is not None and rolls and self._names_lock(reply.value.roll)
+        listens = goal is not None and self._door is not None and rolls and self._names_lock(proposal)
         rolls = rolls and not listens  # they only listen or look: no roll for getting in (measured, 334)
         if listens:
             changes = self._arriving(changes, goal)
@@ -1048,14 +1097,16 @@ class Storyteller(GameMaster):
             applied.opened = result if result.status == "awaiting_roll" else None
             if applied.opened is not None:
                 applied.steps.append((session.action, result))
-        elif applied.opened is None and rolls:
-            applied.opened = self._lock_instead(request_id, text, reply.value.roll.reason)
+        elif applied.opened is None and rolls and exercise is None:
+            applied.opened = self._lock_instead(request_id, text, proposal.reason)
         if applied.opened is not None:  # a lock or the patrol: the code's roll comes first (decision 256)
             turn = applied.opened
             announce = _announcement(turn)
             story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
         elif rolls and not pleads:
-            action, problem = self._roll_action(reply.value.roll, said=text)
+            action, problem = self._roll_action(proposal, said=text)
+            if exercise is not None and isinstance(action, AttemptAction):
+                action = action.model_copy(update={"practice": True})
             if isinstance(action, AttemptAction) and action.formula_id is not None:
                 # practising what the lesson or the book here teaches is learning it (measured, decision 256)
                 if rules.FORMULAS[action.formula_id].name in self._status().magic.taught_here:
@@ -1063,10 +1114,12 @@ class Storyteller(GameMaster):
                                                 self._status().revision, None)
                     applied.steps.append((stored_action(self.conn, self.campaign_id, learned.request_id), learned))
             if action is None:
+                story = story or _story(whole)
                 applied.corrections.append(f"Keine Probe: {problem}")
             else:
                 turn = self._submit_step(request_id, "a", action, self._status().revision, None if applied.steps else manifest)
                 if turn.status == "rejected":
+                    story = story or _story(whole)
                     applied.corrections.append(f"Keine Probe: {self._why(turn)}")
                 elif turn.status == "accepted":  # routine (decision 252): no roll, the outcome is told right away
                     self._record_story(request_id, text, turn.request_id, None, applied, [(action, turn)])
@@ -1074,7 +1127,7 @@ class Storyteller(GameMaster):
                                          budget_warning=reply.budget_warning)
                 else:  # awaiting the roll: the code announces it (decision 233)
                     announce = _announcement(turn)
-                    story = _without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce
+                    story = (_without_announcement(story)[:NARRATION_CHARS - len(announce)] + announce).strip()
         self._said_now = text
         if turn is None and speaks:
             story = self._answered(story, reply.value.answer)[:NARRATION_CHARS]
@@ -1083,8 +1136,72 @@ class Storyteller(GameMaster):
         self._record_story(request_id, text, turn.request_id if turn else None, story, applied, rolled)
         return self._result(request_id, story, turn, applied, ideas, reply.budget_warning)
 
+    def _exercise(self, text: str, *, waited: bool) -> tuple[RollProposal, str] | None:
+        """What the player's words practise, as the code's own roll and the task's line for it (decision 400). An effect is practised
+        with a formula of it, the one they master least; without any it is a raw draw."""
+        found = practice.meant(text)
+        if found is None:
+            if not practice.any_magic(SPEECH.sub(" ", text)) or not uses_magic(text) or not (known := self._mastered()):
+                return None
+            found = practice.Practice(rules.FORMULAS[known[0]].effect, known[0])
+        magic = rules.effect_skill(found.skill_id)
+        formula_id = found.formula_id or next((key for key in self._mastered() if rules.FORMULAS[key].effect == found.skill_id), None) if magic else None
+        what = rules.FORMULAS[formula_id].name if formula_id else rules.SKILLS[found.skill_id].name
+        short = found.short or waited or any(e.location_id == self._status().location_id for e in self._now_on())  # a lesson goes on
+        line = PRACTICE.format(what=what, hour="" if short else " for an hour", price=" and draws charge" if magic else "")
+        return RollProposal(skill=rules.SKILLS[found.skill_id].name, difficulty="easy", reason=f"Practising {what}",
+                            duration="moment" if short else "hour", formula=rules.FORMULAS[formula_id].name if formula_id else None), line
+
+    def _mastered(self) -> list[str]:
+        """The formulas the character knows, the one they master least first."""
+        magic = self._status().magic
+        return [f.formula_id for f in sorted(magic.formulas, key=lambda f: (f.mastery, f.cost, f.formula_id))] if magic is not None else []
+
+    def _cast_named(self, text: str) -> RollProposal | None:
+        """The magic the player's words name themselves: a formula, or an effect."""
+        formula_id = next((key for key, formula in rules.FORMULAS.items() if _casts(formula.name, text)), None)
+        skill_id = rules.FORMULAS[formula_id].effect if formula_id else practice.works_effect(SPEECH.sub(" ", text))
+        return self._casting(skill_id, formula_id) if skill_id is not None else None
+
+    def _casting(self, skill_id: str, formula_id: str | None) -> RollProposal:
+        if formula_id is None:  # an effect by its own name, with the formula of it they know best; without any it is a raw draw
+            formula_id = next((key for key in reversed(self._mastered()) if rules.FORMULAS[key].effect == skill_id), None)
+        what = rules.FORMULAS[formula_id].name if formula_id else rules.SKILLS[skill_id].name
+        return RollProposal(skill=rules.SKILLS[skill_id].name, reason=f"Casting {what}", formula=rules.FORMULAS[formula_id].name if formula_id else None)
+
+    def _rolls_anyway(self, text: str, bound: str) -> RollProposal | None:
+        """The roll the storyteller left out where the die has to fall (decision 400), made from the player's words. So nothing is
+        asked twice."""
+        plain = SPEECH.sub(" ", text)
+        here, _ = self._here()
+        if bound == "demanded":  # by what it is; else the skill the words come down to
+            bound = "magic" if uses_magic(text) else BLOW if self._struck(text) else THEFT if _says(STEAL_WORDS, plain) else bound
+        if bound == "magic":
+            if (named := self._cast_named(text)) is not None:
+                return named
+            duel = self._status().duel is not None
+            if duel and re.search(r"\b(?:dodge|duck|step\s+(?:aside|back)|jump|leap|roll|run|evade)\b", plain, re.IGNORECASE):
+                return RollProposal(skill=BODY_SKILL, reason="Getting out of the way")
+            own = {skill.skill_id: skill.value for skill in self._status().skills}
+            best = next(iter(reversed(self._mastered())), None)
+            return self._casting(rules.FORMULAS[best].effect if best else max(rules.MAGIC.effect_skills, key=lambda key: own.get(key, 0)), best)
+        whom = next((name for name in here.values() if _named_in(name, text)), None) or (next(iter(here.values())) if len(here) == 1 else None)
+        if bound == BLOW:
+            return RollProposal(skill=BODY_SKILL, against=whom, reason=f"Laying hands on {whom}" if whom else "Laying hands on someone")
+        if bound in (THEFT, "taking"):
+            coins = said_in.PURSE.search(plain) is not None
+            thing = said_in.lifted(plain)
+            if _skill_named(HANDS_SKILL) is None:
+                return None
+            return RollProposal(skill=HANDS_SKILL, difficulty="average" if here else "easy", against=whom, win="money" if coins else "item" if thing else "nothing",
+                                item=thing or None, source=whom if whom and _named_in(whom, text) else FOUND, reason=f"Taking the {'money' if coins else thing}" if coins or thing else "Taking it unnoticed")
+        skill = dice.skill_for(text)
+        return RollProposal(skill=skill, against=whom if skill in (*WORD_SKILLS, "Insight", "Stealth") else None, reason=_clean(text)[:80] or skill) \
+            if skill and _skill_named(skill) else None
+
     def _die(self, text: str, *, magic: bool, grasps: bool, session: bool) -> dice.Ruling | None:
-        """Whether the die is asked for (decision 377). None: another rule of the turn settles it (magic, a thing taken in
+        """Whether the die is asked for: the storyteller decides, by the one rule in its prompt (decision 400). An attack and a theft
+        always bring it, and a few moments of the game never. None: another rule of the turn settles it (magic, a thing taken in
         somebody's house, a hearing)."""
         if magic or grasps or session or self._trifle:
             return None
@@ -1094,16 +1211,16 @@ class Storyteller(GameMaster):
         if self.content.timetable and said_in.challenges(text):
             return dice.Ruling("no", "a challenge")
         if self._struck(text):
-            return dice.Ruling("yes", "laying hands on someone")
+            return dice.Ruling("yes", BLOW)
         if self._at_the_trial() and TRIAL_WORDS.search(plain) and not _says(TRIAL_TRICKS, plain):  # everybody lays a hand on it; a failed die sent one away (394)
             return dice.Ruling("no", "the storm-glass at the Trial")
         if travel.said(plain) == "broom" and _says(FLIES, plain) and not _says(NOT_WAITING, plain):  # decision 376
             today = resolve._weather_today(self.conn, self.campaign_id, self.content, self._status().location_id)
             if today.travel > 1 or today.checks < 0:
-                return dice.Ruling("yes", f"flying in this weather, on {travel.BROOM_SKILL}")
+                return dice.Ruling("open", f"flying in this weather, on {travel.BROOM_SKILL}")
         if _says(STEAL_WORDS, plain) and not _says(NOT_WAITING, plain):
-            return dice.Ruling("yes", "a theft")
-        return dice.ruling(text)
+            return dice.Ruling("yes", THEFT)
+        return dice.ruling(text) if dice.CODE_DECIDES or dice.is_author(text) else dice.Ruling("open", "")
 
     def _takes(self, plain: str) -> bool:
         """The words pocket a thing that lies or stands there (decision 348; measured: the story pocketed the oldest book
@@ -1205,7 +1322,7 @@ class Storyteller(GameMaster):
             hit = ["the one they mean"]  # several people here: the story knows who "him" is
         if not hit:
             return ""
-        return (f"The character lays hands on {hit[0]}: the die decides whether it succeeds, not you (rules 14 and 15)."
+        return (f"The character lays hands on {hit[0]}: the die decides whether it succeeds, not you."
                 f' Propose the roll with that person as "against", tell only the run-up and stop before the hand or the blow'
                 " arrives. No roll only when they cannot resist at all (asleep, bound, senseless).")
 
@@ -1228,7 +1345,7 @@ class Storyteller(GameMaster):
         laid = {against: opener[0]} if against and opener and body_act(opener[0]) and not status.duel else {}
         self._stolen = opener is not None and _says(STEAL_WORDS, SPEECH.sub(" ", opener[0])) and not laid
         self._robbed = against
-        turn = self._submit_step(request_id, "a", action, status.revision, None)
+        turn = self._submit_step(request_id, "a", action.model_copy(update={"hold": True}), status.revision, None)
         if turn.status == "rejected":
             return GmResult(request_id, None, turn)
         talk = skill in CONFESSION_SKILLS or not rules.SKILLS  # a secret is talked out of someone, never groped out
@@ -1326,6 +1443,7 @@ class Storyteller(GameMaster):
             self._record_story(request_id, text, turn.request_id, None, _Applied(), [(action, turn)])
         memory = self._memory(exclude=request_id)
         built = self._context(text, memory.last_narration)
+        self._threads_open = any(item.section == "faeden" for item in built.items)
         result = self.describe(action, turn)
         if probe:
             result = [f"Roll for: {probe}.", *result]
@@ -1338,7 +1456,9 @@ class Storyteller(GameMaster):
         if turn.check is not None and turn.check.skill_id is not None and rules.SKILLS[turn.check.skill_id].name in WORD_SKILLS and not SPEECH.search(text):
             result.append(WORDS_TOLD)
         said = f"{text}\n{probe or ''}\n{words}"
-        adapter, lines = self._reply_form(roll=False, said=said, check=turn.check)
+        adapter, lines = self._reply_form(roll=False, said=said, told=f"{prefix or memory.last_narration}\n{probe or ''}", check=turn.check)
+        if turn.check is not None and turn.check.worth:
+            lines.append(self._learning(turn.check))
         if turn.check is not None and turn.check.die is not None and _says(REALM_WORDS, said) and self._realm_kinds(said, turn.check):
             lines.append(REALM_ASKED)  # measured: in the long list of forms alone a small model overlooked it (388)
         if stuff := self._stuff(said):
@@ -1348,6 +1468,7 @@ class Storyteller(GameMaster):
             reply = self.client.request(self._messages(built, memory, text, ["# Result of the code", *result, "", *task]),
                                         adapter, schema_name="ausgang")
         except ModelError as error:
+            self._grows(request_id, turn, "step")  # nothing is lost with a story that failed (400)
             return GmResult(request_id, None, turn, error=error, more=tuple(r for _, r in (earlier or _Applied()).steps))
         told = "\n".join([*memory.history, prefix])
         if _only_copied(_story(reply.value.text), told):  # measured: the verdict of a hearing was never told (344)
@@ -1377,6 +1498,7 @@ class Storyteller(GameMaster):
                               rolled_skill=turn.check.skill_id if turn.check else None, laid=laid or {},
                               settled=frozenset(effect.type for effect in turn.effects))
         self._free_ride = False
+        applied.steps += self._grows(request_id, turn, reply.value.learned)
         if applied.opened is not None:  # decision 256: the outcome walks into a lock or the patrol
             announce = _announcement(applied.opened)
             narration = narration[:NARRATION_CHARS - len(announce)] + announce
@@ -1391,6 +1513,20 @@ class Storyteller(GameMaster):
             )
         return self._result(request_id, narration, turn, applied, _suggestions(reply.value.ideas),
                             reply.budget_warning or budget_warning)
+
+    def _learning(self, check: CheckResult) -> str:
+        """The task's line for how much a check taught, with where the skill stands (decision 400)."""
+        own = next((skill for skill in self._status().skills if skill.skill_id == check.skill_id), None)
+        value, now = (own.value, own.ticks) if own else (0, 0)
+        return LEARNED.format(skill=rules.SKILLS[check.skill_id].name, value=value, now=now, need=rules.ticks_per_point(value + 1) if value < rules.MAX_SKILL else "-",
+                              step=rules.xp_for(check.worth, check.outcome), leap=rules.xp_for(check.worth, check.outcome, "leap"))
+
+    def _grows(self, request_id: str, turn: TurnResult, much: str) -> list[tuple[Action, TurnResult]]:
+        """What the check taught, by the storyteller's word (decision 400); booked once."""
+        if turn.check is None or not turn.check.worth or much == "none":
+            return []
+        action = Grow(skill_id=turn.check.skill_id, much=much, roll=turn.request_id)
+        return [(action, result) for result in self._soft(f"{request_id}/w", action)]
 
     # --- opening ---
 
@@ -1699,6 +1835,16 @@ class Storyteller(GameMaster):
             if result.status == "rejected" and result.reject_code != "formula_known":  # knowing it already: no news
                 out.corrections.append(t("not_happened", what=self._refusal(action, title, result)))
 
+        if not rolling:  # learned without a check, and what is truly great (decision 400)
+            names = {key: skill.name for key, skill in rules.SKILLS.items()}
+            for change in [c for c in changes if isinstance(c, GrowthChange)][:MAX_GROWTH]:
+                skill_id = match(change.skill, names)
+                if skill_id is not None and skill_id != rolled_skill:
+                    action = Grow(skill_id=skill_id, much=change.much, why=_clean(change.why)[:200])
+                    out.steps += [(action, result) for result in self._soft(f"{request_id}/{letter}w1", action)]
+            for change in [c for c in changes if isinstance(c, MilestoneChange)][:0 if failed else 1]:
+                action = Milestone(why=_clean(change.why)[:200])
+                out.steps += [(action, result) for result in self._soft(f"{request_id}/{letter}m1", action)]
         gifts = {e.npc_id for _, r in out.steps if r.status == "accepted" for e in r.effects if e.type == "pay_money"}
         # decision 299: whoever the character lays hands on never thinks better of them for it, whatever the die said
         worsened: set[str] = set()
@@ -3726,8 +3872,8 @@ class Storyteller(GameMaster):
 
     # --- the reply form and the record ---
 
-    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must_roll: bool = False,
-                    grasps: bool = False, speaks: bool = False, die: str = "", said: str = "", check: CheckResult | None = None):
+    def _reply_form(self, *, roll: bool, kinds: tuple[type[BaseModel], ...] | None = None, must: str = "", magic: bool = False,
+                    grasps: bool = False, speaks: bool = False, die: str = "", said: str = "", told: str = "", check: CheckResult | None = None):
         world = campaign_wiki(self.conn, self.campaign_id, self.wiki or default_wiki())
         templates = {p.page_id: p.title for p in world.pages.values() if p.game.template is not None and p.status != "deprecated"}
         skills = tuple(skill.name for skill in rules.SKILLS.values())
@@ -3738,6 +3884,7 @@ class Storyteller(GameMaster):
         schooling = self._status().schooling
         if kinds is None and (schooling.offers or schooling.service or schooling.owed):  # decision 392
             offered += (OfferChange,)
+        explicit = kinds is not None
         if kinds is None:  # the Circle is chosen once (254); no magic: no learn
             kinds = tuple(model for model in Change.__args__
                           if not (model is ChooseCircle and not choosing) and not (model is LearnSpell and not rules.FORMULAS)
@@ -3745,15 +3892,21 @@ class Storyteller(GameMaster):
                           and not (model is MakeAppointment and not self.content.timetable)
                           and not (model is ThreadChange and not self.content.threads)
                           and not (model is DuelChange and not rules.FORMULAS)
+                          and not (model is MilestoneChange and not self._status().milestone_ready)
                           and not (model in (RealmChange, RulerChange, *RULING, OfferChange) and model not in offered))
-        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must_roll=must_roll, speaks=speaks, grasps=grasps, die=die)
+        adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must=must, speaks=speaks, die=die,
+                                learns=check is not None and check.worth > 0)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
         allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
-        forms = [line for line in CHANGE_FORMS if allowed is None or any(f'"type": "{kind}"' in line for kind in allowed)]
+        words = f"{said}\n{told}"
+        due = self._cards_due(check) | ({"circle"} if any(circle.name in words for circle in self.content.circles.values()) else set())
+        needed = None if allowed is None else {kind for kind in allowed if explicit or cards.shown(kind, words, due)}
+        forms = [line for line in CHANGE_FORMS if needed is None or any(f'"type": "{kind}"' in line for kind in needed) or '"type"' not in line]
         lines = [
             'Answer with {' + (DIE_FORM if roll and die else "") + ('"answer": {"who": "name", "words": "…"}, ' if speaks else "")
-            + '"text": "…", "changes": [ … ], "roll": ' + ("null or {…}" if roll else "null")
+            + ('"learned": "step", ' if check is not None and check.worth else "")
+            + '"text": "…", "changes": [ … ], "roll": ' + ("{…}" if must and not die else "null or {…}" if roll else "null")
             + "}. " + TEXT_FORM,  # decision 300: no ideas asked for; the page shows none
             "Forms in changes:", *forms,
             "People here: " + (", ".join(people) or "nobody"),
@@ -3777,38 +3930,51 @@ class Storyteller(GameMaster):
                                                 and (not l.grown or l.parent_id == anchor) and (not l.founded or k in close)))
         elif allowed is None or "move" in allowed:
             lines.append("Places from here: " + (", ".join(e.name for e in seen.exits) or "none"))
-        locked = self._locked() if allowed is None or "move" in allowed else {}
+        locked = self._locked() if (allowed is None or "move" in allowed) and (explicit or cards.shown("locked", said)) else {}
         if locked:  # decision 256: the code rolls for a lock, never the model
             lines.append("Locked: " + ", ".join(f"{name} ({self.content.locations[key].lock.text})"
                                                  for key, name in locked.items())
                          + ": to get in, propose only the move there and narrate only up to the lock; the code rolls"
                          " for it and the die decides whether they get in. Looking at a locked door or listening at it is"
                          " no move.")
-        if choosing and (allowed is None or "circle" in allowed):
+        if choosing and (needed is None or "circle" in needed):
             lines.append("Circles: " + ", ".join(f"{c.name} ({c.effect})" for c in self.content.circles.values()))
             lines.append(NO_CIRCLE_YET)
         if templates and (allowed is None or "new_person" in allowed):
             lines.append("Templates for new_person: " + ", ".join(f"{key} = {name}" for key, name in templates.items()))
         status = self._status()
-        if status.magic is not None and (allowed is None or "learn" in allowed or roll):  # decision 255
-            magic = status.magic
-            lines.append("Formulas the character knows: " + (", ".join(
-                f"{f.name} ({f.effect}, {f.cost} charge)" for f in magic.formulas) or "none: magic now is raw drawing"))
-            if magic.taught_here and (allowed is None or "learn" in allowed):
-                lines.append("Taught here now (learn): " + ", ".join(magic.taught_here))
-        if must_roll:
-            lines.append("The character uses magic in this turn: propose the roll (rule 15) and stop at the run-up.")
+        if status.magic is not None and status.magic.taught_here and (allowed is None or "learn" in allowed):  # decision 255
+            lines.append("Taught here now (learn): " + ", ".join(status.magic.taught_here))
+        if magic:
+            lines.append("The character uses magic in this turn: propose the roll and stop at the run-up.")
         if grasps:
             lines.append(TAKING)
         if roll:
             lines += [
-                ROLL_FORM + (FORMULA_FIELD if rules.FORMULAS else ""),
-                "Skills: " + ", ".join(skills),
+                (ROLL_FORM.replace("roll: null, or {", "roll: {", 1) if must and not die else ROLL_FORM) + (FORMULA_FIELD if rules.FORMULAS else ""),
                 "difficulty: " + ", ".join(
-                    f"{word} (DC {rules.DIFFICULTIES[key].dc})" for word, key in DIFFICULTY_WORDS.items()
+                    f"{word} (DC {rules.DIFFICULTIES[key].dc}, {rules.DIFFICULTIES[key].ticks} XP)" for word, key in DIFFICULTY_WORDS.items()
                 ),
             ]
         return adapter, lines
+
+    _threads_open = False  # a hidden thread stands in the state
+
+    def _cards_due(self, check: CheckResult | None) -> frozenset[str]:
+        """The rule cards the state of the game itself calls for now (decision 400)."""
+        status, due = self._status(), set()
+        if status.duel is not None:
+            due.add("duel")
+        if self._at_the_trial():
+            due.add("circle")
+        if status.magic is not None and status.magic.taught_here:
+            due |= {"learn", "growth"}
+        if self._threads_open:
+            due.add("thread")
+        if check is not None and check.die is not None:
+            won = check.outcome in SUCCESS
+            due |= {"found", *(["milestone"] if check.dc >= rules.DIFFICULTIES["DIFF-05"].dc else [])} if won else {"gone", "sentence"}
+        return frozenset(due)
 
     def _record_story(
         self, request_id: str, text: str, turn_request_id: str | None, narration: str | None, applied: _Applied,
@@ -3885,7 +4051,8 @@ def uses_magic(text: str) -> bool:
             return True
     for clause in re.split(r"(?<=[.!?;])\s+", SPEECH.sub(" ", text)):
         found = MAGIC_WORDS.search(clause)
-        if found is None and not any(_casts(name, clause) for name in names) or clause.rstrip().endswith("?"):
+        effect = practice.works_effect(clause) is not None or practice.any_magic(clause)  # "I practice Ember" was no magic at all (400)
+        if found is None and not effect and not any(_casts(name, clause) for name in names) or clause.rstrip().endswith("?"):
             continue
         mine = re.search(r"\bI\b", clause) is not None or MAGIC_FIRST.match(clause) is not None or len(clause.split()) <= 3
         if DOES_MAGIC.search(clause) or mine and not ABOUT_MAGIC.search(clause):

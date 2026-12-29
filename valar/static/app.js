@@ -471,6 +471,7 @@ function initPlay() {
     const said = roll ? t("Rolled: {roll}", { roll }) : (data.get("eingabe") || "").trim();
     if (!said) return;
     setBusy(true);
+    if (form.classList.contains("nochmal")) form.closest("article")?.classList.add("verworfen");  // sent back: it is told anew (decision 400)
     const pendingTurn = pending(said, form.classList.contains("nachholen"));
     try {
       let answer;

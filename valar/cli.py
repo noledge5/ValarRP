@@ -445,6 +445,8 @@ class Session:
         roll = " · check open" if status.open_roll else ""
         return f"[Day {status.clock.day}, {status.clock.time} · {status.location_name}{roll}] > "
 
+    demand = False  # the player said that this input needs a roll (decision 400)
+
     def handle(self, line: str) -> bool:
         """Handles an input line. False means quit."""
         if self.game_master is not None:
@@ -461,7 +463,7 @@ class Session:
                 words and command_word not in MODEL_MODE_COMMANDS and command_word not in ROLL_WORDS
                 and not (command_word in MODEL_MODE_SOLO and len(words) == 1)
             ):
-                self.show_game_master(lambda request_id: self.game_master.play(request_id, stripped))
+                self.show_game_master(lambda request_id: self.game_master.play(request_id, stripped, **({"demand": True} if self.demand else {})))
                 return True
         try:
             command = parse(line, self.content, self.status(), self.names())
@@ -675,8 +677,9 @@ class Session:
         if status.attribute_points:
             self.say(u("Attribute points in the pool: {points}", points=status.attribute_points))
         for skill in status.skills:
-            used = u(" · ticks given this scene") if skill.ticked_this_scene else ""
-            self.say("  " + u("{name} {value} ({ticks} ticks)", name=skill.name, value=skill.value, ticks=skill.ticks) + used)
+            need = "" if skill.value >= rules.MAX_SKILL else u(" ({now} of {need} XP to {next})", now=skill.ticks,
+                                                              need=rules.ticks_per_point(skill.value + 1), next=skill.value + 1)
+            self.say("  " + u("{name} {value}", name=skill.name, value=skill.value) + need)
         if status.inventory:
             self.say(u("Pack: {items}", items=", ".join(f"{q} {self.title(item)}" for item, q in status.inventory.items())))
         for quest, state in status.quests.items():
@@ -695,16 +698,13 @@ class Session:
             )
             self.say(
                 f"Open check: {name}, DC {roll.dc}, bonus {roll.bonus:+d},"
-                f" need {max(roll.dc - roll.bonus, 1)}+, ticks on success {roll.ticks_on_success}, takes {roll.minutes} min"
+                f" need {roll.needed}+, XP {roll.ticks_on_success} if it works, takes {roll.minutes} min"
             )
         else:
             self.say(
                 f"Open check: {name}, DC {roll.dc} ({DIFFICULTY_NAMES[roll.difficulty]}), bonus {roll.bonus:+d},"
-                f" need {max(roll.dc - roll.bonus, 1)}+, ticks on success {roll.ticks_on_success}, takes {roll.minutes} min"
+                f" need {roll.needed}+, XP {roll.ticks_on_success} if it works, takes {roll.minutes} min"
             )
-        if roll.ticks_on_success == 0 and rules.DIFFICULTIES[roll.difficulty].ticks and roll.dc >= 8:
-            routine = roll.dc - roll.bonus <= rules.ROUTINE_NEEDED
-            self.say("No ticks: " + ("routine." if routine else "the skill already earned ticks this scene."))
         self.say(f"Reason: {roll.reason}")
         for line in roll.stakes:
             self.say(f"Stake: {line}")
@@ -728,10 +728,16 @@ class Session:
             else:
                 self.say(
                     f"d20 {check.die} {check.bonus:+d} = {check.total} against DC {check.dc}:"
-                    + u(" {outcome}, {ticks} ticks{ups}", outcome=u(OUTCOME_TEXT[check.outcome]), ticks=check.ticks, ups=ups)
+                    + u(" {outcome}{ups}", outcome=u(OUTCOME_TEXT[check.outcome]), ups=ups)
                 )
             if approach.broken_off(check.way, check.outcome):  # decision 389
                 self.say(u("You broke off in time: nothing won, nothing lost."))
+            left = next((effect.charge for effect in result.effects if effect.type == "set_charge"), None)
+            if check.drawn and left is not None:  # decision 400: the hour of an exercise brought it back before anybody saw it gone
+                magic = self.status().magic
+                self.say(u("Charge: {drawn} drawn, {left} of {cap} left", drawn=check.drawn, left=left, cap=magic.cap if magic else left))
+        for line in self.grown_lines(result):
+            self.say(line)
         long = weeks.passed(result.effects)  # decision 393: weeks are told together, not by every midnight
         for line in weeks.report(result.effects, self.content, self.player_id):
             self.say(line)
@@ -760,6 +766,8 @@ class Session:
                         self.say(line)
                 case "enter_location":
                     self.say(f"Arrived: {self.content.locations[effect.location_id].name}. New scene.")
+                case "set_milestone":
+                    self.say(u("A milestone lies behind you."))
                 case "add_money":
                     self.say(f"Received: {format_money(effect.pennies)}")
                 case "set_quest_status" if effect.status == "completed":
@@ -837,6 +845,21 @@ class Session:
         status = self.status()
         self.say(f"Now: Day {status.clock.day}, {status.clock.time}")
 
+
+    def grown_lines(self, result: TurnResult) -> list[str]:
+        """What was learned (decision 400): the skill, the experience, and how far it is to the next point."""
+        lines = []
+        for effect in result.effects:
+            if effect.type == "adjust_skill" and effect.value is not None and effect.skill_id in rules.SKILLS:
+                name = u(rules.SKILLS[effect.skill_id].name)
+                if effect.points:
+                    lines.append(u("Skill up: {skill} rises to {value}", skill=name, value=effect.value))
+                lines.append(u("Progress: {skill} +{gained} XP, {now} of {need} to {next}", skill=name, gained=effect.gained, now=effect.now,
+                               need=rules.ticks_per_point(effect.value + 1), next=effect.value + 1) if effect.value < rules.MAX_SKILL
+                             else u("Progress: {skill} +{gained} XP", skill=name, gained=effect.gained))
+            elif effect.type == "adjust_formula" and effect.points and effect.mastery is not None:
+                lines.append(u("Skill up: the formula {formula} rises to {value}", formula=rules.FORMULAS[effect.formula_id].name, value=effect.mastery))
+        return lines
 
     def _stage_text(self, effect) -> str:
         wiki = self.wiki or default_wiki()

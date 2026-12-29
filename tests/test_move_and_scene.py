@@ -1,7 +1,7 @@
 """Schritt 1c: Orte, Bewegen, Szene, Dauer freier Versuche.
 
 Starting position (roll_scenario): the character stands in the guild hall, the game begins at 8:00 (game minute 0).
-Bonus +5, against DC 12 (DIFF-03) a 7 is enough and brings 2 ticks. Test data only.
+Bonus +5, against DC 12 (DIFF-03) a 7 is enough and brings 30 XP. Test data only.
 """
 
 import pytest
@@ -131,19 +131,19 @@ def test_4c_a_journey_over_midnight_starts_its_scene_at_the_arrival(conn, roll_s
     assert status.scene_start == 16 * 60 - 60 + 240
 
 
-# --- 5: ticks at most once per skill and scene ---
+# --- 5: the same skill again in a scene teaches half (decision 400) ---
 
 
-def test_5_second_success_in_the_same_skill_and_scene_gives_no_ticks(conn, roll_scenario):
+def test_5_second_success_in_the_same_skill_and_scene_teaches_half(conn, roll_scenario):
     opened, first = success_in(conn, "req-5a", 0)
-    assert (ticks_shown(opened), first.check.ticks) == (2, 2)
+    assert (ticks_shown(opened), first.check.ticks) == (30, 30)
 
     opened, second = success_in(conn, "req-5b", 2)
 
-    assert ticks_shown(opened) == 0  # shown like this when it opens
+    assert ticks_shown(opened) == 15  # shown like this when it opens
     assert second.check.outcome == "success"
-    assert second.check.ticks == 0
-    assert skill_row(conn)[:2] == (30, 2)
+    assert second.check.ticks == 15
+    assert skill_row(conn)[:2] == (30, 45)
 
 
 def test_5b_another_skill_still_gives_ticks(conn, roll_scenario):
@@ -153,7 +153,7 @@ def test_5b_another_skill_still_gives_ticks(conn, roll_scenario):
     opened, result = success_in(conn, "req-5b", 2, skill_id=OTHER_SKILL, value=12)
 
     assert result.check.outcome == "success"
-    assert (ticks_shown(opened), result.check.ticks) == (2, 2)
+    assert (ticks_shown(opened), result.check.ticks) == (30, 30)
 
 
 def test_5c_a_new_scene_gives_ticks_again(conn, roll_scenario):
@@ -162,8 +162,8 @@ def test_5c_a_new_scene_gives_ticks_again(conn, roll_scenario):
 
     opened, result = success_in(conn, "req-5b", 3)
 
-    assert (ticks_shown(opened), result.check.ticks) == (2, 2)
-    assert skill_row(conn)[:2] == (30, 4)
+    assert (ticks_shown(opened), result.check.ticks) == (30, 30)
+    assert skill_row(conn)[:2] == (30, 60)
 
 
 def test_5d_midnight_gives_ticks_again(conn, roll_scenario):
@@ -173,18 +173,18 @@ def test_5d_midnight_gives_ticks_again(conn, roll_scenario):
 
     opened, result = success_in(conn, "req-5b", 2)
 
-    assert result.check.ticks == ticks_shown(opened) == 2
+    assert result.check.ticks == ticks_shown(opened) == 30
 
 
 @pytest.mark.parametrize("die", [1, 4, 6])  # Patzer, Fehlschlag, knapp daneben
-def test_5e_a_failure_does_not_use_up_the_scene(conn, roll_scenario, die):
+def test_5e_a_failure_teaches_half_and_uses_the_scene(conn, roll_scenario, die):
     attempt(conn, "req-5a", 0)
     failed = roll(conn, "req-5b", 1, value=die)
-    assert failed.check.ticks == 0
+    assert failed.check.ticks == 15
 
     opened, result = success_in(conn, "req-5c", 2)
 
-    assert (ticks_shown(opened), result.check.ticks) == (2, 2)
+    assert (ticks_shown(opened), result.check.ticks) == (15, 15)
 
 
 def test_5f_routine_does_not_use_up_the_scene(conn, roll_scenario):
@@ -193,19 +193,19 @@ def test_5f_routine_does_not_use_up_the_scene(conn, roll_scenario):
 
     opened, result = success_in(conn, "req-5b", 1)
 
-    assert (ticks_shown(opened), result.check.ticks) == (2, 2)
+    assert (ticks_shown(opened), result.check.ticks) == (30, 30)
 
 
 def test_5g_the_scene_at_opening_counts(conn, roll_scenario):
     """Opened before midnight, rolled after it: the ticks count for the old scene."""
     set_game_minutes(conn, 16 * 60 - 1)  # 23:59
     opened = attempt(conn, "req-5a", 0, duration="hour")
-    assert ticks_shown(opened) == 2
+    assert ticks_shown(opened) == 30
     roll(conn, "req-5b", 1, value=SUCCESS)  # 1 hour later: 0:59 on day 2
 
     # The new scene is still unused. Without a ration the character hungers since midnight (−1, step 1h).
     opened, result = success_in(conn, "req-5c", 2, value=SUCCESS + 1)
-    assert (ticks_shown(opened), result.check.ticks) == (2, 2)
+    assert (ticks_shown(opened), result.check.ticks) == (30, 30)
 
 
 def test_5h_scene_rule_is_per_player(conn, roll_scenario):
@@ -214,7 +214,7 @@ def test_5h_scene_rule_is_per_player(conn, roll_scenario):
 
     opened, result = success_in(conn, "req-5b", 2, player_id="player-2")
 
-    assert (ticks_shown(opened), result.check.ticks) == (2, 2)
+    assert (ticks_shown(opened), result.check.ticks) == (30, 30)
 
 
 # --- 6: Dauer freier Versuche ---
@@ -371,7 +371,7 @@ def test_location_scene_and_used_ticks_survive_reopening_the_database(conn, roll
         assert open_roll_row(reopened)["minutes"] == 60
 
         result = roll(reopened, "req-r4", 4, value=SUCCESS)
-        assert result.check.ticks == 0  # the same scene as shown when it opened
+        assert result.check.ticks == 15  # the same scene as shown when it opened
         assert campaign_row(reopened)["game_minutes"] == 5 + 5 + 60
         assert last_turn(reopened)["status"] == "accepted"
     finally:

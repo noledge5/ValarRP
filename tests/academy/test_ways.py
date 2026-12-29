@@ -323,8 +323,9 @@ def test_a_lesson_names_its_teacher_and_who_sits_there(conn):  # decision 332
 
 def test_a_turn_asked_again_without_its_roll_keeps_its_hints(conn):  # decision 333
     at(conn, "library", DAY)
-    transport = FakeTransport(*[story("The lake lies still, and a spark dances over the water.") for _ in range(8)])
-    teller(conn, transport).play("t1", "I go to the lake and cast a spark.")
+    lie = {"open": True, "costs": True, "why": "it is a lie"}  # the storyteller says itself that the die decides, and forgets the roll
+    transport = FakeTransport(*[chat(json.dumps({"text": "The lake lies still, and nobody answers you.", "changes": [], "roll": None, "die": lie})) for _ in range(8)])
+    teller(conn, transport).play("t1", "I go to the lake and pretend to be the Rector's messenger.")
     asked = [r["body"]["messages"] for r in transport.requests]
     first, last = asked[0][1]["content"], asked[-1][1]["content"]
     assert len(asked) > 1 and first != last

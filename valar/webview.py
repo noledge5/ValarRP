@@ -45,6 +45,9 @@ CONSEQUENCE_LABELS = (
     ("Lessons missed:", "School"),
     ("New formulas learned:", "Knowledge"),
     ("Better now at", "Skill"),
+    ("Skill up:", "Skill"),
+    ("Progress:", "Skill"),
+    ("Charge:", "Magic"),
     ("Money from home:", "Money"),
     ("d20 ", "Check"),
     ("Routine ", "Check"),
@@ -54,7 +57,6 @@ CONSEQUENCE_LABELS = (
     ("Open check:", "Check"),
     ("Check called:", "Check"),
     ("Opposed roll:", "Check"),
-    ("No ticks:", "Check"),
     ("Reason:", "Reason"),
     ("Stake:", "Stake"),
     ("Received:", "Money"),
@@ -856,9 +858,7 @@ def steps_after(session: cli.Session, request_id: str) -> list[TurnResult]:
     return [result for result in results if result is not None]
 
 
-HIDDEN_NUMBERS = (  # decision 296: difficulty, bonuses and attitudes stay hidden; the die and the outcome show
-    (re.compile(r"^d20 (\d+) [+\-−]\d+ = -?\d+ against DC \d+:"), r"d20 \1:"),
-    (re.compile(r"^Routine \(bonus [+\-−]?\d+ against DC \d+\)"), "Routine"),
+HIDDEN_NUMBERS = (  # decisions 296 and 400: a check shows its numbers now; what others think in numbers stays hidden
     (re.compile(r"^Opposed roll: (.+?) rolls \d+.*$"), r"Opposed roll: \1 rolls against you."),
     (re.compile(r" \(attitude: [^)]*\)$"), ""),
 )
@@ -876,7 +876,7 @@ def render_consequences(lines: list[str]) -> str:
     items = []
     for line in map(hide_numbers, lines):
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
-        bad = ' class="schlecht"' if label in BAD_LABELS else ""
+        bad = ' class="schlecht"' if label in BAD_LABELS else ' class="gewachsen"' if line.startswith(("Skill up:", "Level up:")) else ""
         items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(line)}</li>")
     return f'<ul class="folgen" aria-label="{u("Consequences")}">{"".join(items)}</ul>'
 
@@ -917,13 +917,29 @@ def _choice(name: str, options: list[tuple[str, str]], chosen: str) -> str:
                    f'<label for="{name}-{value}">{e(text)}</label>' for value, text in options)
 
 
+def _from(number: int) -> str:
+    return u("a 20") if number >= 20 else u("{number} or more", number=number)
+
+
+def render_number(roll: queries.OpenRollView) -> str:
+    """What the die has to show and why (decision 400), and what is learned from it."""
+    why = ", ".join([u("target {dc}", dc=roll.dc), *(f"{u(name)} {signed(value)}" for name, value in roll.parts)])
+    xp = (u("{won} XP if it works, {lost} if not", won=roll.ticks_on_success, lost=rules.xp_for(roll.ticks_on_success, "failure"))
+          if roll.ticks_on_success else "")
+    return (f'<p class="zielzahl">{u("You need {number}.", number=f"<b>{_from(roll.needed)}</b>")}</p>'
+            f'<p class="klein">{e(why)}{f" · {e(xp)}" if xp else ""}</p>')
+
+
 def render_ways(roll: queries.OpenRollView) -> str:
     """How the character goes about a weighty roll (decision 389): what it buys and what it costs, in words."""
     if not roll.ways:
         return ""
-    known = [("careful", u("Carefully"), u("Slower and harder, but a near miss costs nothing.")),
-            ("plain", u("As said"), u("Just the way you put it.")),
-            ("all_in", u("All in"), u("Better odds. It tires you, and a miss is at its worst."))]
+    def number(way: str) -> str:
+        return u("You need {number}.", number=_from(rules.needed(roll.dc, roll.bonus + approach.bonus(way, 0)))) + " "
+
+    known = [("careful", u("Carefully"), number("careful") + u("Slower and harder, but a near miss costs nothing.")),
+            ("plain", u("As said"), number("plain") + u("Just the way you put it.")),
+            ("all_in", u("All in"), number("all_in") + u("Better odds. It tires you, and a miss is at its worst."))]
     ways = [entry for entry in known if entry[0] in roll.ways]
     out = (f'<fieldset class="wege"><legend>{u("How do you go about it?")}</legend>'
            + _choice("weg", [(key, name) for key, name, _ in ways], "plain")
@@ -931,13 +947,13 @@ def render_ways(roll: queries.OpenRollView) -> str:
     if roll.cost:
         drawn = [(str(n), str(roll.cost + n)) for n in range(approach.CHARGE_MOST + 1)]
         out += (f'<fieldset class="wege"><legend>{u("How much charge do you draw?")}</legend>' + _choice("ladung", drawn, "0")
-                + f'<p>{u("You hold {held}. More helps; past {held} you risk storm-burn.", held=roll.held)}</p></fieldset>')
+                + f'<p>{u("You hold {held}. Each one more takes {bonus} off the number; past {held} you risk storm-burn.", held=roll.held, bonus=approach.CHARGE_BONUS)}</p></fieldset>')
     return out
 
 
 def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_id: str, src: str = "") -> str:
     """The open check as a dialog (decision 296): what is tried, why and what is at stake; the player rolls their own
-    d20 and types the number. Difficulty, bonus and the other side's total stay hidden; the die decides. A roll that
+    d20 and types the number. The number it takes stands there with its reasons (decision 400). A roll that
     weighs something fills the page (decision 387): `src` is the picture of the scene, and who is there stands with it."""
     large = roll.weighty and BIG_ROLLS
     name = rules.SKILLS[roll.skill_id].name if roll.skill_id in rules.SKILLS else roll.skill_id
@@ -955,7 +971,7 @@ def render_roll(session: cli.Session, roll: queries.OpenRollView, url: str, new_
         + (f'<img class="wurf-bild" src="{e(src)}" alt="">' if large and src else "")
         + f'<form method="post" action="{e(url)}" data-zug class="wurf"><div>'
         f'<p class="probe-titel" id="wurf-titel">{u("Roll:")} <strong>{e(name)}</strong></p>'
-        f'<p class="grund">{e(roll.reason)}</p>{stakes}{against}{there}</div>'
+        f'<p class="grund">{e(roll.reason)}</p>{render_number(roll)}{stakes}{against}{there}</div>'
         f'<input type="hidden" name="request_id" value="{new_id}">'
         f"{render_ways(roll)}"
         f'<p class="wurf-feld" id="wurf-frage">{u("Roll your d20, then tap the number.")}</p>'
@@ -1442,7 +1458,7 @@ def speech(text: str) -> str:
 
 
 def author_note(text: str) -> str:
-    """A note from the player as author (decision 275): prompt rule 16 says the model follows it out of character."""
+    """A note from the player as author (decision 275): the prompt says the model follows it out of character."""
     return f"{AUTHOR_NOTE}{text}"
 
 

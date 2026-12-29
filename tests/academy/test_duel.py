@@ -56,7 +56,7 @@ def test_the_model_starts_a_duel_and_each_turn_must_roll(conn):
     master.play("t1", "I challenge Wendel to a duel.")
     assert status(conn).duel is not None
     master.play("t2", "I step aside and strike.")
-    assert "propose the roll (rule 15)" in transport.prompts()[-1]
+    assert "propose the roll and stop at the run-up" in transport.prompts()[-1]
     assert status(conn).open_roll is not None
 
 
