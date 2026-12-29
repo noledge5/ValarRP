@@ -2295,6 +2295,6 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        and in 58 of 59 now; the one missed was hiding from the caretaker. Among the everyday sentences the weaker of the two models rolled 3 times in 37 without need (taking notes, leafing
        through a book, wondering about a wall), the other never in 39; before, the code forbade those. That is the price of the storyteller deciding, and a bigger model should pay less.
      - Played with free models: practising Ember, a theft with its hearing, flattery and lies, a broom flight, and a duel that a teacher stops. What that found is mended:
-       "Skill up" and "Progress" vanished from the story after a reload; a roll that teaches nothing says so now ("nothing new this time"); one's own pocket counts as a theft's hiding
-       place and not as a missing thing; the night never summons anybody behind a locked door, and "I go to the hearing" keeps a summons.
+       "Skill up" and "Progress" vanished from the story after a reload; a roll that teaches nothing says so now ("nothing new this time"); slipping somebody's ring into
+       one's own pocket is a theft, and the pocket is no missing thing; the night never summons anybody behind a locked door, and "I go to the hearing" keeps a summons.
      - **The risk of overdrawing stands before the roll in numbers**: "you hold 0. Storm-burn: 100 %, and 45 % that you collapse, weaker for good". Before, it only said that it risks storm-burn.
