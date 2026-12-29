@@ -17,6 +17,13 @@ from valar import db, llm  # noqa: E402
 from valar.content import GUILD_HALL  # noqa: E402
 
 
+@pytest.fixture
+def binds(monkeypatch):
+    """The college insists on its timetable: the switch of decision 404 on, as it always was before."""
+    from valar import schedule
+    monkeypatch.setattr(schedule, "BINDS", True)
+
+
 @pytest.fixture(autouse=True)
 def no_resting_providers():
     """Resting providers count in the whole process (decision 223); every test begins without any."""

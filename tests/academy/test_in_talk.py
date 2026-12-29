@@ -47,6 +47,7 @@ def test_whoever_comes_along_to_the_village_stays_along(conn):
     assert conn.execute("SELECT follows FROM npc WHERE npc_id = 'kessler'").fetchone()[0] is not None
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_a_lesson_calls_them_away_and_the_story_knows_it(conn):
     day = next(d for d in range(3, 15) if any(e.kind == "meal" for e in schedule.active(CONTENT, d, 12 * 60 + 5)))
     start = next(schedule.minute_of(e.start) for e in schedule.active(CONTENT, day, 12 * 60 + 5) if e.kind == "meal")

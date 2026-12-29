@@ -226,7 +226,7 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
     then = now + sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
     detention = content.detention
     lost = [e for e in effects if isinstance(e, AwardPoints) and detention is not None and e.points <= -detention.points]
-    if lost:
+    if lost and schedule.BINDS:  # what a teacher takes for a deed is taken; the code adds no detention to it (404)
         count = player["demerits"] + len(lost)
         if count >= detention.demerits:
             day, _ = rules.clock(then, content.start_minute_of_day)
@@ -254,7 +254,7 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
                 out += hearing.judged_away(conn, campaign_id, player_id, content, rules.clock(then, content.start_minute_of_day)[0])
             elif row["kind"] == "final":  # decision 392
                 out += graduation.missed(rules.clock(then, content.start_minute_of_day)[0])
-            elif row["kind"] == "detention" and not hearing.enrolled(conn, campaign_id, player_id):
+            elif row["kind"] == "detention" and (not schedule.BINDS or not hearing.enrolled(conn, campaign_id, player_id)):
                 pass
             elif row["kind"] == "detention" and detention is not None and player["circle"] in content.circles:
                 out.append(AwardPoints(circle_id=player["circle"], points=-2 * detention.points,
@@ -279,7 +279,8 @@ SCORES = {"critical_success": 4, "success": 3, "near_miss": 2, "failure": 1, "fu
 def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, effects: list[Effect],
            check: CheckResult | None) -> list[Effect]:
     """Marks (decision 266): a roll during a class or exam where it is held counts for its subject; being there marks
-    the class attended, and a class that ends without the character marks them absent (an exam missed scores 0)."""
+    the class attended. Only where the timetable binds (404) does a class that ends without them mark them absent, and an exam
+    missed score 0."""
     if not content.timetable or not hearing.enrolled(conn, campaign_id, player_id):  # no student, no marks (343, 392)
         return []
     player = conn.execute("SELECT location_id FROM player WHERE campaign_id = ? AND player_id = ?",
@@ -313,7 +314,7 @@ def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: 
             if there and (day, name) not in present:
                 out.append(AddMark(subject=name, day=day, kind="present"))
                 present.add((day, name))
-            elif not there and (day, name) not in present and now < ends <= then:
+            elif schedule.BINDS and not there and (day, name) not in present and now < ends <= then:
                 out.append(AddMark(subject=name, day=day, kind="exam" if entry.kind == "exam" else "absent"))
                 present.add((day, name))
     return out
@@ -642,8 +643,8 @@ def _in_the_act(conn: sqlite3.Connection, campaign_id: str, player_id: str, acti
 def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, effects: list[Effect],
                 talking: set[str] | frozenset[str] = frozenset(), busy: set[str] | frozenset[str] = frozenset()) -> list[MoveNpc]:
     """When time passes, the written cast goes where the timetable puts them (decision 254). Companions stay along, and so does who is
-    talking with the character, until a lesson, a meal, an appointment or the curfew calls them (decision 398). `busy` stay whatever
-    calls."""
+    talking with the character: no bell ends a talk (404; before, a lesson, a meal or the curfew did, 398), only an appointment.
+    `busy` stay whatever calls."""
     minutes = sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime))
     if not minutes or not (content.cast or content.template_roles):
         return []
@@ -680,8 +681,8 @@ def _cast_moves(conn: sqlite3.Connection, campaign_id: str, content: Content, ef
         if row is None or row["follows"] is not None or row["gone"] is not None or member.npc_id in moved_along:
             continue
         target = meeting.get(member.npc_id) or schedule.where(content, member, day, minute)
-        if member.npc_id in talking and member.npc_id not in meeting and not schedule.curfew(content, minute) \
-                and schedule.called(content, member, day, minute) is None:
+        if member.npc_id in talking and member.npc_id not in meeting and not (schedule.BINDS and (
+                schedule.curfew(content, minute) or schedule.called(content, member, day, minute) is not None)):
             continue
         if target != row["location_id"]:
             moves.append(MoveNpc(npc_id=member.npc_id, location_id=target))
@@ -1119,8 +1120,8 @@ def _guarded_move(
     conn: sqlite3.Connection, campaign_id: str, player_id: str, destination: str, minutes: int, arrived_at: int,
     content: Content, *, unseen: bool = False,
 ) -> Resolution | None:
-    """A move into a locked place, or one during curfew that does not end in the character's own common room, is a
-    roll: a lock on the best of its skills, the patrol on stealth. Caught by the patrol costs Circle points and ends in
+    """A move into a locked place, or one during curfew that does not end in the character's own common room (only where the
+    timetable binds, 404), is a roll: a lock on the best of its skills, the patrol on stealth. Caught by the patrol costs Circle points and ends in
     the common room."""
     player = _check_player(conn, campaign_id, player_id)
     circle_id = conn.execute("SELECT circle FROM player WHERE campaign_id = ? AND player_id = ?",
@@ -1152,7 +1153,7 @@ def _guarded_move(
         return AwaitingRoll([roll])
     if out or not hearing.enrolled(conn, campaign_id, player_id):
         circle = None  # no patrol for someone with no bed here, no curfew for whoever is done with school (392)
-    patrol = content.patrol if (content.patrol is not None and circle is not None and schedule.curfew(content, minute)
+    patrol = content.patrol if (schedule.BINDS and content.patrol is not None and circle is not None and schedule.curfew(content, minute)
                                 and content.anchor(destination) != circle.common_room and not within
                                 and not unseen
                                 # decision 298: the patrol walks the college, not the towns

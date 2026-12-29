@@ -52,7 +52,8 @@ Decide, true to each person and in proportion to the deed:
   stand now, one sentence.
 - "summons": someone in charge (a teacher, a prefect, staff) who saw it or would hear of it and whose office demands
   it calls the character in tomorrow: "who" by name, "place" by name, "at" as HH:MM, "what" in a few words.
-  Only for something that truly calls for it.
+  Only for something that truly calls for it, never for a lesson, a meal or a curfew missed or a night away: where
+  students are is their own business.
 Everything may be empty. Invent no deed and no witness.
 Answer as JSON: {"talk": [{"teller": "...", "to": "...", "says": "..."}], "states": [{"who": "...", "now": "..."}],
 "summons": [{"who": "...", "place": "...", "at": "08:00", "what": "..."}]}"""
@@ -142,7 +143,7 @@ def absence(conn: sqlite3.Connection, campaign_id: str, player_id: str, content:
     """The night away to answer, if any, and what to keep of it: True answered, False back, None unchanged."""
     row = conn.execute("SELECT location_id, away_pressed, circle FROM player WHERE campaign_id = ? AND player_id = ?",
                        (campaign_id, player_id)).fetchone()
-    if row is None or not content.grounds or not hearing.enrolled(conn, campaign_id, player_id):  # nobody misses them (343)
+    if row is None or not content.grounds or not schedule.BINDS or not hearing.enrolled(conn, campaign_id, player_id):  # nobody misses them (343)
         return None, None
     if not content.away(row["location_id"]):
         return None, (False if row["away_pressed"] else None)

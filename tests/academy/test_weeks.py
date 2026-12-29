@@ -109,6 +109,7 @@ def test_the_same_weeks_bring_the_same(school):
     assert first == second
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_whoever_skips_the_lessons_gets_the_absences(school):
     passes(school, 34, effort="idle", attends=False)
     assert set(kinds(school)) == {"absent"} and kinds(school)["absent"] == 30
@@ -123,6 +124,7 @@ def test_diligence_pays_more_than_laziness(conn, tmp_path):  # noqa: F811
     assert found["study"] > found["usual"] > found["idle"]
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_away_from_the_college_nobody_learns_and_the_lessons_are_missed(conn):  # noqa: F811
     at(conn, "kesselhaven_inn", MORNING)
     passes(conn, 34)

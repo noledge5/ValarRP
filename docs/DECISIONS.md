@@ -2363,3 +2363,24 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      stand-ins for the models all pictures reach both the caption and the painting, in the same order. No picture has been painted with Ideogram
      yet, so how well faces and the period hold is not measured.
      Found on the way: a rule for the sheet of 401 had set every row of buttons in the settings and the engine room one below the other.
+404. **The college has a timetable, the character has none** (the author: "lessons and other things run in the school, but I am free to go there or not. The timetable
+     should have no impact on my story if I don't go … I could not paint the scene; the lesson was painted, at which I was not even present. … even freer, less to nothing
+     that is obligatory"). Changes 256, 258, 265, 266, 296, 298, 317 and 398 in the parts named here.
+     - **Two causes of the wrong picture.** The code took the bare name of a lesson or meal for going there: of 42 sentences that stay away from it ("I ditch Storm Lore
+       with Ida"), 28 put the character into the lesson. And in a lesson it dropped every change of place the storyteller proposed. So the story was on the castle wall, and the
+       game, with its pictures, sat in the classroom.
+     - **Only words that go there go there** (`said.attends`): "I go to lunch", "At lunch I sit with Ida", "Off to Storm Lore". All 42 are left where they are now, and 15 of 15 that go still arrive.
+       Whoever leaves a lesson, in the player's words or in the story, has left it.
+     - **Nothing on the timetable is held against anybody.** No absences and no zero for an examination missed; those in older saves count no more. No demerits and no detention by the
+       code; no patrol to roll against after curfew; no question in the night about where they were; the gate stands open. "Expected of you" is "Coming up" and holds appointments only.
+     - **No bell ends a talk**: whoever is talking with the character stays, until an appointment or the character ends it.
+     - The storyteller reads of a lesson only when the character is in it or the talk is of lessons and meals, and then as something that goes on without them. World and
+       lesson rules say so too: no lesson told that they are not in, nobody calls, fetches or scolds them.
+     - **They sleep where they say.** "Under the boat", "by the fire", "right here" is where they wake; "I go to bed" on open land near the college is their own bed.
+     - The opening feast can be waited out, before a Circle is chosen too.
+     - **What stays**, since deeds have consequences: points a teacher takes, locks, an appointment the character made, a hearing, the law, and an examination that knows only what one has learned.
+     - One switch brings the old duties back: `rule.school_binds` in the engine room, off.
+     Played with small free models, the same words under the old and the new rules. Skipping a lesson for the lake: the old game stood in the classroom and then in the dining hall while the
+     story skipped stones; the new one stood at the lake. Walking out of a lesson: the old one asked for a roll, took 20 points and gave two demerits; the new one let them go. One
+     prefect still made a remark about the lesson; the rule against it was sharpened after that and is not measured again. The free models' day was over before the night under the boat
+     was reached: that is covered by tests with written stories only.

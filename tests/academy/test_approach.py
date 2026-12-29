@@ -53,6 +53,7 @@ def test_anything_else_is_no_roll(line):
 # --- in play ---
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_carefully_past_the_patrol_one_turns_back_in_time(conn):
     setup(conn, "farsight_room", NIGHT)
     turn(conn, "m1", Move(destination_id="library"))
@@ -64,6 +65,7 @@ def test_carefully_past_the_patrol_one_turns_back_in_time(conn):
     assert conn.execute("SELECT game_minutes FROM campaign").fetchone()[0] - before == 2 * roll.minutes
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_the_same_number_as_said_is_caught(conn):
     setup(conn, "farsight_room", NIGHT)
     turn(conn, "m1", Move(destination_id="library"))
@@ -72,6 +74,7 @@ def test_the_same_number_as_said_is_caught(conn):
     assert dict(status(conn).cup)["Farsight"] == -10
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_all_in_wears_the_character_out(conn):
     setup(conn, "farsight_room", NIGHT)
     turn(conn, "m1", Move(destination_id="library"))

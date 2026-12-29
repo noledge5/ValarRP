@@ -251,7 +251,7 @@ def grade_word(score: float) -> str:
 
 def grades_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: int, content: Content) -> list[GradeView]:
     """Grades of the current term (or the last one, in the holidays): class rolls count once, the exam three times;
-    an absence counts as a 1 (decision 266)."""
+    an absence counts as a 1 (decision 266) where the timetable binds, and as nothing where it does not (404)."""
     if content.year is None:
         first, last = 1, day
     else:
@@ -266,7 +266,8 @@ def grades_of(conn: sqlite3.Connection, campaign_id: str, player_id: str, day: i
                         " AND day BETWEEN ? AND ? ORDER BY mark_id", (campaign_id, player_id, first, last)).fetchall()
     subjects: dict[str, list] = {}
     for row in rows:
-        subjects.setdefault(row["subject"], []).append(row)
+        if row["kind"] != "absent" or schedule.BINDS:
+            subjects.setdefault(row["subject"], []).append(row)
     out = []
     for name, marks in subjects.items():
         total = weight = 0
@@ -304,7 +305,7 @@ EXPECT_AHEAD = 120  # minutes ahead the side note looks (decision 296)
 
 def expectations(content: Content, game_minutes: int, location_id: str, circle_id: str | None,
                  appointments: list["AppointmentView"]) -> list[Expectation]:
-    """Lessons, meals and events now or within EXPECT_AHEAD, appointments as soon, and the curfew (decision 296)."""
+    """Appointments now or within EXPECT_AHEAD; where the timetable binds (404) lessons, meals, events and the curfew too (296)."""
     day, minute = rules.clock(game_minutes, content.start_minute_of_day)
     out: list[Expectation] = []
 
@@ -314,7 +315,7 @@ def expectations(content: Content, game_minutes: int, location_id: str, circle_i
         ahead = start - minute
         return (f"in {ahead} min" if ahead < 60 else u("at {time}", time=f"{start // 60:02d}:{start % 60:02d}")), False
 
-    near = travel.near_home(content, location_id)
+    near = schedule.BINDS and travel.near_home(content, location_id)
     for entry in schedule.on_day(content, day) if content.timetable and near else []:
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         if end <= minute or start - minute > EXPECT_AHEAD or entry.location_id not in content.locations:
@@ -812,7 +813,7 @@ def agenda_lines(content: Content, game_minutes: int) -> list[str]:
     if found.next is not None:
         when = f"{schedule.weekday_name(content, found.next_day)} " if found.next_day else ""
         lines.append(f"Next: {when}{schedule.describe(found.next, content, names)}")
-    if found.curfew:
+    if found.curfew and schedule.BINDS:
         lines.append(f"Curfew ({content.curfew[0]}–{content.curfew[1]}): students belong in their common rooms")
     return lines
 

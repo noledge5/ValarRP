@@ -255,6 +255,7 @@ def test_no_region_word_too_common_wakes_a_land():
     assert "southlands" not in [page.page_id for page in context.mentioned(world, "Pepper from the Southlands")]
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_far_away_the_page_knows_the_towns_round_about_and_no_bells(conn):
     act(conn, "a", WakePlaces(places=(VELM,)))
     stand(conn, VELM)

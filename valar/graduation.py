@@ -75,12 +75,14 @@ class Schooling(BaseModel):
 
 def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> tuple[float, int, dict[str, float]]:
     """The mark of the whole time at school, how many there are, and each subject's: an examination counts three times, an absence as
-    a 1 (as in the grades of a term, decision 266)."""
+    a 1 (as in the grades of a term, decision 266), but only where the timetable binds (404)."""
     weights = {"class": 1, "absent": 1, "exam": 3}
     sums: dict[str, list[int]] = {}
     count = 0
     for subject, kind, score in conn.execute(
             "SELECT subject, kind, score FROM mark WHERE campaign_id = ? AND player_id = ? AND kind != 'present'", (campaign_id, player_id)):
+        if kind == "absent" and not schedule.BINDS:
+            continue
         total = sums.setdefault(subject, [0, 0])
         total[0] += weights[kind] * (1 if kind == "absent" else score)
         total[1] += weights[kind]

@@ -11,6 +11,9 @@ from valar import rules
 from valar.content import CastMember, Content, ScheduleEntry, TermDef
 
 DAY_MINUTES = 24 * 60
+# decision 404: the college has a timetable, the character has none. Off: nothing on it is missed, noted or called for, no patrol stops
+# anybody after curfew, and nobody asks where they were. On: absences, demerits, detention and the patrol, as before
+BINDS = False
 
 
 def minute_of(clock_time: str) -> int:

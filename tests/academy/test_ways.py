@@ -112,6 +112,7 @@ def test_the_named_place_grows_no_twin_even_with_a_neighbour(conn):
     assert status(conn).location_id == "ferry_landing"
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_after_curfew_the_way_is_the_dies_and_the_story_is_told_so(conn):
     at(conn, "wardstone_room", NIGHT)
     transport = FakeTransport(story("You pull off your boots and carry them in your hand."))
@@ -558,6 +559,7 @@ def test_waiting_until_an_hour(conn, words, time):  # decision 336
     assert not time or f"Day 2, {time}" in asked
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_waiting_and_then_sneaking_meets_the_curfew(conn):  # decision 336
     at(conn, "storm_hall", DAY + 4 * 60)
     teller(conn, FakeTransport(story("It strikes ten, and you creep to the door."))).play("t1", "I wait until 22:00 and sneak into the library.")
@@ -756,6 +758,7 @@ def test_no_duel_to_yield_is_no_news(conn):  # decision 338
     assert not result.corrections
 
 
+@pytest.mark.usefixtures("binds")  # with the switch of decision 404 on
 def test_the_patrol_takes_the_points_once(conn):  # decision 338
     at(conn, "storm_hall", NIGHT)
     conn.execute("UPDATE npc SET location_id = 'wardstone_room' WHERE npc_id = 'vossberg'")

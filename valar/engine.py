@@ -426,6 +426,10 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.night_talk", "Word passed on per night", night, "", "295", ((N, "MAX_TALK"),), "int", 0, 20),
         Knob("rule.night_states", "People who change their mind per night", night, "", "295", ((N, "MAX_STATES"),),
              "int", 0, 20),
+        Knob("rule.school_binds", "The college insists on its timetable", points,
+             "Off: lessons, meals and curfew go on without the character and have no effect on whoever stays away. On: missed lessons count as absences,"
+             " three demerits bring a detention, the caretaker's patrol is a roll after curfew, and a night away is noticed.", "404",
+             (("valar.schedule", "BINDS"),), "bool"),
         Knob("rule.night_summons", "Summons per night", night, "", "295", ((N, "MAX_SUMMONS"),), "int", 0, 5),
         Knob("rule.public_witnesses", "Witnesses that make a deed school news", night,
              "A deed this many saw may reach the whole school in one night.", "295", ((N, "PUBLIC_WITNESSES"),), "int",

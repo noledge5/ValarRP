@@ -1038,10 +1038,10 @@ def render_expected(status: queries.StatusResult, url: str, new_id: str, with_ma
                     f"<span><b>{e(x.when)}</b> {e(x.what)} <small>({e(where)})</small></span>{go}</li>")
     now = any(x.now and not x.here for x in status.expected)
     count = len(status.expected)
-    label = u("Expected of you: {count}", count=count) + (u(", one now") if now else "")
+    label = u("Coming up: {count}", count=count) + (u(", one now") if now else "")
     return (f'<details class="glocke{" jetzt" if now else ""}" data-glocke>'
             f'<summary aria-label="{e(label)}" title="{e(label)}">{BELL}<b class="zahl">{count}</b></summary>'
-            f'<div class="erwartet"><p class="klein">{u("Expected of you")}</p><ul>{"".join(rows)}</ul></div></details>')
+            f'<div class="erwartet"><p class="klein">{u("Coming up")}</p><ul>{"".join(rows)}</ul></div></details>')
 
 
 # --- Seitenleiste ---

@@ -4,7 +4,7 @@ the panel beside the story. Built by the server like every part of the page."""
 import html
 from collections.abc import Callable, Iterable
 
-from valar import cli, drift, queries, regard, rules
+from valar import cli, drift, queries, regard, rules, schedule
 from valar.resolve import campaign_wiki
 from valar.setting import said_bare
 from valar.ui import u
@@ -66,7 +66,7 @@ def _condition(status: queries.StatusResult) -> str:
     if status.standing != "student":
         lines.append(("standing", {"probation": u("On probation at the academy"), "expelled": u("Expelled from the academy"),
                                    "graduate": u("Done with school")}[status.standing]))
-    if status.demerits:
+    if status.demerits and schedule.BINDS:  # kept from before the timetable was let go (404), and leading nowhere
         lines.append(("demerits", u("{count} demerits", count=status.demerits) if status.demerits > 1 else u("One demerit")))
     return _part("condition", u("Condition"), '<ul class="zeilen">' + "".join(f"<li{_key(k)}>{e(text)}</li>" for k, text in lines) + "</ul>")
 

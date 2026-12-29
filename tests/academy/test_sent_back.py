@@ -98,7 +98,7 @@ def test_the_list_of_sentences_is_kept_short_and_clean(game):
 
 def test_every_card_belongs_to_a_kind_of_change():
     kinds = {model.model_fields["type"].default for model in changes.Change.__args__ if hasattr(model, "model_fields")}
-    assert set(cards.CARDS) - {"locked", "afield"} <= kinds
+    assert set(cards.CARDS) - {"locked", "afield", "timetable"} <= kinds
 
 
 @pytest.mark.parametrize("words, kind", [

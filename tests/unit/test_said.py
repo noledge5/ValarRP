@@ -57,10 +57,10 @@ def test_who_comes_along(words, whom):
 
 def test_the_way_to_a_lesson_and_past_it():
     names = {"formulae"}
-    for words in ("I go to Formulae", "I go to the Formulae class", "In Formulae I sit next to Ida", "I ask Ida to come to Formulae"):
+    for words in ("I go to Formulae", "I go to the Formulae class", "In Formulae I sit next to Ida"):
         assert said.attends(names, words), words
     for words in ("I skip Formulae.", "I ask Ida about Formulae", "After Formulae I leave", "I do not go to Formulae",
-                  "Instead of Formulae I sleep"):
+                  "Instead of Formulae I sleep", "I ask Ida to come to Formulae"):  # the last one since 404: asked is not gone
         assert not said.attends(names, words), words
     assert said.ends(names, "After the lesson I ask Kaltenbach") and said.ends(names, "I wait until class is over")
     assert not said.ends(names, "I ask after the lesson")
