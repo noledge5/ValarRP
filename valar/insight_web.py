@@ -110,7 +110,7 @@ class _Names:
             elif not isinstance(value, (int, float)):
                 continue
             shown.append(str(value))
-        return " · ".join(shown)
+        return ", ".join(shown)
 
     def lines(self, step: insight.Step) -> list[str]:
         """What the step changed, in the words of the game; the numbers hidden in play are shown here."""
@@ -173,14 +173,14 @@ def _call(call: insight.Call, names: _Names, cost: Callable[[str, int, int], int
     if call.outcome != "ok":
         problem = {"invalid": u("The reply could not be read"), "quota": u("Quota used up")}.get(call.outcome, u("Error"))
         return (f'<li class="station st-schlecht"><h3>{u("Storyteller")} <small>{e(head)}</small></h3>'
-                f'<p class="klein">{e(" · ".join(facts))}</p><p><b>{e(problem)}</b> {e((call.error or "")[:300])}</p></li>')
+                f'<p class="klein">{e(", ".join(facts))}</p><p><b>{e(problem)}</b> {e((call.error or "")[:300])}</p></li>')
     texts = "".join(f'<h4>{e(str(m.get("role", "")))}</h4><pre class="werk-pre">{e(str(m.get("content", "")))}</pre>'
                     for m in call.messages)
     rows = "".join(_row(u(KINDS.get(p.kind, p.kind)), names.values(p.values), p.fate, names.lines(p.step) if p.step else [])
                    for p in call.proposals)
     return (
         f'<li class="station st-liest"><h3>{u("Storyteller")} <small>{e(head)}</small></h3>'
-        f'<p class="klein">{e(" · ".join(facts))}</p>'
+        f'<p class="klein">{e(", ".join(facts))}</p>'
         f'{_library(call, names, said)}'
         f'<details><summary>{u("What it read")}</summary>{_bars(call.sections)}</details>'
         f'<details><summary>{u("Word for word (holds secrets of the story)")}</summary>{texts}'

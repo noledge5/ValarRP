@@ -15,8 +15,8 @@ html.wurf-offen,html.wurf-offen body{overflow:hidden}
 html.wurf-offen .sohle{z-index:7}  /* above the head: after a short story it lay over the top of the sheet (389) */
 .wuerfel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.45rem}
 .wuerfel button{min-height:3rem;padding:0;font-size:1.2rem;font-variant-numeric:tabular-nums;touch-action:manipulation;
-  background:var(--kopfgrund);color:var(--schrift);border-color:transparent}
-.wuerfel button:hover,.wuerfel button:active{background:var(--knopf);border-color:var(--knopf);color:var(--knopf-schrift)}
+  background:var(--kopfgrund);color:var(--schrift);border-color:transparent}.wuerfel button:active{background:var(--knopf);border-color:var(--knopf);color:var(--knopf-schrift)}
+@media (hover:hover){.wuerfel button:hover{background:var(--knopf);border-color:var(--knopf);color:var(--knopf-schrift)}}
 @media (min-width:600px){.wuerfel{grid-template-columns:repeat(10,minmax(0,1fr))}}
 .wurf-dialog .wurf-spaeter{display:inline-flex;margin-top:.6rem;background:none;border:0;padding:0;font-weight:400;color:var(--akzent);text-decoration:underline;text-underline-offset:.2em}
 .wurf-dialog:not(.schwebt) .wurf-spaeter{display:none}
@@ -42,16 +42,22 @@ html.wurf-offen .sohle{z-index:7}  /* above the head: after a short story it lay
 /* Decision 301: the engine room */
 .werkstatt{max-width:66rem;margin:0 auto}
 .werkstatt section{margin-top:1.6rem}
-.werk-sprung{display:flex;flex-wrap:wrap;gap:0 1.5rem}.werk-sprung a{display:inline-flex;align-items:center;min-height:var(--tipp)}
+.werk-sprung{display:flex;flex-wrap:wrap;gap:0 1.5rem}.werk-sprung a{display:inline-flex;align-items:center;min-width:var(--tipp);min-height:var(--tipp)}
+.werkstatt summary{display:flex;align-items:center;gap:.6rem;min-height:var(--tipp);list-style:none;color:var(--akzent)}.werkstatt summary::-webkit-details-marker{display:none}
+.werkstatt summary::before{content:"";flex:none;width:.45rem;height:.45rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(-45deg);transition:transform .16s}
+.werkstatt [open]>summary::before{transform:rotate(45deg)}
 .werkstatt>p,.werkstatt section>p{max-width:65ch}
 .werk-liste{list-style:none;margin:.4rem 0;padding:0;display:grid;gap:.5rem}
+.werk-liste.zwei{grid-template-columns:repeat(auto-fill,minmax(min(100%,24rem),1fr));gap:.3rem 2.5rem}
+.werk-suche{position:sticky;top:0;z-index:3;margin:1.2rem 0 0;padding:.6rem 0;background:var(--grund)}.werk-suche input{display:block;width:min(100%,32rem);margin-top:.3rem}.werk-suche label{font-weight:600}
+.werk-wege{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.4rem 2.5rem;margin:1.4rem 0 0}.werk-wege p{margin:0}
 .werk-liste li{padding:.5rem 0}
 .werk-liste li p{margin:.15rem 0 0}
 .werk-liste a{font-family:var(--text);font-weight:600}
 .werk-eigen,.werk-zahl{display:inline-block;margin-left:.4rem;padding:0 .45rem;border-radius:.6rem;font:600 .875rem/1.6 var(--text);
   vertical-align:middle;background:var(--eigen);color:var(--tafel)}
 .werk-zahl{background:var(--feld);color:var(--schrift)}
-.werk-text{width:100%;box-sizing:border-box;font:.9375rem/1.55 var(--mono);
+.werk-text{width:100%;box-sizing:border-box;font:max(15px,.9375rem)/1.55 var(--mono);
   tab-size:2;white-space:pre-wrap;resize:vertical;min-height:8rem}
 .werk-pre{max-height:24rem;overflow:auto;white-space:pre-wrap;font:.875rem/1.5 var(--mono);
   padding:.6rem;background:var(--tafel);border-radius:var(--ecke)}
@@ -108,7 +114,7 @@ a.bewegt video.da{opacity:1}
 .erzaehlung .gesicht .bild{transform:scale(1.35);transform-origin:50% 22%}
 .szene{margin:.5rem 0 .8rem}
 .szene form button{border:0;background:none;font-size:.9375rem;padding:0}
-.szene form button:hover{color:var(--akzent)}
+@media (hover:hover){.szene form button:hover{color:var(--akzent)}}
 .szene[data-wartet] p{padding:1.6rem 1rem;text-align:center;border:1px dashed var(--kante);border-radius:var(--ecke)}
 /* decision 347: how a turn went, as a line of stations */
 .werk-zuege a{font-weight:600}
@@ -176,7 +182,7 @@ a.bewegt video.da{opacity:1}
 .vor-dem-malen{display:grid;gap:.9rem;margin:.6rem 0;padding:1rem;background:var(--feld);border-radius:var(--ecke);outline:0}
 .vor-dem-malen>*{margin:0;min-width:0}
 .vor-dem-malen>label{font-weight:600}
-.vor-dem-malen textarea{field-sizing:content;max-height:62vh;margin-top:.4rem;font-size:1rem;line-height:1.5;font-weight:400;background:var(--tafel)}
+.vor-dem-malen textarea{field-sizing:content;max-height:62vh;margin-top:.4rem;line-height:1.5;font-weight:400;background:var(--tafel)}
 .vorlagen{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:.7rem;padding:0;border:0}
 .vorlagen{counter-reset:bild}.vorlagen input:checked{counter-increment:bild}
 .vorlagen input:checked~span::before{content:attr(data-bild) " " counter(bild) ": ";font-weight:600}
@@ -189,8 +195,9 @@ a.bewegt video.da{opacity:1}
 .szene .vor-dem-malen .zeile{align-items:center;gap:.4rem 1rem}
 .szene .vor-dem-malen button{min-height:var(--tipp);padding:.4rem .6rem}
 .szene .vor-dem-malen button:not(.leise){padding:.4rem 1.5rem;background:var(--knopf);color:var(--knopf-schrift);font-weight:600}
-.szene .vor-dem-malen button:not(.leise):hover{color:var(--knopf-schrift);filter:brightness(1.08)}
+@media (hover:hover){.szene .vor-dem-malen button:not(.leise):hover{color:var(--knopf-schrift);filter:brightness(1.08)}}
 .werk-bild>div{flex:1;min-width:0}.werk-bild textarea{margin:.4rem 0;font-size:.875rem;line-height:1.45}
+@media (hover:none){.werk-text,.werk-bild textarea{font-size:max(16px,1rem)}} /* smaller, and an iPhone zooms the whole page in */
 /* decision 407: which model painted it, close under its picture */
 .gemalt-von{margin:-.7rem 0 1.1rem}.gemalt .gemalt-von,.werk-bild .gemalt-von{margin:.1rem 0}
 .gemalt{display:flex;align-items:center;gap:.8rem;margin:.6rem 0}

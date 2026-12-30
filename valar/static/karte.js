@@ -4,6 +4,7 @@
 // square in workers (gelaende.js), everything else is drawn fresh with every movement.
 "use strict";
 (() => {
+  const COARSE = 8; // so many squares a side lie under a coarse one
   const TILE = 192;
   const FINEST = 0.03, HOME_WIDE = 260, LAKE_WIDE = 4600, ABOUT_WIDE = 130000;
   const CASTLE = [0, 412];
@@ -120,8 +121,8 @@
 
   // --- the relief, in squares ---
 
-  function tileSet() {
-    const fine = Math.min(1.6, scale), level = Math.max(-3, Math.round(Math.log2(view.mpp / fine)));
+  function tileSet(of = view) {
+    const fine = Math.min(1.6, scale), level = Math.max(-3, Math.round(Math.log2(of.mpp / fine)));
     return { level, mpp: 2 ** level };
   }
   function startWorkers() {
@@ -168,11 +169,23 @@
     tiles.set(key, face);
     redraw();
   }
+  // The coarse squares under a view: where nothing is painted yet they come first, and in a flight those of its goal before all.
+  function coarseUnder(there, mood, into) {
+    const { level, mpp } = tileSet(there), side = TILE * mpp * COARSE, across = (wide / 2) * there.mpp, down = (tall / 2) * there.mpp;
+    for (let j = Math.floor((there.y - down) / side) + 1; j <= Math.ceil((there.y + down) / side); j++) {
+      for (let i = Math.floor((there.x - across) / side); i <= Math.floor((there.x + across) / side); i++) {
+        const key = `${mood}/${level + Math.log2(COARSE)}/${i}/${j}`;
+        if (!tiles.has(key)) into.set(key, { x: i * side, y: j * side, mpp: mpp * COARSE });
+      }
+    }
+  }
   let shown = "", former = ""; // the look before the last switch stands until the new one is painted
   function drawRelief() {
     const { level, mpp } = tileSet(), side = TILE * mpp, mood = `${dark() ? "d" : "h"}${realms ? "r" : ""}${land ? "l" : ""}`;
     const first = Math.floor(wx(0) / side), last = Math.floor(wx(wide) / side), top = Math.ceil(wy(0) / side), bottom = Math.ceil(wy(tall) / side);
-    const missing = [];
+    const missing = [], coarse = new Map();
+    let bare = false;
+    ctx.fillStyle = dark() ? "#232b36" : "#e6e7e0";
     if (mood !== shown) [former, shown] = [shown, mood];
     ctx.imageSmoothingEnabled = true;
     for (let j = bottom; j <= top; j++) {
@@ -186,21 +199,30 @@
           continue;
         }
         const old = tiles.get(`${former}/${level}/${i}/${j}`);
+        let found = Boolean(old);
         if (old) ctx.drawImage(old, x, y, size + 0.6, size + 0.6);
-        for (let up = 1; up < 9 && !old; up++) {
+        for (let up = 1; up < 16 && !old; up++) {
           const k = 2 ** up, pi = Math.floor(i / k), pj = Math.ceil(j / k), other = tiles.get(`${mood}/${level + up}/${pi}/${pj}`);
           if (!other) continue;
           const cut = TILE / k, ox = (i - pi * k) * cut, oy = (pj * k - j) * cut;
           ctx.drawImage(other, ox, oy, cut, cut, x, y, size + 0.6, size + 0.6);
+          found = true;
           break;
+        }
+        if (!found) { // nothing there yet: paper, not water
+          ctx.fillRect(x, y, size + 0.6, size + 0.6);
+          bare = true;
         }
         missing.push({ key, far: Math.hypot(x + size / 2 - wide / 2, y + size / 2 - tall / 2), x: i * side, y: j * side });
       }
     }
     missing.sort((a, b) => a.far - b.far);
-    for (const { key, x, y } of missing) {
+    if (flight) coarseUnder(flight.to, mood, coarse);
+    if (bare) coarseUnder(view, mood, coarse);
+    missing.unshift(...Array.from(coarse, ([key, square]) => ({ key, ...square })));
+    for (const { key, x, y, mpp: coarser } of missing) {
       if (waiting.has(key)) continue;
-      const order = { key, x, y, mpp, size: TILE, dark: dark(), realms, hues, land };
+      const order = { key, x, y, mpp: coarser ?? mpp, size: TILE, dark: dark(), realms, hues, land };
       if (workers.length) {
         const free = workers.find((worker) => worker.busy < 2);
         if (!free) break;
@@ -565,8 +587,9 @@
 
   // What the buttons at the lower edge cover: nothing is written there.
   const footing = () => {
-    const top = Math.min(parts.jumps.offsetTop, parts.storeys.hidden || parts.storeys.offsetTop < tall / 2 ? tall : parts.storeys.offsetTop);
-    return parts.jumps.offsetLeft < 230 ? { foot: tall - top + 4, side: wide } : { foot: 0, side: parts.jumps.offsetLeft };
+    const below = [parts.jumps, parts.storeys].filter((part) => !part.hidden && part.offsetTop > tall / 2);
+    const top = Math.min(tall, ...below.map((part) => part.offsetTop));
+    return below.some((part) => part.offsetLeft < 230) ? { foot: tall - top + 4, side: wide } : { foot: 0, side: parts.jumps.offsetLeft };
   };
   const far = (metres) => (Math.abs(metres) < 1000 ? `${metres} m` : `${(metres / 1000).toLocaleString("en")} km`);
   const nice = (least) => {

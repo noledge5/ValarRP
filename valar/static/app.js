@@ -3,8 +3,6 @@
 // parts of the page. The CSP forbids inline scripts and event attributes.
 "use strict";
 
-document.documentElement.classList.add("js");
-
 // Fills the placeholders in braces, as on the server.
 function t(text, values = {}) {
   return text.replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all));
@@ -871,9 +869,9 @@ function initCreate() {
     return result;
   }
 
-  function mark(el, good) {
+  function mark(el, good, wrong = false) { // unfinished is no mistake: red stands only for too much
     el.classList.toggle("gut", good);
-    el.classList.toggle("schlecht", !good);
+    el.classList.toggle("schlecht", wrong);
   }
 
   // The crystal of the attributes (408) follows the numbers: the same corners as in valar/sheet.py.
@@ -905,7 +903,7 @@ function initCreate() {
     const left = points - spent;
     counter("punkte").textContent = left;
     cutCrystal(current);
-    mark(counter("punkte"), left === 0);
+    mark(counter("punkte"), left === 0, left < 0);
     for (const row of attrs) {
       const field = $("input", row);
       const value = current[row.dataset.attr];
@@ -982,6 +980,7 @@ function initCreate() {
       if (i === index) link.setAttribute("aria-current", "step");
       else link.removeAttribute("aria-current");
     });
+    form.parentElement.toggleAttribute("data-zaehlt", Boolean($(".attr, .wahl", sections[index])));
     form.classList.toggle("erster", index === 0);
     form.classList.toggle("letzter", index === sections.length - 1);
     if (scroll) {
@@ -1202,7 +1201,45 @@ document.addEventListener("input", (event) => {
 });
 
 startFilms();
+// Decision 411: long lists in the engine room, narrowed by what is written into the field over them.
+function initSearch() {
+  const field = $("[data-suche]");
+  if (!field) return;
+  const rows = $$("[data-treffer]").map((row) => [row, row.textContent.toLowerCase()]);
+  const folded = $$("[data-gruppe] details:has([data-treffer])");
+  let before = null; // which folds stood open before the search
+  function narrow() {
+    const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const on = words.length > 0;
+    let found = 0;
+    for (const [row, said] of rows) {
+      row.hidden = !words.every((word) => said.includes(word));
+      if (!row.hidden) found += 1;
+    }
+    const begins = on && !before;
+    if (begins) before = folded.map((fold) => fold.open);
+    if (before) folded.forEach((fold, n) => { fold.open = on || before[n]; });
+    if (!on) before = null;
+    for (const list of $$("[data-nur-suche]")) list.hidden = !on;
+    for (const group of $$("[data-gruppe]")) group.hidden = on && !$("[data-treffer]:not([hidden])", group);
+    $("[data-nichts]").hidden = !on || found > 0;
+    const jumps = $(".werk-sprung");
+    if (jumps) jumps.hidden = on;
+    const box = field.closest(".werk-suche"); // on a phone what is found would lie under the edge of the screen
+    if (begins && box.getBoundingClientRect().top > innerHeight / 3) box.scrollIntoView({ block: "start" });
+  }
+  field.addEventListener("input", narrow);
+  narrow(); // the browser keeps what was written when one comes back
+}
+
+// What cannot be taken back is asked once more.
+document.addEventListener("submit", (event) => {
+  const ask = event.submitter?.dataset.sicher;
+  if (ask && !window.confirm(ask)) event.preventDefault();
+});
+
 initPlay();
 initCreate();
+initSearch();
 initPictures();
 initOwnPicture();

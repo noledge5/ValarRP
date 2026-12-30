@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import html
+import re
 from urllib.parse import quote
 
 from valar import engine, pictures, setting, textdiff, webview
@@ -176,6 +177,20 @@ def _note_form(key: str | None, back: str, choices: list[tuple[str, str]] = ()) 
             f'<p class="zeile"><button>{u("Keep the note")}</button></p></form>')
 
 
+def _short(about: str) -> str:
+    """What a list says about an item: its first sentence, a long one only up to its colon. All of it stands on the item's page."""
+    first = re.split(r"(?<!e\.g)\.\s(?=[A-Z{\"])", about)[0].rstrip(".")
+    head = first.split(": ")[0]
+    return (head if len(first) > 110 and 24 < len(head) and head.count("(") == head.count(")") else first) + "." if first else ""
+
+
+def _search(label: str) -> str:
+    """The field over a long list (decision 411): the script hides what does not hold every word written into it."""
+    return (f'<p class="werk-suche nur-js"><label for="werk-suche">{label}</label><input id="werk-suche" type="search" data-suche autocomplete="off"'
+            f' autocapitalize="none" spellcheck="false" enterkeyhint="search"></p>'
+            f'<p class="leer" data-nichts role="status" hidden>{u("Nothing holds these words.")}</p>')
+
+
 def overview(room: engine.Room, *, notice: str | None = None, error: str | None = None, problems: list[str] = (),
              can_restart: bool = False) -> str:
     notes = room.notes()
@@ -189,10 +204,14 @@ def overview(room: engine.Room, *, notice: str | None = None, error: str | None 
                 continue
             state = ""
             if item.restart:
-                state = f'<span class="klein"> · {e(u(DATA_STATES[room.data_state(key)]).split(";")[0].rstrip(":."))}</span>'
-            rows.append(f'<li><a href="/werkstatt/text/{quote(key)}">{e(u(item.title))}</a>{_mine(key in own_texts)}'
-                        f'{_count(notes, key)}{state}<p class="klein">{e(u(item.about))}</p></li>')
-        return f'<ul class="werk-liste">{"".join(rows)}</ul>'
+                state = f' <span class="klein">({e(u(DATA_STATES[room.data_state(key)]).split(";")[0].rstrip(":."))})</span>'
+            about = " ".join(room.text(key).split()) if group == "Messages" else _short(u(item.about))  # a sentence says itself what it is
+            rows.append(f'<li data-treffer><a href="/werkstatt/text/{quote(key)}">{e(u(item.title))}</a>{_mine(key in own_texts)}'
+                        f'{_count(notes, key)}{state}<p class="klein">{e(about if len(about) < 160 else about[:157] + "…")}</p></li>')
+        return f'<ul class="werk-liste zwei">{"".join(rows)}</ul>'
+
+    rules = "".join(f'<li data-treffer><a href="/werkstatt/regeln#{e(key)}">{e(u(knob.title))}</a>{_mine(key in own_values)}'
+                    f'<p class="klein">{e(_short(u(knob.about)))}</p></li>' for key, knob in engine.KNOBS.items())
 
     messages_changed = sum(1 for k in own_texts if engine.TEXTS[k].group == "Messages")
     rule_notes = sum(1 for n in notes if n["key"] in engine.KNOBS and not n.get("done"))
@@ -219,16 +238,17 @@ def overview(room: engine.Room, *, notice: str | None = None, error: str | None 
 <p>{u(INTRO)}</p>
 <p class="klein">{u(INTRO_SMALL)}</p>
 {f'<div class="fehler" role="alert"><p>{u("Not used at this start:")}</p><ul>{trouble}</ul></div>' if trouble else ""}
-<p class="werk-zuege"><a href="/werkstatt/zuege">{u("How the turns went")}</a><br><span class="klein">{u("What the storyteller proposed in each turn, and what the engine made of it.")}</span></p>
+<div class="werk-wege"><p class="werk-zuege"><a href="/werkstatt/zuege">{u("How the turns went")}</a><br><span class="klein">{u("What the storyteller proposed in each turn, and what the engine made of it.")}</span></p>
 <p class="werk-zuege"><a href="/werkstatt/welt">{u("The web of the world")}</a><br><span class="klein">{u("Every entry of Valar and everything the story added, with their ties.")}</span></p>
-<p class="werk-zuege"><a href="/werkstatt/reiche">{u("How the realms stand")}</a><br><span class="klein">{u("Harvests, roads, treasuries, rulers and wars, each with a slider.")}</span></p>
+<p class="werk-zuege"><a href="/werkstatt/reiche">{u("How the realms stand")}</a><br><span class="klein">{u("Harvests, roads, treasuries, rulers and wars, each with a slider.")}</span></p></div>
+{_search(u("Find a prompt, picture, rule, message or file"))}
 <p class="werk-sprung"><a href="#prompts">{u("Prompts")}</a><a href="#pictures">{u("Pictures")}</a><a href="/werkstatt/regeln">{u("Rules")}</a><a href="#messages">{u("Messages")}</a><a
 href="#data">{u("Data")}</a><a href="#notes">{u("Notes for Claude ({n})", n=len(open_notes))}</a></p>
-<section id="prompts"><h2>{u("Prompts")}</h2><p class="klein">{u("What the model is told.")}</p>{items("Prompts")}</section>
-<section id="pictures"><h2>{u("Pictures")}</h2><p class="klein">{u(PICTURES_ABOUT, address=address)}</p>{items("Pictures")}</section>
-<section id="rules"><h2>{u("Rules")}</h2><p>{rules_count}</p></section>
-<section id="messages"><h2>{u("Messages")}</h2><details><summary>{message_count}</summary>{items("Messages")}</details></section>
-<section id="data"><h2>{u("Data (after a restart)")}</h2>{items("Data (after a restart)")}{restart}</section>
+<section id="prompts" data-gruppe><h2>{u("Prompts")}</h2><p class="klein">{u("What the model is told.")}</p>{items("Prompts")}</section>
+<section id="pictures" data-gruppe><h2>{u("Pictures")}</h2><p class="klein">{u(PICTURES_ABOUT, address=address)}</p>{items("Pictures")}</section>
+<section id="rules" data-gruppe><h2>{u("Rules")}</h2><p>{rules_count}</p><ul class="werk-liste zwei" data-nur-suche hidden>{rules}</ul></section>
+<section id="messages" data-gruppe><h2>{u("Messages")}</h2><details><summary>{message_count}</summary>{items("Messages")}</details></section>
+<section id="data" data-gruppe><h2>{u("Data (after a restart)")}</h2>{items("Data (after a restart)")}{restart}</section>
 <section id="notes"><h2>{u("Notes for Claude")}</h2>
 <p class="klein">{u(NOTES_ABOUT)}</p>
 {_note_form(None, "/werkstatt#notes", choices)}
@@ -315,12 +335,12 @@ def rules_page(room: engine.Room, *, notice: str | None = None, error: str | Non
         wrong = f'<p class="fehler" role="alert">{e(u(error))}</p>' if failed and failed[0] == key and error else ""
         decision = u(" Decision {decisions}.", decisions=e(knob.decisions)) if knob.decisions else ""
         groups.setdefault(knob.group, []).append(
-            f'<form method="post" action="/werkstatt/regel/{quote(key)}" class="werk-regel" id="{e(key)}">'
+            f'<form method="post" action="/werkstatt/regel/{quote(key)}" class="werk-regel" id="{e(key)}" data-treffer>'
             f'<label for="{field_id}"><b>{e(u(knob.title))}</b>{_mine(key in own)}{_count(notes, key)}</label>'
             f'<p class="klein">{e(u(knob.about))} {u("Built-in: {value}.", value=e(builtin))}{decision}</p>{wrong}'
             f'<div class="zeile">{field}<button name="aktion" value="speichern">{u("Save")}</button>{reset}</div>'
             f'{_newer_rule(room.newer(key) if key in own else None, knob)}</form>')
-    sections = "".join(f"<section><h2>{e(u(name))}</h2>{''.join(rows)}</section>" for name, rows in groups.items())
+    sections = "".join(f"<section data-gruppe><h2>{e(u(name))}</h2>{''.join(rows)}</section>" for name, rows in groups.items())
     changes = "".join(f'<li>{e(engine.when(c.get("at", "")))}: {e(u(engine.label(c.get("key", ""))))}: '
                       f'{e(_shown(c.get("key", ""), str(c.get("before", ""))))[:80]} → '
                       f'{e(_shown(c.get("key", ""), str(c.get("after", ""))))[:80]}</li>'
@@ -332,6 +352,7 @@ def rules_page(room: engine.Room, *, notice: str | None = None, error: str | Non
 <h1>{u("Rules")}</h1>
 {_banner(notice, None if failed else error)}
 <p>{u(RULES_ABOUT)}</p>
+{_search(u("Find a rule"))}
 {sections}
 {f'<section><h2>{u("Recent changes")}</h2><ul class="werk-liste">{changes}</ul></section>' if changes else ""}
 <section id="notes"><h2>{u("Notes for Claude")}</h2>{_note_form(None, "/werkstatt/regeln#notes", choices)}

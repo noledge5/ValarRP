@@ -3,6 +3,7 @@
 "use strict";
 (() => {
   const root = document.documentElement;
+  root.classList.add("js"); // before the page is drawn: what only the script needs takes its room from the start
   const read = (key) => {
     try {
       return localStorage.getItem(key);

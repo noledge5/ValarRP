@@ -544,8 +544,8 @@ class App:
                 )
         shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
         body = f"""<div class="blatt auswahl"><h1>{u("Characters")}</h1>{shown}<ul class="figuren">{"".join(cards)}</ul>
-<p><a class="knopf" href="/erschaffen">{u("Create a new character")}</a></p></div>"""
-        return Response("200 OK", page(u("Characters"), body))
+<p><a class="knopf leise" href="/erschaffen">{u("Create a new character")}</a></p></div>"""
+        return Response("200 OK", page(u("Characters"), body, here="/"))
 
     def character_tools(self, player_id: str, name: str, saved: bool) -> str:
         """Decision 278: keep the sheet for later, start over, or delete."""
@@ -657,7 +657,7 @@ class App:
         shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
         saved, forget_forms = self.saved_characters(players)
         body = shown + self.create_form(form or proposal or Form(), error, step, saved) + forget_forms
-        return Response("400 Bad Request" if error else "200 OK", page(u("Create a character"), body, "seite-erschaffen"))
+        return Response("400 Bad Request" if error else "200 OK", page(u("Create a character"), body, "seite-erschaffen", "/"))
 
     def family_choice(self, form: Form) -> str:
         """Decision 280: where the student comes from; or not said."""
@@ -680,7 +680,7 @@ class App:
         chosen = form.get("formel")
         options = "".join(
             f'<option value="{e(f)}"{" selected" if f == chosen else ""}>'
-            + e(u("{formula} · {skill}, {cost} charge", formula=rules.FORMULAS[f].name, skill=rules.SKILLS[rules.FORMULAS[f].effect].name,
+            + e(u("{formula}: {skill}, {cost} charge", formula=rules.FORMULAS[f].name, skill=rules.SKILLS[rules.FORMULAS[f].effect].name,
                 cost=rules.FORMULAS[f].cost)) + "</option>"
             for f in offered
         )
@@ -759,9 +759,8 @@ class App:
 {saved}
 <ol class="schritte">{steps}</ol>
 {problem}
-<section class="schritt" id="schritt-name" data-schritt-name="name"><h2>{u("Name")}</h2>
-<label class="feld">{u("What is your character's name?")}
-<input name="name" maxlength="{character.MAX_NAME}" value="{e(form.get("name"))}" autocomplete="off" required></label>
+<section class="schritt" id="schritt-name" data-schritt-name="name"><h2 id="frage-name">{u("What is your character's name?")}</h2>
+<p class="feld"><input name="name" aria-labelledby="frage-name" maxlength="{character.MAX_NAME}" value="{e(form.get("name"))}" autocomplete="off" autocapitalize="words" spellcheck="false" required></p>
 <p class="klein">{u("Valar names sound old German: Lene Achterberg, Matthis Brandt, Ida Kessler.")}</p></section>
 <section class="schritt" id="schritt-attribute" data-schritt-name="attribute"><h2>{u("Attributes")}</h2>
 <p class="klein">{u(ATTRIBUTES_HELP, start=rules.START_ATTRIBUTE, points=rules.START_ATTRIBUTE_POINTS, most=rules.MAX_START_ATTRIBUTE)}</p>
@@ -1026,7 +1025,7 @@ class App:
             return Response("200 OK", json.dumps({"titel": title, "teile": parts}, ensure_ascii=False), JSON_TYPE)
         show = kwargs.get("show") if kwargs.get("show") in webview.TABS else "status"
         url = play_url(player_id)
-        body = f"""<main class="buehne"><div class="oben"><header class="lage" id="lage" data-teil="lage">{parts["lage"]}</header>
+        body = f"""<main class="buehne" id="inhalt"><div class="oben"><header class="lage" id="lage" data-teil="lage">{parts["lage"]}</header>
 {webview.render_nav(url, show, top=True)}</div>
 <div class="kulisse" data-teil="kulisse" aria-hidden="true">{parts["kulisse"]}</div>
 <div class="verlauf" id="verlauf"><div class="verlauf-innen" data-teil="verlauf">{parts["verlauf"]}</div></div>
@@ -1114,7 +1113,7 @@ class App:
             if with_master else ""
         )
         switch = (  # on a phone one button in place of the three words (decision 381)
-            f'<button type="button" class="art-wechsel nur-js" data-art-wechsel>{"".join(map(icon, placeholders))}</button>' if with_master else "")
+            f'<button type="button" class="art-wechsel nur-js" data-art-wechsel aria-label="{u("Kind of input")}">{"".join(map(icon, placeholders))}</button>' if with_master else "")
         # decision 300: what is expected is a bell in the head, opened on a tap (296 put it above the input)
         bell = "" if status.open_roll else webview.render_expected(status, url, new_id, with_master)
         unten = f"""{f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""}{retry}{roll}
@@ -1475,7 +1474,7 @@ class App:
                 session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
                 turns, more = insight.turns(conn, log, session.campaign_id, player_id, before=int(before) if before else None)
                 body = insight_web.page(session, turns, more, players=players, cost=cost)
-        return Response("200 OK", page(u("Turns · Engine room"), body))
+        return Response("200 OK", page(u("Turns · Engine room"), body, here="/werkstatt"))
 
     def _game(self, conn: sqlite3.Connection, asked: str) -> tuple[dict[str, str], str, cli.Session]:
         """The game a page of the engine room is about: that of the character named, else of the last one played."""
@@ -1493,7 +1492,7 @@ class App:
             web = ties.web_of(conn, session.content, session.wiki or default_wiki(), session.campaign_id, player_id, webview.places_seen(session))
         if as_data:
             return Response("200 OK", ties_web.data(web, self.painter), JSON_TYPE)
-        return Response("200 OK", page(u("The web of the world"), ties_web.page(web, player_id, players)))
+        return Response("200 OK", page(u("The web of the world"), ties_web.page(web, player_id, players), here="/werkstatt"))
 
     def world_picture(self, form: Form, *, paint: bool) -> Response:
         """The picture of one entry, painted on request by the author's ComfyUI: its address and whether it is being painted."""
@@ -1527,7 +1526,7 @@ class App:
             day = queries.status(conn, campaign_id=session.campaign_id, player_id=player_id).clock.day
         body = drift_web.page(world, day, player_id, players, opened=query.get("reich"),
                               notice=u({"gesetzt": "Saved.", "woche": "A week has passed for the realms."}.get(query.get("ok"), "")))
-        return Response("200 OK", page(u("Realms · Engine room"), body))
+        return Response("200 OK", page(u("Realms · Engine room"), body, here="/werkstatt"))
 
     def move_realms(self, form: Form) -> Response:
         with self.lock, closing(self._connect()) as conn:
@@ -1554,9 +1553,9 @@ class App:
         if path == "/werkstatt" and method == "GET":
             body = engine_web.overview(room, notice=notice, problems=self.room_problems,
                                        can_restart=Path("/.dockerenv").exists())
-            return Response("200 OK", page(u("Engine room"), body))
+            return Response("200 OK", page(u("Engine room"), body, here="/werkstatt"))
         if path == "/werkstatt/regeln" and method == "GET":
-            return Response("200 OK", page(u("Rules · Engine room"), engine_web.rules_page(room, notice=notice)))
+            return Response("200 OK", page(u("Rules · Engine room"), engine_web.rules_page(room, notice=notice), here="/werkstatt"))
         if path == "/werkstatt/zuege" and method == "GET":  # decision 347
             return self.turns_page(query)
         if path in ("/werkstatt/welt", "/werkstatt/welt.json") and method == "GET":  # decision 387
@@ -1567,7 +1566,7 @@ class App:
             return self.realms_page(query) if method == "GET" else self.move_realms(form)
         if path == "/werkstatt/bilder" and method == "GET":  # decision 302
             body = engine_web.pictures_page(self.painter, notice=notice, reach=_comfy_answers())
-            return Response("200 OK", page(u("Pictures · Engine room"), body))
+            return Response("200 OK", page(u("Pictures · Engine room"), body, here="/werkstatt"))
         picture = re.fullmatch(r"/werkstatt/bild/(leute|orte|szenen|welt)/([a-z0-9_\-]{1,60})", path)
         if picture and method == "GET":  # the painted one itself, also where a fixed one is shown in play (345)
             painted = self.painter.picture(*picture.groups())
@@ -1590,7 +1589,7 @@ class App:
             key = text.group(1)
             if method == "GET":
                 body = engine_web.text_page(room, key, notice=notice, version=query.get("version") or None, newer=query.get("neu") == "1")
-                return Response("200 OK", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body))
+                return Response("200 OK", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body, here="/werkstatt"))
             if form.get("aktion") == "zuruecksetzen":
                 room.reset_text(key)
                 return redirect(f"/werkstatt/text/{key}?ok=zurueck")
@@ -1600,7 +1599,7 @@ class App:
             problem = room.save_text(key, form.get("text"), form.get("stand"))
             if problem:
                 body = engine_web.text_page(room, key, error=problem, draft=form.get("text"), seen=form.get("stand"))
-                return Response("400 Bad Request", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body))
+                return Response("400 Bad Request", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body, here="/werkstatt"))
             done = "gespeichert-neustart" if engine.TEXTS[key].restart else "gespeichert"
             return redirect(f"/werkstatt/text/{key}?ok={done}")
         rule = re.fullmatch(r"/werkstatt/regel/([a-z_.]+)", path)
@@ -1616,7 +1615,7 @@ class App:
             problem = room.take_newer(key) if taken else room.set_value(key, form.get("wert"))
             if problem:
                 body = engine_web.rules_page(room, error=problem, failed=(key, form.get("wert")))
-                return Response("400 Bad Request", page(u("Rules · Engine room"), body))
+                return Response("400 Bad Request", page(u("Rules · Engine room"), body, here="/werkstatt"))
             done = "gespeichert-neustart" if engine.KNOBS[key].kind == "language" else "uebernommen" if taken else "gespeichert"  # decision 305
             return redirect(f"/werkstatt/regeln?ok={done}#{key}")
         back = form.get("zurueck")
@@ -1635,7 +1634,7 @@ class App:
             # Docker starts the server again (restart: unless-stopped); a moment for this answer to go out first
             threading.Timer(1.0, os._exit, (0,)).start()
             body = (f'<div class="blatt schmal"><h1>{u("Restarting")}</h1><p>{u(RESTART_TEXT)}</p></div>')
-            return Response("200 OK", page(u("Restarting"), body))
+            return Response("200 OK", page(u("Restarting"), body, here="/werkstatt"))
         raise HttpError("404 Not Found", u("No such page in the engine room."))
 
     def settings_page(self, *, notice: str | None = None, error: str | None = None, status: str = "200 OK") -> Response:
@@ -1654,18 +1653,18 @@ class App:
             rows = []
             for provider in own.provider:
                 state, tail = keys.key_state(provider.key_env, self.environ, self.keys)
-                shown = {"env": u("from the environment"), "file": u("set, ends in …{tail}", tail=tail), "missing": u("missing"),
+                shown = {"env": u("from the environment"), "file": u("set, ends in …{tail}", tail=tail), "missing": u("no key yet"),
                          "unneeded": u("not needed at home")}[state]
                 check = (
                     f'<form method="post" action="/einstellungen/pruefen" class="zeile">'
                     f'<input type="hidden" name="key_env" value="{e(provider.key_env)}">'
-                    f'<button class="leise">{u("Check")}</button></form>'
+                    f'<button class="leise">{u("Check the key")}</button></form>'
                     if state != "missing" else ""
                 )
                 delete = (
                     f'<form method="post" action="/einstellungen/schluessel" class="zeile">'
                     f'<input type="hidden" name="key_env" value="{e(provider.key_env)}">'
-                    f'<input type="hidden" name="aktion" value="loeschen"><button class="leise">{u("Delete")}</button></form>'
+                    f'<input type="hidden" name="aktion" value="loeschen"><button class="leise" data-sicher="{u("Really delete the key?")}">{u("Delete the key")}</button></form>'
                     if state == "file" else ""
                 )
                 rows.append(
@@ -1686,14 +1685,14 @@ class App:
 {self.local_section() if own is not None else ""}
 {self.chain_section(settings, own) if settings is not None and own is not None else ""}
 <section><h2>{u("Budget")}</h2>
-<p>{u("This month (UTC): {spent} · warning from {warn} · stop at {stop}", spent=euro(spent, 2), warn=euro(budget.warn_eur), stop=euro(budget.stop_eur))}</p>
+<p>{u("This month (UTC): {spent}. Warning from {warn}, stop at {stop}.", spent=euro(spent, 2), warn=euro(budget.warn_eur), stop=euro(budget.stop_eur))}</p>
 <form method="post" action="/einstellungen/budget" class="zeile">
 <label>{u("Warning from €")} <input name="warn_eur" inputmode="decimal" value="{budget.warn_eur:g}" required></label>
 <label>{u("Stop at €")} <input name="stop_eur" inputmode="decimal" value="{budget.stop_eur:g}" required></label>
 <button>{u("Save")}</button></form></section>
 {self.journal_section()}
 {version_section(self.environ)}</div>"""
-        return Response(status, page(u("Settings"), body))
+        return Response(status, page(u("Settings"), body, here="/einstellungen"))
 
     def ping_line(self, name: str) -> str:
         """Result of this provider's last check since the server started, and whether it rests now."""
@@ -1780,7 +1779,7 @@ class App:
         local = keys.load_local(self.data_dir)
         return f"""<section><h2>{u("Model at home: Dory 2.0")}</h2>
 <form method="post" action="/einstellungen/lokal" class="zeile">
-<label>{u("Address")} <input name="adresse" value="{e(local.base_url if local else "")}" maxlength="200" placeholder="http://192.168.1.20:8080/v1"></label>
+<label class="breit">{u("Address")} <input name="adresse" type="url" inputmode="url" autocomplete="off" spellcheck="false" value="{e(local.base_url if local else "")}" maxlength="200" placeholder="http://192.168.1.20:8080/v1"></label>
 <button>{u("Save")}</button></form>
 <p class="klein">{u(LOCAL_HELP)}</p></section>"""
 
@@ -1826,7 +1825,7 @@ class App:
         open_ = self.journal.pending()
         last = (
             u("Last export: no. {number}, {time}", number=open_.last_export_no, time=e(shown_time(open_.last_export_at)))
-            + f' · <a href="/einstellungen/export/{open_.last_export_no}">{u("download again")}</a>'
+            + f'. <a href="/einstellungen/export/{open_.last_export_no}">{u("download again")}</a>'
             if open_.last_export_no else u("No export yet.")
         )
         since = u(
@@ -2125,7 +2124,9 @@ def internal_error(error: Exception) -> str:
 def error_response(status: str, message: str, as_json: bool) -> Response:
     if as_json:
         return Response(status, json.dumps({"fehler": message}, ensure_ascii=False), JSON_TYPE)
-    return Response(status, page(u("Error"), f'<div class="blatt schmal"><h1>{u("Error")}</h1><p>{e(message)}</p></div>'))
+    title = u("Not found") if status.startswith("404") else u("That did not work")
+    return Response(status, page(title, f'<div class="blatt schmal"><h1>{title}</h1><p>{e(message)}</p>'
+                                        f'<p><a class="knopf" href="/">{u("Back to your characters")}</a></p></div>'))
 
 
 def shown_notice(notices: Mapping[str, str], key: str) -> str | None:
@@ -2183,7 +2184,13 @@ def _with_ok(url: str, ok: str) -> str:
     return f"{base}?ok={ok}" + (f"#{anchor}" if anchor else "")
 
 
-def page(title: str, body: str, kind: str = "seite-blatt") -> str:
+PLACES = {"/": "Characters", "/werkstatt": "Engine", "/einstellungen": "Settings"}  # the ways at the head of every page but the game
+
+
+def page(title: str, body: str, kind: str = "seite-blatt", here: str = "") -> str:
+    """`here`: the way at the head that this page belongs to. The game brings its own <main>."""
+    ways = "".join(f'<a href="{url}"{' aria-current="page"' if url == here else ""}>{u(name)}</a>' for url, name in PLACES.items())
+    main = body if kind == "seite-spiel" else f'<main id="inhalt">{body}</main>'
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark"><meta name="theme-color" content="#fcfcf9">
@@ -2191,9 +2198,10 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><link rel="stylesheet" href="/karte.css"><link rel="stylesheet" href="/kulisse.css"><link rel="stylesheet" href="/leben.css"><script src="/lesen.js"></script><script src="/leben.js" defer></script><script src="/himmel.js" defer></script><script src="/wuerfel.js" defer></script><script src="/gelaende.js" defer></script><script src="/karte.js" defer></script><script src="/app.js" defer></script></head>
-<body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
-{body}</body></html>"""
+<title>{e(title)} · ValarRP</title><link rel="preload" href="/schrift/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><link rel="stylesheet" href="/karte.css"><link rel="stylesheet" href="/kulisse.css"><link rel="stylesheet" href="/leben.css"><script src="/lesen.js"></script><script src="/leben.js" defer></script><script src="/himmel.js" defer></script><script src="/wuerfel.js" defer></script><script src="/gelaende.js" defer></script><script src="/karte.js" defer></script><script src="/app.js" defer></script></head>
+<body class="{kind}"><a class="sprungmarke" href="#inhalt">{u("Skip to the content")}</a><nav class="kopf" aria-label="{u("ValarRP")}"><a href="/" class="marke" translate="no">ValarRP</a>{ways}</nav>
+{main}</body></html>"""
 
 
 class _Body:

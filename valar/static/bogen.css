@@ -2,6 +2,7 @@
 
 .figurblatt{--stein:var(--kante);container-type:inline-size}
 .figurblatt header{margin-bottom:1.4rem}
+.blattkopf{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.2rem 1rem}.blattkopf h2{margin:0}
 .figurblatt header p{margin:0;color:var(--leise)}
 .figurblatt h3{margin:0 0 .4rem}
 .figurblatt h4{margin:0 0 .5rem;font-weight:600;color:var(--leise)}
@@ -39,16 +40,17 @@
 .formeln,.habe{display:grid;gap:.5rem}
 .nehmen,.andenken{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25rem .8rem;align-items:center;align-content:center;width:100%;height:100%;min-height:3.2rem;
   padding:.6rem .9rem;text-align:left;font-weight:400;color:var(--schrift);background:var(--grund);border:1px solid var(--kante);border-radius:var(--ecke)}
-.nehmen:hover{color:var(--schrift);background:var(--kopfgrund);border-color:var(--akzent)}
+@media (hover:hover){.nehmen:hover{color:var(--schrift);background:var(--kopfgrund);border-color:var(--akzent)}}
 .nehmen small,.nehmen .wuchs,.andenken small{grid-column:1/-1}
 .andenken{border-style:dashed}
-.figurblatt .geld{font-weight:700;font-size:1.2rem;margin-bottom:.7rem}
+.figurblatt .geld{font-weight:700;font-size:1.2rem;color:var(--eigen)}
 .figurblatt .zeilen+.habe{margin-top:.8rem}
 .figurblatt .hier{margin-top:.8rem;color:var(--akzent)}
 
 /* decision 401: the character's page has everything on it, and the author's own picture at its head */
 .figurkopf{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 1.1rem;align-items:center}
 .figurkopf h2{margin:0;font-size:1.5rem}
+@container (max-width:18rem){.figurkopf{align-items:start}.figurbild .ich-bild.ich-bild{width:4.2rem;height:4.2rem;font-size:1.4rem}.figurkopf h2{font-size:1.25rem}}  /* large text on a phone */
 .figurbild a{display:block}
 .figurbild .ich-bild{width:7.5rem;height:7.5rem;font-size:2.2rem}
 .bildwahl{display:flex;flex-wrap:wrap;gap:0 1rem;margin-top:.2rem}
@@ -56,7 +58,7 @@
   text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.2em;cursor:pointer}
 .bildwahl input{position:absolute;width:1px;height:1px;opacity:0}
 .bildwahl label:focus-within{outline:2px solid var(--akzent);outline-offset:2px}
-.zuschnitt{width:min(94vw,26rem);max-height:96vh;overflow:auto;padding:1.1rem;color:var(--schrift);background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke)}
+.zuschnitt{width:min(94vw,26rem);max-height:96vh;max-height:96dvh;overscroll-behavior:contain;overflow:auto;padding:1.1rem;color:var(--schrift);background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke)}
 .zuschnitt::backdrop{background:rgba(18,22,34,.6)}
 .zuschnitt canvas{display:block;width:100%;height:auto;aspect-ratio:1;margin:.7rem 0;border-radius:var(--ecke);background:var(--feld);cursor:move;touch-action:none}
 .zuschnitt label{display:grid;grid-template-columns:auto 1fr;gap:.8rem;align-items:center}
@@ -66,7 +68,7 @@
 .figurblatt>.ladung{margin:-.4rem 0 1.2rem}
 .sprung{display:flex;gap:.5rem;margin-bottom:1.6rem}
 .sprung a{flex:1;display:grid;place-items:center;min-height:var(--tipp);padding:0 .5rem;border:1px solid var(--kante);border-radius:var(--ecke);background:var(--grund);text-decoration:none}
-.sprung a:hover{border-color:var(--akzent)}
+@media (hover:hover){.sprung a:hover{border-color:var(--akzent)}}
 
 /* what people think: the word says it, colour and marks repeat it */
 .band{display:inline-block;padding:0 .5rem;border-radius:1rem;font-size:.875rem;line-height:1.5;white-space:nowrap;color:var(--leise);background:var(--feld)}

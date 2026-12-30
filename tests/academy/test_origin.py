@@ -59,5 +59,5 @@ def test_notes_on_a_thread_gather_as_a_lead_without_its_title(conn):
         (CAMPAIGN, PLAYER, "Scorch marks and rime on the bars."),
     )
     page = webview.render_notes(session(conn))
-    assert "<h3>Leads</h3>" in page and "Beast Yard · Jost Moorbeck" in page
+    assert "<h3>Leads</h3>" in page and "Beast Yard, Jost Moorbeck" in page
     assert "What breathes in the dark stall" not in page
