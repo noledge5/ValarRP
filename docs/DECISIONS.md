@@ -2442,3 +2442,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Nothing goes into the author's version by itself, and saving for another reason does not hide the news.
      - Versions from before this decision: where the history holds today's built-in text, the author wrote over that one, and there is no news. Otherwise the page says that
        the game cannot tell what changed, and shows how the two differ.
+411. **The interface held against the known design rules** (the author: "look for the most popular unslop and web designer repos on GitHub, get a few of them and optimize the interface once more"). Changes 381, 384
+     and 408 in the parts named here.
+     - Read as a yardstick, not built in: `vercel-labs/web-interface-guidelines`, `emilkowalski/skills`, `leonxlnx/taste-skill`, `pbakaus/impeccable`, `miqdadbadjuber/anti-slop`. Every page was measured and looked at on
+       phone and computer, light and dark, before and after. What the author chose stays: light look, small faces, the typeface, the player's own die, nothing from outside.
+     - **Said once.** The day, the bag, the skills and the first step of a new character lose their second headings; the page behind "Log" is called Log; who is here is not also "here"; the people of a place look like those on the
+       page People. "Formula" is "spell" on the page. The money stands beside "Bag".
+     - **Quieter.** With a mouse, "Edit" and "Report" of older turns come when one points at the turn; on a phone they stay. On the first page only "Play on" is a full button. What is not finished yet is not red: points
+       and skills still to be given, and keys that are not needed.
+     - **The engine room** has a field that narrows prompts, pictures, rules, messages and files to what holds the words, and so has the page of the rules. The list says one sentence of each; a message shows its own words.
+     - **The map** paints a rough ground first and the goal's before a flight, so that nothing unpainted looks like water. In the panel, storeys lie over the jumps and no longer across search and rooms.
+     - **A phone held sideways** had no way back from an open page to the story: its tabs were covered. They stay on top now, and the map's buttons lie in rows.
+     - **For fingers and keyboards:** nothing keeps the look of being pointed at after a tap, on a phone every target is at least 44 points high, no field makes an iPhone zoom in, large text no longer breaks a name into letters.
+       A link past the head, one main part and one title a page, and the way one is on is marked.
+     - A page that is not there says so and leads back to the characters. Deleting a key asks once more. The address of the model at home is shown whole.
+     Tests hold the headings, the main part, the search and the rule about pointing. Measured in a browser only; not tried on a real phone.

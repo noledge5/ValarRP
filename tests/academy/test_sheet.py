@@ -28,7 +28,7 @@ def test_every_skill_stands_there_with_what_it_adds_to_the_die(conn):
 
 def test_a_formula_goes_into_the_players_words(conn):
     conn.execute("DELETE FROM player_formula")
-    assert "You know no formula yet" in shown(conn)
+    assert "You know no spell yet" in shown(conn)
     conn.execute("INSERT INTO player_formula (campaign_id, player_id, formula_id, mastery) VALUES (?, ?, 'FORM-111', 34)", (CAMPAIGN, PLAYER))
     row = item_of(shown(conn), "formula-FORM-111")
     assert 'data-eingabe="I cast Push."' in row and "mastery 34 of 100" in row

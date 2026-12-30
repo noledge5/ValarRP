@@ -40,7 +40,7 @@ def _line(value: int, most: int = 100) -> str:
 
 
 def _part(key: str, title: str, body: str, note: str = "") -> str:
-    return (f'<section class="teil" id="sheet-{key}"><h3>{title}</h3>'
+    return (f'<section class="teil" id="sheet-{key}">' + (f"<h3>{title}</h3>" if title else "")
             + (f'<p class="wozu">{note}</p>' if note else "") + body + "</section>")
 
 
@@ -147,7 +147,7 @@ def _after_school(status: queries.StatusResult) -> str:
     return _part("after", u("After school"), "".join(parts), note)
 
 
-def _skills(status: queries.StatusResult) -> str:
+def _skills(status: queries.StatusResult, titled: bool) -> str:
     known = {s.skill_id: s for s in status.skills}
     groups: dict[str, list[str]] = {}
     for skill_id, skill in sorted(rules.SKILLS.items(), key=lambda row: -(known[row[0]].value if row[0] in known else 0)):
@@ -165,7 +165,7 @@ def _skills(status: queries.StatusResult) -> str:
             f'<li{_key("skill-" + skill_id)}{"" if value else ' class="fremd"'}><span class="name">{e(u(skill.name))}</span>'
             f"<b>{_signed(bonus)}</b>{_line(value)}<small>{e(grown)}</small><small class=\"von\">{e(of)}</small></li>")
     columns = "".join(f"<div><h4>{e(u(group))}</h4><ul class=\"koennen\">{''.join(rows)}</ul></div>" for group, rows in groups.items())
-    return _part("skills", u("Skills"), f'<div class="gruppen">{columns}</div>',
+    return _part("skills", u("Skills") if titled else "", f'<div class="gruppen">{columns}</div>',
                  u("The number on the right is added to your d20. A check teaches the more the harder it is, a failed one half as much; the better you are, the more the next point needs."))
 
 
@@ -252,10 +252,10 @@ def _formulas(status: queries.StatusResult) -> str:
         f'{_crystals(f.cost, f.cost)}</span>{_line(f.mastery)}<small>{e(u(f.effect))}, {u("mastery {value} of 100", value=f.mastery)}</small></button></li>'
         for f in m.formulas)
     body = f'<ul class="formeln">{rows}</ul>' if rows else (
-        f'<p>{u("You know no formula yet. Lessons, books and people teach them; without one you draw raw, which is harder.")}</p>')
+        f'<p>{u("You know no spell yet. Lessons, books and people teach them; without one you draw raw, which is harder.")}</p>')
     if m.taught_here:
         body += f'<p class="hier"{_key("taught")}>{u("To be learned here now: {names}", names=e(", ".join(m.taught_here)))}</p>'
-    return _part("formulas", u("Formulas"), body, u("Tap one to put it into your words. The crystals are what it costs.") if rows else "")
+    return _part("formulas", u("Spells"), body, u("Tap one to put it into your words. The crystals are what it costs.") if rows else "")
 
 
 def _belongings(session: cli.Session, status: queries.StatusResult) -> str:
@@ -273,9 +273,8 @@ def _belongings(session: cli.Session, status: queries.StatusResult) -> str:
         f'<li{_key(f"debt-{n}")}>' + e(u("You owe {name} {money}, due on day {day}", name=d.name, money=rules.format_money(d.owed), day=d.due_day)
                                         + (u(" ({days} days late)", days=d.overdue) if d.overdue else "")) + "</li>"
         for n, d in enumerate(status.debts))
-    return _part("belongings", u("Money and belongings"), f'<p class="geld"{_key("geld")}>{e(rules.format_money(status.money_pennies))}</p>'
-                 + (f'<ul class="zeilen">{debts}</ul>' if debts else "")
-                 + (f'<ul class="habe">{"".join(rows)}</ul>' if rows else f'<p>{u("Your pack is empty.")}</p>'))
+    return ((f'<ul class="zeilen">{debts}</ul>' if debts else "")
+            + (f'<ul class="habe">{"".join(rows)}</ul>' if rows else f'<p>{u("Your pack is empty.")}</p>'))
 
 
 def _the(item: str, title: str) -> str:
@@ -318,8 +317,8 @@ def panels(session: cli.Session, status: queries.StatusResult, *, face: str = ""
         told = u("{charge} of {cap} charge, one back every {minutes} minutes", charge=m.charge, cap=m.cap, minutes=m.regen_minutes)
         charge = f'<div class="ladung"{_key("charge")}><span class="kristalle" aria-hidden="true">{_crystals(m.charge, m.cap)}</span><p>{told}</p></div>'
 
-    def sheet(title: str, body: str) -> str:
-        return f'<div class="figurblatt"{tint}><header><h2>{e(title)}</h2></header>{body}</div>'
+    def sheet(title: str, body: str, beside: str = "") -> str:
+        return f'<div class="figurblatt"{tint}><header class="blattkopf"><h2>{e(title)}</h2>{beside}</header>{body}</div>'
 
     tint = f' data-circle="{e(circle)}"' if circle else ""
     picture, choose = _own_picture(face, own_picture)
@@ -333,6 +332,6 @@ def panels(session: cli.Session, status: queries.StatusResult, *, face: str = ""
 
     return {
         "bogen": character_page,
-        "tasche": sheet(u("Bag"), _belongings(session, status)),
-        "koennen": sheet(u("Skills"), _formulas(status) + _skills(status)),
+        "tasche": sheet(u("Bag"), _belongings(session, status), f'<p class="geld"{_key("geld")}>{e(rules.format_money(status.money_pennies))}</p>'),
+        "koennen": sheet(u("Spells and skills") if m is not None else u("Skills"), _formulas(status) + _skills(status, m is not None)),
     }

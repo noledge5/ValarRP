@@ -8,8 +8,8 @@ html[data-licht=dunkel] .netz-seite{--netz-welt:#338ced;--netz-leben:#e76624;--n
 .netz-suche input{width:100%}
 .netz-suche ul{position:absolute;z-index:3;inset:calc(100% + .25rem) 0 auto;margin:0;padding:.3rem;list-style:none;background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke);box-shadow:var(--schatten)}
 .netz-suche li.klein{padding:.6rem}
-.netz-suche li button{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--tipp);padding:.3rem .6rem;background:none;border:0;color:var(--schrift);font-weight:400;text-align:left}
-.netz-suche li button:hover,.netz-suche li button:focus-visible{background:var(--feld)}
+.netz-suche li button{display:flex;align-items:center;gap:.6rem;width:100%;min-height:var(--tipp);padding:.3rem .6rem;background:none;border:0;color:var(--schrift);font-weight:400;text-align:left}.netz-suche li button:focus-visible{background:var(--feld)}
+@media (hover:hover){.netz-suche li button:hover{background:var(--feld)}}
 .netz-arten{display:flex;flex-wrap:wrap;gap:.4rem;margin:.9rem 0}
 .netz-arten button{display:inline-flex;align-items:center;gap:.45rem;min-height:2.5rem;padding:.2rem .75rem;background:var(--tafel);border:1px solid var(--kante);border-radius:2rem;color:var(--schrift);font-size:.9375rem;font-weight:400}
 .netz-arten button span{color:var(--leise)}
@@ -37,7 +37,7 @@ html[data-licht=dunkel] .netz-seite{--netz-welt:#338ced;--netz-leben:#e76624;--n
 .netz-karte ul{margin:0;padding-left:1.1rem}
 .netz-band p{display:flex;flex-wrap:wrap;gap:.35rem;margin:0}
 .netz-band button{min-height:2.25rem;padding:.15rem .7rem;background:var(--feld);border:0;border-radius:2rem;color:var(--schrift);font-size:.9375rem;font-weight:400;text-align:left}
-.netz-band button:hover{background:var(--du)}
+@media (hover:hover){.netz-band button:hover{background:var(--du)}}
 .netz-liste{list-style:none;margin:0;padding:0;columns:22rem;column-gap:2.5rem}
 .netz-liste li{break-inside:avoid;padding:.45rem 0}.netz-liste p{margin:.1rem 0 0}
 @media (max-width:640px){.netz-arten{flex-wrap:nowrap;overflow-x:auto;margin-inline:calc(var(--rand)*-1);padding-inline:var(--rand);scrollbar-width:none}

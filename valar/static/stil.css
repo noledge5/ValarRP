@@ -28,17 +28,24 @@ html[data-licht=dunkel]{
   --wardstone:#a9c7ea;--emberhold:#f0ad72;--ironwind:#cfd5da;--farsight:#c9b3ee;--wellspring:#9bd3a4;
   --schatten:0 1px 2px rgba(0,0,0,.3);
 }
-html{font-size:100%;overflow-wrap:break-word;-webkit-text-size-adjust:100%;color-scheme:light;background:var(--grund);scrollbar-color:var(--kante) transparent}
+html{font-size:100%;overflow-wrap:break-word;-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent;color-scheme:light;accent-color:var(--akzent);background:var(--grund);scrollbar-color:var(--kante) transparent}
 html[data-licht=dunkel]{color-scheme:dark}
 html[data-schrift="1"]{font-size:90%}html[data-schrift="3"]{font-size:112.5%}html[data-schrift="4"]{font-size:125%}html[data-schrift="5"]{font-size:140%}
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
-body{margin:0;min-height:100vh;color:var(--schrift);background:var(--grund);font:400 1.0625rem/1.55 var(--text)}
+body{margin:0;min-height:100vh;min-height:100dvh;color:var(--schrift);background:var(--grund);font:400 1.0625rem/1.55 var(--text)}
 a{color:var(--akzent);text-underline-offset:.2em;text-decoration-thickness:1px}
-a:hover{text-decoration-thickness:2px}
+@media (hover:hover){a:hover{text-decoration-thickness:2px}}
 h1,h2,h3{font-weight:700;line-height:1.2;text-wrap:balance;margin:0 0 .6rem}
 h1{font-size:clamp(1.7rem,1.4rem + 1.2vw,2.2rem)}h2{font-size:1.4rem}h3{font-size:1.125rem;margin-top:1.7rem}
 b,strong{font-weight:700}
+p,li,dd{text-wrap:pretty}
+::selection{color:var(--knopf-schrift);background:var(--knopf)}
+a,button,summary,label,input,select{touch-action:manipulation}
+button,summary,.haupt,.fuss,.kopf{-webkit-user-select:none;user-select:none}
+/* the way past the head for whoever goes by keyboard */
+.sprungmarke{position:fixed;z-index:90;left:.6rem;top:-4rem;padding:.7rem 1.2rem;border-radius:var(--ecke);color:var(--knopf-schrift);background:var(--knopf);font-weight:600;text-decoration:none}
+.sprungmarke:focus{top:calc(.6rem + env(safe-area-inset-top))}
 small,.klein{font-size:.9375rem;line-height:1.45;color:var(--leise)}p.klein{max-width:62ch}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--akzent);outline-offset:2px}
@@ -49,28 +56,30 @@ summary{cursor:pointer}
 /* pages that are not the game */
 .blatt{padding:1.5rem var(--rand) 3rem}
 .schmal{max-width:52rem;margin:0 auto}
-.kopf{display:flex;align-items:center;gap:0 1.6rem;max-width:84rem;margin:0 auto;padding:.4rem var(--rand);border-bottom:1px solid var(--kante)}
+.kopf{display:flex;align-items:center;gap:0 1.6rem;max-width:84rem;margin:0 auto;padding:.4rem var(--rand) 0;border-bottom:1px solid var(--kante)}
+.kopf [aria-current]{font-weight:600;color:var(--akzent);box-shadow:inset 0 -3px 0 var(--akzent)}
 .kopf a{display:inline-flex;align-items:center;min-height:var(--tipp);color:var(--schrift);text-decoration:none;white-space:nowrap}
-.kopf a:hover{color:var(--akzent)}
+@media (hover:hover){.kopf a:hover{color:var(--akzent)}}
 .kopf .marke{font-weight:800;font-size:1.2rem;margin-right:auto}
 .seite-spiel>.kopf{display:none}
 
 /* parts of forms */
-input,textarea,select{font:inherit;color:var(--schrift);background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke);
+input,textarea,select{font:inherit;font-size:max(16px,1em);color:var(--schrift);caret-color:var(--akzent);background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke);
   padding:.5rem .8rem;max-width:100%;min-height:var(--tipp)}
 input[type=checkbox],input[type=radio]{min-height:0;accent-color:var(--akzent);width:1.15rem;height:1.15rem;vertical-align:-.15rem}
-input:hover,textarea:hover,select:hover{border-color:var(--leise)}
+@media (hover:hover){input:hover,textarea:hover,select:hover{border-color:var(--leise)}}
 ::placeholder{color:var(--leise);opacity:1}
 textarea{width:100%;display:block;resize:vertical}
+select{cursor:pointer}
 button,.knopf{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:var(--tipp);font:600 1rem/1.2 var(--text);text-decoration:none;text-align:center;
   color:var(--knopf-schrift);background:var(--knopf);border:1px solid var(--knopf);border-radius:var(--ecke);padding:.4rem 1.2rem;cursor:pointer}
-button:hover,.knopf:hover{background:var(--akzent);border-color:var(--akzent)}
+@media (hover:hover){button:hover,.knopf:hover{background:var(--akzent);border-color:var(--akzent)}}
 button:disabled{background:var(--feld);border-color:var(--kante);color:var(--leise);cursor:default}
-button.leise{background:var(--tafel);color:var(--akzent);border-color:var(--kante)}
-button.leise:hover{border-color:var(--akzent)}
+button.leise,.knopf.leise{background:var(--tafel);color:var(--akzent);border-color:var(--kante)}
+@media (hover:hover){button.leise:hover,.knopf.leise:hover{background:var(--tafel);border-color:var(--akzent)}}
 button.klein{padding:.2rem .8rem;font-size:.9375rem;color:var(--akzent)}
 button.gefahr{background:var(--tafel);color:var(--warn);border-color:var(--warn)}
-button.gefahr:hover{background:var(--warn);color:var(--tafel)}
+@media (hover:hover){button.gefahr:hover{background:var(--warn);color:var(--tafel)}}
 .feld{display:block;margin:1.2rem 0;font-weight:600}
 .feld input,.feld textarea{display:block;width:100%;margin-top:.4rem;font-weight:400}
 .hinweis{background:var(--kopfgrund);border-radius:var(--ecke);padding:.7rem 1rem;margin:0 0 .7rem}
@@ -78,6 +87,7 @@ button.gefahr:hover{background:var(--warn);color:var(--tafel)}
 .zeile{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin:.8rem 0}
 .zeile input[type=password]{flex:1 1 12rem}
 .zeile label{font-weight:600}.zeile label input{display:block;width:8rem;margin-top:.3rem}
+.zeile .breit{flex:1 1 18rem}.zeile .breit input{width:100%}
 
 /* the characters: each as a card with the place they stand in now */
 .figuren{list-style:none;padding:0;margin:1.2rem 0 1.6rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));gap:1.2rem;align-items:start}
@@ -86,11 +96,14 @@ button.gefahr:hover{background:var(--warn);color:var(--tafel)}
 .figur-karte img{width:100%;aspect-ratio:16/9;object-fit:cover;margin-bottom:.7rem}
 .figur-karte>span{padding:0 1.1rem;color:var(--leise)}
 .figur-karte:not(:has(img)){padding-top:.9rem}
-a.figur-karte:hover{border-color:var(--akzent)}
+@media (hover:hover){a.figur-karte:hover{border-color:var(--akzent)}}
 .figur-karte .figur-name{font-weight:700;font-size:1.3rem;line-height:1.3;color:var(--schrift)}
 .figur-karte .offen{color:var(--warn);font-weight:600}
-.figur-mehr summary{color:var(--leise);min-height:var(--tipp);display:inline-flex;align-items:center}
-.figur-mehr summary:hover{color:var(--akzent)}
+.figur-mehr summary{color:var(--leise);min-height:var(--tipp);display:inline-flex;align-items:center;gap:.5rem;list-style:none}
+.figur-mehr summary::-webkit-details-marker{display:none}
+.figur-mehr summary::after{content:"";width:.45rem;height:.45rem;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-.15rem) rotate(45deg);transition:transform .16s}
+.figur-mehr[open] summary::after{transform:translateY(.1rem) rotate(225deg)}
+@media (hover:hover){.figur-mehr summary:hover{color:var(--akzent)}}
 .figur-werkzeug{display:grid;gap:.9rem;padding:.4rem 0 1rem}
 .figur-werkzeug .loeschen{display:grid;gap:.7rem}
 .figur-werkzeug .knoepfe{display:flex;flex-wrap:wrap;gap:.6rem}
@@ -105,11 +118,12 @@ a.figur-karte:hover{border-color:var(--akzent)}
 .spur{margin:.3rem 0 .9rem}
 
 /* settings */
+.schmal section{margin-top:2.6rem}
 .anbieter{border-top:1px solid var(--kante);padding:1.2rem 0}.anbieter h3{margin:0}.anbieter p{margin:.3rem 0}
-.schluessel-missing{color:var(--warn);font-weight:600}
+.schluessel-missing{color:var(--leise)}
 .pruefung{margin:.4rem 0 1rem}
 .pruefung.gut{color:var(--gut)}.pruefung.schlecht{color:var(--warn)}
-.kette{display:grid;gap:.8rem;max-width:100%}.kette label{display:grid;gap:.3rem}.kette select{max-width:100%}
+.kette{display:grid;gap:.8rem;max-width:100%}.kette label{display:grid;gap:.3rem}.kette select{max-width:100%}.kette button{justify-self:start}
 
 /* --- the game --- */
 /* On a computer: the head across the page, the pages as a strip of icons on the left, the story, the panel on the right. The play
@@ -119,7 +133,7 @@ a.figur-karte:hover{border-color:var(--akzent)}
 .buehne{display:grid;grid-template-columns:5.4rem minmax(0,1fr) clamp(21rem,33vw,33rem);grid-template-rows:auto minmax(0,1fr) auto}
 .oben,.sohle{display:contents}
 
-.lage{grid-column:1/-1;display:flex;align-items:center;gap:.5rem 1rem;padding:.55rem 1.4rem .55rem 1.1rem;background:var(--tafel);border-bottom:1px solid var(--kante);position:relative;z-index:4}
+.lage{grid-column:1/-1;display:flex;align-items:center;gap:.5rem 1rem;padding:.55rem 1.6rem .55rem 1.1rem;background:var(--tafel);border-bottom:1px solid var(--kante);position:relative;z-index:4}
 .ich{flex:none;display:block;text-decoration:none}
 .ich-bild{display:grid;place-items:center;width:3.2rem;height:3.2rem;border-radius:var(--ecke);object-fit:cover;font-weight:700;font-size:1.15rem;color:#fff;background:#4c5672}
 .ich-bild[data-circle=wardstone]{background:#2f6099}.ich-bild[data-circle=emberhold]{background:#ad4f18}.ich-bild[data-circle=ironwind]{background:#55606b}
@@ -135,7 +149,7 @@ a.figur-karte:hover{border-color:var(--akzent)}
 .werte .bildchen{width:1.05rem;height:1.05rem}
 .werte .wort{font-style:normal}
 .w-ladung .bildchen,.w-ladung .stand{color:var(--s-ladung);fill:var(--s-ladung)}.w-ruhe .bildchen{color:var(--s-ruhe)}.w-ruhe .stand{fill:var(--s-ruhe)}
-.w-stufe .bildchen{color:var(--s-stufe)}.w-stufe .stand{fill:var(--s-stufe)}.w-geld .bildchen{color:var(--gelb)}
+.w-stufe .bildchen{color:var(--s-stufe)}.w-stufe .stand{fill:var(--s-stufe)}.w-geld .bildchen{color:var(--gelb)}.werte .w-geld{min-width:0}
 .strich{display:block;width:0;min-width:100%;height:4px;margin-top:.25rem;border-radius:2px}
 .strich .weg{fill:var(--kante)}
 .lage>.glocke{order:2}
@@ -144,8 +158,8 @@ a.figur-karte:hover{border-color:var(--akzent)}
 .haupt,.fuss{grid-column:1;display:flex;flex-direction:column;gap:.15rem;padding:.6rem .45rem;background:var(--tafel);border-right:1px solid var(--kante)}
 .haupt{grid-row:2/4;padding-bottom:0}.fuss{grid-row:2/4;align-self:end;border:0;margin-right:1px}
 .haupt a,.fuss a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15rem;min-height:3.45rem;border-radius:var(--ecke);
-  color:var(--leise);text-decoration:none;font-size:.8125rem;line-height:1.2}
-.haupt a:hover,.fuss a:hover{color:var(--schrift);background:var(--feld)}
+  color:var(--leise);text-decoration:none;font-size:.8125rem;line-height:1.2;-webkit-touch-callout:none}
+@media (hover:hover){.haupt a:hover,.fuss a:hover{color:var(--schrift);background:var(--feld)}}
 .haupt a.aktiv,.fuss a.aktiv{color:var(--akzent);background:var(--kopfgrund);font-weight:600}
 .haupt .hat-neues::after,.fuss .hat-neues::after{content:"";position:absolute;top:.4rem;left:calc(50% + .7rem);width:.55rem;height:.55rem;border-radius:50%;background:var(--warn);border:2px solid var(--tafel);box-sizing:content-box}
 .zur-geschichte{display:none!important}
@@ -158,7 +172,7 @@ a.figur-karte:hover{border-color:var(--akzent)}
 .erzaehlung p{margin:0 0 .95rem}
 .du{width:fit-content;max-width:88%;margin:0 0 1.1rem auto;padding:.6rem 1rem;background:var(--du);border-radius:1rem 1rem .25rem 1rem;white-space:pre-wrap}
 .du.notiz{background:none;border:1px dashed var(--kante);color:var(--leise);font-size:1rem}.du.notiz small{display:block}
-.erzaehlung .rede{display:grid;grid-template-columns:3rem minmax(0,1fr);gap:0 .8rem;align-items:start;margin:0 0 .95rem}
+.erzaehlung .rede{display:grid;grid-template-columns:3rem minmax(0,1fr);gap:0 .8rem;align-items:start;margin:1.3rem 0 1.15rem}
 .erzaehlung .worte{padding:.6rem 1rem .7rem;background:var(--feld);border-radius:.25rem 1rem 1rem 1rem}
 .erzaehlung .rede .wer{color:var(--akzent);line-height:1.3}
 .rolle{margin-left:.35rem}
@@ -190,21 +204,25 @@ a.figur-karte:hover{border-color:var(--akzent)}
 .idee{--f:var(--blau);width:100%;justify-content:flex-start;gap:.7rem;padding:.35rem .9rem;font-weight:400;line-height:1.3;text-align:left;color:var(--schrift);background:var(--feld);border-color:var(--kante)}
 .idee b,.idee .bildchen{color:var(--f)}.idee b{margin-right:.25rem;font-weight:600}
 .t-gruen{--f:var(--gruen)}.t-rot{--f:var(--rot)}.t-gelb{--f:var(--gelb)}.t-violett{--f:var(--violett)}
-.idee:hover{color:var(--schrift);background:var(--feld);border-color:var(--f)}
+@media (hover:hover){.idee:hover{color:var(--schrift);background:var(--feld);border-color:var(--f)}}
 @supports (color:color-mix(in srgb,red,blue)){
   .idee{background:color-mix(in srgb,var(--f) 9%,var(--tafel));border-color:color-mix(in srgb,var(--f) 30%,var(--tafel))}
-  .idee:hover{background:color-mix(in srgb,var(--f) 16%,var(--tafel));border-color:var(--f)}
+@media (hover:hover){.idee:hover{background:color-mix(in srgb,var(--f) 16%,var(--tafel));border-color:var(--f)}}
 }
 
-/* quiet tools under a turn */
+/* quiet tools under a turn; where there is a mouse, those of older turns come with it (411) */
+@media (hover:hover) and (min-width:861px){
+  .wechsel:has(~.wechsel) .werkzeug:not(:has([open],.gemeldet)){opacity:0;transition:opacity .14s}
+  .wechsel:is(:hover,:focus-within) .werkzeug.werkzeug{opacity:1}
+}
 .werkzeug{display:flex;flex-wrap:wrap;gap:0 1.3rem}
 .werkzeug .melden[open]{flex-basis:100%}
 .nochmal button{padding:0;border:0;background:none;font-size:.9375rem}
 .verworfen{opacity:.45}
 .melden{font-size:.9375rem;line-height:1.45}
 .melden summary,.szene form button,.nochmal button{list-style:none;display:inline-flex;align-items:center;min-height:var(--tipp);color:var(--leise);font-weight:400}
-.melden summary::-webkit-details-marker{display:none}
-.melden summary:hover,.nochmal button:hover,.melden[open] summary{color:var(--akzent)}
+.melden summary::-webkit-details-marker{display:none}.melden summary{padding:0 .6rem;margin:0 -.6rem}.melden[open] summary{color:var(--akzent)}
+@media (hover:hover){.melden summary:hover,.nochmal button:hover{color:var(--akzent)}}
 .melden summary.gemeldet{color:var(--gut)}
 .melden form{padding:.9rem 1rem 1rem;background:var(--feld);border-radius:var(--ecke);margin-bottom:.8rem}
 .aendern textarea{font-size:1.0625rem;line-height:1.55}
@@ -222,17 +240,17 @@ a.figur-karte:hover{border-color:var(--akzent)}
 /* the input */
 .unten{grid-column:2;grid-row:3;width:100%;max-width:calc(var(--spalte) + 2*var(--rand));margin:0 auto;padding:.5rem var(--rand) 1rem}
 .eingabe{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.5rem;align-items:end}
-.eingabe textarea{resize:none;min-height:3rem;max-height:40vh;font-size:1.0625rem;line-height:1.45;padding:.72rem 1rem;border-radius:1.5rem}
+.eingabe textarea{resize:none;min-height:3rem;max-height:40vh;font-size:max(16px,1.0625rem);line-height:1.45;padding:.72rem 1rem;border-radius:1.5rem}
 .eingabe textarea:focus{outline:2px solid var(--akzent);outline-offset:-1px;border-color:var(--akzent)}
 .senden{width:3rem;height:3rem;padding:0;border-radius:50%}
 .senden span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .art{grid-column:1/-1;display:flex;gap:.4rem}
 .art label{position:relative;cursor:pointer}
 .art span{display:flex;align-items:center;min-height:2.3rem;padding:0 .95rem;border-radius:1.2rem;color:var(--leise)}
-.art label:hover span{color:var(--schrift);background:var(--feld)}
+@media (hover:hover){.art label:hover span{color:var(--schrift);background:var(--feld)}}
 .art input:checked+span{color:var(--akzent);background:var(--kopfgrund);font-weight:600}
 .art-wechsel{display:none;width:3rem;height:3rem;padding:0;border-radius:50%;background:var(--kopfgrund);border-color:transparent;color:var(--akzent)}
-.art-wechsel:hover{background:var(--du);border-color:transparent;color:var(--akzent)}
+@media (hover:hover){.art-wechsel:hover{background:var(--du);border-color:transparent;color:var(--akzent)}}
 .art-wechsel .bildchen{display:none}
 form:not([data-modus]) .art-wechsel .b-handlung,[data-modus=handlung] .art-wechsel .b-handlung,[data-modus=rede] .art-wechsel .b-rede,[data-modus=regie] .art-wechsel .b-regie{display:block}
 .eingabe>textarea{grid-column:1/3}
@@ -283,8 +301,8 @@ p>.etikett{margin:0}
   stroke-width:3px;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .karte .karte-hier circle{fill:var(--warn);stroke:var(--tafel)}
 .karte .karte-hier text{fill:var(--warn)}
-.karte .karte-ziel{cursor:pointer}.karte .karte-ziel circle{stroke:var(--akzent);stroke-width:3px}
-.karte .karte-ziel:hover circle,.karte .karte-ziel:focus circle{fill:var(--akzent)}
+.karte .karte-ziel{cursor:pointer}.karte .karte-ziel circle{stroke:var(--akzent);stroke-width:3px}.karte .karte-ziel:focus circle{fill:var(--akzent)}
+@media (hover:hover){.karte .karte-ziel:hover circle{fill:var(--akzent)}}
 
 /* creation */
 .erschaffen{display:grid;grid-template-columns:minmax(0,1fr) 18rem;gap:3rem;max-width:84rem;margin:0 auto;padding:0 var(--rand) 3rem;align-items:start}
@@ -296,12 +314,13 @@ p>.etikett{margin:0}
 .schritte a.erledigt{color:var(--schrift)}
 .schritte a.aktiv{color:var(--akzent);background:var(--kopfgrund);font-weight:600}
 .schritt{margin-bottom:2.4rem}
+.js .bogen[data-start-schritt=name]:not(.schrittweise) .schritt+.schritt{display:none}
 .schrittweise .schritt{display:none;margin-bottom:1.4rem}.schrittweise .schritt.aktiv{display:block}
 .attr{display:grid;grid-template-columns:minmax(0,1fr) auto 3rem;gap:.4rem 1.2rem;align-items:center;padding:.5rem 0;max-width:34rem}
 .attr label{cursor:pointer}
 .stepper{display:flex;align-items:center;gap:.4rem}
 .stepper button{width:var(--tipp);height:var(--tipp);padding:0;font-size:1.3rem;background:var(--tafel);color:var(--akzent);border-color:var(--kante)}
-.stepper button:hover{border-color:var(--akzent)}
+@media (hover:hover){.stepper button:hover{border-color:var(--akzent)}}
 .stepper button:disabled{background:var(--feld);color:var(--leise)}
 .stepper input{width:3.8rem;text-align:center;font-weight:600;font-size:1.2rem;padding:.3rem;-moz-appearance:textfield;appearance:textfield}
 .stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -316,12 +335,12 @@ p>.etikett{margin:0}
 .wahl{display:flex;gap:.3rem}
 .wahl label,.kit{position:relative;cursor:pointer}
 .wahl span{display:flex;align-items:center;min-height:2.4rem;padding:0 .8rem;background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke);color:var(--leise);font-size:.9375rem}
-.wahl label:hover span{border-color:var(--akzent)}
+@media (hover:hover){.wahl label:hover span{border-color:var(--akzent)}}
 .wahl input:checked+span{background:var(--knopf);border-color:var(--knopf);color:var(--knopf-schrift);font-weight:600}
 .wahl input:disabled+span{opacity:.45;cursor:default}
 .kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem}
 .kit-karte{display:flex;flex-direction:column;gap:.4rem;height:100%;padding:1rem 1.2rem;background:var(--tafel);border:1px solid var(--kante);border-radius:var(--ecke)}
-.kit:hover .kit-karte{border-color:var(--leise)}
+@media (hover:hover){.kit:hover .kit-karte{border-color:var(--leise)}}
 .kit-kopf{display:flex;justify-content:space-between;align-items:baseline;gap:.6rem}
 .kit-kopf b{font-size:1.125rem;line-height:1.3}
 .geld{color:var(--eigen);white-space:nowrap}
@@ -335,7 +354,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 .zusammen{position:sticky;top:1rem}
 .zaehler{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;margin:.5rem 0}
 .zaehler b{text-align:right}.zaehler.gross b{font-size:2.4rem;line-height:1;color:var(--akzent)}
-.zaehler b.gut{color:var(--gut)}.zaehler b.schlecht{color:var(--warn)}
+.zaehler b{color:var(--schrift)}.zaehler b.gut{color:var(--gut)}.zaehler b.schlecht{color:var(--warn)}
 
 /* a computer with little room: the values give way first, then the words under the icons */
 @media (max-width:1180px){.wer-wo .wetter{display:none}.werte{gap:1.1rem}.werte li{min-width:5.6rem}}
@@ -346,7 +365,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 /* a tablet held upright and every phone: one column. The page flows like any web page (decision 192); head and foot stick to
    the edges, and the panel lies between them over the story. */
 @media (max-width:860px){
-  :root{--rand:1rem;--kopfhoehe:calc(7.35rem + env(safe-area-inset-top));--fusshoehe:calc(3.3rem + env(safe-area-inset-bottom))}
+  :root{--rand:1rem;--kopfhoehe:calc(7.5rem + env(safe-area-inset-top));--fusshoehe:calc(3.3rem + env(safe-area-inset-bottom))}
   .blatt{padding-top:1.1rem}
   .kopf{gap:0 1.1rem}
   body.seite-spiel{height:auto;overflow:visible}
@@ -367,9 +386,9 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .lage>.glocke{grid-column:3;grid-row:1;order:0;position:static}
   .haupt,.fuss{flex-direction:row;gap:0;padding:0;border:0;background:none;margin:0;align-self:auto}
   .zur-geschichte{display:flex!important}
-  .haupt{height:2.6rem;padding:0 calc(var(--rand) - .6rem)}
-  .haupt a{flex:1 1 auto;min-height:2.6rem;padding:0 .6rem;border-radius:0;font-size:.9375rem;color:var(--leise)}
-  .haupt a:hover,.fuss a:hover{background:none}
+  .haupt{height:var(--tipp);padding:0 calc(var(--rand) - .6rem)}
+  .haupt a{flex:1 1 auto;min-width:var(--tipp);min-height:var(--tipp);padding:0 .6rem;border-radius:0;font-size:.9375rem;color:var(--leise)}
+@media (hover:hover){.haupt a:hover,.fuss a:hover{background:none}}
   .haupt .bildchen{display:none}
   .haupt a.aktiv{background:none;box-shadow:inset 0 -3px 0 var(--akzent)}
   .haupt .hat-neues::after{left:auto;right:0;top:.45rem}
@@ -388,7 +407,7 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .eingabe textarea,.art-wechsel,.senden{min-height:2.75rem}.art-wechsel,.senden{width:2.75rem;height:2.75rem}
   .eingabe textarea{padding:.58rem .95rem}
   .fuss{pointer-events:auto;height:var(--fusshoehe);padding:0 .3rem env(safe-area-inset-bottom);background:var(--tafel);border-top:1px solid var(--kante)}
-  .fuss a{flex:1;min-height:3.2rem;border-radius:0;font-size:.75rem}
+  .fuss a{flex:1;min-height:3.2rem;border-radius:0;font-size:.8125rem;letter-spacing:-.005em}
   .fuss a.aktiv{background:none}
   /* while writing, the keyboard takes half the screen: the story gets the rest */
   @media (hover:none){
@@ -408,12 +427,14 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
   .zusammen h2,.zusammen [data-zaehler=offen],.zusammen .zaehler:nth-of-type(4){display:none}
   .zaehler{flex-direction:column;gap:0;margin:0;font-size:.9375rem}
   .zaehler.gross b,.zaehler b{font:700 1.2rem/1.2 var(--text);text-align:left}
-  .js .schritte a:not(.aktiv){min-width:var(--tipp);justify-content:center;padding:0}.js .schritte a:not(.aktiv) span{display:none}
+  .js .schritte a:not(.aktiv){min-width:var(--tipp);justify-content:center;padding:0}.js .schritte a:not(.aktiv) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .js .erschaffen:not([data-zaehlt]) .zusammen{display:none}  /* only the steps that spend something show what is left */
   .attr{grid-template-columns:minmax(0,1fr) auto 2.4rem;gap:.3rem .7rem}
   .skills{grid-template-columns:minmax(0,1fr)}
   .wahl span{min-height:var(--tipp)}
 }
-@media (max-width:374px){.werte .w-stufe{display:none}.haupt a{font-size:.875rem;padding:0 .3rem}}
+@media (max-width:374px){.werte .w-stufe{display:none}.haupt a{font-size:.875rem;padding:0 .3rem}.kopf{gap:0 .8rem}.kopf a:not(.marke){font-size:1rem}
+  html:is([data-schrift="4"],[data-schrift="5"]) .werte .w-ruhe span{font-size:0}}
 /* large text on a phone: the tabs can be pushed sideways, and the level gives way to what changes more often */
 @media (max-width:600px){
   .haupt{overflow-x:auto;scrollbar-width:none}
@@ -423,7 +444,12 @@ html:not(.js) .schritt-nav{justify-content:flex-end}
 }
 /* a phone held sideways: every line of height counts */
 @media (max-width:950px) and (max-height:480px){
-  .oben{position:relative}.js .seite{top:0;z-index:6}.fuss a span{display:none}
+  .oben{position:relative}.fuss a span{display:none}
+  .lage,.haupt,.unten,.verlauf-innen,.fuss,.js .seite{padding-left:max(var(--rand),env(safe-area-inset-left));padding-right:max(var(--rand),env(safe-area-inset-right))}
+  /* an open page takes the head's place, and the tabs stay on top of it: without them there was no way back (411) */
+  .js .seite{top:calc(var(--tipp) + 1px + env(safe-area-inset-top));z-index:6}
+  .tafel-offen .oben{z-index:7}.tafel-offen .lage{visibility:hidden}
+  .tafel-offen .haupt{position:fixed;inset:env(safe-area-inset-top) 0 auto;transform:none}
   :root{--fusshoehe:calc(2.5rem + env(safe-area-inset-bottom))}.fuss a{min-height:2.4rem}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

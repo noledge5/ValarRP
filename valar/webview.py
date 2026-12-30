@@ -1019,7 +1019,7 @@ def render_number(roll: queries.OpenRollView) -> str:
     xp = (u("{won} XP if it works, {lost} if not", won=roll.ticks_on_success, lost=rules.xp_for(roll.ticks_on_success, "failure"))
           if roll.ticks_on_success else "")
     return (f'<p class="zielzahl">{u("You need {number}.", number=f"<b>{_from(roll.needed)}</b>")}</p>'
-            f'<p class="klein">{e(why)}{f" · {e(xp)}" if xp else ""}</p>')
+            f'<p class="klein">{e(why)}{f". {e(xp)}" if xp else ""}</p>')
 
 
 def render_ways(roll: queries.OpenRollView) -> str:
@@ -1138,12 +1138,14 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         fields.append(("demerits", u("Demerits"), u("{count} of {limit} (then detention)", count=status.demerits,
                                                     limit=session.content.detention.demerits)))
     agenda = render_day(session, status)
+    day = (u("{weekday}, day {day}", weekday=schedule.weekday_name(session.content, status.clock.day), day=status.clock.day)
+           if session.content.timetable else u("Day {day}", day=status.clock.day))
     cup = "".join(f"<li{key_attr('cup-' + str(n))}><span>{e(name)}</span><span>{points}</span></li>"
                   for n, (name, points) in enumerate(status.cup))
     grades = "".join(  # decision 266
         f"<li{key_attr('grade-' + str(n))}><span>{e(g.subject)}"
-        + (f" <small>· {u('exam {grade}', grade=e(g.exam))}</small>" if g.exam else "")
-        + (f" <small>· {u('absent {count}', count=g.absent)}</small>" if g.absent else "")
+        + (f" <small>{u('exam {grade}', grade=e(g.exam))}</small>" if g.exam else "")
+        + (f" <small>{u('absent {count}', count=g.absent)}</small>" if g.absent else "")
         + f"</span><span>{e(g.grade)}</span></li>"
         for n, g in enumerate(status.grades))
     quests = "".join(
@@ -1151,7 +1153,7 @@ def render_status(session: cli.Session, status: queries.StatusResult) -> str:
         for quest, state in status.quests.items()
     )
     return (
-        f'<h2>{u("Day {day}", day=status.clock.day)}</h2>' + agenda
+        f"<h2>{e(day)}</h2>" + agenda
         + f'<h3>{u("How things stand")}</h3><dl class="felder">{"".join(f"<dt>{e(label)}:</dt><dd{key_attr(k)}>{e(v)}</dd>" for k, label, v in fields)}</dl>'
         + (f'<h3>{u("Grades")}</h3><ul class="liste">{grades}</ul>' if grades else "")
         + render_final(session, status)
@@ -1181,7 +1183,7 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     content = session.content
     if not content.timetable:
         lines = "".join(f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(status.agenda))
-        return f'<h3>{u("Timetable")}</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
+        return f'<ul class="punkte agenda">{lines}</ul>' if lines else ""
     minute = schedule.minute_of(status.clock.time)
     names = {member.npc_id: member.name for member in content.cast}
     rows, now_line = [], f'<li class="nun" aria-label="{u("Now")}"><b class="zeit">{e(status.clock.time)}</b></li>'  # decision 408: where the day stands
@@ -1203,9 +1205,8 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
     later = [line for line in status.agenda if line.startswith("Curfew") or (
         line.startswith("Next:") and all(' class="vorbei"' in row or row == now_line for row in rows))]
     rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
-    title = u("{weekday}, day {day}", weekday=schedule.weekday_name(content, status.clock.day), day=status.clock.day)
     term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
-    return f'<h3>{u("Timetable")}</h3><p class="klein">{e(title)}</p>{term}<ul class="punkte agenda tag">{"".join(rows)}</ul>'
+    return f'{term}<ul class="punkte agenda tag" aria-label="{u("Timetable")}">{"".join(rows)}</ul>'
 
 
 def render_look(session: cli.Session, with_master: bool) -> str:
@@ -1220,12 +1221,12 @@ def render_look(session: cli.Session, with_master: bool) -> str:
     if seen.others_here:
         parts.append(f'<p><b class="etikett">{u("Here:")}</b> {e(", ".join(seen.others_here))}</p>')
     if seen.npcs:
-        people = "".join(f"<li><b>{e(n.name)}</b> ({e(n.template_title)}): {e(n.description)}</li>" for n in seen.npcs)
-        parts.append(f'<p class="etikett">{u("People:")}</p><ul class="punkte">{people}</ul>')
-    parts.append(f'<p class="etikett">{u("Ways:")}</p>{render_exits(seen, with_master)}')
+        people = "".join(f"<li>{small_face(n.npc_id)}<div><b>{e(n.name)}</b><small>{e(n.template_title)}</small><p>{e(n.description)}</p></div></li>" for n in seen.npcs)
+        parts.append(f'<h3>{u("People")}</h3><ul class="personen">{people}</ul>')
+    parts.append(f'<h3>{u("Ways")}</h3>{render_exits(seen, with_master)}')
     if seen.regions:
         landscapes = [u("Landscape: {names}", names=", ".join(seen.landscapes))] if seen.landscapes else []
-        parts.append(f'<p class="klein">{e(" · ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))}</p>')
+        parts.append(f'<p class="klein">{e(". ".join([u("Region: {name}", name=seen.regions[0]), *landscapes, *seen.standing]))}.</p>')
     for text in seen.known_here:
         parts.append(f'<p><b class="etikett">{u("You know:")}</b> {e(text)}</p>')
     listed = [t for t in seen.things if t.frequency in cli.SEEN_AT_ONCE or not session.content.grounds]
@@ -1234,7 +1235,7 @@ def render_look(session: cli.Session, with_master: bool) -> str:
             f"<li><span>{e(t.title)} <small>({e(u(cli.TYPE_NAMES.get(t.type, t.type)))}, {cli.FREQUENCY_NAMES[t.frequency]}{u(', gatherable') if t.gatherable else ''})</small></span></li>"
             for t in listed
         )
-        parts.append(f'<p class="etikett">{u("Found here:")}</p><ul class="liste">{things}</ul>')
+        parts.append(f'<h3>{u("Found here")}</h3><ul class="liste">{things}</ul>')
     return "".join(parts)
 
 
@@ -1436,7 +1437,7 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
     groups: dict[int, list[str]] = {}
     for npc in sorted(people, key=lambda n: (n.location_id != status.location_id, n.name)):
         place = session.content.locations.get(npc.location_id)
-        where = u("here") if npc.location_id == status.location_id else (place.name if place else npc.location_id)
+        where = place.name if place else npc.location_id
         about = [
             n.text for n in notes
             if n.source_npc_id == npc.npc_id or (n.subject and n.subject.casefold() in npc.name.casefold())
@@ -1446,7 +1447,7 @@ def render_people(session: cli.Session, status: queries.StatusResult) -> str:
         role = (schedule.title_in_year(member.title, schedule.year_of(session.content, status.clock.day)[0])
                 if member and member.title else npc.template_title)
         circle = circles[member.circle].name if member and member.circle in circles else ""
-        tags = ", ".join(part for part in (role, circle, where) if part)
+        tags = ", ".join(part for part in (role, circle, "" if npc.location_id == status.location_id else where) if part)  # "Here" stands above them
         tags = (u("with you") + ", " if npc.follows else "") + tags
         if npc.gone:  # decision 282
             tags = f"{u('dead') if npc.gone == 'dead' else u('vanished')}, " + ", ".join(p for p in (role, circle) if p)
@@ -1470,7 +1471,11 @@ def lead_name(content, key: str, threads: dict | None = None) -> str:
     names = {member.npc_id: member.name for member in content.cast}
     parts = [content.locations[p].name for p in thread.places if p in content.locations]
     parts += [names[p] for p in thread.people if p in names]
-    return " · ".join(parts) or key
+    return ", ".join(parts) or key
+
+
+NOTHING_NOTED = ("Nothing noted yet. What you find out or hear from people is written down here by itself, and every night"
+                 " adds a page to your diary.")
 
 
 def render_notes(session: cli.Session) -> str:
@@ -1480,9 +1485,9 @@ def render_notes(session: cli.Session) -> str:
     items = []
     for number, note in enumerate(notes):
         day, minute = rules.clock(note.game_minutes, session.content.start_minute_of_day)
-        kind = u("Rumor") if note.kind == "rumor" else u("Fact")
+        kind = u("rumor") if note.kind == "rumor" else u("fact")
         line = (
-            f'<li{key_attr(f"note-{number}")}><small>{u("Day {day}", day=day)}, {minute // 60:02d}:{minute % 60:02d} · {kind}</small>'
+            f'<li{key_attr(f"note-{number}")}><small>{u("Day {day}", day=day)}, {minute // 60:02d}:{minute % 60:02d}, {kind}</small>'
             f"<br>{e(note.text)}</li>"
         )
         if note.subject in threads:  # decision 280: what the character found on one matter, together
@@ -1495,11 +1500,11 @@ def render_notes(session: cli.Session) -> str:
         for key, lines in leads.items()
     )
     notes_html = (f"<h3>{u('Leads')}</h3>{leads_html}" if leads_html else "") + (
-        f'<ul class="notizen">{"".join(items)}</ul>' if items else ("" if leads_html else f"<p>{u('Nothing noted yet.')}</p>"))
+        f'<ul class="notizen">{"".join(items)}</ul>' if items else ("" if leads_html else f"<p>{u(NOTHING_NOTED)}</p>"))
     diary = days.journal(session.conn, session.campaign_id, session.player_id)  # decision 264
-    diary_html = f"<h2>{u('Diary')}</h2>" + "".join(
+    diary_html = f"<h3>{u('Diary')}</h3>" + "".join(
         f'<p class="tagebuch"><small>{u("Day {day}", day=day)}</small><br>{e(text)}</p>' for day, text in diary) if diary else ""
-    return f"<h2>{u('Notes')}</h2>" + notes_html + diary_html
+    return f"<h2>{u('Log')}</h2>" + notes_html + diary_html
 
 
 def render_help(with_master: bool) -> str:

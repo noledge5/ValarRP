@@ -385,7 +385,7 @@ def test_3_a_missing_narration_is_fetched_with_the_same_request_id(game_db, data
 # --- 4: queries and playing without a model ---
 
 
-@pytest.mark.parametrize(("show", "expected"), [("schau", "Ways:"), ("status", "Money:"), ("notizen", "Nothing noted"), ("hilfe", ">Commands<")])
+@pytest.mark.parametrize(("show", "expected"), [("schau", "<h3>Ways</h3>"), ("status", "Money:"), ("notizen", "Nothing noted"), ("hilfe", ">Commands<")])
 def test_4_queries_are_no_turns(game_db, data_dir, test_wiki, show, expected):
     browser = Browser(make_app(data_dir, test_wiki))
     before = dump_state(game_db)
@@ -423,7 +423,7 @@ def test_4_unknown_player_or_page(game_db, data_dir, test_wiki):
 def test_5_a_key_is_stored_and_shown_only_by_its_end(game_db, data_dir, test_wiki):
     models = llm.HttpResponse(200, json.dumps({"data": [{"id": "m"}]}).encode())
     browser = Browser(make_app(data_dir, test_wiki, FakeTransport(models), environ={}))
-    assert "FREI_KEY: missing" in browser.get("/einstellungen").text
+    assert "FREI_KEY: no key yet" in browser.get("/einstellungen").text
 
     page = browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "schluessel": SECRET_KEY})
 
@@ -486,7 +486,7 @@ def test_5_change_and_delete_a_key(game_db, data_dir, test_wiki):
     page = browser.post("/einstellungen/schluessel", {"key_env": "FREI_KEY", "aktion": "loeschen"})
 
     assert page.headers["Location"] == "/einstellungen?ok=geloescht"
-    assert "FREI_KEY: missing" in browser.get("/einstellungen").text
+    assert "FREI_KEY: no key yet" in browser.get("/einstellungen").text
     assert keys.KeyStore(data_dir).read() == {}
 
 
@@ -522,12 +522,12 @@ def test_6_budget_shows_the_month_and_can_be_changed(game_db, data_dir, test_wik
         game_db, month="2026-10", provider="frei", model="m", input_tokens=1, output_tokens=1, cost_micro_eur=1_250_000, outcome="ok"
     )
     browser = Browser(make_app(data_dir, test_wiki))
-    assert "This month (UTC): 1.25 € · warning from 10 € · stop at 20 €" in browser.get("/einstellungen").text
+    assert "This month (UTC): 1.25 €. Warning from 10 €, stop at 20 €." in browser.get("/einstellungen").text
 
     page = browser.post("/einstellungen/budget", {"warn_eur": "0,5", "stop_eur": "1"})
 
     assert page.headers["Location"] == "/einstellungen?ok=budget"
-    assert "warning from 0.5 € · stop at 1 €" in browser.get("/einstellungen").text
+    assert "Warning from 0.5 €, stop at 1 €" in browser.get("/einstellungen").text
 
 
 def test_6_the_new_limit_stops_the_game_master(game_db, data_dir, test_wiki):
@@ -976,7 +976,7 @@ def test_the_status_panel_shows_circle_and_timetable_and_hides_hunger_when_meals
     monkeypatch.setattr(rules, "MEALS_PROVIDED", False)
     panel, chips = webview.render_status(session, status), webview.render_situation(status, "/spiel/x")
     assert '<dt>Circle:</dt><dd data-k="circle">Ember</dd>' in panel
-    assert '<h3>Timetable</h3><ul class="punkte agenda"><li data-k="agenda-0">Now: Lecture</li>' in panel
+    assert '<h2>Day 1</h2><ul class="punkte agenda"><li data-k="agenda-0">Now: Lecture</li>' in panel
     assert '<li data-k="agenda-1">Next: Supper</li><li data-k="agenda-2">Curfew at 22:00</li></ul>' in panel
     assert '<dt>Hunger:</dt><dd data-k="hunger">Peckish</dd>' in panel and '<span class="warn" data-k="hunger">Peckish</span>' in chips
 
@@ -1000,3 +1000,63 @@ def test_the_engine_room_shows_how_the_turns_went(game_db, data_dir, test_wiki):
 
 def test_many_things_asked_for_at_once_do_not_wait_at_the_door():  # decision 390
     assert web.ThreadingWSGIServer.request_queue_size >= 64
+
+
+# --- The pages checked against known design rules (decision 411) ---
+
+
+def _headings(html: str) -> list[tuple[int, str]]:
+    return [(int(level), re.sub(r"<[^>]+>", "", said).strip()) for level, said in re.findall(r"<h([1-6])[^>]*>(.*?)</h\1>", html, re.S)]
+
+
+@pytest.mark.parametrize(("path", "here"), [("/", "Characters"), ("/erschaffen", "Characters"), ("/werkstatt", "Engine"), ("/werkstatt/regeln", "Engine"),
+                                            ("/werkstatt/text/prompt.night", "Engine"), ("/einstellungen", "Settings"), (f"/spiel/{PLAYER}", None),
+                                            ("/gibtsnicht", None)])
+def test_every_page_has_one_main_part_a_way_to_it_and_says_where_one_is(game_db, data_dir, test_wiki, path, here):
+    html = Browser(make_app(data_dir, test_wiki)).get(path).text
+    assert html.count("<main") == html.count("</main>") == 1 and html.count('id="inhalt"') == 1
+    assert '<a class="sprungmarke" href="#inhalt">' in html
+    assert [level for level, _ in _headings(html)].count(1) == 1
+    marked = re.findall(r'<a href="[^"]*" aria-current="page">([^<]+)</a>', html)
+    assert marked == ([here] if here else [])
+
+
+def test_no_page_of_the_panel_says_a_heading_twice(game_db, data_dir, test_wiki):
+    parts = re.split(r'<section class="tafel', Browser(make_app(data_dir, test_wiki)).get(f"/spiel/{PLAYER}").text)[1:]
+    assert len(parts) == 9
+    for part in parts:
+        said = [text for _, text in _headings(part)]
+        assert said and len(set(said)) == len(said), said
+
+
+def test_a_page_that_is_not_there_says_so_and_leads_back(data_dir, test_wiki):
+    page = Browser(make_app(data_dir, test_wiki)).get("/gibtsnicht")
+    assert page.code == 404 and "<h1>Not found</h1>" in page.text and '<a class="knopf" href="/">Back to your characters</a>' in page.text
+
+
+def test_the_engine_room_can_be_searched_and_keeps_the_long_words_for_the_item(game_db, data_dir, test_wiki):
+    from valar import engine
+
+    browser = Browser(make_app(data_dir, test_wiki))
+    room = browser.get("/werkstatt").text
+    assert "data-suche" in room and room.count("<li data-treffer>") == len(engine.TEXTS) + len(engine.KNOBS)
+    assert browser.get("/werkstatt/regeln").text.count("data-treffer") == len(engine.KNOBS)
+    about = engine.TEXTS["prompt.forms"].about
+    assert "one form per line.</p>" in room and web.e(about) not in room
+    assert web.e(about) in browser.get("/werkstatt/text/prompt.forms").text
+
+
+def test_nothing_looks_touched_after_a_finger_has_left(data_dir):
+    """A phone keeps :hover on whatever was tapped last, so every such rule stands under a pointer that can hover."""
+    for path in sorted(web.STATIC_DIR.glob("*.css")):
+        open_blocks, start, css = [], 0, re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
+        for at, sign in enumerate(css):
+            if sign == "{":
+                head = css[start:at].strip()
+                assert ":hover" not in head.replace("(hover:hover)", "") or any("(hover:hover)" in block for block in open_blocks), f"{path.name}: {head}"
+                open_blocks.append(head)
+            elif sign == "}":
+                open_blocks.pop()
+            if sign in "{};":
+                start = at + 1
+        assert not open_blocks
