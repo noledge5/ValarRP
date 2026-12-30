@@ -1129,7 +1129,8 @@ class App:
             "kulisse": webview.render_backdrop(behind, sky.of_status(session.content, status) + f' data-ort="{e(status.location_id)}"'),
             "verlauf": story,
             "unten": unten,
-            "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
+            "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master,
+                                         newer=len(self.room.with_newer())),
         }
         return parts, status.name
 
@@ -1588,14 +1589,17 @@ class App:
         if text and text.group(1) in engine.TEXTS:
             key = text.group(1)
             if method == "GET":
-                body = engine_web.text_page(room, key, notice=notice, version=query.get("version") or None)
+                body = engine_web.text_page(room, key, notice=notice, version=query.get("version") or None, newer=query.get("neu") == "1")
                 return Response("200 OK", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body))
             if form.get("aktion") == "zuruecksetzen":
                 room.reset_text(key)
                 return redirect(f"/werkstatt/text/{key}?ok=zurueck")
-            problem = room.save_text(key, form.get("text"))
+            if form.get("aktion") == "behalten":  # decision 410
+                room.keep_mine(key)
+                return redirect(f"/werkstatt/text/{key}?ok=behalten")
+            problem = room.save_text(key, form.get("text"), form.get("stand"))
             if problem:
-                body = engine_web.text_page(room, key, error=problem, draft=form.get("text"))
+                body = engine_web.text_page(room, key, error=problem, draft=form.get("text"), seen=form.get("stand"))
                 return Response("400 Bad Request", page(u("{title} · Engine room", title=engine.TEXTS[key].title), body))
             done = "gespeichert-neustart" if engine.TEXTS[key].restart else "gespeichert"
             return redirect(f"/werkstatt/text/{key}?ok={done}")
@@ -1605,11 +1609,15 @@ class App:
             if form.get("aktion") == "zuruecksetzen":
                 room.reset_value(key)
                 return redirect(f"/werkstatt/regeln?ok=zurueck#{key}")
-            problem = room.set_value(key, form.get("wert"))
+            if form.get("aktion") == "behalten":  # decision 410
+                room.keep_mine(key)
+                return redirect(f"/werkstatt/regeln?ok=behalten#{key}")
+            taken = form.get("aktion") == "uebernehmen"
+            problem = room.take_newer(key) if taken else room.set_value(key, form.get("wert"))
             if problem:
                 body = engine_web.rules_page(room, error=problem, failed=(key, form.get("wert")))
                 return Response("400 Bad Request", page(u("Rules · Engine room"), body))
-            done = "gespeichert-neustart" if engine.KNOBS[key].kind == "language" else "gespeichert"  # decision 305
+            done = "gespeichert-neustart" if engine.KNOBS[key].kind == "language" else "uebernommen" if taken else "gespeichert"  # decision 305
             return redirect(f"/werkstatt/regeln?ok={done}#{key}")
         back = form.get("zurueck")
         back = back if re.fullmatch(r"/werkstatt[a-z_./]*(#[a-z_.]+)?", back) else "/werkstatt"

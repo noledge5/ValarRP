@@ -1515,7 +1515,7 @@ def render_help(with_master: bool) -> str:
     return f'<h2>{u("Help")}</h2>{intro}<h3>{u("Commands")}</h3><dl class="hilfe">{listed}</dl>'
 
 
-def render_side(session: cli.Session, status: queries.StatusResult, url: str, show: str, with_master: bool) -> str:
+def render_side(session: cli.Session, status: queries.StatusResult, url: str, show: str, with_master: bool, newer: int = 0) -> str:
     """The panel beside the story, one page at a time; the links to them stand in the two navs (decision 381). The
     script marks pages with news."""
     panels = {
@@ -1526,7 +1526,7 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
         "karte": render_map(session, with_master, url),
         "personen": render_people(session, status),
         "notizen": render_notes(session),
-        "hilfe": render_more(session, with_master),
+        "hilfe": render_more(session, with_master, newer),
     }
     body = "".join(
         f'<section class="tafel" data-tafel="{key}"{"" if key == show else " hidden"}>{panel}</section>'
@@ -1535,11 +1535,13 @@ def render_side(session: cli.Session, status: queries.StatusResult, url: str, sh
     return body
 
 
-def render_more(session: cli.Session, with_master: bool) -> str:
-    """Everything that is not the game itself: the reader's text size and light, the other pages, the commands."""
+def render_more(session: cli.Session, with_master: bool, newer: int = 0) -> str:
+    """Everything that is not the game itself: the reader's text size and light, the other pages, the commands. `newer`: under how many of
+    the author's versions the built-in one has changed (decision 410)."""
+    waiting = f' <span class="werk-zahl">{u("{n} newer versions" if newer != 1 else "{n} newer version", n=newer)}</span>' if newer else ""
     return (
         f'<h2>{u("More")}</h2><p class="mehr-wege"><a href="/">{u("Characters")}</a><a href="/werkstatt/welt?figur={e(session.player_id)}">{u("The web of the world")}</a>'
-        f'<a href="/werkstatt">{u("Engine room")}</a>'
+        f'<a href="/werkstatt{"#newer" if newer else ""}">{u("Engine room")}{waiting}</a>'
         f'<a href="/einstellungen">{u("Settings")}</a></p>'
         f'<div class="lesen nur-js"><h3>{u("How it looks here")}</h3><div class="stellen"><span>{u("Text size")}</span>'
         f'<span class="grad"><button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
