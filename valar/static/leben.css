@@ -1,0 +1,234 @@
+/* Decision 408: ValarRP 2.0. What moves (leben.js, himmel.js, wuerfel.js) and the forms that came with it: the place as a picture
+   with its name on it, the consequences with a sign each, the day as a line of hours, the first page as a stage. Movement
+   stands only where something changed; one tap ends it, and the switch in "More" takes all of it away. */
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
+html[data-bewegung=aus] *,html[data-bewegung=aus] *::before,html[data-bewegung=aus] *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+.nur-ton{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* --- the sky over a picture --- */
+.unter-himmel{position:relative;overflow:hidden}
+.himmel{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.unter-himmel:not(.kulisse)::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;mix-blend-mode:multiply}
+[data-licht-steht=dawn]:not(.kulisse)::after{background:linear-gradient(#b9c4e6,#ffe0cd)}
+[data-licht-steht=dusk]:not(.kulisse)::after{background:linear-gradient(#8f96c8,#ffc79a)}
+[data-licht-steht=night]:not(.kulisse)::after{background:linear-gradient(#46558c,#6f7aa8)}
+[data-dach][data-licht-steht=dusk]:not(.kulisse)::after{background:radial-gradient(120% 100% at 50% 60%,#ffe9cf,#a893a6)}
+[data-dach][data-licht-steht=night]:not(.kulisse)::after{background:radial-gradient(110% 95% at 50% 62%,#ffdcae,#59557d)}
+.kulisse img{position:absolute;inset:0}
+.kulisse .himmel{z-index:auto}
+
+/* --- the place: its picture, and its name on it --- */
+.ort-karte{position:relative;border:0;background:var(--feld);border-radius:.9rem;box-shadow:0 1px 2px rgba(18,22,34,.14),0 14px 30px -14px rgba(18,22,34,.45);isolation:isolate}
+.ort-karte a.gross{display:block}
+.ort-karte .kapitel-bild{aspect-ratio:16/9;object-fit:cover}
+.ort-karte:has(img) .kapitel{position:absolute;inset:auto 0 0;z-index:3;padding:3.4rem 1.3rem .9rem;pointer-events:none;color:#fff;background:linear-gradient(transparent,rgba(12,15,26,.42) 38%,rgba(12,15,26,.82));
+  font-size:clamp(1.5rem,1.2rem + 1.3vw,2.1rem);line-height:1.15;letter-spacing:-.01em}
+.ort-karte:not(:has(img)) .kapitel{font-size:1.5rem;background:var(--kopfgrund)}
+.wechsel+.ort-karte{margin-top:2.2rem}
+
+/* --- the turn --- */
+.erzaehlung .rede.weiter{margin-top:-.35rem}
+.erzaehlung .rede.weiter .worte{border-radius:1rem}
+.bild-platz{display:block}
+.frisch{animation:frisch .45s ease-out}
+@keyframes frisch{from{opacity:0}}
+.live>.rede.kommt .worte{animation:auf .3s cubic-bezier(.2,.75,.25,1.2);transform-origin:0 0}
+.live>.rede.kommt>:first-child{animation:auf .3s cubic-bezier(.2,.75,.25,1.2);transform-origin:50% 50%}
+@keyframes auf{from{opacity:0;transform:scale(.86)}}
+.denkt{display:flex;align-items:center;gap:.7rem;margin:0}
+.denkt::after{display:none}
+.denkt::before{content:"";flex:none;width:1.15rem;height:1.7rem;clip-path:polygon(50% 0,100% 32%,78% 100%,22% 100%,0 32%);
+  background:linear-gradient(var(--kante) 50%,var(--s-ladung) 50%);background-size:100% 220%;animation:laden 1.7s ease-in-out infinite alternate}
+@keyframes laden{from{background-position:0 0}to{background-position:0 100%}}
+
+/* what came of it: a sign and a line each */
+.folgen{border:0;padding:.35rem 0 .2rem;gap:.1rem;background:none}
+.folgen li{display:grid;grid-template-columns:1.6rem minmax(0,1fr);gap:.6rem;align-items:start;padding:.2rem 0}
+.zeichen{--f:var(--leise);display:grid;place-items:center;height:1.4rem;color:var(--f)}
+.zeichen.t-blau{--f:var(--blau)}
+.zeichen .bildchen{width:1.15rem;height:1.15rem}
+.folgen .schlecht .zeichen,.folgen .gewachsen .zeichen{color:inherit}
+.wechsel.neu .folgen li{animation:zeile .4s ease-out backwards}
+.wechsel.neu .folgen li:nth-child(2){animation-delay:.09s}.wechsel.neu .folgen li:nth-child(3){animation-delay:.18s}.wechsel.neu .folgen li:nth-child(4){animation-delay:.27s}
+.wechsel.neu .folgen li:nth-child(n+5){animation-delay:.36s}
+@keyframes zeile{from{opacity:0;transform:translateX(-.5rem)}}
+.folgen .wurf-folge{grid-template-columns:3rem minmax(0,1fr);align-items:center;gap:.9rem;padding:.4rem 0 .6rem}
+.wurf-folge b{font-size:1.1875rem;line-height:1.25}.wurf-folge small{display:block;font-variant-numeric:tabular-nums}
+.wurf-folge.gut b{color:var(--gut)}.wurf-folge.schlecht-gewuerfelt b{color:var(--warn)}
+.w20{width:3rem;height:3.3rem;fill:#26315f;stroke:none}
+.w20 .kanten{fill:none;stroke:rgba(255,255,255,.34);stroke-width:1;stroke-linejoin:round}
+.w20 text{fill:#fff;font:700 13px var(--text);text-anchor:middle}
+.besonders.gut .w20{fill:#5b3fa6}.besonders.schlecht-gewuerfelt .w20{fill:#4a4e5c}
+html[data-licht=dunkel] .w20{fill:#3b4a8c}
+
+/* --- the values in the head --- */
+.werte .stand{transform-origin:0 0;transform-box:fill-box}
+.hinzu{white-space:nowrap;position:fixed;z-index:9;padding:.1rem .6rem;border-radius:1rem;font-size:.9375rem;line-height:1.5;font-variant-numeric:tabular-nums;pointer-events:none;color:#fff;background:#226c49;transform:translateX(-50%);
+  animation:hinzu 2.1s ease-out forwards}
+.hinzu.weniger{background:#8c3030}
+@keyframes hinzu{0%{opacity:0;transform:translate(-50%,-.6rem) scale(.8)}12%{opacity:1;transform:translate(-50%,0) scale(1.08)}20%,72%{opacity:1;transform:translate(-50%,0)}to{opacity:0;transform:translate(-50%,-.7rem)}}
+
+/* --- the marker of the open page --- */
+.mit-laeufer{position:relative}
+.laeufer{position:absolute;left:0;top:0;border-radius:var(--ecke);background:var(--kopfgrund);pointer-events:none;transition:transform .3s cubic-bezier(.3,.8,.3,1),width .3s cubic-bezier(.3,.8,.3,1),opacity .18s}
+.laeufer.springt{transition:none}.laeufer.fort{opacity:0}
+.mit-laeufer a.aktiv{background:none!important;box-shadow:none!important}
+.haupt a,.fuss a{transition:color .16s}
+.haupt a:active .bildchen,.fuss a:active .bildchen{transform:scale(.86)}
+.haupt .bildchen,.fuss .bildchen{transition:transform .16s}
+
+.seite:focus,.seite:focus-visible{outline:none} /* it takes the focus when it opens; whoever goes on with Tab sees it on the first link */
+
+/* --- the die --- */
+.wurf-schau{position:fixed;inset:0;z-index:70;display:grid;place-content:center;justify-items:center;text-align:center;color:#fff;cursor:pointer;touch-action:manipulation;
+  background:radial-gradient(circle at 50% 44%,rgba(30,38,76,.72),rgba(10,13,24,.88));animation:frisch .2s ease-out;-webkit-user-select:none;user-select:none}
+.wurf-schau canvas{width:min(17rem,64vw);height:min(17rem,64vw);filter:drop-shadow(0 1.4rem 1.2rem rgba(0,0,0,.42))}
+.wurf-schau strong{min-height:1.2em;margin-top:.6rem;font-size:clamp(2.2rem,1.6rem + 3vw,3.4rem);line-height:1.15;letter-spacing:-.015em;opacity:0}
+.wurf-schau .summe{min-height:1.6em;margin:.3rem 0 0;font-size:1.1875rem;color:#d5dbef;font-variant-numeric:tabular-nums;opacity:0}
+.wurf-schau.gesagt strong{opacity:1;animation:urteil .42s cubic-bezier(.2,1.2,.35,1)}
+.wurf-schau.gesagt .summe{opacity:1;animation:frisch .3s ease-out .16s backwards}
+.wurf-schau.gut strong{color:#9fe3bd}.wurf-schau.schlecht strong{color:#ffaca2}
+.wurf-schau::before{content:"";grid-area:1/1;align-self:center;width:min(17rem,64vw);aspect-ratio:1;border-radius:50%;border:2px solid currentColor;opacity:0}
+.wurf-schau canvas{grid-area:1/1}
+.wurf-schau.gesagt.gut::before{color:#9fe3bd;animation:ring .9s ease-out}
+@keyframes urteil{from{opacity:0;transform:scale(1.5)}}
+@keyframes ring{from{opacity:.8;transform:scale(.7)}to{opacity:0;transform:scale(1.9)}}
+.js .wurf-dialog.schwebt:not(.gross){animation:hoch .32s cubic-bezier(.2,.8,.25,1)}
+@keyframes hoch{from{transform:translateY(100%)}}
+.js .wurf-dialog.gross.schwebt{animation:frisch .3s ease-out}
+.js .wurf-dialog.gross.schwebt .wurf-bild{animation:naeher 9s ease-out}
+@keyframes naeher{from{transform:scale(1.09)}}
+.wuerfel button{transition:transform .1s}.wuerfel button:active{transform:scale(.9)}
+
+/* --- buttons answer the finger --- */
+button,.knopf,.idee,.figur-karte{transition:background-color .14s,border-color .14s,transform .12s}
+button:active:not(:disabled),.knopf:active{transform:scale(.97)}
+.senden .bildchen{transition:transform .3s cubic-bezier(.3,.8,.3,1)}
+.wartend .senden .bildchen{transform:translate(.3rem,-.3rem) scale(.8)}
+.ideen .idee{animation:zeile .35s ease-out backwards}
+.ideen li:nth-child(2) .idee{animation-delay:.07s}.ideen li:nth-child(3) .idee{animation-delay:.14s}.ideen li:nth-child(4) .idee{animation-delay:.21s}
+
+/* --- a picture that is being painted --- */
+.szene[data-wartet] p{display:grid;place-items:center;aspect-ratio:16/9;padding:0;border:0;border-radius:.9rem;color:#fff;font-size:1.0625rem;
+  background:linear-gradient(115deg,#26315f,#5b4a94,#8a5b6f,#b98350,#4f6f8e,#26315f);background-size:320% 320%;animation:farben 9s ease-in-out infinite alternate}
+@keyframes farben{to{background-position:100% 100%}}
+dialog.bild-gross[open]::backdrop{animation:frisch .25s ease-out}
+
+/* --- the day as a line of hours --- */
+.agenda.tag{position:relative;margin:.6rem 0 1.4rem}
+.agenda.tag li{display:grid;grid-template-columns:6.4rem minmax(0,1fr);gap:0 1.5rem;padding:.4rem 0;position:relative;border-radius:0}
+.agenda.tag li::before{content:"";position:absolute;left:7rem;top:-.35rem;bottom:-.35rem;width:2px;background:var(--kante)}
+.agenda.tag li::after{content:"";position:absolute;left:calc(7rem - 4px);top:.95rem;width:10px;height:10px;border-radius:50%;background:var(--grund);border:2px solid var(--leise);box-sizing:border-box}
+.agenda.tag .zeit{font-weight:400;color:var(--leise);font-variant-numeric:tabular-nums;white-space:nowrap}
+.agenda.tag small{display:block}
+.agenda.tag li.vorbei::after{background:var(--kante);border-color:var(--kante)}
+.agenda.tag li.jetzt{background:none}.agenda.tag li.jetzt .zeit{color:inherit;font-weight:600}
+.agenda.tag li.jetzt::after{background:var(--akzent);border-color:var(--akzent);box-shadow:0 0 0 4px var(--kopfgrund)}
+.agenda.tag li:not(:has(.zeit)){display:block;padding-left:7.9rem}
+.agenda.tag .nun{padding:.1rem 0}
+.agenda.tag .nun .zeit{font-weight:700;color:var(--warn)}
+.agenda.tag .nun::after{left:7rem;right:0;top:50%;width:auto;height:2px;border:0;border-radius:1px;background:var(--warn);transform:translateY(-1px)}
+
+/* --- the crystal of the six attributes --- */
+.wesen{display:grid;gap:.4rem 1.6rem;align-items:center}
+.wesen-kristall{display:block;width:min(100%,14rem);margin:0 auto;overflow:visible}
+.wesen-kristall .netz{fill:none;stroke:var(--kante);stroke-width:1}
+.wesen-kristall .schliff{fill:var(--s-stufe);fill-opacity:.3;stroke:var(--violett);stroke-width:2.2;stroke-linejoin:round}
+.wesen-kristall .kanten{stroke:var(--violett);stroke-width:1;stroke-opacity:.45;fill:none}
+.wesen-kristall text{fill:var(--leise);font:600 11.5px var(--text);text-anchor:middle}
+
+/* --- switches --- */
+.lesen{display:block}.lesen h3{margin:0 0 .3rem}
+.stellen,.lesen .schalter{display:flex;align-items:center;justify-content:space-between;gap:1rem;width:100%;min-height:3.1rem;padding:.2rem 0;border:0;border-bottom:1px solid var(--kante);border-radius:0;background:none;color:var(--schrift);
+  font:400 1.0625rem/1.4 var(--text);text-align:left}
+.lesen .schalter:active{transform:none}
+.grad{display:flex;gap:.5rem}
+.schalter i{flex:none;position:relative;width:3rem;height:1.7rem;border-radius:1rem;background:var(--leise);transition:background-color .2s}
+.schalter i::after{content:"";position:absolute;top:.2rem;left:.2rem;width:1.3rem;height:1.3rem;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .24s cubic-bezier(.3,.8,.3,1)}
+.schalter[aria-checked=true] i{background:#2f7d57}.schalter[aria-checked=true] i::after{transform:translateX(1.3rem)}
+
+/* --- the first page: whoever was played last stands on the stage --- */
+.auswahl{max-width:84rem;margin:0 auto}
+.auswahl h1{font-size:1.4rem;margin-bottom:.8rem}
+.auswahl .figuren{margin-top:0;gap:1.6rem}
+.figur-karte{position:relative}
+.himmel-bild{display:block;padding:0!important;margin-bottom:.9rem;position:relative;overflow:hidden}
+.figur-karte .himmel-bild img{margin:0;display:block}
+.zuletzt{margin-top:.5rem;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.weiterspielen{align-self:start;margin:.9rem 1.1rem .2rem;padding:.6rem 1.4rem!important;border-radius:var(--ecke);background:var(--knopf);color:var(--knopf-schrift)!important;font-weight:600}
+a.figur-karte:hover .weiterspielen{background:var(--akzent)}
+.auswahl .figuren>li:first-child{grid-column:1/-1}
+@media (min-width:700px){
+  .auswahl .figuren>li:first-child .figur-karte{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(16rem,1fr);grid-template-rows:1fr;grid-auto-rows:auto;align-content:center;padding:0;border-radius:.9rem;min-height:min(62vh,36rem)}
+  .auswahl .figuren>li:first-child .figur-karte::before,.auswahl .figuren>li:first-child .figur-karte::after{content:"";grid-column:2}
+  .auswahl .figuren>li:first-child .figur-karte:has(.himmel-bild){grid-template-rows:minmax(1.6rem,1fr) repeat(3,auto) auto minmax(1.6rem,1fr)}
+  .auswahl .figuren>li:first-child .figur-karte:has(.offen){grid-template-rows:minmax(1.6rem,1fr) repeat(4,auto) auto minmax(1.6rem,1fr)}
+  .auswahl .figuren>li:first-child .himmel-bild{grid-area:1/1/-1/2;margin:0;border-radius:.85rem 0 0 .85rem}
+  .auswahl .figuren>li:first-child .himmel-bild img{position:absolute;inset:0;height:100%;aspect-ratio:auto}
+  .auswahl .figuren>li:first-child .figur-karte>span:not(.himmel-bild){grid-column:2;padding:0 2rem}
+  .auswahl .figuren>li:first-child .figur-name{font-size:clamp(1.9rem,1.2rem + 1.8vw,2.7rem);line-height:1.1;letter-spacing:-.015em}
+  .auswahl .figuren>li:first-child .zuletzt{-webkit-line-clamp:7;margin-top:1rem;font-size:1.125rem;line-height:1.55;color:var(--schrift)}
+  .auswahl .figuren>li:first-child .figur-karte>.weiterspielen{justify-self:start;padding:.75rem 1.7rem!important;margin:1.4rem 2rem 0}
+  .auswahl .figuren>li:first-child .figur-karte:not(:has(.himmel-bild)){display:flex;min-height:0;padding:1.4rem 0}
+}
+
+/* --- making a character: one arrives at the landing --- */
+.ankommen{position:relative;height:clamp(9rem,26vh,17rem);overflow:hidden}
+.ankommen img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 58%}
+.ankommen+.erschaffen .bogen h1{margin-top:.2rem}
+.schritte a{transition:color .16s,background-color .2s}
+.schritte{position:relative}
+.kit-karte{transition:border-color .16s,background-color .16s,transform .2s}
+.kit input:checked+.kit-karte{transform:translateY(-2px)}
+@media (min-width:700px){.bogen .wesen{grid-template-columns:minmax(0,1fr) 15rem}.bogen .wesen-kristall{order:2}}
+
+/* --- a computer: the story alone, and very wide screens --- */
+@media (min-width:861px){
+  .buehne{transition:grid-template-columns .28s cubic-bezier(.3,.8,.3,1)}
+  .allein .buehne{grid-template-columns:5.4rem minmax(0,1fr) 0rem}
+  .allein .seite{position:relative;contain:strict;visibility:hidden;padding-left:0;padding-right:0;border:0;overflow:hidden}
+  .haupt,.fuss{position:relative}
+  .fuss{z-index:1}
+}
+@media (min-width:1800px){:root{--spalte:47rem}.erzaehlung,.du{font-size:1.25rem}.buehne{grid-template-columns:5.4rem minmax(0,1fr) 38rem}}
+
+/* --- a phone and a tablet held upright --- */
+@media (max-width:860px){
+  /* whoever reads gets the height: the tabs go up behind the head, the foot goes down (408) */
+  .oben{background:none;border:0;pointer-events:none}
+  .oben::before{content:"";position:absolute;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--tafel);z-index:3}
+  .lage,.haupt{pointer-events:auto;background:var(--tafel)}
+  .werte li:not(.w-geld){flex:1 1 auto;min-width:0;overflow:hidden}
+  html:is([data-schrift="4"],[data-schrift="5"]) :is(.kopf,.werte){flex-wrap:wrap}
+  html:is([data-schrift="4"],[data-schrift="5"]) .werte{flex-wrap:nowrap;gap:.45rem}
+  .kulisse{top:calc(4.7rem + env(safe-area-inset-top))}
+  .haupt{position:relative;z-index:1;border-bottom:1px solid var(--kante);height:2.65rem}
+  .haupt,.sohle,.lage{transition:transform .26s cubic-bezier(.3,.8,.3,1),box-shadow .26s}
+  .liest .haupt{transform:translateY(-101%)}
+  .liest .lage{box-shadow:0 1px 0 var(--kante)}
+  .liest .sohle{transform:translateY(calc(var(--fusshoehe) - env(safe-area-inset-bottom)))}
+  .laeufer{background:none;border-radius:0}
+  .haupt .laeufer{border-bottom:3px solid var(--akzent)}
+  .fuss .laeufer{border-top:3px solid var(--akzent);margin-top:-1px}
+  .js .seite{transform:translateX(100%);opacity:1;transition:transform .26s cubic-bezier(.3,.8,.3,1),visibility 0s .26s}
+  .js .seite.offen{transform:none;transition:transform .26s cubic-bezier(.2,.8,.25,1)}
+  .verlauf-innen{padding-top:1rem}
+  .agenda.tag li{grid-template-columns:5.9rem minmax(0,1fr)}
+  .agenda.tag li::before{left:6.5rem}.agenda.tag li::after{left:calc(6.5rem - 4px)}.agenda.tag .nun::after{left:6.5rem}
+  .agenda.tag li:not(:has(.zeit)){padding-left:7.4rem}
+}
+@media (max-width:600px){
+  /* the place from edge to edge */
+  .ort-karte{margin-left:calc(-1*var(--rand));margin-right:calc(-1*var(--rand));border-radius:0;box-shadow:none}
+  .ort-karte:first-child{margin-top:-1rem}
+  .ort-karte .kapitel-bild{aspect-ratio:4/3;border-radius:0}
+  .ort-karte:has(img) .kapitel{padding-left:var(--rand);padding-right:var(--rand)}
+  .ankommen{height:22vh}
+  html:is([data-schrift="4"],[data-schrift="5"]) .agenda.tag li{display:block;padding-left:1.6rem}
+  html:is([data-schrift="4"],[data-schrift="5"]) .agenda.tag li::before{left:.3rem}
+  html:is([data-schrift="4"],[data-schrift="5"]) .agenda.tag li::after{left:calc(.3rem - 4px)}
+  html:is([data-schrift="4"],[data-schrift="5"]) .agenda.tag .nun{padding-left:1.6rem}
+  html:is([data-schrift="4"],[data-schrift="5"]) .agenda.tag .nun::after{left:7rem}
+}

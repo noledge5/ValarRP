@@ -367,6 +367,7 @@ class GameMaster:
     # decision 311: what the player need not wait for (what a person is like, the day summary, the night, new
     # vectors). None: done before the reply returns, as before. A list: the jobs are left in it for `catch_up`, which
     # the web server runs beside the player's reading, before the next turn may begin.
+    on_check: Callable | None = None  # decision 408: hears how a roll came out, before the story is told
     later: list[tuple[str, tuple]] | None = None  # (method, its arguments): another game master may do them
 
     def _aside(self, job: str, *args) -> None:

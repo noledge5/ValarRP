@@ -47,7 +47,7 @@ from wsgiref.simple_server import WSGIServer, make_server
 
 from pydantic import ValidationError
 
-from valar import apply, atlas, backup, character, cli, db, drift, drift_web, engine, engine_web, gm, insight, insight_web, journal, keys, llm, own_picture, pictures, places, queries, rewind, rules, scene, speech, templates, ties, ties_web, turn_pipeline, vault, webview
+from valar import apply, atlas, backup, character, cli, db, drift, drift_web, engine, engine_web, gm, insight, insight_web, journal, keys, llm, own_picture, pictures, places, queries, rewind, rules, scene, sheet, sky, speech, templates, ties, ties_web, turn_pipeline, vault, webview
 from valar.content import CONTENT, Content
 from valar.icons import icon
 from valar.setting import SETTING
@@ -105,6 +105,10 @@ STATIC = {
     "/gelaende.js": ("gelaende.js", "text/javascript; charset=utf-8"),
     "/netz.js": ("netz.js", "text/javascript; charset=utf-8"),  # decision 387: the web of the world
     "/kulisse.css": ("kulisse.css", "text/css; charset=utf-8"),
+    "/leben.css": ("leben.css", "text/css; charset=utf-8"),  # decision 408: what moves
+    "/leben.js": ("leben.js", "text/javascript; charset=utf-8"),
+    "/himmel.js": ("himmel.js", "text/javascript; charset=utf-8"),
+    "/wuerfel.js": ("wuerfel.js", "text/javascript; charset=utf-8"),
     "/netz.css": ("netz.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json; charset=utf-8"),
 } | {f"/{p.name}": (p.name, "image/png") for p in sorted(STATIC_DIR.glob("symbol-*.png"))} | {f"/schrift/{p.name}": (f"schrift/{p.name}", "font/woff2") for p in sorted((STATIC_DIR / "schrift").glob("*.woff2"))} | {
@@ -514,7 +518,8 @@ class App:
             if not players:
                 return redirect("/erschaffen" + ("?ok=figur_geloescht" if notice else ""))
             cards = []
-            for player_id, name in players.items():
+            last = dict(conn.execute("SELECT player_id, MAX(exchange_id) FROM exchange GROUP BY player_id").fetchall())
+            for player_id, name in sorted(players.items(), key=lambda one: -last.get(one[0], 0)):  # whoever was played last stands first (408)
                 tools = self.character_tools(player_id, name, player_id in saved)
                 try:
                     status = queries.status(
@@ -524,16 +529,21 @@ class App:
                     cards.append(f'<li><div class="figur-karte"><span class="figur-name">{e(name)}</span>'
                                  f'<span>{u("This game cannot be read.")}</span></div>{tools}</li>')
                     continue
-                where = webview.scene_picture(places.grown(conn, self._campaign(conn, player_id), self.content), status.location_id)
-                picture = f'<img src="{e(where)}" alt="">' if where else ""  # decision 380: they stand where they stand
+                world = places.grown(conn, self._campaign(conn, player_id), self.content)
+                where = webview.scene_picture(world, status.location_id)
+                # decision 380: they stand where they stand; decision 408: in the weather and the light of their hour
+                picture = f'<span class="himmel-bild"><img src="{e(where)}" alt=""><i{sky.of_status(world, status)}></i></span>' if where else ""
+                told = conn.execute("SELECT narration FROM exchange WHERE exchange_id = ?", (last.get(player_id),)).fetchone()
                 cards.append(
                     f'<li><a class="figur-karte" href="{e(play_url(player_id))}">{picture}<span class="figur-name">{e(name)}</span>'
                     "<span>" + e(u("{place}, day {day}, {time}", place=status.location_name, day=status.clock.day, time=status.clock.time))
-                    + (f'</span><span class="offen">{e(u("Roll pending"))}' if status.open_roll else "") + "</span></a>"
+                    + (f'</span><span class="offen">{e(u("Roll pending"))}' if status.open_roll else "") + "</span>"
+                    + (f'<span class="zuletzt">{e(last_words(told["narration"]))}</span>' if told and told["narration"] else "")
+                    + f'<span class="weiterspielen">{u("Play on")}</span></a>'
                     + f"{tools}</li>"
                 )
         shown = f'<p class="hinweis" role="status">{e(notice)}</p>' if notice else ""
-        body = f"""<div class="blatt schmal"><h1>{u("Characters")}</h1>{shown}<ul class="figuren">{"".join(cards)}</ul>
+        body = f"""<div class="blatt auswahl"><h1>{u("Characters")}</h1>{shown}<ul class="figuren">{"".join(cards)}</ul>
 <p><a class="knopf" href="/erschaffen">{u("Create a new character")}</a></p></div>"""
         return Response("200 OK", page(u("Characters"), body))
 
@@ -737,7 +747,9 @@ class App:
         steps = "".join(f'<li><a href="#schritt-{key}" data-zu="{key}"><span>{e(u(title))}</span></a></li>' for key, title in CREATION_STEPS.items())
         problem = f'<p class="fehler" role="alert">{e(error)}</p>' if error else ""
         spent = sum(values.get(a, rules.START_ATTRIBUTE) - rules.START_ATTRIBUTE for a in rules.ATTRIBUTES)
-        return f"""<div class="erschaffen">
+        arrival = webview.scene_picture(self.content, self.content.start_location_id)
+        banner = f'<div class="ankommen" aria-hidden="true"><img src="{e(arrival)}" alt=""><i{sky.attrs(self.content, self.content.start_location_id, "", 1, "08:00")}></i></div>' if arrival else ""
+        return f"""{banner}<div class="erschaffen">
 <form method="post" action="/erschaffen" class="bogen blatt" id="bogen" data-start="{rules.START_ATTRIBUTE}"
  data-punkte="{rules.START_ATTRIBUTE_POINTS}" data-max="{rules.MAX_START_ATTRIBUTE}" data-haupt="{rules.MAIN_SKILLS}"
  data-neben="{rules.SIDE_SKILLS}" data-haupt-wert="{rules.MAIN_SKILL_VALUE}" data-neben-wert="{rules.SIDE_SKILL_VALUE}"
@@ -753,7 +765,7 @@ class App:
 <p class="klein">{u("Valar names sound old German: Lene Achterberg, Matthis Brandt, Ida Kessler.")}</p></section>
 <section class="schritt" id="schritt-attribute" data-schritt-name="attribute"><h2>{u("Attributes")}</h2>
 <p class="klein">{u(ATTRIBUTES_HELP, start=rules.START_ATTRIBUTE, points=rules.START_ATTRIBUTE_POINTS, most=rules.MAX_START_ATTRIBUTE)}</p>
-<div class="attribute">{"".join(attributes)}</div></section>
+<div class="wesen">{sheet.crystal({a: values.get(a, rules.START_ATTRIBUTE) for a in rules.ATTRIBUTES})}<div class="attribute">{"".join(attributes)}</div></div></section>
 <section class="schritt" id="schritt-skills" data-schritt-name="skills"><h2>{u("Skills")}</h2>
 <p class="klein">{u(SKILLS_HELP, main=rules.MAIN_SKILLS, main_value=rules.MAIN_SKILL_VALUE, side=rules.SIDE_SKILLS,
                     side_value=rules.SIDE_SKILL_VALUE)}{e(cli.locked_skills_note())}</p>{skills}</section>
@@ -831,12 +843,13 @@ class App:
 
     def play_streamed(self, player_id: str, form: Form, errors) -> Response:
         """The turn as server-sent events (decision 270): "text" with the story so far while the model writes, then
-        "done" with the same parts as `/zug`, or "error". The turn itself runs as always, in its own thread."""
+        "done" with the same parts as `/zug`, or "error". After a roll "check" comes first: how it came out (408). The turn
+        itself runs as always, in its own thread."""
         events: queue.Queue = queue.Queue()
 
         def work() -> None:
             try:
-                response = self.play(player_id, form, as_json=True, on_text=lambda text: events.put(("text", speech.live(text))))
+                response = self.play(player_id, form, as_json=True, live=lambda kind, data: events.put((kind, data)))
                 events.put(("done", response.body))
             except HttpError as error:
                 events.put(("error", str(error)))
@@ -849,8 +862,8 @@ class App:
         def stream() -> Iterator[bytes]:
             while True:
                 kind, data = events.get()
-                if kind == "text":
-                    yield sse("text", json.dumps({"text": data}, ensure_ascii=False))
+                if kind in ("text", "check"):
+                    yield sse(kind, json.dumps(data, ensure_ascii=False))
                     continue
                 yield sse(kind, data if kind == "done" else json.dumps({"fehler": data}, ensure_ascii=False))
                 return
@@ -858,8 +871,9 @@ class App:
         return Response("200 OK", content_type="text/event-stream; charset=utf-8", stream=stream())
 
     def play(self, player_id: str, form: Form, *, as_json: bool = False,
-             on_text: Callable[[str], None] | None = None) -> Response:
-        """One input: free text, command or roll. The same request_id acts only once.
+             live: Callable[[str, dict], None] | None = None) -> Response:
+        """One input: free text, command or roll. The same request_id acts only once. `live` gets what can be shown before
+        the turn is done: "text" and "check".
 
         As a form the whole page comes back, under `/zug` the same parts as JSON for the script."""
         request_id = form.get("request_id")
@@ -904,8 +918,10 @@ class App:
                 session, problem = self._session(conn, player_id, out, request_id)
                 session.demand = demand
                 master = session.game_master
-                if on_text is not None and master is not None:  # decision 270
-                    master.client.on_text = on_text
+                if live is not None and master is not None:  # decision 270
+                    people = webview.speaking_people(session)
+                    master.client.on_text = lambda text: live("text", story_so_far(text, people))
+                    master.on_check = lambda check: live("check", shown_check(check))
                 if self.aside and master is not None:  # decision 311
                     master.later = []
                 try:
@@ -1110,7 +1126,7 @@ class App:
         circle = webview.circle_of(session, status)
         parts = {
             "lage": webview.render_situation(status, url, bell, circle),
-            "kulisse": webview.render_backdrop(behind),
+            "kulisse": webview.render_backdrop(behind, sky.of_status(session.content, status) + f' data-ort="{e(status.location_id)}"'),
             "verlauf": story,
             "unten": unten,
             "seite": webview.render_side(session, status, url, show if show in webview.TABS else "status", with_master),
@@ -2122,6 +2138,37 @@ def _comfy_answers() -> str | None:
         return f"No answer at {pictures.COMFY_URL}: {error}"
 
 
+def last_words(narration: str, most: int = 220) -> str:
+    """Where a story stopped, for the first page: its last whole sentences."""
+    sentences = re.findall(r"[^.!?…]+[.!?…]+[”\"]?\s*", speech.unmarked(narration).replace("\n", " ")) or [narration[-most:]]
+    kept = ""
+    for sentence in reversed(sentences):
+        if kept and len(kept) + len(sentence) > most:
+            break
+        kept = sentence + kept
+    return kept.strip()
+
+
+def story_so_far(text: str, people: list) -> dict:
+    """The story while it is written (decision 408): its words, and the same set like the finished turn. A half sentence that
+    cannot be set is shown as plain words; it must never cost the turn."""
+    try:
+        shown = webview.render_live(text, people)
+    except Exception:
+        traceback.print_exc()
+        shown = ""
+    return {"text": speech.live(text), "html": shown}
+
+
+def shown_check(check) -> dict:
+    """What the page shows of a roll before the story is told (decision 408): the numbers a turn shows anyway (400)."""
+    if check.die is None:
+        return {}
+    how = u(cli.OUTCOME_TEXT[check.outcome])
+    return {"die": check.die, "bonus": check.bonus, "total": check.total, "dc": check.dc, "how": how[:1].upper() + how[1:],
+            "won": check.outcome in ("success", "critical_success")}
+
+
 def _with_ok(url: str, ok: str) -> str:
     """A page address with its notice, before any #anchor."""
     base, _, anchor = url.partition("#")
@@ -2136,7 +2183,7 @@ def page(title: str, body: str, kind: str = "seite-blatt") -> str:
 <link rel="apple-touch-icon" href="/symbol-180.png"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ValarRP">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><link rel="stylesheet" href="/karte.css"><link rel="stylesheet" href="/kulisse.css"><script src="/lesen.js"></script><script src="/gelaende.js" defer></script><script src="/karte.js" defer></script><script src="/app.js" defer></script></head>
+<title>{e(title)} · ValarRP</title><link rel="stylesheet" href="/stil.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/bogen.css"><link rel="stylesheet" href="/karte.css"><link rel="stylesheet" href="/kulisse.css"><link rel="stylesheet" href="/leben.css"><script src="/lesen.js"></script><script src="/leben.js" defer></script><script src="/himmel.js" defer></script><script src="/wuerfel.js" defer></script><script src="/gelaende.js" defer></script><script src="/karte.js" defer></script><script src="/app.js" defer></script></head>
 <body class="{kind}"><nav class="kopf"><a href="/" class="marke">ValarRP</a><a href="/">{u("Characters")}</a><a href="/werkstatt">{u("Engine")}</a><a href="/einstellungen">{u("Settings")}</a></nav>
 {body}</body></html>"""
 
