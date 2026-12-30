@@ -2396,3 +2396,10 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Its file, the magic prompt LoRA, is no longer needed: three files instead of four. A scene starts sooner, and the same prompt with the same seed gives the same picture.
      - What it costs: Ideogram 4.6 was trained on captions of a form of their own, which that node wrote. ComfyUI's guide allows for leaving it out where "your own wording has to be sampled
        literally". Whether faces and place are kept as well without it is not measured. An own workflow with the node can still be pasted in the engine room.
+407. **A scene is always painted by the same model, and each picture says by which** (the author, after a scene came out of Krea 2: "Yes" to both). Extends 403.
+     - A scene without any picture to follow (all left out, or a place nobody has painted) went to the workflow of all other pictures without a word. It goes to the one for scenes too, which
+       then paints from words alone. A real ComfyUI 0.50 accepts that.
+     - Under a painted scene, a painted person or creature, and in the engine room's list stands "Painted by Ideogram 4.6" or "Painted by Krea 2"; a model the game does not know goes by its file.
+       Pictures from before carry no such line.
+     - Where the workflow for scenes does not run, the other one still paints, and the line under the picture says so and why.
+     - People, places, creatures and plants stay with the other workflow. Why the author's scene came out of Krea 2 is not known yet: the reason stands under the picture.

@@ -112,6 +112,7 @@ PLACE_REFERENCE = ("Image {number} shows the place, {name}: keep its walls, wind
 PERSON_REFERENCE = ("Image {number} shows {name}: keep the face, hair, age and build, so that they are known at once; the pose, the"
                     " look and the place are those of the moment, the clothes medieval in the same colours. Nobody else has this face.")
 FIELDS["vorlage"] = {"number", "name"}
+MODELS = {"ideogram_4.6": "Ideogram 4.6", "krea2": "Krea 2"}  # how a model's file begins, and its name
 MAX_REFERENCES = 4  # the place and three people: as many as the workflow has "{imageN}"
 REFERENCE_TIMEOUT = 900  # seconds; the first picture also loads about 20 GB of models
 MAX_PROMPT = 6000  # characters of a prompt the player looked over
@@ -204,6 +205,18 @@ def _numbered(prompt: str, references: list[Reference]) -> str:
 def slots(workflow: str | None = None) -> int:
     """How many pictures the workflow for scenes takes: it may be the author's own, with fewer than the built-in one (405)."""
     return min(MAX_REFERENCES, len(set(re.findall(r'"\{(image[1-9])\}"', REFERENCE_WORKFLOW if workflow is None else workflow))))
+
+
+def _model(graph: dict) -> str:
+    """The file of the model a workflow paints with, as its loader names it; "" where no known loader is in it."""
+    named = (node.get("inputs", {}).get(field) for node in graph.values() for field in ("unet_name", "ckpt_name"))
+    return next((re.split(r"[\\/]", name)[-1] for name in named if isinstance(name, str)), "")
+
+
+def painted_by(about: dict) -> str:
+    """What the player reads of the model that painted a picture (decision 407): its name where the game knows it, else its file."""
+    model = str(about.get("model") or "")
+    return next((name for start, name in MODELS.items() if model.lower().startswith(start)), model.rsplit(".", 1)[0])
 
 
 def _pruned(graph: dict, images: int) -> dict:
@@ -478,17 +491,17 @@ class Painter:
         return f"{kept['subfolder']}/{kept['name']}" if kept.get("subfolder") else kept["name"]
 
     def paint(self, wish: Wish) -> Path:
-        """Paints a wish. A scene follows its pictures (decision 403); where that workflow does not run, it is painted by the
-        one without, and `about` says why."""
+        """Paints a wish. A scene is painted by the workflow that follows pictures (decision 403), also where it has none to
+        follow (407); where that one does not run, by the other, and `about` says why."""
         plain = ""
-        if wish.references and REFERENCES:
+        if wish.kind == "szenen" and REFERENCES:
             asked = with_references(wish.prompt, wish.references)
             try:
                 images = {f"image{number}": self._upload(one) for number, one in enumerate(wish.references, start=1)}
                 return self._paint(wish, asked, REFERENCE_WORKFLOW, images, REFERENCE_TIMEOUT)
             except PictureError as error:
                 plain = str(error)
-                print(f"Pictures: {wish.kind}/{wish.key} without the pictures to follow: {plain}", file=sys.stderr)
+                print(f"Pictures: {wish.kind}/{wish.key} not by the workflow for scenes: {plain}", file=sys.stderr)
         return self._paint(wish, wish.prompt, WORKFLOW, {}, TIMEOUT, plain)
 
     def _paint(self, wish: Wish, prompt: str, workflow: str, images: dict, timeout: float, plain: str = "") -> Path:
@@ -523,7 +536,7 @@ class Painter:
         part.write_bytes(data)
         part.replace(target)
         target.with_suffix(".json").write_text(json.dumps(
-            {"prompt": wish.prompt, "seed": wish.seed, "at": time.strftime("%Y-%m-%d %H:%M"), "file": image["filename"],
+            {"prompt": wish.prompt, "seed": wish.seed, "at": time.strftime("%Y-%m-%d %H:%M"), "file": image["filename"], "model": _model(graph),
              **({"fields": wish.fields} if wish.fields else {}), **({"altered": True} if wish.altered else {}),
              **({"follows": [[one.kind, one.key, one.name] for one in wish.references]} if wish.references else {}),
              **({"plain_because": plain} if plain else {})},

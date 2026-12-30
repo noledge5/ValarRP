@@ -212,10 +212,11 @@ def test_a_scene_is_painted_from_the_turn_when_asked(tmp_path, test_wiki, monkey
         wait(app.painter)
         assert app.painter.about("szenen", turn)["altered"] and app.painter.about("szenen", turn)["prompt"].endswith('\nA <red> "door".')
         prompt = app.painter.about("szenen", turn)["prompt"]
-        assert comfy.sent[0]["prompt"]["5"]["inputs"]["text"] == prompt
+        assert comfy.sent[0]["prompt"]["14"]["inputs"]["text"] == prompt and not comfy.uploaded  # the workflow for scenes, nothing to follow (407)
         assert "gathers between the stones." in prompt and "Go home" not in prompt and "night, only candles" in prompt
         state = json.loads(browser.get("/spiel/grete-mueller/szene", f"zug={turn}").text)
-        assert not state["wartet"] and f"/bild/szene/{turn}?v=" in state["szene"]
+        assert not state["wartet"] and f"/bild/szene/{turn}?v=" in state["szene"] and "Painted by Ideogram 4.6" in state["szene"]
+        assert "Painted by Ideogram 4.6" in browser.get("/werkstatt/bilder").text
         assert browser.get(f"/bild/szene/{turn}").code == 200 and "Scenes (1)" in browser.get("/werkstatt/bilder").text
         again = browser.post("/spiel/grete-mueller/szene", {"zug": turn, "worte": "A grey  heron on\nthe wall"}, headers={"HTTP_ACCEPT": "application/json"})
         assert again.code == 200  # decision 387: the player's own words, as a second picture beside the first
@@ -345,13 +346,32 @@ def test_without_ideogram_the_scene_is_painted_from_words_and_says_why(tmp_path,
     about = painter.about("szenen", "t1")
     assert "does not have ideogram_4.6_int8" in about["plain_because"] and painter.down_until == 0 and painter.last_problem == ""
     assert comfy.sent[0]["prompt"]["5"]["inputs"]["text"] == "They talk."  # nothing about pictures it does not get
-    box = webview.render_scene("/spiel/x", "t1", [("t1", painter.path("szenen", "t1"), "")], waiting=False, plain=about["plain_because"])
-    assert "Painted without the pictures it was to follow." in box and "/werkstatt/text/pictures.scene_workflow" in box
+    box = webview.render_scene("/spiel/x", "t1", [("t1", painter.path("szenen", "t1"), "", pictures.painted_by(about))], waiting=False, plain=about["plain_because"])
+    assert "Painted by Krea 2" in box and "The workflow for scenes did not run, so the other one painted this." in box and "/werkstatt/text/pictures.scene_workflow" in box
     monkeypatch.setattr(pictures, "REFERENCES", False)  # switched off: not even asked
     comfy.uploaded.clear()
     assert painter.scene("t2", fields, "They talk.", three(tmp_path))
     wait(painter)
     assert not comfy.uploaded and "plain_because" not in painter.about("szenen", "t2")
+
+
+def test_a_scene_without_any_picture_to_follow_is_painted_by_the_same_model(tmp_path, comfy):  # decision 407
+    painter, fields = pictures.Painter(tmp_path, opener=comfy), {"words": "They talk.", "place": "a ford", "light": "daylight", "people": ""}
+    assert painter.scene("t1", fields, "They talk.") and painter.ask("leute", "ida", "Ida.")
+    wait(painter)
+    scene, face = (one["prompt"] for one in comfy.sent)
+    assert not comfy.uploaded and not any(node["class_type"] == "LoadImage" or "images.image0" in node["inputs"] for node in scene.values())
+    assert not any(isinstance(v, list) and v[0] not in scene for node in scene.values() for v in node["inputs"].values())
+    assert next(node for node in scene.values() if node["class_type"] == "CLIPTextEncode")["inputs"]["text"] == "They talk."
+    assert pictures.painted_by(painter.about("szenen", "t1")) == "Ideogram 4.6" and pictures.painted_by(painter.about("leute", "ida")) == "Krea 2"
+    assert "plain_because" not in painter.about("szenen", "t1") and face["1"]["inputs"]["unet_name"].startswith("Krea2")
+
+
+def test_the_model_of_a_workflow_of_the_authors_own_goes_by_its_file():  # decision 407
+    mine = {"1": {"class_type": "KSampler", "inputs": {"model": ["2", 0]}}, "2": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "own\\Heron <v2>.safetensors"}}}
+    assert pictures.painted_by({"model": pictures._model(mine)}) == "Heron <v2>" and pictures._model({"1": {"class_type": "X"}}) == ""
+    assert "Painted by Heron &lt;v2&gt;" in webview.painter("Heron <v2>")
+    assert pictures.painted_by({}) == "" and webview.painter("") == ""  # one from before: nothing is said rather than guessed
 
 
 def test_a_prompt_the_player_wrote_is_there_again_after_a_failure(tmp_path, comfy):  # decision 403

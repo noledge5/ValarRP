@@ -267,11 +267,11 @@ def pictures_page(painter: pictures.Painter, *, notice: str | None = None, reach
         shown = {"orte": webview.place_picture, "leute": webview.portrait, "welt": webview.world_file}.get(kind, lambda _: path)(key)
         hidden = "" if shown == path else f'<span class="klein">{u("In play the fixed picture is shown.")}</span>'
         names = ", ".join(str(one[2]) for one in about.get("follows") or ())
-        follows = (f'<p class="klein">{e(u("Without the pictures it was to follow. {reason}", reason=about["plain_because"]))}</p>' if about.get("plain_because")
+        follows = (f'<p class="klein">{e(u("The workflow for scenes did not run, so the other one painted this. {reason}", reason=about["plain_because"]))}</p>' if about.get("plain_because")
                    else f'<p class="klein">{e(u("Follows the pictures of: {names}", names=names))}</p>' if names else "")
         cards.append(
             f'<li class="werk-bild {kind}"><img src="{e(src)}?v={int(path.stat().st_mtime)}" alt="" loading="lazy">'
-            f'<div><b>{e(key)}</b> <span class="klein">{e(about.get("at", ""))}</span>{hidden}'
+            f'<div><b>{e(key)}</b> <span class="klein">{e(about.get("at", ""))}</span>{webview.painter(pictures.painted_by(about))}{hidden}'
             f'{follows}<form method="post" action="/werkstatt/bild/{kind}/{e(key)}">'
             f'<details><summary class="klein">{u("Prompt")}</summary><textarea name="text" rows="8" maxlength="{pictures.MAX_PROMPT}"'
             f' aria-label="{u("Prompt")}">{e(painter.next_prompt(kind, key))}</textarea></details>'
