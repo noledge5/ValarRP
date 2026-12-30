@@ -276,6 +276,14 @@ def _calendar(conn: sqlite3.Connection, campaign_id: str, player_id: str, conten
 SCORES = {"critical_success": 4, "success": 3, "near_miss": 2, "failure": 1, "fumble": 0}  # decision 266
 
 
+def _of_the_lesson(entry, check: CheckResult) -> bool:
+    """Whether a roll in the room is about what is taught there: the subject's own skill, magic or learning. Whoever talks somebody
+    round, reads a face or slips a note in the back row earns no mark for it, good or bad (measured: looking for a boy in Crystal
+    Lore, and what they read in his face was the grade, decision 412)."""
+    return check.skill_id == entry.skill or check.formula_id is not None or (
+        check.skill_id in rules.SKILLS and rules.SKILLS[check.skill_id].group not in ("People", "Mischief"))
+
+
 def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: Content, effects: list[Effect],
            check: CheckResult | None) -> list[Effect]:
     """Marks (decision 266): a roll during a class or exam where it is held counts for its subject; being there marks
@@ -306,7 +314,7 @@ def _marks(conn: sqlite3.Connection, campaign_id: str, player_id: str, content: 
             ends = (day - 1) * rules.MINUTES_PER_DAY + schedule.minute_of(entry.end) - content.start_minute_of_day
             name, place = schedule.subject(entry), entry.location_id
             on = lambda minute: begins <= minute < ends  # noqa: E731
-            if check is not None and check.die is not None and before == place and on(now):
+            if check is not None and check.die is not None and before == place and on(now) and (entry.kind == "exam" or _of_the_lesson(entry, check)):
                 out.append(AddMark(subject=name, day=day, kind=entry.kind, score=SCORES[check.outcome]))
                 present.add((day, name))
             there = (before == place and on(now)) or (after == place and on(then)) or (
@@ -609,10 +617,12 @@ TALK_MINUTES = 15  # so long a talk holds somebody whom nothing calls away
 
 def _talking(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: Action, effects: list[Effect]) -> set[str]:
     """Who is in the middle of a talk with the character, who stays where they are: those who speak in the story of this turn or
-    of the last (decision 398; measured: five minutes after his last word an opponent was across the lake)."""
-    if any(isinstance(effect, EnterLocation) for effect in effects) \
-            or sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime)) > TALK_MINUTES:
+    of the last (decision 398; measured: five minutes after his last word an opponent was across the lake). Over longer hours only
+    those the action names: who sat at the fire with them when the player's words came to the evening (412)."""
+    if any(isinstance(effect, EnterLocation) for effect in effects):
         return set()
+    if sum(effect.minutes for effect in effects if isinstance(effect, AdvanceTime)) > TALK_MINUTES:
+        return set(action.talking) if isinstance(action, PassTime) else set()
     last = conn.execute("SELECT narration FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
                         (campaign_id, player_id)).fetchone()
     story = (last["narration"] or "") if last is not None else ""

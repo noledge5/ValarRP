@@ -181,7 +181,7 @@ def by_night(plain: str) -> str | None:
 
 BY_MORNING = _rx(r"\b(?:(?:early\s+)?in\s+the\s+morning|(?:the\s+)?next\s+(?:morning|day)|the\s+morning\s+after|at\s+(?:dawn|daybreak|sunrise|first\s+light)"
                  r"|(?:after|when)\s+(?:I\s+)?(?:wake\s+up|waking(?:\s+up)?|wake))\b")
-_ACTS = _rx(r"\bI\s+(?!(?:promise|say|tell|ask|explain|think|dream|want|will|would|plan|might|could|shall|hope|mean|intend|am|was|have|had"
+_ACTS = _rx(r"\b(?:I|we)\s+(?!(?:promise|say|tell|ask|explain|think|dream|want|will|would|plan|might|could|shall|hope|mean|intend|am|was|have|had"
             r"|wake)\b)\w+")
 
 
@@ -191,6 +191,61 @@ def by_morning(plain: str) -> bool:
         return False
     acts = [part for part in clauses(BY_MORNING.sub(" ", plain)) if part]
     return bool(acts) and _ACTS.search(acts[0]) is not None
+
+
+# --- the hour the player's words have reached (decision 412) ---
+
+# measured: "It gets dark. I stay out here tonight", and it was half past two on the clock; the night under the boat became a nap
+_DARKENS = _rx(r"\b(?:it(?:['’]s|\s+is)?\s+(?:(?:now|already|slowly|finally|quickly|soon)\s+)?(?:gets?|getting|grows?|growing|turns?|turning)\s+(?:(?:quite|really|properly|completely|slowly)\s+)?dark"
+               r"|(?:the\s+)?(?:night|dusk|evening|darkness|twilight)\s+(?:falls?|comes?|sets?\s+in|draws?\s+(?:in|near)|settles?|is\s+(?:falling|coming)|has\s+(?:fallen|come))"
+               r"|(?:the\s+)?sun\s+(?:slowly\s+)?(?:sets?|goes\s+down|sinks?|is\s+(?:setting|sinking|going\s+down|down|gone)|has\s+(?:set|gone\s+down))"
+               r"|it(?:['’]s|\s+is)\s+(?:(?:now|already|finally|almost|nearly|long)\s+)?(?:evening|night|dusk|night-?time|after\s+dark))\b"
+               r"(?!\s+(?:in|inside|down|under|behind|between|early|earlier|sooner|at)\b)")
+_EVEN_LEAD = re.compile(r"\W*(?:(?:and|then|so|now|slowly|finally|later|soon|outside|already|at\s+last|meanwhile)\s+)*(?P<when>(?:as|when|once|after|while|as\s+soon\s+as)\s+)?$", re.IGNORECASE)
+_BY_EVENING = _rx(r"(?<!until\s)(?<!till\s)(?<!before\s)\b(?:(?:later\s+)?(?:in|that|this)\s+(?:the\s+)?(?:same\s+)?(?:early\s+|late\s+)?evening|at\s+(?:dusk|nightfall|sunset|sundown)"
+                  r"|by\s+(?:the\s+)?(?:evening|dusk|nightfall|sunset)|towards?\s+(?:the\s+)?evening|after\s+(?:dark|sunset|dusk|nightfall|sundown))\b")
+_DIMS = _rx(r"\b(?:candles?|lamps?|lanterns?|torch(?:es)?|lights?|eyes|shutters?|curtains?|lid|blindfold\w*)\b[^.!?]*\bdark\b")  # it is they who made it dark
+_FOR_LATER = _rx(r"\b(?:agree|arrange|invite|suggest|propose|offer|remind|warn|remember|wonder|decide|need|prefer|like|love|know|expect|look\s+forward|mention|appoint|try\s+to\s+remember|'ll|’ll)\b")
+_NIGHT_HERE = _rx(r"\b(?:I|we)(?:['’]ll|\s+will)?\s+(?:\w+\s+){0,3}?(?:sleep|lie\s+down|curl\s+up|bed\s+down|camp|stay|spend)\b(?=[^.!?;]*\b(?:tonight|for\s+the\s+night|the\s+(?:whole\s+)?night|overnight|all\s+night)\b)")
+_NO_NIGHT = _rx(r"\b(?:not|never|don['’]t|won['’]t|can['’]t|cannot|ask|wonder|want|wish|hope|plan|like|might|could|would|should|whether|if|where)\b")
+UNTIL_EVENING = _rx(r"\b(?:until|till|['’]til)\s+(?:(?:the|late|early|it\s+is|it['’]s|it\s+gets|it\s+grows|in\s+the)\s+)*(?P<till>evening|dusk|dark|nightfall|night(?:\s+falls)?|sunset|sundown|sun\s+(?:sets|goes\s+down))\b"
+                    r"|\b(?:all\s+day(?:\s+long)?|the\s+(?:whole|entire|rest\s+of\s+the)\s+day)\b"
+                    r"|\b(?:work|toil|help|labou?r|slave)\s+(?:\w+\s+){0,3}?(?:another|a|one)\s+(?:(?:whole|full|entire|second|third)\s+)?day\b")
+
+
+_BEHIND = _rx(r"\b(?:been|had|was|were|did|after|every|usually|always|often|yesterday)\b")
+
+
+def by_evening(plain: str) -> str | None:
+    """"dark" or "evening" when the player's own words have reached that hour: "It gets dark.", "In the evening I sit in the tavern",
+    "I sleep here tonight". Not when they only speak of it, plan for it or stop before it (decision 412)."""
+    if "?" in plain:
+        return None
+    for part in _parts(plain):
+        found = _DARKENS.search(part)
+        lead = _EVEN_LEAD.fullmatch(part[:found.start()]) if found else None
+        if lead is not None and not _DIMS.search(plain) and (not lead["when"] or _acts_now(plain.replace(part[:found.end()], " ", 1))):
+            return "dark"
+    if any(_NIGHT_HERE.search(part) and not _NO_NIGHT.search(part) for part in clauses(plain)):
+        return "evening"
+    return "evening" if _BY_EVENING.search(plain) and _acts_now(_BY_EVENING.sub(" ", plain)) else None
+
+
+def _acts_now(plain: str) -> bool:
+    """The first thing these words do is done now, not wished, told or arranged."""
+    first = next((part for part in clauses(plain) if re.search(r"\w", part)), "")
+    return _ACTS.search(first) is not None and not (_FOR_LATER.search(first) or _LATER.search(first) or _WHEN.search(first))
+
+
+def until_evening(plain: str) -> str | None:
+    """"dark" or "evening" when what the character does goes on until then: "I work until the evening", "all day long" (412)."""
+    found = None if "?" in plain else UNTIL_EVENING.search(plain)
+    if found is None or _NO_NIGHT.search(plain[max((m.end() for m in _END.finditer(plain) if m.end() <= found.start()), default=0):found.start()]):
+        return None
+    whole = re.split(r"[.!?;]", plain[:found.end()])[-1]  # "She has been at me all day" is no day's work of theirs
+    if _ACTS.search(whole) is None or _BEHIND.search(whole):
+        return None
+    return "dark" if re.match(r"dark|sun\b|sunset|sundown|night", found["till"] or "", re.IGNORECASE) else "evening"
 
 
 # --- the timetable (decisions 258, 335, 354) ---
@@ -221,6 +276,11 @@ _AWAY_FROM_IT = _rx(r"\b(?:go|walk|run|sneak|slip|stay|leave|climb|creep|steal|s
 _AT_THE_TABLE = _rx(r"\b(?:sit|eat|listen|ask|whisper|talk|chat|pass|take\s+notes|copy|lean|tell|answer|raise)\b")
 
 
+# "What did I miss?" I ask Linus at supper: asked at eight in the morning, of nobody (measured, 412)
+_WITH_THEM_AT_IT = _rx(r"^\s*(?:(?:then|and|later|so|well|now)\s+)*I\s+(?:ask|tell|meet|join|greet|(?:sit|talk|speak|chat|eat|whisper)\s+(?:down\s+)?(?:to|with|beside|by|next\s+to))"
+                       r"\s+(?:(?!(?:that|if|whether|to|about|what|how|who|why|when|where|not|be)\b)[\w'’-]+\s+){1,3}?at\s+(?:the\s+)?$")
+
+
 def attends(names: set[str] | frozenset[str], plain: str) -> bool:
     """The words go to the lesson or meal, now: "I go to lunch", "At lunch I sit with Ida", "Off to Storm Lore". Who stays away from
     it, talks of it, lets others go or only does something at that hour is left where they are (decision 404)."""
@@ -233,6 +293,8 @@ def _goes_there(found: re.Match[str], plain: str) -> bool:
     end = min((m.start() for m in _END.finditer(plain) if m.start() >= found.end()), default=len(plain))
     lead, rest = plain[start:found.start()], plain[found.end():end]
     rest_of_it = re.split(r"[.!?;\n]", plain[found.end():])[0]
+    if found.group().casefold() in _TABLE and _WITH_THEM_AT_IT.search(lead):
+        return not _AWAY_FROM_IT.search(rest_of_it)
     if _STAYS_AWAY.search(lead) or _IDLE_MEAL.search(lead):
         return False
     if re.match(r"\s+(?:is|was|isn['’]t|wasn['’]t|sounds?|looks?|smells?|tastes?|will|would|can|could|had|has)\b", rest, re.IGNORECASE):
