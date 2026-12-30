@@ -316,7 +316,7 @@ def test_2_an_open_roll_shows_a_die_field_and_the_roll_is_narrated(game_db, data
     assert 'name="wurf"' in page.text and "Roll: <strong>" in page.text and "You need <b>7 or more</b>" in page.text  # decision 400
     assert "Now the die decides." in page.text
     rolled = browser.post(f"/spiel/{PLAYER}", {"request_id": page.request_id(), "wurf": "15"})
-    assert "Die Tür gibt nach." in rolled.text and "d20 15 +5 = 20 against DC 12: success" in rolled.text
+    assert "Die Tür gibt nach." in rolled.text and "<b>Success</b>" in rolled.text and "<small>d20 15 + 5 = 20 against DC 12</small>" in rolled.text  # 408
     assert 'name="wurf"' not in rolled.text
 
 
@@ -636,7 +636,8 @@ def test_7_model_text_is_escaped_and_headers_are_strict(game_db, data_dir, test_
     # only the game's own script from its own server, no inline script (decision 184)
     for response in (page, browser.get("/erschaffen"), browser.get("/einstellungen")):
         assert re.findall(r"<script[^>]*>", response.text) == [
-            '<script src="/lesen.js">', '<script src="/gelaende.js" defer>', '<script src="/karte.js" defer>', '<script src="/app.js" defer>']
+            '<script src="/lesen.js">',
+            *(f'<script src="/{name}.js" defer>' for name in ("leben", "himmel", "wuerfel", "gelaende", "karte", "app"))]
         assert not re.search(r"<[^>]*\son[a-z]+\s*=", response.text)  # no event attributes
         assert "script-src 'self';" in response.headers["Content-Security-Policy"]
         assert "unsafe" not in response.headers["Content-Security-Policy"]
@@ -709,7 +710,7 @@ def test_9_an_open_roll_and_the_roll_as_json(game_db, data_dir, test_wiki):
     assert "Roll pending" in opened["teile"]["lage"]
     _, rolled = zug(browser, {"request_id": Page("", {}, card).request_id(), "wurf": "15"})
 
-    assert "d20 15 +5 = 20" in rolled["teile"]["verlauf"] and "Rolled: 15" in rolled["teile"]["verlauf"]
+    assert "d20 15 + 5 = 20" in rolled["teile"]["verlauf"] and "Rolled: 15" in rolled["teile"]["verlauf"]
     assert 'name="wurf"' not in rolled["teile"]["unten"]
 
 

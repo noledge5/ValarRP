@@ -183,6 +183,8 @@ valar/
   ties.py        every entry of the world and what play added, with their ties (decision 387); ties_web.py and static/netz.js draw it
   atlas.py       the map: what the page draws, what lies at a point, the author's own places
   static/        orte, bilder, filme: photographs of places and cast, loops (decision 345); karte.js draws the map
+  sky.py         weather and light of the game for the pictures of the page (decision 408); static/himmel.js draws them,
+                 wuerfel.js the die, leben.js and leben.css what else moves
   character.py   character creation
   llm.py         model client: provider chain, schema check, retries, cost and budget
   gm.py          the old game master (two calls), plus history, chronicle and result text both pipelines use

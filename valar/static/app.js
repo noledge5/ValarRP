@@ -12,7 +12,7 @@ function t(text, values = {}) {
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
-const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+const Leben = window.Leben; // what moves (decision 408)
 
 // --- errors in the browser to the server (decision 208) ---
 // Script errors and dropped connections go into the log. What does not arrive waits (at most 10, also across a
@@ -112,11 +112,23 @@ function initPlay() {
   narrow.addEventListener("change", () => markTabs());
 
   const fresh = new Set(); // tabs with something new, until opened
+  const order = $$("nav [data-reiter]").map((link) => link.dataset.reiter); // as they stand on the page: story, character, day …
 
   // Decision 381: the pages of the panel stand in two navs. On a phone the panel covers the story, so "Story" is a
   // page there too, and nothing in the panel counts as seen while it is closed.
   function panelShown() {
-    return !narrow.matches || side.classList.contains("offen");
+    return narrow.matches ? side.classList.contains("offen") : !document.documentElement.classList.contains("allein");
+  }
+
+  // Decision 408: on a computer the open page's icon folds the panel away, and the story stands alone; kept in this browser.
+  function fold(away) {
+    document.documentElement.classList.toggle("allein", away);
+    try {
+      localStorage.setItem("valar-allein", away ? "1" : "");
+    } catch {
+      // without storage it holds for the page
+    }
+    markTabs();
   }
 
   function markTabs() {
@@ -129,18 +141,25 @@ function initPlay() {
       else link.removeAttribute("aria-current");
       link.classList.toggle("hat-neues", fresh.has(link.dataset.reiter));
     }
+    for (const nav of $$(".haupt, .fuss")) Leben.mark(nav);
   }
 
   function showTab(name) {
+    const from = order.indexOf(tab), to = order.indexOf(name), open = panelShown();
     tab = name;
     markTabs();
     for (const panel of $$("[data-tafel]", side)) panel.hidden = panel.dataset.tafel !== name;
+    if (open && from !== to) { // the new page comes from the side it lies on
+      const way = Math.sign(to - from) * (narrow.matches ? 36 : 14);
+      Leben.move($(`[data-tafel=${name}]`, side), [{ opacity: 0, transform: narrow.matches ? `translateX(${way}px)` : `translateY(${way}px)` }, { opacity: 1, transform: "none" }], { duration: 220 });
+    }
     if (name === "karte") window.Karte?.mount(); // decision 384: the map is drawn once it is looked at
   }
 
   function openSide(open) {
     side.classList.toggle("offen", open);
     document.documentElement.classList.toggle("tafel-offen", open);
+    document.documentElement.classList.remove("liest");
     if (open) {
       side.scrollTop = 0;
       side.focus({ preventScroll: true });
@@ -205,7 +224,7 @@ function initPlay() {
 
   // On a phone the whole page scrolls, on a computer only the story.
   function toBottom(instant = false) {
-    const behavior = instant || calm.matches ? "auto" : "smooth";
+    const behavior = instant || Leben.still() ? "auto" : "smooth";
     if (narrow.matches) {
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior });
       return;
@@ -222,8 +241,22 @@ function initPlay() {
     const height = last ? parts.verlauf.lastElementChild.getBoundingClientRect().bottom - last.getBoundingClientRect().top : 0;
     if (!last || height < room - 16) return toBottom();
     last.style.scrollMarginTop = `${head + 12}px`;
-    last.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
+    last.scrollIntoView({ block: "start", behavior: Leben.still() ? "auto" : "smooth" });
   }
+
+  // Decision 408: whoever reads on a phone gets the whole height. Head tabs and foot give way while the page runs down and are
+  // back at its end, on the way up, and whenever a page or the field is opened.
+  let place = window.scrollY, ran = 0;
+  window.addEventListener("scroll", () => {
+    if (!narrow.matches) return;
+    const now = Math.max(0, window.scrollY), step = now - place;
+    place = now;
+    ran = Math.sign(step) === Math.sign(ran) ? ran + step : step;
+    const end = document.documentElement.scrollHeight - window.innerHeight - now < 48 + $(".fuss").offsetHeight; // the rest lies under the foot anyway
+    const html = document.documentElement;
+    if (end || ran < -24 || now < 24 || side.classList.contains("offen")) html.classList.remove("liest");
+    else if (ran > 60) html.classList.add("liest");
+  }, { passive: true });
 
   function setBusy(on) {
     busy = on;
@@ -243,12 +276,13 @@ function initPlay() {
     parts.unten.prepend(p);
   }
 
-  function pending(said, retry) {
+  function pending(said, retry, rolled) {
     const article = document.createElement("article");
     article.className = "wechsel wartet";
+    const area = input(), field = area?.getBoundingClientRect();
     if (said && !retry) {
       const du = document.createElement("p");
-      du.className = "du";
+      du.className = mode === "rede" && !rolled ? "du rede" : "du";
       du.textContent = said;
       article.append(du);
     }
@@ -258,7 +292,10 @@ function initPlay() {
     article.append(thinking);
     for (const el of $$(".leer, .ideen, .zurueck", parts.verlauf)) el.remove();
     parts.verlauf.append(article);
-    toBottom();
+    toBottom(true);
+    const words = $(".du", article);
+    if (words && field && !rolled) Leben.move(words, [{ opacity: 0.4, transform: `translate(${field.left - words.getBoundingClientRect().left}px, ${field.top - words.getBoundingClientRect().top}px)` }, { opacity: 1, transform: "none" }], { duration: 380 });
+    Leben.move(thinking, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 260, fill: "backwards" });
     return article;
   }
 
@@ -267,7 +304,7 @@ function initPlay() {
   class TurnError extends Error {}
   let streamed = false;
 
-  function showLive(article, text) {
+  function showLive(article, text, html) {
     let live = $(".erzaehlung.live", article);
     if (!live) {
       $(".denkt", article)?.remove();
@@ -275,16 +312,36 @@ function initPlay() {
       live.className = "erzaehlung live";
       article.append(live);
     }
+    if (html) { // set like the finished turn already (408)
+      Leben.flow(live, html);
+      follow();
+      return;
+    }
     const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim());
     live.replaceChildren(...paragraphs.map((p) => {
       const element = document.createElement("p");
       element.textContent = p.trim();
       return element;
     }));
-    toNewest();
+    follow();
   }
 
-  async function readTurn(response, article) {
+  // The page goes along with what is being written until the turn's beginning has reached the top; then it stands, and one reads.
+  let stood = false;
+  function follow() {
+    const last = $$(".wechsel", parts.verlauf).pop();
+    const top = narrow.matches ? $(".lage").getBoundingClientRect().bottom : $("#verlauf").getBoundingClientRect().top;
+    if (stood || !last) return;
+    if (last.getBoundingClientRect().top <= top + 24) stood = true;
+    else toBottom(true);
+  }
+
+  async function readTurn(response, article, die) {
+    let newest = null, shown = !die;
+    die?.over.then(() => {
+      shown = true;
+      if (newest) showLive(article, newest.text, newest.html);
+    });
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -298,9 +355,14 @@ function initPlay() {
         buffer = buffer.slice(cut + 2);
         const event = (block.match(/^event: (.*)$/m) || [])[1];
         const data = block.split("\n").filter((line) => line.startsWith("data: ")).map((line) => line.slice(6)).join("\n");
-        if (event === "text") {
-          showLive(article, JSON.parse(data).text);
-          streamed = true;
+        if (event === "check") {
+          die?.result(JSON.parse(data));
+        } else if (event === "text") {
+          newest = JSON.parse(data);
+          if (shown) { // nobody reads under the die
+            showLive(article, newest.text, newest.html);
+            streamed = true;
+          }
         } else if (event === "done") {
           return JSON.parse(data);
         } else if (event === "error") {
@@ -310,46 +372,28 @@ function initPlay() {
     }
   }
 
-  // Text appears bit by bit; a click or a key shows all of it.
+  // A story that came in one piece appears block by block, each spoken part with its face (decision 273); a click or a key shows all.
   function revealNewest() {
     const story = $(".wechsel.neu .erzaehlung", parts.verlauf);
     if (streamed) {  // already read as it came (decision 270)
       streamed = false;
       return;
     }
-    if (!story || calm.matches) return;
-    // a spoken part with its portrait appears when the typing reaches it (decision 273); the end restores the markup
-    const paragraphs = $$("p", story).map((p) => [p, p.textContent, p.innerHTML, p.closest(".rede")]);
-    story.style.minHeight = `${story.offsetHeight}px`; // the room the whole text needs, so that the page opens at the turn's beginning
-    for (const [p, , , block] of paragraphs) {
-      p.replaceChildren();
-      if (block) block.hidden = true;
-    }
-    let index = 0;
-    let shown = 0;
-    const finish = () => {
-      for (const [p, , markup, block] of paragraphs) {
-        p.innerHTML = markup;
-        if (block) block.hidden = false;
-      }
-      story.style.minHeight = "";
+    if (!story || Leben.still()) return;
+    let delay = 0;
+    const coming = [...story.children].map((block) => {
+      const run = Leben.move(block, [{ opacity: 0, transform: "translateY(.5rem)" }, { opacity: 1, transform: "none" }], { duration: 420, delay, fill: "backwards" });
+      delay += Math.min(900, 180 + 5 * block.textContent.length); // a long paragraph takes longer to read
+      return run;
+    });
+    reveal = () => {
+      for (const run of coming) run?.finish();
       reveal = null;
     };
-    const step = () => {
-      if (reveal !== finish) return;
-      const [p, text, , block] = paragraphs[index];
-      if (block) block.hidden = false;
-      shown = Math.min(text.length, shown + 4);
-      p.textContent = text.slice(0, shown);
-      if (shown >= text.length) {
-        index += 1;
-        shown = 0;
-      }
-      if (index < paragraphs.length) requestAnimationFrame(step);
-      else finish();
-    };
-    reveal = finish;
-    requestAnimationFrame(step);
+    const mine = reveal;
+    coming.at(-1)?.finished.then(() => {
+      if (reveal === mine) reveal = null;
+    }, () => {});
   }
 
   function keyed() {
@@ -374,15 +418,24 @@ function initPlay() {
 
   function apply(answer) {
     reveal?.();
-    const before = snapshot();
+    const before = snapshot(), head = Leben.head(parts.lage);
+    const wasAt = $("[data-himmel]", parts.kulisse)?.dataset.ort, told = $$(".ort-karte", parts.verlauf).length;
     document.title = answer.titel + " · ValarRP";
     // Built and escaped by the server, as on loading the page; the CSP lets nothing in it run.
     for (const [name, html] of Object.entries(answer.teile)) {
       if (!parts[name] || (name === "kulisse" && parts[name].dataset.war === html)) continue; // the same scene stays as it is
-      parts[name].innerHTML = html;
-      if (name === "kulisse") parts[name].dataset.war = html;
+      if (name === "kulisse") {
+        Leben.backdrop(parts[name], html);
+        parts[name].dataset.war = html;
+      } else parts[name].innerHTML = html;
     }
+    document.dispatchEvent(new Event("teile"));
+    stood = false;
     markChanges(before);
+    Leben.headChanged(parts.lage, head);
+    underSky();
+    const card = $$(".ort-karte", parts.verlauf).pop();
+    if (card && told && wasAt !== $("[data-himmel]", parts.kulisse)?.dataset.ort) Leben.arrive(card);
     startFilms();
     watchScenes();
     setMode(mode);
@@ -394,6 +447,24 @@ function initPlay() {
       // the sheet floats over the story; nothing to focus
     } else if (input() && window.matchMedia("(hover: hover)").matches) input().focus({ preventScroll: true });
   }
+
+  // Decision 408: the weather of the hour lies on the picture of the place where the character is, and beside the text where there is room.
+  const roomy = window.matchMedia("(min-width: 1400px)");
+  function underSky() {
+    const about = $("[data-himmel]", parts.kulisse);
+    if (!about || !window.Himmel) return;
+    const cards = $$(".ort-karte", parts.verlauf);
+    const here = cards.filter((card) => card.dataset.ort === about.dataset.ort).pop();
+    if (here && here === cards.at(-1)) window.Himmel.over($("a.gross", here), about);
+    if (roomy.matches && !$(".himmel", parts.kulisse)) window.Himmel.over(parts.kulisse, about);
+    else if (roomy.matches && parts.kulisse.dataset.himmelWar !== about.outerHTML) window.Himmel.over(parts.kulisse, about);
+    parts.kulisse.dataset.himmelWar = about.outerHTML;
+  }
+  document.addEventListener("bewegung", () => {
+    window.Himmel?.stop();
+    delete parts.kulisse.dataset.himmelWar;
+    underSky();
+  });
 
   // Older turns go on top; the place being read stays put.
   async function loadOlder(link) {
@@ -439,7 +510,7 @@ function initPlay() {
     line.textContent = text;
   }
 
-  async function fetchTurn(form, data, pendingTurn) {
+  async function fetchTurn(form, data, pendingTurn, die) {
     const streaming = "ReadableStream" in window && "TextDecoder" in window;  // decision 270
     const response = await fetch(form.getAttribute("action") + "/zug", {
       method: "POST",
@@ -451,7 +522,7 @@ function initPlay() {
     try {
       const type = response.headers.get("Content-Type") || "";
       answer = streaming && response.ok && type.startsWith("text/event-stream")
-        ? await readTurn(response, pendingTurn)
+        ? await readTurn(response, pendingTurn, die)
         : await response.json();
     } catch (error) {
       if (error instanceof TurnError) throw error;
@@ -470,14 +541,26 @@ function initPlay() {
     const roll = (data.get("wurf") || "").trim();
     const said = roll ? t("Rolled: {roll}", { roll }) : (data.get("eingabe") || "").trim();
     if (!said) return;
+    const area = input(), written = area?.value;
+    // the tapped number becomes the die (408); the sheet makes room for it
+    const tapped = roll && submitter ? submitter.getBoundingClientRect() : null, sheet = $("[data-wurf]", parts.unten);
+    const die = roll ? Leben.die(Number(roll), tapped && { x: tapped.left + tapped.width / 2, y: tapped.top + tapped.height / 2 }) : null;
+    if (sheet && roll) {
+      sheet.hidden = true;
+      document.documentElement.classList.remove("wurf-offen");
+    }
     setBusy(true);
     if (form.classList.contains("nochmal")) form.closest("article")?.classList.add("verworfen");  // sent back: it is told anew (decision 400)
-    const pendingTurn = pending(said, form.classList.contains("nachholen"));
+    const pendingTurn = pending(said, form.classList.contains("nachholen"), Boolean(roll));
+    if (area && !roll) {
+      area.value = "";
+      grow(area);
+    }
     try {
       let answer;
       for (let attempt = 0; ; attempt += 1) {
         try {
-          answer = await fetchTurn(form, data, pendingTurn);
+          answer = await fetchTurn(form, data, pendingTurn, die);
           break;
         } catch (error) {
           const dropped = error instanceof TypeError || error instanceof Dropped;
@@ -488,12 +571,25 @@ function initPlay() {
           thinking(pendingTurn, t("Fetching the narration"));
         }
       }
+      if (die) {
+        die.result(null); // whatever comes now comes with the turn itself
+        await die.over;
+      }
       setBusy(false);
       apply(answer);
       flushProblems();
     } catch (error) {
       pendingTurn.remove();
+      die?.result(null);
       setBusy(false);
+      if (area?.isConnected && !roll) {
+        area.value = written; // nothing written is lost
+        grow(area);
+      }
+      if (sheet && roll) {
+        sheet.hidden = false;
+        openRoll();
+      }
       const offline = error instanceof TypeError || error instanceof Dropped;
       if (offline) reportProblem("verbindung", "No connection to the server", { source: form.getAttribute("action") + "/zug" });
       notice(offline ? t("No connection to the server. Sending again takes effect only once.")
@@ -553,8 +649,11 @@ function initPlay() {
   function swapScene(box, answer) {
     if (!box?.isConnected) return;
     box.insertAdjacentHTML("afterend", answer.szene); // built and escaped by the server
-    const next = box.nextElementSibling;
+    const next = box.nextElementSibling, had = $$("img", box).map((img) => img.getAttribute("src"));
     box.remove();
+    for (const img of $$(".kapitel-bild, .gemalt img", next)) { // the paint dries: it comes out of the blur
+      if (!had.includes(img.getAttribute("src"))) img.decode?.().catch(() => {}).then(() => Leben.move(img, [{ filter: "blur(28px) saturate(1.5)", opacity: 0.2 }, { filter: "none", opacity: 1 }], { duration: 1600, easing: "ease-out" }));
+    }
     if (answer.wartet) watchScene(next);
     $(".vor-dem-malen", next)?.focus({ preventScroll: true }); // the prompt to look over (403), not its field: no keyboard on a phone
   }
@@ -662,9 +761,12 @@ function initPlay() {
         openSide(false);
         return;
       }
-      showTab(link.dataset.reiter);
-      side.scrollTop = 0;
-      if (narrow.matches) openSide(true);
+      if (!narrow.matches) {
+        const same = link.dataset.reiter === tab && panelShown() && link.closest("nav");
+        fold(Boolean(same));
+        if (same) return;
+      }
+      go(link.dataset.reiter);
       return;
     }
     if (target.closest("[data-art-wechsel]")) {
@@ -694,9 +796,52 @@ function initPlay() {
     if (reveal && parts.verlauf.contains(target)) reveal();
   });
 
+  function go(name) {
+    if (name === "story") {
+      openSide(false);
+      return;
+    }
+    const open = side.classList.contains("offen");
+    showTab(name);
+    side.scrollTop = 0;
+    if (narrow.matches && !open) openSide(true);
+  }
+
+  // Decision 408: on a phone the pages lie side by side, and a finger drawn across goes to the next. The map keeps its own fingers.
+  let touch = null;
+  document.addEventListener("touchstart", (event) => {
+    const at = event.target;
+    touch = null;
+    if (!narrow.matches || event.touches.length !== 1 || at.closest("canvas, input, textarea, .karte, .haupt, .fuss, .wurf-dialog, dialog, [data-karte], .kartenblatt")) return;
+    for (let el = at; el && el !== document.body; el = el.parentElement) if (el.scrollWidth > el.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return;
+    touch = { x: event.touches[0].clientX, y: event.touches[0].clientY, time: event.timeStamp };
+  }, { passive: true });
+  document.addEventListener("touchend", (event) => {
+    if (!touch || event.touches.length) return;
+    const x = event.changedTouches[0].clientX - touch.x, y = event.changedTouches[0].clientY - touch.y;
+    const quick = event.timeStamp - touch.time < 600;
+    touch = null;
+    if (!quick || Math.abs(x) < 64 || Math.abs(x) < 2.2 * Math.abs(y) || String(window.getSelection?.() || "")) return;
+    const now = side.classList.contains("offen") ? tab : "story";
+    const next = order[order.indexOf(now) + (x < 0 ? 1 : -1)];
+    if (next) go(next);
+  }, { passive: true });
+
+  document.addEventListener("keydown", (event) => { // "/" goes to the field, as on many pages
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    event.preventDefault();
+    input()?.focus();
+  });
+
+  try {
+    if (localStorage.getItem("valar-allein") && !location.search.includes("zeige=")) document.documentElement.classList.add("allein");
+  } catch {
+    // see fold()
+  }
   watchScenes();
   showTab(tab);
   openRoll();
+  underSky();
   if (location.hash === "#seite" && narrow.matches) openSide(true);
   else if (narrow.matches) toBottom(true);
 }
@@ -731,11 +876,35 @@ function initCreate() {
     el.classList.toggle("schlecht", !good);
   }
 
+  // The crystal of the attributes (408) follows the numbers: the same corners as in valar/sheet.py.
+  const crystal = $("[data-kristall]", form);
+  let sizes = null, cutting = 0;
+  function cutCrystal(current) {
+    if (!crystal) return;
+    const least = Number(crystal.dataset.von), most = Number(crystal.dataset.bis);
+    const goal = Object.values(current).map((v) => Math.min(1, Math.max(0.12, (v - least) / (most - least))));
+    const from = sizes || goal, begun = performance.now(), run = (cutting += 1);
+    const step = (now) => {
+      if (run !== cutting) return;
+      const t = Leben.still() ? 1 : Math.min(1, Math.max(0, (now - begun) / 300)), soft = 1 - (1 - t) ** 3;
+      sizes = goal.map((v, n) => from[n] + (v - from[n]) * soft);
+      const points = sizes.map((size, n) => {
+        const angle = (2 * Math.PI * n) / sizes.length;
+        return [100 + 70 * size * Math.sin(angle), 100 - 70 * size * Math.cos(angle)].map((v) => v.toFixed(1));
+      });
+      $(".schliff", crystal).setAttribute("points", points.map((p) => p.join(",")).join(" "));
+      $$(".kanten path", crystal).forEach((path, n) => path.setAttribute("d", `M100 100 ${points[n].join(" ")}`));
+      if (t < 1) requestAnimationFrame(step);
+    };
+    step(begun);
+  }
+
   function update() {
     const current = attributeValues();
     const spent = Object.values(current).reduce((sum, v) => sum + v - start, 0);
     const left = points - spent;
     counter("punkte").textContent = left;
+    cutCrystal(current);
     mark(counter("punkte"), left === 0);
     for (const row of attrs) {
       const field = $("input", row);
@@ -804,6 +973,7 @@ function initCreate() {
   form.noValidate = true;
 
   function show(next, scroll = true) {
+    const was = index;
     index = Math.max(0, Math.min(sections.length - 1, next));
     sections.forEach((section, i) => section.classList.toggle("aktiv", i === index));
     links.forEach((link, i) => {
@@ -814,7 +984,10 @@ function initCreate() {
     });
     form.classList.toggle("erster", index === 0);
     form.classList.toggle("letzter", index === sections.length - 1);
-    if (scroll) form.scrollIntoView({ block: "start", behavior: calm.matches ? "auto" : "smooth" });
+    if (scroll) {
+      form.scrollIntoView({ block: "start", behavior: Leben.still() ? "auto" : "smooth" });
+      Leben.move(sections[index], [{ opacity: 0, transform: `translateX(${next >= was ? 28 : -28}px)` }, { opacity: 1, transform: "none" }], { duration: 280 });
+    }
     const first = $("input:not([type=hidden]), textarea", sections[index]);
     if (first && scroll && window.matchMedia("(hover: hover)").matches) first.focus({ preventScroll: true });
   }
@@ -864,7 +1037,7 @@ function initPictures() {
     const picture = box.querySelector("img");
     picture.src = link.href;
     picture.alt = link.getAttribute("aria-label") || "";
-    box.showModal();
+    Leben.enlarge(box, picture, link.querySelector("img") || link);
   });
 }
 
@@ -994,14 +1167,14 @@ document.addEventListener("click", (event) => {
   const part = link && document.querySelector(link.getAttribute("href"));
   if (!part) return;
   event.preventDefault();
-  part.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  part.scrollIntoView({ behavior: Leben.still() ? "auto" : "smooth" });
 });
 
 // Decision 345: a few places move when the character arrives. The photograph stays under the silent loop, so a browser
 // that cannot play it, a reader who asked for less motion and a phone saving data see the still picture.
 let filmsSeen;
 function startFilms() {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.connection?.saveData) return;
+  if (Leben.still() || navigator.connection?.saveData) return;
   filmsSeen ||= new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
       if (isIntersecting) target.play().catch(() => {});

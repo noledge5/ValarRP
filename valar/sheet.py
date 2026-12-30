@@ -2,6 +2,7 @@
 the panel beside the story. Built by the server like every part of the page."""
 
 import html
+import math
 from collections.abc import Callable, Iterable
 
 from valar import cli, drift, queries, regard, rules, schedule
@@ -49,7 +50,24 @@ def _attributes(status: queries.StatusResult) -> str:
         f"<b>{_signed(rules.attribute_modifier(v))}</b></li>" for a, v in status.attributes.items())
     pool = (f'<p class="wozu"{_key("punkte")}>' + u("{count} points to give out.", count=status.attribute_points) + "</p>"
             if status.attribute_points else "")
-    return _part("nature", u("Nature"), f'<ul class="zahlen">{rows}</ul>{pool}')
+    return _part("nature", u("Nature"), f'<div class="wesen">{crystal(status.attributes)}<ul class="zahlen">{rows}</ul></div>{pool}')
+
+
+def crystal(attributes: dict[str, int], least: int = 6, most: int = 18) -> str:
+    """The six attributes as the cut of a crystal (decision 408): each corner stands out as far as its value. The numbers stand
+    beside it as words; the script draws it anew while a character is made."""
+    corners = [(math.sin(math.tau * n / len(attributes)), -math.cos(math.tau * n / len(attributes))) for n in range(len(attributes))]
+
+    def ring(sizes) -> str:
+        return " ".join(f"{100 + 70 * size * x:.1f},{100 + 70 * size * y:.1f}" for size, (x, y) in zip(sizes, corners, strict=True))
+
+    sizes = [min(1, max(0.12, (value - least) / (most - least))) for value in attributes.values()]
+    names = "".join(f'<text x="{100 + 86 * x:.1f}" y="{104.5 + 86 * y:.1f}">{e(name)}</text>' for name, (x, y) in zip(attributes, corners, strict=True))
+    rays = "".join(f'<path d="M100 100 {point.replace(",", " ")}"/>' for point in ring([1] * len(corners)).split())
+    cuts = "".join(f'<path d="M100 100 {point.replace(",", " ")}"/>' for point in ring(sizes).split())
+    return (f'<svg class="wesen-kristall" viewBox="0 0 200 200" aria-hidden="true" focusable="false" data-kristall data-von="{least}" data-bis="{most}">'
+            f'<g class="netz"><polygon points="{ring([1] * len(corners))}"/><polygon points="{ring([.5] * len(corners))}"/>{rays}</g>'
+            f'<polygon class="schliff" points="{ring(sizes)}"/><g class="kanten">{cuts}</g>{names}</svg>')
 
 
 def _condition(status: queries.StatusResult) -> str:

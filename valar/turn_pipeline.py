@@ -1401,6 +1401,8 @@ class Storyteller(GameMaster):
         turn = self._submit_step(request_id, "a", action.model_copy(update={"hold": True}), status.revision, None)
         if turn.status == "rejected":
             return GmResult(request_id, None, turn)
+        if self.on_check is not None and turn.check is not None:  # decision 408: the page shows the die landing before the story is told
+            self.on_check(turn.check)
         talk = skill in CONFESSION_SKILLS or not rules.SKILLS  # a secret is talked out of someone, never groped out
         sought = opener is not None and said_in.after_hidden(opener[0])  # decision 400: 239 gave it away after any won talk
         confession = self._confess(request_id, against) if turn.check and turn.check.outcome in SUCCESS and talk and sought \

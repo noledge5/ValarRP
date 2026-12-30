@@ -139,14 +139,14 @@ def face(key: str, name: str, circle: str = "", *, large: bool = False) -> str:
 def render_situation(status: queries.StatusResult, url: str, bell: str = "", circle: str = "") -> str:
     """The head (decision 381): who one is, where and when, and the values that change with a turn."""
     c = status.condition
-    bars = []
+    bars, coins = [], ",".join(f"{SHORT_COINS.get(name, name)}:{value}" for name, value in rules.CURRENCY)
     if status.magic is not None:  # decision 255
         bars.append(bar("charge", "ladung", '<i class="wort">' + u("Charge") + f"</i> {status.magic.charge}/{status.magic.cap}",
                         status.magic.charge / max(1, status.magic.cap)))
     bars += [  # rested in the morning, spent after the last of the hours that count (decision 101)
         bar("erschoepfung", "ruhe", e(c.exhaustion_name), 1 - max(c.awake_hours / rules.EXHAUSTION_HOURS[-1], c.exhaustion / rules.MAX_STAGE)),
         bar("stufe", "stufe", u("Level {level}", level=status.level), status.level_ups / rules.SKILL_UPS_PER_LEVEL),
-        bar("geld", "geld", e(short_money(status.money_pennies))),
+        bar("geld", "geld", e(short_money(status.money_pennies))).replace("<li", f'<li data-wert="{status.money_pennies}" data-muenzen="{coins}"', 1),
     ]
     warn = []
     if status.magic is not None and status.magic.burn:
@@ -161,7 +161,7 @@ def render_situation(status: queries.StatusResult, url: str, bell: str = "", cir
     return (
         f'<a class="ich" href="{e(url)}?zeige=bogen#seite" data-reiter="bogen" aria-label="{u("Character")}">{face(status.player_id, status.name, circle)}</a>'
         f'<div class="wer-wo"><h1>{e(status.name)}</h1>'
-        f'<p><b{key_attr("ort")}>{e(status.location_name)}</b>, {u("day {day}, {time}", day=status.clock.day, time=e(status.clock.time))}'
+        f'<p><b{key_attr("ort")}>{e(status.location_name)}</b>, {u("day {day}, {time}", day=status.clock.day, time=f'<span class="uhr" data-uhr>{e(status.clock.time)}</span>')}'
         f'<span class="wetter"{key_attr("wetter")}>. {e(c.weather)}</span>{spans}</p></div>'
         f'{bell}<ul class="werte">{"".join(bars)}</ul>'
     )
@@ -191,7 +191,7 @@ def scene_picture(content, location_id: str) -> str:
 
 def place_card(location_id: str, title: str, image: str) -> str:
     """The place as a card in the story (decision 381): its name and its picture."""
-    return f'<section class="ort-karte"><h2 class="kapitel"><span>{e(title)}</span></h2>{image}</section>'
+    return f'<section class="ort-karte" data-ort="{e(location_id)}"><h2 class="kapitel"><span>{e(title)}</span></h2>{image}</section>'
 
 
 def first_card(session: cli.Session, location_id: str) -> str:
@@ -313,8 +313,7 @@ def render_story(
                             cast=people, edit=edit, scene=named_images(session, row["narration"], pictured)
                             + (scenes(row["request_id"], row["narration"]) if scenes and row["narration"] else ""))
         )
-        last = (steps_after(session, row["request_id"]) or [turn])[-1] if turn else None  # chapter after the last step
-        story.append(render_chapter(session, last))
+        story.append(render_chapter(session, [step for _, step in steps_of(session, row["request_id"])]))
     if output and not shown:  # without a game master, commands, errors: the session's output as an entry of its own
         story.append(render_output(said, output))
     if undo and (apart or not rows):
@@ -463,15 +462,14 @@ def render_report(url: str, turn: str, reported: str | None, request_id: str) ->
     )
 
 
-def render_chapter(session: cli.Session, turn: TurnResult | None) -> str:
-    """Chapter divider after a turn that brings a new day or a new place."""
-    if turn is None or turn.status != "accepted":
-        return ""
+def render_chapter(session: cli.Session, steps: list[TurnResult]) -> str:
+    """Chapter divider after a turn that brings a new day or a new place, whichever of its steps did (408)."""
+    effects = [effect for step in steps if step.status == "accepted" for effect in step.effects]
     parts = []
-    days = [effect.day for effect in turn.effects if effect.type == "day_change"]
+    days = [effect.day for effect in effects if effect.type == "day_change"]
     if days:
         parts.append(u("Day {day}", day=max(days)))
-    places = [effect.location_id for effect in turn.effects if effect.type == "enter_location"]
+    places = [effect.location_id for effect in effects if effect.type == "enter_location"]
     shown = ""
     if places and places[-1] in session.content.locations:
         place = session.content.locations[places[-1]]
@@ -501,10 +499,9 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
 
     The time afterwards is missing (it would only be today's); the roll announced stands in one line."""
     lines = []
-    deeds = [stored_result(session.conn, session.campaign_id, f"{request_id}/{s}") for s in ("r1", "r2", "br1", "br2")]  # decision 388
-    deeds += [stored_result(session.conn, session.campaign_id, f"{request_id}/{s}") for s in ("y", "y1", "y2", "by1", "by2")]  # what was learned (400)
-    for step in [*([turn, *steps_after(session, request_id)] if turn is not None else []),  # decision 225
-                 *(step for step in deeds if step is not None and step.status == "accepted")]:
+    steps = steps_of(session, request_id)
+    told = [step for kind, step in steps if kind not in SHOWN_APART]
+    for step in told or ([turn] if turn is not None else []):
         if step.status == "awaiting_roll":
             roll = next((effect for effect in step.effects if effect.type == "open_roll"), None)
             if roll is not None:
@@ -518,18 +515,10 @@ def history_lines(session: cli.Session, request_id: str, turn: TurnResult | None
         finally:
             session.out = out
         lines += [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("Now:")]
-    for number in range(1, gm.MAX_NPCS + 1):
-        npc = stored_result(session.conn, session.campaign_id, f"{request_id}/p{number}")
-        for effect in npc.effects if npc and npc.status == "accepted" else ():
-            if effect.type == "create_npc":
-                lines.append(f"New: {effect.name} ({session.title(effect.template_id)})")
-    extra = [stored_result(session.conn, session.campaign_id, f"{request_id}/{s}") for s in ("h1", "h2", "o1")]
-    lines += cli.bond_and_place_lines(session, [r for r in extra if r is not None and r.status == "accepted"])
-    for number in range(1, gm.MAX_NOTES + 1):
-        note = stored_result(session.conn, session.campaign_id, f"{request_id}/n{number}")
-        for effect in note.effects if note and note.status == "accepted" else ():
-            if effect.type == "add_fact":
-                lines.append(f"Noted{' (rumor)' if effect.kind == 'rumor' else ''}: {effect.text}")
+    effects = [effect for _, step in steps for effect in step.effects]
+    lines += [f"New: {effect.name} ({session.title(effect.template_id)})" for effect in effects if effect.type == "create_npc"]
+    lines += cli.bond_and_place_lines(session, [step for _, step in steps])
+    lines += [f"Noted{' (rumor)' if effect.kind == 'rumor' else ''}: {effect.text}" for effect in effects if effect.type == "add_fact"]
     return lines
 
 
@@ -820,9 +809,12 @@ def speaker(paragraph: str, cast: Iterable) -> tuple[str, str] | None:
     return next((who for kind, _, who in dialogue_parts(paragraph, cast) if kind == "speech"), None)
 
 
-def render_speech(text: str, who: tuple[str, str] | None, circle: str = "", role: str = "") -> str:
-    """A spoken part set apart from the prose: the portrait, the name, the words (decision 273)."""
-    if who is None:
+def render_speech(text: str, who: tuple[str, str] | None, circle: str = "", role: str = "", *, goes_on: bool = False) -> str:
+    """A spoken part set apart from the prose: the portrait, the name, the words (decision 273). `goes_on`: the same person
+    speaks again after a line of the story, so face and name do not come a second time (decision 408); a screen reader still hears it."""
+    if goes_on and who is not None:
+        picture, name, role = '<span class="bild-platz" aria-hidden="true"></span>', f'<b class="wer nur-ton">{e(who[1])}</b>', ""
+    elif who is None:
         picture, name = '<span class="bild leer" aria-hidden="true"></span>', ""
     elif (painted := portrait(key := who[0] or f"amt-{trades.trade(who[1])}")) is None:  # not painted yet: an empty frame keeps the place
         picture = f'<span class="bild leer" title="{e(who[1])}" aria-hidden="true"></span>'
@@ -843,7 +835,7 @@ def render_speech(text: str, who: tuple[str, str] | None, circle: str = "", role
     if text[pos:].strip():
         words.append(f'<span class="tag">{emphasis(e(text[pos:].strip()))}</span>')
     tint = f' data-circle="{e(circle)}"' if circle else ""  # decision 380: the name in the colour of the Circle
-    return f'<div class="rede">{picture}<div class="worte"{tint}>{name}<p class="spricht">{" ".join(words)}</p></div></div>'
+    return f'<div class="rede{" weiter" if goes_on and who is not None else ""}">{picture}<div class="worte"{tint}>{name}<p class="spricht">{" ".join(words)}</p></div></div>'
 
 
 def only_names(text: str, who: tuple[str, str] | None) -> bool:
@@ -852,14 +844,16 @@ def only_names(text: str, who: tuple[str, str] | None) -> bool:
     return bool(who and said and said[1] in (who[1], who[1].split()[0]))
 
 
-def render_paragraph(text: str, cast: Iterable = (), before: str = "") -> str:
-    cast = list(cast)
+def render_paragraph(text: str, cast: Iterable = (), before: str = "", spoke: list | None = None) -> str:
+    """`spoke`: who spoke last in this turn; the paragraphs hand it on."""
+    cast, spoke = list(cast), [None] if spoke is None else spoke
     known = {member.npc_id: (getattr(member, "circle", None) or "", getattr(member, "role", "")) for member in cast}
     parts = list(dialogue_parts(text, cast, before))
     shown = []
     for n, (kind, part, who) in enumerate(parts):
         if kind == "speech":
-            shown.append(render_speech(part, who, *known.get(who[0], ("", "")) if who else ()))
+            shown.append(render_speech(part, who, *known.get(who[0], ("", "")) if who else ("", ""), goes_on=who is not None and who == spoke[0]))
+            spoke[0] = who
         elif not (n + 1 < len(parts) and parts[n + 1][0] == "speech" and only_names(part, parts[n + 1][2])):
             shown.append(f"<p>{emphasis(e(part))}</p>")
     return "".join(shown)
@@ -868,8 +862,18 @@ def render_paragraph(text: str, cast: Iterable = (), before: str = "") -> str:
 def render_narration(narration: str, cast: Iterable = ()) -> str:
     """The model's narration, paragraph by paragraph, spoken parts set apart (decision 273)."""
     cast = list(cast)
-    texts = paragraphs(narration)
-    return "".join(render_paragraph(p, cast, texts[i - 1] if i else "") for i, p in enumerate(texts))
+    texts, spoke = paragraphs(narration), [None]
+    return "".join(render_paragraph(p, cast, texts[i - 1] if i else "", spoke) for i, p in enumerate(texts))
+
+
+def render_live(text: str, cast: Iterable = ()) -> str:
+    """The story while the model still writes it (decision 408), set like the finished one: the bubble stands there from its
+    first word, and nothing jumps when the turn is done. A mark only half there is left out, an open quotation closed."""
+    text = re.sub(r"\[(?:\[[^\[\]\n]{0,80}\]{0,2})?\s*$", "", text)
+    last = text.rpartition("\n")[2]
+    if last.count(voices.OPENING) > last.count(voices.CLOSING):
+        text = text.rstrip() + voices.CLOSING
+    return render_narration(voices.tidy(text), cast)
 
 
 def speaking_people(session: cli.Session) -> list:
@@ -893,10 +897,19 @@ def emphasis(escaped: str) -> str:
     return re.sub(r"\*{1,2}([^*\n]+?)\*{1,2}", r"<em>\1</em>", escaped)
 
 
-def steps_after(session: cli.Session, request_id: str) -> list[TurnResult]:
-    """The stored further steps of a turn (decision 225), in their order."""
-    results = (stored_result(session.conn, session.campaign_id, t) for t in gm.follow_up_ids(session.conn, session.campaign_id, request_id))
-    return [result for result in results if result is not None]
+# what a turn keeps without a line of its own, or with one below (408): the same as while playing, where only the steps of the act speak
+SHOWN_APART = {"remember_npc", "introduce_npc", "record_fact", "note_place", "open_place", "wake_places", "keep_story", "note_condition",
+               "note_state", "note_deed", "keep_lore", "deepen_npc", "keep_secret"}
+
+
+def steps_of(session: cli.Session, request_id: str) -> list[tuple[str, TurnResult]]:
+    """Everything a turn did, as stored, in its order, with the kind of each step: the roll, what the story brought, what was
+    learned, who remembers it (decisions 225, 388, 400). Before 408 only the steps known by letter were read, and an earlier
+    turn lost its money and its arrival as soon as the page was loaded again."""
+    rows = session.conn.execute(
+        "SELECT request_id, json_extract(action_json, '$.type') FROM turn WHERE campaign_id = ? AND request_id > ? AND request_id < ?"
+        " AND status IN ('accepted', 'awaiting_roll') ORDER BY turn_id", (session.campaign_id, f"{request_id}/", f"{request_id}0")).fetchall()  # "0" follows "/"
+    return [(kind, stored_result(session.conn, session.campaign_id, step)) for step, kind in rows]
 
 
 HIDDEN_NUMBERS = (  # decisions 296 and 400: a check shows its numbers now; what others think in numbers stays hidden
@@ -911,26 +924,55 @@ def hide_numbers(line: str) -> str:
     return line
 
 
+# decision 408: a small sign before each line, in the colour its thing has everywhere on the page
+SIGNS = {"Place": ("schau", "blau"), "Time": ("status", ""), "Day": ("status", ""), "Sleep": ("ruhe", "gruen"), "School": ("notizen", ""),
+         "Knowledge": ("koennen", "violett"), "Skill": ("koennen", "violett"), "Skill up": ("stufe", "gruen"), "Level": ("stufe", "gruen"),
+         "Progress": ("stufe", "violett"), "Magic": ("ladung", "blau"), "Money": ("geld", "gelb"), "Person": ("personen", ""), "Pack": ("tasche", ""),
+         "Note": ("notizen", ""), "New": ("notizen", "blau"), "Quest": ("notizen", "gruen")}
+DIE_LINE = re.compile(r"^(d20 (\d+) .+? = -?\d+ against DC -?\d+): ([^,(]+)(.*)$")
+DIE = ('<svg class="w20" viewBox="0 0 40 44" aria-hidden="true" focusable="false"><path d="M20 2 37.500 12v20L20 42 2.500 32V12z"/>'
+       '<path class="kanten" d="M20 11.500 31 30H9zM20 2v9.500M37.500 12 20 11.500 2.500 12M37.500 12 31 30l6.500 2M2.500 12 9 30l-6.500 2M31 30 20 42 9 30"/>'
+       '<text x="20" y="27.500">{number}</text></svg>')
+
+
+def render_die_line(line: str) -> str:
+    """A roll among the consequences (decision 408): the die with its number, how it came out, and the sum below."""
+    found = DIE_LINE.match(line)
+    if found is None:
+        return ""
+    how, more = found[3].strip(), found[4].strip()
+    good = how.endswith("success") or how.endswith("Erfolg")
+    summed = re.sub(r" ([+-])(\d+) = ", lambda m: f" {'+' if m[1] == '+' else '−'} {m[2]} = ", found[1])
+    return (f'<li class="wurf-folge {"gut" if good else "schlecht-gewuerfelt"}{" besonders" if found[2] in ("1", "20") else ""}">{DIE.format(number=e(found[2]))}'
+            f'<span><b>{e(how[:1].upper() + how[1:])}</b>{e(f" {more}" if more.startswith("(") else more)} <small>{e(summed)}</small></span></li>')
+
+
 def render_consequences(lines: list[str]) -> str:
     if not lines:
         return ""
     items = []
     lines = [line for number, line in enumerate(lines) if not line.startswith("Now:") or not any(later.startswith("Now:") for later in lines[number + 1:])]
     for line in map(hide_numbers, lines):  # the time once, at the end: what was learned is a step of its own (400)
+        if rolled_line := render_die_line(line):
+            items.append(rolled_line)
+            continue
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ' class="gewachsen"' if line.startswith(("Skill up:", "Level up:")) else ""
         if label in ("Skill up", "Progress"):  # the words name themselves
             line = line.partition(":")[2].strip()
-        items.append(f"<li{bad}>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(line)}</li>")
+        sign, tone = SIGNS.get(label, ("", ""))
+        mark = f'<span class="zeichen{f" t-{tone}" if tone else ""}">{icon(sign)}</span>' if sign else '<span class="zeichen"></span>'
+        items.append(f"<li{bad}>{mark}<span>" + (f"<b>{u(label)}</b> " if label else "") + f"{e(line)}</span></li>")
     return f'<ul class="folgen" aria-label="{u("Consequences")}">{"".join(items)}</ul>'
 
 
 # --- Eingabe ---
 
 
-def render_backdrop(src: str) -> str:
-    """The picture behind the story (decision 387); a veil of paper over it keeps every line readable."""
-    return f'<img src="{e(src)}" alt="">' if src else ""
+def render_backdrop(src: str, sky_now: str = "") -> str:
+    """The picture behind the story (decision 387); a veil of paper over it keeps every line readable. `sky_now`: weather,
+    light and roof of the place (408), which the script draws over its pictures."""
+    return (f'<img src="{e(src)}" alt="">' if src else "") + (f"<i{sky_now}></i>" if sky_now else "")
 
 
 def _present(session: cli.Session, roll: queries.OpenRollView) -> str:
@@ -1136,18 +1178,24 @@ def render_day(session: cli.Session, status: queries.StatusResult) -> str:
         return f'<h3>{u("Timetable")}</h3><ul class="punkte agenda">{lines}</ul>' if lines else ""
     minute = schedule.minute_of(status.clock.time)
     names = {member.npc_id: member.name for member in content.cast}
-    rows = []
+    rows, now_line = [], f'<li class="nun" aria-label="{u("Now")}"><b class="zeit">{e(status.clock.time)}</b></li>'  # decision 408: where the day stands
     for n, entry in enumerate(schedule.on_day(content, status.clock.day)):
         start, end = schedule.minute_of(entry.start), schedule.minute_of(entry.end)
         state = ' class="vorbei"' if end <= minute else (' class="jetzt"' if start <= minute else "")
-        rows.append(f"<li{key_attr(f'plan-{n}')}{state}>{e(schedule.describe(entry, content, names))}</li>")
+        if start > minute and now_line not in rows:
+            rows.append(now_line)
+        hours, _, what = schedule.describe(entry, content, names).partition(" ")
+        what, _, where = what.rpartition(" (")
+        rows.append(f"<li{key_attr(f'plan-{n}')}{state}><b class=\"zeit\">{e(hours)}</b> <span>{e(what)} <small>({e(where)}</small></span></li>")
+    if now_line not in rows:
+        rows.append(now_line)
     for n, a in enumerate(status.appointments):  # decision 265
         when = u("now") if a.now else (a.time if a.day == status.clock.day else u("day {day}, {time}", day=a.day, time=a.time))
         who = u(" with {who}", who=a.who) if a.who else ""
         rows.append(f"<li{key_attr(f'termin-{n}')} class=\"termin{' jetzt' if a.now else ''}\">"
                     f"{e(when)}: {e(a.what)}{e(who)} ({e(a.place)})</li>")
     later = [line for line in status.agenda if line.startswith("Curfew") or (
-        line.startswith("Next:") and not any(' class="vorbei"' not in row for row in rows))]
+        line.startswith("Next:") and all(' class="vorbei"' in row or row == now_line for row in rows))]
     rows += [f"<li{key_attr(f'agenda-{n}')}>{e(line)}</li>" for n, line in enumerate(later)]
     title = u("{weekday}, day {day}", weekday=schedule.weekday_name(content, status.clock.day), day=status.clock.day)
     term = "".join(f'<p class="klein">{e(line)}</p>' for line in status.calendar[1:])  # decision 266
@@ -1487,10 +1535,12 @@ def render_more(session: cli.Session, with_master: bool) -> str:
         f'<h2>{u("More")}</h2><p class="mehr-wege"><a href="/">{u("Characters")}</a><a href="/werkstatt/welt?figur={e(session.player_id)}">{u("The web of the world")}</a>'
         f'<a href="/werkstatt">{u("Engine room")}</a>'
         f'<a href="/einstellungen">{u("Settings")}</a></p>'
-        f'<div class="lesen nur-js"><p>{u("Text size")}</p><button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
-        f'<button type="button" class="leise" data-schriftgrad="1" aria-label="{u("Larger text")}">A+</button>'
-        f'<button type="button" class="leise" data-licht>{u("Light or dark")}</button>'
-        f'<button type="button" class="leise" data-kulisse>{u("Picture behind the story")}</button></div>'
+        f'<div class="lesen nur-js"><h3>{u("How it looks here")}</h3><div class="stellen"><span>{u("Text size")}</span>'
+        f'<span class="grad"><button type="button" class="leise" data-schriftgrad="-1" aria-label="{u("Smaller text")}">A−</button>'
+        f'<button type="button" class="leise" data-schriftgrad="1" aria-label="{u("Larger text")}">A+</button></span></div>'
+        + "".join(f'<button type="button" class="schalter" role="switch" aria-checked="false" data-{key}><span>{u(name)}</span><i aria-hidden="true"></i></button>'
+                  for key, name in (("licht", "Dark"), ("kulisse", "Picture behind the story"), ("bewegung", "Movement and weather")))
+        + "</div>"
         f"{render_help(with_master)}"
     )
 

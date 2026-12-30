@@ -2403,3 +2403,21 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        Pictures from before carry no such line.
      - Where the workflow for scenes does not run, the other one still paints, and the line under the picture says so and why.
      - People, places, creatures and plants stay with the other workflow. Why the author's scene came out of Krea 2 is not known yet: the reason stands under the picture.
+408. **Interface 2.0: the page moves where something changed** (the author: "improve this to 2.0, animations, responsive UI, a thousand times better"). Changes 273 (the typing), 381 and 387 in the parts named here.
+     - **The place is alive.** Rain, storm, snow, sleet, fog, wind, dust and lightning lie on the picture of the place where the character is, on the first page and, on wide screens, beside the story; the light follows
+       the hour and the season. All of it is read from the game's own weather and clock (`valar/sky.py`) and changes nothing in the game. Under a roof only dust turns in the light, and a storm shines in
+       through the windows. Never behind words on a phone, never more than two soft flashes in a row, seven seconds apart at least.
+     - **The die.** The player still rolls their own d20 and taps the number (9, 244). A die on the page then turns and lands on that number, and says how it came out as soon as the code has settled it, before the
+       story is told (a "check" event in the stream). It decides nothing. A tap skips it.
+     - **The story while it is written** is set like the finished one, with names, faces and bubbles from the first word; only new words fade in, nothing jumps at the end. A story that arrives in one piece
+       appears block by block instead of letter by letter. Whoever speaks again in the same turn is not introduced again.
+     - **What came of it** has a sign for each line and the die with its number; money and charge say by how much they changed, the clock runs to the new time, bars to their new length.
+     - **Arriving** opens the picture of the place like a door, its name on it, and the picture behind the story changes over. A picture grows out of its place; one being painted shimmers and then comes out of the blur.
+     - **The pages.** The first page is a stage for whoever was played last, with the last sentences and "Play on". The day is a line of hours with a mark at now. The six attributes are a crystal, on the sheet and while
+       making a character. On a phone, tabs and foot give way while reading and are back on the way up; a finger drawn across goes to the next page. On a computer, the icon of the open page folds the panel away; "/" goes to
+       the field. Wide screens have a wider column.
+     - **"Movement and weather"** in "More" switches all of it off, and the system's wish for less motion does the same: then every page shows the same things at once.
+     - No library, no font and no address from outside: about 840 lines of our own, under the same strict rules for scripts as before (184).
+     - **Two faults found on the way.** A move, a payment or a purchase that came from the story had no line any more once the page was loaded again, and such a move never showed the picture of the place. The page read a
+       turn's steps by fixed letters, and these had come later. It reads all steps of a turn now (`webview.steps_of`).
+     Measured in a browser: 60 pictures a second in a storm, on a phone's size with the processor slowed four times, and 5 % of its time. Not tried on a real phone.
