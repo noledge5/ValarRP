@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 from urllib.parse import quote
 
-from valar import engine, pictures, setting, webview
+from valar import engine, pictures, setting, textdiff, webview
 from valar.ui import u
 
 e = html.escape
@@ -14,6 +14,8 @@ NOTICES = {
     "gespeichert": "Saved. It applies from the next turn.",
     "gespeichert-neustart": "Saved. It applies after a restart.",
     "zurueck": "Back to the built-in version.",
+    "behalten": "Yours stays as it is. You will hear of it when the built-in version changes again.",
+    "uebernommen": "The changes are in yours now. It applies from the next turn.",
     "notiz": "Note kept for Claude.",
     "notiz-erledigt": "Note marked done.",
     "notiz-offen": "Note open again.",
@@ -51,6 +53,75 @@ PICTURES_PAGE_ABOUT = ("After every turn the game asks your ComfyUI for whoever 
                        " prompt under each is what Paint again would send now, and yours to change. The"
                        " written people and places\ncome with fixed pictures; <a href=\"/werkstatt/regeln#rule.own_pictures_first\">a"
                        " switch</a> lets your ComfyUI paint them too.")
+
+
+# decision 410: the built-in version changed under the author's own
+NEWER_ABOUT = "The built-in version of these has changed, or may have, since you wrote yours. Yours stays in use until you decide."
+NEWER_KNOWN = "Yours is in use, so these changes to the built-in version have no effect yet. Crossed out went, underlined is new."
+NEWER_UNKNOWN = ("Yours is older than this notice, so the game cannot tell what changed since. This is how the built-in version of today"
+                 " differs from yours: crossed out stands only in yours, underlined only in the built-in one.")
+NEWER_IN_EDITOR = ("The changes below are in your text now, but not saved yet. Read it through, then save. Your own lines are"
+                   " untouched.")
+NEWER_LEFT = "Not put in, because you changed these lines yourself. If you want them, write them in by hand:"
+NEWER_ALL_LEFT = "You changed these lines yourself, so they are not put in for you. If you want them, write them in by hand."
+CHANGES_SHOWN = 30
+
+
+def _marked(change: textdiff.Change) -> str:
+    tags = {"gone": "del", "new": "ins"}
+    parts = []
+    for kind, text in textdiff.marked(change):
+        words = text.rstrip()
+        parts.append(f"<{tags[kind]}>{e(words)}</{tags[kind]}>{text[len(words):] or ' '}" if kind in tags and words else e(text))
+    return "".join(parts).rstrip()
+
+
+def _changes(changes: list[textdiff.Change]) -> str:
+    rows = [f"<li>{shown}</li>" for shown in map(_marked, changes[:CHANGES_SHOWN]) if shown]
+    more = len(changes) - CHANGES_SHOWN
+    return f'<ul class="werk-anders">{"".join(rows)}</ul>' + (f'<p class="klein">{u("And {n} more places.", n=more)}</p>' if more > 0 else "")
+
+
+def _newer_list(room: engine.Room) -> str:
+    """On the first page: under which of the author's versions the built-in one has changed."""
+    rows = "".join(f'<li><a href="{"/werkstatt/regeln#" + e(key) if key in engine.KNOBS else "/werkstatt/text/" + quote(key)}">'
+                   f'{e(u(engine.label(key)))}</a></li>' for key in room.with_newer())
+    return (f'<section class="werk-neuer" id="newer"><h2>{u("Newer built-in versions")}</h2><p>{u(NEWER_ABOUT)}</p>'
+            f'<ul class="werk-liste">{rows}</ul></section>') if rows else ""
+
+
+def _newer_text(found: engine.Newer, back: str, reset: str, in_editor: bool) -> str:
+    """On the page of a text: what changed in the built-in version, and the three ways on."""
+    if in_editor:
+        left = f'<p>{u(NEWER_LEFT)}</p>{_changes(found.left)}' if found.left else ""
+        put = [change for change in found.changes if change not in found.left]
+        return (f'<section class="werk-neuer"><h2>{u("Read it through, then save")}</h2><p>{u(NEWER_IN_EDITOR)}</p>{_changes(put)}{left}'
+                f'<p class="zeile"><a href="{back}">{u("Leave it for now")}</a></p></section>')
+    keep = (f'<form method="post" action="{back}"><input type="hidden" name="aktion" value="behalten">'
+            f'<button class="leise">{u("Keep mine")}</button></form>')
+    put = f'<a class="knopf" href="{back}?neu=1">{u("Put them into mine")}</a>' if found.carried is not None else ""
+    hand = f'<p>{u(NEWER_ALL_LEFT)}</p>' if found.before is not None and found.carried is None else ""
+    title = u("The built-in version has changed") if found.before is not None else u("The built-in version is different")
+    return (f'<section class="werk-neuer"><h2>{title}</h2><p>{u(NEWER_KNOWN if found.before is not None else NEWER_UNKNOWN)}</p>'
+            f'{_changes(found.changes)}{hand}<div class="zeile">{put}{keep}{reset}</div></section>')
+
+
+def _newer_rule(found: engine.Newer | None, knob: engine.Knob) -> str:
+    """Beside a rule: what its built-in value was, or which words came and went. The buttons belong to the rule's form."""
+    if found is None:
+        return ""
+    [(gone, fresh)] = found.changes
+    if knob.kind in ("words", "lines"):
+        mark = ", " if knob.kind == "words" else " / "
+        parts = [u("New: {words}.", words=e(mark.join(fresh)))] if fresh else []
+        parts += [u("Gone: {words}.", words=e(mark.join(gone)))] if gone else []
+        said = u("The built-in list has changed since you wrote yours. {what}", what=" ".join(parts)) if found.before is not None \
+            else u("In the built-in list, but not in yours: {words}.", words=e(mark.join(fresh)))
+    else:
+        said = u("The built-in value was {before} when you set yours, and is {now} today.",
+                 before=e(_shown(knob.key, found.before or "")), now=e(_shown(knob.key, found.now)))
+    put = f'<button class="leise" name="aktion" value="uebernehmen">{u("Put them into mine")}</button>' if found.carried is not None else ""
+    return f'<div class="werk-neuer"><p>{said}</p><div class="zeile">{put}<button class="leise" name="aktion" value="behalten">{u("Keep mine")}</button></div></div>'
 
 
 def _banner(notice: str | None, error: str | None) -> str:
@@ -144,6 +215,7 @@ def overview(room: engine.Room, *, notice: str | None = None, error: str | None 
     return f"""<div class="blatt werkstatt">
 <h1>{u("Engine room")}</h1>
 {_banner(notice, error)}
+{_newer_list(room)}
 <p>{u(INTRO)}</p>
 <p class="klein">{u(INTRO_SMALL)}</p>
 {f'<div class="fehler" role="alert"><p>{u("Not used at this start:")}</p><ul>{trouble}</ul></div>' if trouble else ""}
@@ -166,7 +238,8 @@ href="#data">{u("Data")}</a><a href="#notes">{u("Notes for Claude ({n})", n=len(
 
 
 def text_page(room: engine.Room, key: str, *, notice: str | None = None, error: str | None = None,
-              draft: str | None = None, version: str | None = None) -> str:
+              draft: str | None = None, version: str | None = None, newer: bool = False, seen: str = "") -> str:
+    """`newer`: with the built-in version's changes put in, to be read and saved; `seen` goes back with them (decision 410)."""
     item = engine.TEXTS[key]
     own = room.own_text(key)
     back = f"/werkstatt/text/{quote(key)}"
@@ -174,6 +247,10 @@ def text_page(room: engine.Room, key: str, *, notice: str | None = None, error: 
     if loaded is not None and draft is None:
         draft = loaded
         notice = notice or u("The version of {when} is in the editor. Save to use it again.", when=engine.when(version))
+    found = room.newer(key)
+    newer = newer and draft is None and found is not None and found.carried is not None
+    if newer:
+        draft, seen = found.carried, engine.mark_of(found.now)
     current = draft if draft is not None else room.text(key)
     if item.restart:
         state = room.data_state(key)
@@ -189,6 +266,9 @@ def text_page(room: engine.Room, key: str, *, notice: str | None = None, error: 
     notes = [n for n in room.notes() if n["key"] == key]
     reset = (f'<form method="post" action="{back}" class="zeile"><input type="hidden" name="aktion" value="zuruecksetzen">'
              f'<button class="leise">{u("Back to built-in")}</button></form>' if own is not None else "")
+    changed = _newer_text(found, back, reset, newer) if found and (newer or draft is None) else ""
+    if changed and not newer:
+        reset = ""  # it stands among the three ways already
     group = "messages" if item.group == "Messages" else ("data" if item.restart else "prompts")
     facts = u("Decisions: {decisions}. Key: {key}.", decisions=e(u(item.decisions or "-")), key=f"<code>{e(key)}</code>")
     return f"""<div class="blatt werkstatt">
@@ -197,7 +277,8 @@ def text_page(room: engine.Room, key: str, *, notice: str | None = None, error: 
 {_banner(notice, error)}
 <p>{e(u(item.about))}</p>
 <p class="klein">{e(status)} {facts}</p>
-<form method="post" action="{back}"><input type="hidden" name="aktion" value="speichern">
+{changed}
+<form method="post" action="{back}"><input type="hidden" name="aktion" value="speichern"><input type="hidden" name="stand" value="{e(seen)}">
 <textarea name="text" class="werk-text" rows="{rows}" spellcheck="false" autocapitalize="off" autocomplete="off"
 aria-label="{e(u(item.title))}">{e(current)}</textarea>
 <p class="zeile"><button>{u("Save")}</button></p></form>
@@ -237,7 +318,8 @@ def rules_page(room: engine.Room, *, notice: str | None = None, error: str | Non
             f'<form method="post" action="/werkstatt/regel/{quote(key)}" class="werk-regel" id="{e(key)}">'
             f'<label for="{field_id}"><b>{e(u(knob.title))}</b>{_mine(key in own)}{_count(notes, key)}</label>'
             f'<p class="klein">{e(u(knob.about))} {u("Built-in: {value}.", value=e(builtin))}{decision}</p>{wrong}'
-            f'<div class="zeile">{field}<button name="aktion" value="speichern">{u("Save")}</button>{reset}</div></form>')
+            f'<div class="zeile">{field}<button name="aktion" value="speichern">{u("Save")}</button>{reset}</div>'
+            f'{_newer_rule(room.newer(key) if key in own else None, knob)}</form>')
     sections = "".join(f"<section><h2>{e(u(name))}</h2>{''.join(rows)}</section>" for name, rows in groups.items())
     changes = "".join(f'<li>{e(engine.when(c.get("at", "")))}: {e(u(engine.label(c.get("key", ""))))}: '
                       f'{e(_shown(c.get("key", ""), str(c.get("before", ""))))[:80]} → '

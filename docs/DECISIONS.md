@@ -2431,3 +2431,14 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        and a cup for points.
      Measured with two small free models, short scenes of a deed and then something harmless: right after a fine the old version took points again without a word in 3 of about 30 harmless turns, the new one in
      none of 20; once a teacher said them aloud ("Ten points from Wardstone for vandalism and insolence"), and that counts. New deeds cost as often as before (about seven in ten). Few cases; larger models not measured.
+410. **The engine room says when the built-in version under the author's own has changed** (the author: "Yes" to it). Extends 301.
+     - The trap: the author's version wins over the built-in one, so whatever an update improves there stays hidden, and nobody was told. 409's change of the forms was the
+       latest case.
+     - With the first change of a text, a data file, a rule or a word list the game now keeps the built-in version of that day beside it (`werkstatt/base/`). When today's
+       differs from it, the engine room names it at the top, the page "More" in the game counts it, and `notizen.md` tells Claude.
+     - The page of the text shows the changes word by word (`valar/textdiff.py`) and three ways on: *Put them into mine* fills the editor with the author's text and the changes in
+       it, and nothing is saved before the author presses Save; *Keep mine* is silent until the built-in one changes again; *Back to built-in* as before. A line the author
+       changed too stays theirs, and the page shows what was left out. A word list takes and drops the words at once.
+     - Nothing goes into the author's version by itself, and saving for another reason does not hide the news.
+     - Versions from before this decision: where the history holds today's built-in text, the author wrote over that one, and there is no news. Otherwise the page says that
+       the game cannot tell what changed, and shows how the two differ.

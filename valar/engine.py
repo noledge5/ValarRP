@@ -8,11 +8,13 @@ modules that read them at call time, so a change applies from the next turn; the
 content.yaml) are read once at the start and apply after a restart.
 
 Layout of DATEN/werkstatt: texts/<key>.txt (own texts), data/<file> (own data files, read by valar.setting),
-rules.json (own values), notes.json (notes for Claude), history/ (every replaced version).
+rules.json (own values), notes.json (notes for Claude), history/ (every replaced version), base/<key>.txt (the built-in
+version the author's own was written beside, decision 410).
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import re
@@ -26,7 +28,7 @@ from typing import Any, Callable
 import yaml
 from pydantic import ValidationError
 
-from valar import setting, texts
+from valar import setting, textdiff, texts
 
 ROOM_DIR = "werkstatt"
 MAX_TEXT = 400_000  # characters; content.yaml is about 60 000
@@ -556,6 +558,11 @@ def when(stamp: str) -> str:
         return stamp
 
 
+def mark_of(text: str) -> str:
+    """A short mark of a built-in version, for a form to say which one the author has seen (decision 410)."""
+    return hashlib.sha256("\n".join(textdiff.lines_of(text)).encode()).hexdigest()[:16]
+
+
 def shown(knob: Knob, value: Any) -> str:
     """A rule's value as the page shows it."""
     if knob.kind == "bool":
@@ -567,12 +574,24 @@ def shown(knob: Knob, value: Any) -> str:
     return str(value)
 
 
+@dataclass(frozen=True)
+class Newer:
+    """The built-in version has moved on under the author's own (decision 410)."""
+
+    before: str | None  # the built-in one the author's was written beside; None: from before the game kept it
+    now: str
+    changes: list[textdiff.Change]  # from `before` to `now`; without `before` from the author's to `now`
+    carried: str | None  # the author's with those changes in it, where there is something to put in
+    left: list[textdiff.Change]  # changes in lines the author changed too, not in `carried`
+
+
 class Room:
     """The engine room of one data folder."""
 
     def __init__(self, data_dir: str | Path) -> None:
         self.dir = Path(data_dir) / ROOM_DIR
         self.lock = threading.Lock()
+        self._waiting: list[str] | None = None  # `with_newer`, as last found
 
     # --- files ---
 
@@ -585,6 +604,7 @@ class Room:
         temporary = path.with_suffix(path.suffix + ".neu")
         temporary.write_text(text, encoding="utf-8", newline="\n")
         temporary.replace(path)
+        self._waiting = None
 
     def _keep(self, key: str, text: str) -> None:
         folder = self.dir / "history" / key
@@ -601,6 +621,90 @@ class Room:
         except OSError:
             return None
 
+    # --- the built-in version under the author's own (decision 410) ---
+
+    def _base_path(self, key: str) -> Path:
+        return self.dir / "base" / f"{key}.txt"
+
+    @staticmethod
+    def builtin(key: str) -> str:
+        return shown(KNOBS[key], KNOBS[key].default) if key in KNOBS else TEXTS[key].builtin()
+
+    def _own(self, key: str) -> str | None:
+        if key in TEXTS:
+            return self.own_text(key)
+        return shown(KNOBS[key], self.value(key)) if key in self.own_values() else None
+
+    def _base(self, key: str) -> str | None:
+        try:
+            return self._base_path(key).read_text(encoding="utf-8")
+        except OSError:
+            return None
+
+    def _settle(self, key: str) -> None:
+        """The author's version stands beside the built-in one of today."""
+        self._write(self._base_path(key), self.builtin(key))
+
+    def _find_bases(self) -> None:
+        """Own versions from before 410: where the history holds the built-in version of today, the author's was written over it."""
+        before = {}
+        for line in self.rule_history(limit=100_000):
+            before.setdefault(line.get("key"), []).append(line.get("before"))
+        for key in self.changed():
+            if self._base(key) is None:
+                now = self.builtin(key)
+                kept = (self.version(key, stamp) for stamp in self.versions(key)) if key in TEXTS else before.get(key, ())
+                if any(isinstance(text, str) and textdiff.same(text, now) for text in kept):
+                    self._settle(key)
+
+    def newer(self, key: str) -> Newer | None:
+        """What changed in the built-in version since the author wrote theirs, and what putting it into theirs would give. None: nothing,
+        or theirs has it already."""
+        own = self._own(key)
+        if own is None:
+            return None
+        now, base = self.builtin(key), self._base(key)
+        if textdiff.same(own, now) or (base is not None and textdiff.same(base, now)):
+            return None
+        knob = KNOBS.get(key)
+        if knob is None:
+            if base is None:
+                return Newer(None, now, textdiff.changes(own, now), None, [])
+            carried, left = textdiff.carry(base, own, now)
+            if textdiff.same(carried, own):
+                return Newer(base, now, textdiff.changes(base, now), None, left) if left else None
+            return Newer(base, now, textdiff.changes(base, now), carried, left)
+        if knob.kind not in ("words", "lines"):  # from before 410: the built-in value stands beside it on the page anyway
+            return Newer(base, now, [([base], [now])], None, []) if base is not None else None
+        mark = ", " if knob.kind == "words" else "\n"
+        mine, today, then = ([one for one in text.split(mark) if one] for text in (own, now, own if base is None else base))
+        fresh = [one for one in today if one not in then and one not in mine]
+        gone = [one for one in then if one not in today and one in mine] if base is not None else []  # without it: just the author's words
+        if not fresh and not gone:
+            return None
+        carried = "\n".join([one for one in mine if one not in gone] + fresh) if base is not None else None
+        return Newer(base, now, [(gone, fresh)], carried, [])
+
+    def with_newer(self) -> list[str]:
+        """The author's versions under which the built-in one has changed. Kept until something is saved: the game's page asks each turn."""
+        if self._waiting is None:
+            self._waiting = [key for key in self.changed() if self.newer(key)]
+        return self._waiting
+
+    def keep_mine(self, key: str) -> None:
+        """The author has seen what changed and keeps theirs: silent until the built-in one changes again."""
+        with self.lock:
+            if self._own(key) is not None:
+                self._settle(key)
+
+    def take_newer(self, key: str) -> str | None:
+        """A list of words or sentences: what came and went in the built-in one, put into the author's."""
+        found = self.newer(key)
+        problem = self.set_value(key, found.carried) if found and found.carried is not None else None
+        if not problem:
+            self.keep_mine(key)
+        return problem
+
     def since(self, key: str) -> str | None:
         try:
             return datetime.fromtimestamp(self._text_path(key).stat().st_mtime, UTC).strftime("%Y-%m-%d %H:%M UTC")
@@ -611,7 +715,8 @@ class Room:
         own = self.own_text(key)
         return own if own is not None else TEXTS[key].builtin()
 
-    def save_text(self, key: str, value: str) -> str | None:
+    def save_text(self, key: str, value: str, seen: str = "") -> str | None:
+        """The author's version. `seen`: the mark of the built-in one whose changes are in it (decision 410)."""
         item = TEXTS[key]
         value = value.replace("\r\n", "\n")
         if len(value) > MAX_TEXT:
@@ -621,8 +726,12 @@ class Room:
             return problem
         with self.lock:
             before = self.text(key)
+            if self.own_text(key) is not None and seen == mark_of(item.builtin()):
+                self._settle(key)
             if value.strip() == before.strip():
                 return None
+            if self.own_text(key) is None:
+                self._settle(key)
             self._keep(key, before)
             self._write(self._text_path(key), value)
             if item.put is not None:
@@ -636,6 +745,8 @@ class Room:
             if own is not None:
                 self._keep(key, own)
                 self._text_path(key).unlink(missing_ok=True)
+                self._base_path(key).unlink(missing_ok=True)
+                self._waiting = None
             if item.put is not None:
                 item.put(None)
 
@@ -729,6 +840,8 @@ class Room:
                 return None
             if value == KNOBS[key].default and key not in own:
                 return None
+            if key not in own:
+                self._settle(key)
             own[key] = list(value) if isinstance(value, tuple) else value
             self._save_values(own, key, before, value)
             self._put(KNOBS[key], value)
@@ -746,6 +859,8 @@ class Room:
                 before = self.value(key)
                 own.pop(key)
                 self._save_values(own, key, before, KNOBS[key].default)
+                self._base_path(key).unlink(missing_ok=True)
+                self._waiting = None
             self._put(KNOBS[key], KNOBS[key].default)
 
     def _save_values(self, own: dict[str, Any], key: str, before: Any, after: Any) -> None:
@@ -803,6 +918,11 @@ class Room:
                     else:
                         value = parsed
                 self._put(knob, value)
+            try:
+                self._find_bases()
+            except (OSError, ValueError):
+                pass  # the game starts all the same; the page then says that it does not know
+            self._waiting = None
         for file_name, why in setting.OWN_PROBLEMS.items():
             problems.append(f"{file_name}: set aside at this start, the built-in one is used ({why[:300]})")
         return problems
@@ -892,12 +1012,13 @@ class Room:
             lines.append("Nothing: everything is built-in.")
         for key in changed:
             code = f"{TICK}{key}{TICK}"
+            newer = "; the built-in one has changed since" if self.newer(key) else ""
             if key in KNOBS:
                 lines.append(f"- {label(key)} ({code}): {shown(KNOBS[key], self.value(key))}"
-                             f" (built-in: {shown(KNOBS[key], KNOBS[key].default)})")
+                             f" (built-in: {shown(KNOBS[key], KNOBS[key].default)}{newer})")
             else:
                 path = self._text_path(key).relative_to(self.dir).as_posix()
-                lines.append(f"- {label(key)} ({code}): own version since {self.since(key)}, file werkstatt/{path}")
+                lines.append(f"- {label(key)} ({code}): own version since {self.since(key)}, file werkstatt/{path}{newer}")
         done = [n for n in notes if n.get("done")]
         if done:
             lines += ["", f"## Done ({len(done)})"]

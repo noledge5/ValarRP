@@ -69,6 +69,17 @@ html.wurf-offen .sohle{z-index:7}  /* above the head: after a short story it lay
 .werk-notiz p{margin:.2rem 0;white-space:pre-wrap}
 .werk-notiz .zeile{margin:.2rem 0 0}
 @media (max-width:860px){.werk-regel input{width:100%}}
+/* decision 410: the built-in version changed under the author's own */
+.werk-neuer{padding:1rem 1.1rem;background:var(--kopfgrund);border-radius:var(--ecke)}
+section.werk-neuer{margin:0 0 1.4rem}.werk-neuer form{margin:0}
+.werk-neuer .werk-liste{gap:0}.werk-neuer .werk-liste li{padding:0}.werk-neuer .werk-liste a{display:inline-flex;align-items:center;min-height:var(--tipp)}
+.werk-neuer h2{font-size:1.2rem;margin:0 0 .3rem}.werk-neuer p{margin:0 0 .7rem;max-width:65ch}
+.werk-neuer>.zeile{margin:.9rem 0 0;gap:.6rem;align-items:center}.werk-neuer>:last-child{margin-bottom:0}
+.werk-anders{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}
+.werk-anders li{padding:.6rem .8rem;background:var(--tafel);border-radius:var(--ecke);font:.875rem/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.werk-anders del{color:var(--warn);text-decoration-thickness:1px}
+.werk-anders ins{color:var(--gut);font-weight:600;text-decoration-thickness:1px;text-underline-offset:.2em}
+.werk-regel .werk-neuer{margin:.7rem 0 .3rem;padding:.7rem .9rem}.werk-regel .werk-neuer p{margin:0}
 
 /* Decision 302: pictures from ComfyUI */
 .ort-bild{display:block;width:100%;height:auto;aspect-ratio:7/4;object-fit:cover;border-radius:var(--ecke);margin:.2rem 0 .6rem}
