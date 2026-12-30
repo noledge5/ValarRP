@@ -180,5 +180,7 @@ a.bewegt video.da{opacity:1}
 .szene .vor-dem-malen button:not(.leise){padding:.4rem 1.5rem;background:var(--knopf);color:var(--knopf-schrift);font-weight:600}
 .szene .vor-dem-malen button:not(.leise):hover{color:var(--knopf-schrift);filter:brightness(1.08)}
 .werk-bild>div{flex:1;min-width:0}.werk-bild textarea{margin:.4rem 0;font-size:.875rem;line-height:1.45}
+/* decision 407: which model painted it, close under its picture */
+.gemalt-von{margin:-.7rem 0 1.1rem}.gemalt .gemalt-von,.werk-bild .gemalt-von{margin:.1rem 0}
 .gemalt{display:flex;align-items:center;gap:.8rem;margin:.6rem 0}
 .gemalt img{display:block;width:4.5rem;height:4.5rem;object-fit:cover;border-radius:var(--ecke)}

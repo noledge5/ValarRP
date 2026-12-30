@@ -364,24 +364,24 @@ def render_exchange(
     )
 
 
-def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str]], *, waiting: bool, failed: bool = False,
+def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str, str]], *, waiting: bool, failed: bool = False,
                  subjects: Iterable[tuple[str, str]] = (), asked: str = "", done: str = "", look: str = "", plain: str = "") -> str:
     """The pictures the author's ComfyUI painted under a turn (decision 346), and what else can be painted where a ComfyUI
     is set (387): the moment, whoever the turn names that has no picture (`subjects`), or the player's own words. `painted`:
-    key, file and words of each. `asked`: the person or creature being painted; `done`: its picture. `look`: the prompt to
-    look over before it is sent (403), in place of the choice; `plain`: why the last one follows no pictures. The script
+    key, file and words of each, and the model that painted it (407). `asked`: the person or creature being painted; `done`: its picture. `look`: the prompt to
+    look over before it is sent (403), in place of the choice; `plain`: why the last one was not painted by the workflow for scenes. The script
     swaps this box; without it the picture is there on the next load."""
     painted = list(painted)
     shown = "".join(
         f'<a class="gross" href="{e(src)}" target="_blank" aria-label="{e(words or u("Painted scene"))}">'
-        f'<img class="kapitel-bild" src="{e(src)}" alt="{e(words or u("Painted scene"))}" loading="lazy"></a>'
-        for key, path, words in painted for src in (picture_url(path, f"/bild/szene/{key}"),)) + done
+        f'<img class="kapitel-bild" src="{e(src)}" alt="{e(words or u("Painted scene"))}" loading="lazy"></a>{painter(by)}'
+        for key, path, words, by in painted for src in (picture_url(path, f"/bild/szene/{key}"),)) + done
     if waiting:
         query = f"zug={quote(turn)}" + (f"&was={quote(asked)}" if asked else "")
         return (f'<div class="szene" data-szene="{e(url)}/szene?{e(query)}" data-wartet>{shown}'
                 f'<p class="klein" role="status">{u("Your ComfyUI is painting …")}</p></div>')
     if plain:
-        shown += (f'<p class="klein">{e(u("Painted without the pictures it was to follow. {reason}", reason=plain))} '
+        shown += (f'<p class="klein">{e(u("The workflow for scenes did not run, so the other one painted this. {reason}", reason=plain))} '
                   f'<a href="/werkstatt/text/pictures.scene_workflow">{u("What it needs")}</a></p>')
     if not pictures.COMFY_URL or len(painted) >= pictures.MAX_SCENES:
         return f'<div class="szene">{shown}</div>' if shown else ""
@@ -416,14 +416,18 @@ def render_prompt(url: str, turn: str, prompt: str, follow: Iterable[pictures.Re
             f'{pick}<div class="zeile"><button>{u("Paint")}</button><button class="leise" name="lassen" value="1" formnovalidate>{u("Leave it")}</button></div></form>')
 
 
-def painted_now(kind: str, key: str, name: str) -> str:
+def painter(model: str) -> str:
+    return f'<p class="klein gemalt-von">{e(u("Painted by {model}", model=model))}</p>' if model else ""
+
+
+def painted_now(kind: str, key: str, name: str, by: str = "") -> str:
     """The small picture that tells the player that whom they asked for is painted (decision 387)."""
     path, base = (portrait(key), f"/bild/{key}") if kind == "leute" else (_painted("welt", key), f"/bild/welt/{key}")
     if path is None:
         return ""
     src = picture_url(path, base)
     return (f'<figure class="gemalt"><a class="gross" href="{e(src)}" target="_blank" aria-label="{e(name)}"><img src="{e(src)}" alt=""></a>'
-            f'<figcaption>{e(name)}</figcaption></figure>')
+            f'<figcaption>{e(name)}{painter(by)}</figcaption></figure>')
 
 
 def render_edit(url: str, turn: str, narration: str, request_id: str) -> str:

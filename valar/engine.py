@@ -282,8 +282,9 @@ def _texts() -> dict[str, Text]:
              " huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy (sign in there and accept the terms: not for commercial use);"
              " qwen3vl_8b_int8_convrot.safetensors in models/text_encoders, from huggingface.co/Comfy-Org/Qwen3-VL; and"
              " flux2-vae.safetensors in models/vae, from huggingface.co/Comfy-Org/flux2-dev. Until they are there, a scene is"
-             " painted by the workflow above, without the pictures. Placeholders as above, and \"{image1}\" to \"{image4}\" as"
-             " the image of the Load Image nodes: the place first, then the people; nodes without a picture are left out. A workflow with fewer Load Image nodes gets"
+             " painted by the workflow above, without the pictures, and the reason stands under it. Placeholders as above, and \"{image1}\" to \"{image4}\" as"
+             " the image of the Load Image nodes: the place first, then the people; nodes without a picture are left out, also all of them."
+             " A workflow with fewer Load Image nodes gets"
              " fewer pictures. Beside each name in the prompt the game writes the number of its picture: Ida (image 2).", "403",
              *_attribute("valar.pictures", "REFERENCE_WORKFLOW"), check=pictures.check_references),
         Text("pictures.place_reference", "What a scene keeps of the place", "Pictures",
@@ -323,7 +324,7 @@ def _knobs() -> dict[str, Knob]:
              " Synology does not reach Tailscale addresses). Empty: no pictures.", "302", ((P, "COMFY_URL"),), "url"),
         Knob("rule.scene_references", "Scenes follow the pictures of the place and the people", "Pictures",
              "On: Paint this scene sends those pictures along, so that a face and a room stay the same; the workflow for it is among"
-             " the texts, Pictures. Off: scenes are painted from words alone.", "403", ((P, "REFERENCES"),), "bool"),
+             " the texts, Pictures. Off: scenes are painted from words alone, by the workflow of all other pictures.", "403", ((P, "REFERENCES"),), "bool"),
         Knob("rule.own_pictures_first", "Your ComfyUI's pictures first", "Pictures",
              "The written people and places come with fixed pictures. On: your ComfyUI paints them too, and its picture is"
              " shown instead as soon as there is one. Off: ComfyUI paints only who and what the game invented.", "345",

@@ -1231,7 +1231,7 @@ class App:
         if not PICTURE_KEY.fullmatch(turn):
             return ""
         abouts = {key: self.painter.about("szenen", key) for key in self.painter.scenes(turn)}
-        painted = [(key, self.painter.path("szenen", key), (about.get("fields") or {}).get("words", "")) for key, about in abouts.items()]
+        painted = [(key, self.painter.path("szenen", key), (about.get("fields") or {}).get("words", ""), pictures.painted_by(about)) for key, about in abouts.items()]
         plain = next(reversed(abouts.values())).get("plain_because", "") if abouts else ""
         busy = self.painter.busy()
         kind, _, key = subject.partition("/")
@@ -1240,7 +1240,7 @@ class App:
             page_ = (session.wiki or default_wiki()).pages.get(key)
             row = session.conn.execute("SELECT name FROM npc WHERE campaign_id = ? AND npc_id = ?", (session.campaign_id, key)).fetchone()
             name = (row["name"] if row else "") if kind == "leute" else page_.title if page_ else ""
-            done = webview.painted_now(kind, key, name) if name else ""
+            done = webview.painted_now(kind, key, name, pictures.painted_by(self.painter.about(kind, key))) if name else ""
         problem = self.painter.last_problem.partition(":")[0]
         return webview.render_scene(
             play_url(session.player_id), turn, painted, asked=subject, done=done,
