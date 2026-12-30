@@ -345,8 +345,8 @@ CHANGE_FORMS = (
     '- {"type": "milestone", "why": "one sentence"}: a level of its own, seldom, when something truly great has just been brought to its'
     " end (a year's examinations, an enemy beaten for good, a town saved), never for a good roll",
     '- {"type": "points", "by": "teacher or prefect here", "amount": -5, "reason": "short"}: Circle points for what the'
-    ' character did, taken or given by someone here who may; amount below 0 takes points (-5: "five from Wardstone",'
-    ' "five more off"), above 0 gives them, only for merit (at most 20 either way; the text names the same number)',
+    ' character did in this turn, once for a deed, taken or given by someone here who may; amount below 0 takes points'
+    ' (-5: "five from Wardstone"), above 0 gives them, only for merit (at most 20 either way; the text names the same number)',
     '- {"type": "appointment", "who": "name" or null, "place": "place name", "day": "today" or "tomorrow" or a weekday,'
     ' "at": "HH:MM", "what": "short"}: only when the character agrees to meet someone at a set time; the code keeps it',
     '- {"type": "thread", "key": "…", "outcome": "one sentence"}: only where a hidden thread in the state says so',
@@ -519,6 +519,16 @@ LACKS = ("The character has no {what} with them, whatever their words say: they 
 CHALLENGE = ("The player's words challenge someone to a formal duel of magic. That needs no roll: whoever is challenged answers as they"
              ' are, and may refuse. If they accept in your story, propose {"type": "duel", "with": "name"}; end before the first strike,'
              " the next turns are the duel. A brawl with fists is no duel.")
+# points as a story names them: "ten points", "five from Wardstone", "five more"
+POINTS_TOLD = re.compile(r"\bpoints?\b|\b(?:five|ten|fifteen|twenty|\d+) (?:more|from|off)\b", re.I)
+NO_DEED = frozenset("with from into that this them they then your while during class lesson hall".split())
+
+
+def _stems(text: str) -> set[str]:
+    """The words that carry a sentence, cut short: throwing and throw are one deed (decision 409)."""
+    return {word[:4] for word in re.findall(r"[a-z]{4,}", text.casefold()) if word not in NO_DEED}
+
+
 FINED = "The points for this are taken already: {points}. Nobody takes any for it again."
 # decision 394 (measured: a hand on the glass, and the Rector wrote a Circle into the ledger that nobody had chosen)
 NO_CIRCLE_YET = ("The character has no Circle yet, and choosing one is the player's alone. The glass claims nobody: by its light it"
@@ -1410,6 +1420,21 @@ class Storyteller(GameMaster):
         return self._outcome(request_id, text, turn, recorded=False, probe=probe, confession=confession, laid=laid,
                              words=opener[0] if opener else "", fined=self._fined(opener[1]) if opener else "")
 
+    def _points_taken_last(self, request_id: str) -> dict[str, str]:
+        """Who took Circle points from the character in the turn before this one, and what for (decision 409). A turn with a roll
+        is two exchanges: the run-up, where the points were taken, and the outcome."""
+        last = []
+        for asked, words in self.conn.execute("SELECT request_id, player_input FROM exchange WHERE campaign_id = ? AND player_id = ?"
+                                              " AND request_id != ? ORDER BY exchange_id DESC LIMIT 4", (self.campaign_id, self.player_id, request_id)):
+            last.append(asked)
+            if not words.startswith("wurf "):
+                break
+        actions = [json.loads(action) for asked in reversed(last) for (action,) in self.conn.execute(
+            "SELECT action_json FROM turn WHERE campaign_id = ? AND player_id = ? AND status = 'accepted'"
+            " AND (request_id = ? OR substr(request_id, 1, length(?) + 1) = ? || '/')",
+            (self.campaign_id, self.player_id, asked, asked, asked))]
+        return {action["npc_id"]: action["reason"] for action in actions if action.get("type") == "give_points" and action.get("points", 0) < 0}
+
     def _fined(self, request_id: str) -> str:
         """The points somebody took in the run-up to a roll: "10, duelling (Henrike Vossberg)". Measured: she took them for the same
         blow before the die and after it (decision 402)."""
@@ -1730,6 +1755,12 @@ class Storyteller(GameMaster):
             laid = {} if self._status().duel else laid_hands(said, here)
         if laid and HANDS_ANSWER:
             hard = [c for c in hard if not (isinstance(c, CirclePoints) and c.amount > 0)]
+        if check is None and not rolling and not laid and not POINTS_TOLD.search(tells):
+            # who took points a turn ago takes more aloud, or for something else the player has just written (measured: five for
+            # boots on the desk, and five more without a word for taking them down again, decision 409)
+            taken = self._points_taken_last(request_id)
+            hard = [c for c in hard if not (isinstance(c, CirclePoints) and c.amount < 0 and (who := match(c.by, here)) in taken
+                                            and (_stems(c.reason) & _stems(taken[who]) or not _stems(c.reason) & _stems(said)))]
         bought = [c for c in hard if isinstance(c, Buy)]  # the price is in the purchase: no pay for it beside (335)
         hard = [c for c in hard if not (isinstance(c, Pay) and any(
             c.amount == b.amount or (c.to and b.seller and slug(c.to) == slug(b.seller)) for b in bought))]

@@ -825,7 +825,7 @@ def test_10_earlier_turns_keep_their_consequences_and_chapters(game_db, data_dir
     first, second = story.split("Ich breche die Tür auf.")
     assert "Arrived: Sturmhagen. New scene." in first and "Noted (rumor): Im Moor tanzt ein Irrlicht." in first
     assert '<h2 class="kapitel"><span>Sturmhagen</span></h2>' in first  # a new place: chapter after the turn
-    assert "Check called: Klingenwaffen. Reason: Tür aufbrechen" in second
+    assert "<b>Check</b> Klingenwaffen. Reason: Tür aufbrechen" in second
     assert "Now:" not in first  # today's time does not belong to an old turn
     assert "kapitel-bild" not in story
     (data_dir / "bilder" / "orte").mkdir(parents=True, exist_ok=True)  # decision 304: the place's photo in the story

@@ -815,8 +815,8 @@ class Session:
                 case "set_circle":  # decision 254
                     self.say(u("Circle: {name}", name=self.content.circles[effect.circle_id].name))
                 case "award_points":  # decision 256
-                    self.say(u("Circle points: {points} for {circle}", points=f"{effect.points:+d}",
-                               circle=self.content.circles[effect.circle_id].name))
+                    line = u("Circle points: {points} for {circle}", points=f"{effect.points:+d}".replace("-", "−"), circle=self.content.circles[effect.circle_id].name)
+                    self.say(f"{line}, {effect.reason}" if effect.reason else line)  # the story does not always say why (409)
                 case "add_appointment":  # decision 265
                     place = self.content.locations[effect.location_id].name
                     kind = {"detention": u("Detention"), "hearing": u("Hearing"), "final": u("Final examination")}.get(effect.kind, u("Appointment"))

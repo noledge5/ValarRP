@@ -814,6 +814,9 @@ def _state(status: queries.StatusResult, seen: queries.LookResult, content: Cont
     lines += status.calendar  # decision 266
     if status.cup:  # decision 256
         lines.append("Circle Cup: " + " · ".join(f"{name} {points}" for name, points in status.cup))
+    if status.points_lately:  # decision 409: a deed costs once (measured: five for boots on the desk, and five more for taking them down)
+        lines.append("Circle points of the last turns, settled: " + "; ".join(status.points_lately)
+                     + ". Nobody takes or gives any for these again, only for something new the character does now.")
     if status.cup_winners:
         lines.append("Cup won before: " + ", ".join(f"year {year} {name}" for year, name in status.cup_winners))
     if status.grades:  # decision 266: teachers know how the character is doing

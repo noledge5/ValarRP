@@ -73,6 +73,9 @@ CONSEQUENCE_LABELS = (
     ("Midnight:", "Day"),
     ("Slept.", "Sleep"),
     ("Quest done:", "Quest"),
+    ("Circle points:", "Circle points"),
+    ("Detention:", "Appointment"), ("Hearing:", "Appointment"), ("Final examination: day", "Appointment"), ("Appointment:", "Appointment"),
+    ("Handed over:", "Pack"),
     ("Level up:", "Level"),
     ("Warning:", "Budget"),
     ("Rejected:", "Rejected"),
@@ -928,7 +931,8 @@ def hide_numbers(line: str) -> str:
 SIGNS = {"Place": ("schau", "blau"), "Time": ("status", ""), "Day": ("status", ""), "Sleep": ("ruhe", "gruen"), "School": ("notizen", ""),
          "Knowledge": ("koennen", "violett"), "Skill": ("koennen", "violett"), "Skill up": ("stufe", "gruen"), "Level": ("stufe", "gruen"),
          "Progress": ("stufe", "violett"), "Magic": ("ladung", "blau"), "Money": ("geld", "gelb"), "Person": ("personen", ""), "Pack": ("tasche", ""),
-         "Note": ("notizen", ""), "New": ("notizen", "blau"), "Quest": ("notizen", "gruen")}
+         "Note": ("notizen", ""), "New": ("notizen", "blau"), "Quest": ("notizen", "gruen"), "Check": ("wuerfel", "blau"),
+         "Reason": ("wuerfel", ""), "Stake": ("wuerfel", ""), "Circle points": ("pokal", ""), "Appointment": ("status", "blau")}
 DIE_LINE = re.compile(r"^(d20 (\d+) .+? = -?\d+ against DC -?\d+): ([^,(]+)(.*)$")
 DIE = ('<svg class="w20" viewBox="0 0 40 44" aria-hidden="true" focusable="false"><path d="M20 2 37.500 12v20L20 42 2.500 32V12z"/>'
        '<path class="kanten" d="M20 11.500 31 30H9zM20 2v9.500M37.500 12 20 11.500 2.500 12M37.500 12 31 30l6.500 2M2.500 12 9 30l-6.500 2M31 30 20 42 9 30"/>'
@@ -952,13 +956,15 @@ def render_consequences(lines: list[str]) -> str:
         return ""
     items = []
     lines = [line for number, line in enumerate(lines) if not line.startswith("Now:") or not any(later.startswith("Now:") for later in lines[number + 1:])]
+    if any(line.startswith("Circle points:") for line in lines):  # who took them and what for stands there already (409)
+        lines = [line for line in lines if not (line.startswith("Remembered by") and " points from the character's Circle: " in line)]
     for line in map(hide_numbers, lines):  # the time once, at the end: what was learned is a step of its own (400)
         if rolled_line := render_die_line(line):
             items.append(rolled_line)
             continue
         label = next((label for prefix, label in CONSEQUENCE_LABELS if line.startswith(prefix)), None)
         bad = ' class="schlecht"' if label in BAD_LABELS else ' class="gewachsen"' if line.startswith(("Skill up:", "Level up:")) else ""
-        if label in ("Skill up", "Progress"):  # the words name themselves
+        if label and line.startswith((f"{label}:", f"{label} called:")):  # the words name themselves
             line = line.partition(":")[2].strip()
         sign, tone = SIGNS.get(label, ("", ""))
         mark = f'<span class="zeichen{f" t-{tone}" if tone else ""}">{icon(sign)}</span>' if sign else '<span class="zeichen"></span>'

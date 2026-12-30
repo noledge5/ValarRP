@@ -1,6 +1,7 @@
 """Queries: look around, show state, examine. They only read and are no turns
 (decision 56): no log, no revision, no time."""
 
+import json
 import re
 import sqlite3
 
@@ -397,6 +398,7 @@ class StatusResult(BaseModel):
     magic: MagicView | None = None  # decision 255
     cup: list[tuple[str, int]] = []  # the Circle Cup, highest first (decision 256)
     appointments: list[AppointmentView] = []  # open ones, soonest first (decision 265)
+    points_lately: list[str] = []  # what somebody took or gave points for in the last turns (decision 409)
     demerits: int = 0
     standing: str = "student"  # or "probation", "expelled" (decision 343), "graduate" (392)
     schooling: graduation.Schooling = graduation.Schooling()  # the final examination and what came of it (decision 392)
@@ -651,6 +653,20 @@ def known_texts(conn: sqlite3.Connection, campaign_id: str, player: sqlite3.Row,
     return [stage.text for stage in stages_for(conn, campaign_id, player, page) if stage.known]
 
 
+POINTS_REMEMBERED = 4  # exchanges
+
+
+def points_lately(conn: sqlite3.Connection, campaign_id: str, player_id: str) -> list[str]:
+    """The Circle points of the last few exchanges, oldest first: "-5, boots on the desk (Magister Kaltenbach)" (decision 409)."""
+    rows = conn.execute(
+        "SELECT t.effects_json FROM turn t JOIN (SELECT request_id FROM exchange WHERE campaign_id = ? AND player_id = ?"
+        " ORDER BY exchange_id DESC LIMIT ?) x ON t.request_id = x.request_id OR substr(t.request_id, 1, length(x.request_id) + 1) = x.request_id || '/'"
+        " WHERE t.campaign_id = ? AND t.player_id = ? AND t.status = 'accepted' AND t.effects_json LIKE '%award_points%' ORDER BY t.turn_id",
+        (campaign_id, player_id, POINTS_REMEMBERED, campaign_id, player_id)).fetchall()
+    return [f"{effect['points']:+d}, {effect['reason']}" for (effects,) in rows for effect in json.loads(effects)
+            if effect.get("type") == "award_points" and effect.get("reason")]
+
+
 def status(
     conn: sqlite3.Connection, *, campaign_id: str, player_id: str, content: Content = CONTENT
 ) -> StatusResult:
@@ -735,6 +751,7 @@ def status(
         appointments=appointments,
         expected=expectations(school, game_minutes, player["location_id"], player["circle"], appointments),
         debts=debts_of(conn, campaign_id, player_id, rules.clock(game_minutes, content.start_minute_of_day)[0]),
+        points_lately=points_lately(conn, campaign_id, player_id) if standings else [],
         demerits=player["demerits"],
         standing=standing,
         schooling=schooling,
