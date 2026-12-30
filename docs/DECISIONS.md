@@ -2421,3 +2421,13 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - **Two faults found on the way.** A move, a payment or a purchase that came from the story had no line any more once the page was loaded again, and such a move never showed the picture of the place. The page read a
        turn's steps by fixed letters, and these had come later. It reads all steps of a turn now (`webview.steps_of`).
      Measured in a browser: 60 pictures a second in a storm, on a phone's size with the processor slowed four times, and 5 % of its time. Not tried on a real phone.
+409. **A deed costs Circle points once, and the page says what for** (the author: "Yes" to the teachers next). Extends 256 and 402.
+     - Measured with a small free model: five points for boots on the desk, and five more for taking them down again, with not a word of it in the story. The reason it gave was "five more off": an example in
+       our own form for points, read as an order. The example is gone, and the form says "in this turn, once for a deed".
+     - The game master never saw what had been taken, only the standing of the Cup. The state now names the points of the last four exchanges with their reasons, as settled. A new deed costs again.
+     - The code's backstop: whoever took points a turn ago takes more only when the story says so, when a roll was made or hands were laid on someone, or when the reason is something else the player has just
+       written. A turn with a roll counts as one, run-up and outcome. Points of anybody else, and everything after a turn's pause, are as before.
+     - On the page the line for points gives the reason and who took them; the same news about what that person remembers falls away beside it. Every line of what came of a turn has its sign now (408), the die for a check
+       and a cup for points.
+     Measured with two small free models, short scenes of a deed and then something harmless: right after a fine the old version took points again without a word in 3 of about 30 harmless turns, the new one in
+     none of 20; once a teacher said them aloud ("Ten points from Wardstone for vandalism and insolence"), and that counts. New deeds cost as often as before (about seven in ten). Few cases; larger models not measured.
