@@ -25,6 +25,9 @@ BROOM_SKILL = "Broom Flying"
 PUSH = 10 * 60  # minutes on the road that a last day may stretch to
 QUICKEST, SLOWEST = 0.5, 4.0  # so far a told time may lie from the usual one: haste, a detour, days of rest
 
+DAYLIGHT, DUSK, LATE = 8 * 60, 18 * 60, 21 * 60
+SEAT_METRES = 2000  # of the mail coach for a Pfennig, as the world's page has it: three Gulden had been asked for sixty kilometres (413)
+
 PACE = {"foot": None, "cart": 4000, "horse": 8000, "coach": 10_000, "broom": 30_000}  # metres an hour on a good road; on foot: the rules'
 ROUGHER = {"road": 1.0, "path": 1.4, "rough": 2.0}  # so many times as long off the road
 
@@ -40,6 +43,16 @@ _SAID = (
 def said(plain: str) -> Way:
     """How the player's words mean to travel. A ride in a coach or on a wagon is no ride on a horse."""
     return next((way for way, words in _SAID if words.search(plain)), "foot")  # type: ignore[return-value]
+
+
+_BY = (("broom", r"broom"), ("coach", r"coach|carriage|stage"), ("cart", r"cart|wagon|sledge"), ("horse", r"horse(?:back)?|pony|mare|mule|donkey"),
+       ("ship", r"ship|boat|barge|cog|schooner|vessel|ferry|sail\w*"))
+
+
+def by(told: str | None) -> Way | None:
+    """How the storyteller has them travel, from its own field; None on foot or unsaid (measured: "ship" was read as on foot, and six
+    days at sea became thirteen on the road, 413)."""
+    return next((way for way, words in _BY if re.search(rf"\b(?:{words})\b", told or "", re.IGNORECASE)), None)  # type: ignore[return-value]
 
 
 @dataclass(frozen=True)
@@ -128,6 +141,13 @@ def _journey(way: str, metres: int, ashore: int, sailed: int, fare: int) -> Jour
     return Journey(way, metres, ashore + sailed, camps, rules.MINUTES_PER_DAY - day, ashore - camps * day, fare, sailed)  # type: ignore[arg-type]
 
 
+def by_day(minutes: int, clock: int) -> int:
+    """The minutes of a journey of days that ends by daylight: whoever would come to the gate at eleven at night has pushed on or slept once
+    more ("against the morning sky", told, and it was five past eleven on the clock, 413)."""
+    there = (clock + minutes) % rules.MINUTES_PER_DAY
+    return minutes - (there - DUSK) if there >= LATE else minutes + DAYLIGHT - there if there < DAYLIGHT else minutes
+
+
 def settled(journey: Journey, told: int | None) -> int:
     """The minutes the journey took: as the storyteller told it, held to what the distance allows."""
     if told is None:
@@ -175,12 +195,28 @@ def compare(content: Content, origin: str, destination: str) -> str:
         if found is None or way == "coach" and not _by_coach(found[1]):
             continue
         journey = plan(content, origin, destination, way)
-        parts.append(f"{NAMES[way]}{' and by ship' if journey.afloat > 60 else ''} {span(journey)}")
+        seat = max(1, journey.metres // SEAT_METRES)
+        parts.append(f"{NAMES[way]}{' and by ship' if journey.afloat > 60 else ''} {span(journey)}"
+                     + (f" (a seat about {rules.format_money(seat if seat < 20 else round(seat, -1))})" if way == "coach" else ""))
     ship = plan(content, origin, destination, "ship")
     if ship.way == "ship" and ship.minutes < foot.minutes * 0.9:  # decision 382: round by sea
-        parts.append(f"by ship as far as there is water {span(ship)} ({far(ship.metres)})")
+        port, over_land = _port(content, content.top(origin), road(content, origin, destination, "ship")[1])
+        parts.append(f"by ship as far as there is water {span(ship)} ({far(ship.metres)}" + (
+            f"; no ship goes there from here, the first harbour for it is {content.locations[port].name}, {far(over_land)} over land)" if over_land > 3000 else ")"))
     side = rules.compass(content.locations[content.top(origin)].point, content.locations[content.top(destination)].point)
     return f"{far(foot.metres)}{f' to the {SIDES[side]}' if side else ''}: " + ", ".join(parts)
+
+
+def _port(content: Content, here: str, routes: list[Route]) -> tuple[str, int]:
+    """Where on this way the first ship lies, and the metres over land up to there (measured: a rowing ferryman took somebody from a lake in
+    the middle of the land to a harbour in the far north, 413)."""
+    metres = 0
+    for route in routes:
+        if afloat(content, route) > 60:
+            break
+        metres += content.route_length(route)
+        here = route.b if route.a == here else route.a
+    return here, metres
 
 
 def _by_coach(routes: list[Route]) -> bool:

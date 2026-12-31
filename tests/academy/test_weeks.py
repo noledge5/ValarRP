@@ -241,7 +241,7 @@ def test_work_over_weeks_is_paid_for_all_of_it(conn):  # noqa: F811
                              {"type": "receive", "giver": "the foreman", "what": "money", "item": None, "amount": "9 Groschen", "reason": "two weeks of work"})
     text = asked(transport)  # the code multiplies: a Pfennig a day came of a small model's sums (measured)
     assert "They worked: 12 days. That brings altogether, as examples: a hired hand in field or harbour 1 Gulden, 2 Groschen" in text
-    assert "14 days of living cost altogether" in text and "a plain meal 8 Groschen, 4 Pfennig" in text and result.corrections == ()
+    assert "14 days of living cost altogether: 1 Gulden, 2 Groschen, 6 Pfennig for whoever lives as working people do" in text and result.corrections == ()
     earned = [e.pennies for step in result.more for e in step.effects if e.type == "add_money"]
     paid = [e.pennies for step in result.more for e in step.effects if e.type == "pay_money"]
     assert len(earned) == len(paid) == 1 and earned[0] > paid[0] and status(conn).money_pennies == before + earned[0] - paid[0]
@@ -257,15 +257,16 @@ def test_whom_the_weeks_were_spent_with_remembers_it(school):
     assert school.execute("SELECT attitude FROM npc_bond").fetchone()[0] == 2  # talk alone lifts nobody further (252)
 
 
-def test_somebodys_purse_fills_again_over_the_weeks(conn):  # noqa: F811
+def test_a_day_comes_out_of_the_purse_and_weeks_out_of_the_trade(conn):  # noqa: F811
+    """Decision 413, which replaces the purse that fills again week by week (393)."""
     at(conn, "kesselhaven_inn", MORNING)
     host = next(member for member in CONTENT.cast if member.home == "kesselhaven_inn" and member.money_pennies)
     conn.execute("UPDATE npc SET location_id = 'kesselhaven_inn', money_pennies = 50 WHERE npc_id = ?", (host.npc_id,))
     day = turn(conn, "d", EarnWage(pennies=200, minutes=480, npc_id=host.npc_id))
     conn.execute("UPDATE npc SET money_pennies = 50 WHERE npc_id = ?", (host.npc_id,))
     long = turn(conn, "l", EarnWage(pennies=200, minutes=3 * 6 * 480, npc_id=host.npc_id))
-    assert [e.pennies for r in (day, long) for e in r.effects if e.type == "add_money"] == [50, 150]
-    assert conn.execute("SELECT money_pennies FROM npc WHERE npc_id = ?", (host.npc_id,)).fetchone()[0] == 0
+    assert [e.pennies for r in (day, long) for e in r.effects if e.type == "add_money"] == [50, 200]
+    assert conn.execute("SELECT money_pennies FROM npc WHERE npc_id = ?", (host.npc_id,)).fetchone()[0] == 50
 
 
 def test_the_words_go_somewhere_first(school):

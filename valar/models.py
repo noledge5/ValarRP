@@ -50,6 +50,7 @@ class Gain(BaseModel):
     source: str = Field(min_length=1)
     item: str | None = Field(default=None, min_length=1, max_length=60)  # the ware
     pennies: int = Field(default=0, ge=0, le=1_000_000)  # 0: as much as tier and source yield
+    wage: bool = False  # what a nameless employer pays for work, no find (413)
 
 
 FUND = "fund"  # the source of an ownerless find

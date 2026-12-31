@@ -950,7 +950,10 @@ def _resolve_move(
     if outside and action.told is not None:  # the storyteller tells the journey; the map keeps it honest (decision 378)
         minutes = travel.settled(journey, action.told)
         camps = minutes // rules.MINUTES_PER_DAY
-        last_leg = min(last_leg, minutes)
+    if outside and camps and journey.afloat <= rules.MINUTES_PER_DAY // 2:  # a ship makes land when it does
+        minutes = travel.by_day(minutes, rules.clock(_game_minutes(conn, campaign_id), content.start_minute_of_day)[1])
+        camps = max(1, minutes // rules.MINUTES_PER_DAY)
+    last_leg = min(last_leg, minutes)
 
     # Arriving begins a new scene (decision 53).
     arrived_at = _game_minutes(conn, campaign_id) + minutes
@@ -1229,7 +1232,7 @@ def _stake(
     value, giver = 0, None
     gain = action.gain if action.gain is not None and action.gain.kind != "nichts" else None
     if gain is not None:
-        purse, label = cap, "as a find"
+        purse, label = cap, "in wages" if gain.wage else "as a find"
         if gain.source != FUND:
             npc = conn.execute(
                 "SELECT name, location_id, money_pennies FROM npc WHERE campaign_id = ? AND npc_id = ?",
@@ -2055,16 +2058,14 @@ WEEK_OF_WORK = 6 * WORKDAY
 def _resolve_earn(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: EarnWage, content: Content,
                   wiki: Wiki | None) -> Resolution:
     """What work or a sale brings (decision 360): the game master's sum, kept to what the payer has. Someone without a
-    name has no purse in the game: there only gross nonsense is caught, by the two bounds of the price list, and for a
-    thing sold by twice its known value."""
-    pennies = action.pennies
-    if action.npc_id is not None:
-        npc = _npc_here(conn, campaign_id, player_id, action.npc_id)
-        if isinstance(npc, Rejected):
-            return npc
-        # over weeks a purse fills again and again (321, 393)
-        pennies = min(pennies, npc["money_pennies"] * max(1, action.minutes // WEEK_OF_WORK))
-        taken = min(pennies, npc["money_pennies"])
+    name has no purse in the game, and weeks of wages come out of the trade, not out of a pocket (413): there only gross
+    nonsense is caught, by the two bounds of the price list, and for a thing sold by twice its known value."""
+    pennies, taken = action.pennies, 0
+    shop = action.sold is None and action.minutes >= WEEK_OF_WORK  # two weeks at a merchant's desk had brought the nine Pfennig he had on him (413)
+    if action.npc_id is not None and isinstance(npc := _npc_here(conn, campaign_id, player_id, action.npc_id), Rejected):
+        return npc
+    if action.npc_id is not None and not shop:
+        pennies = taken = min(pennies, npc["money_pennies"])
     elif action.sold is not None:
         page = campaign_wiki(conn, campaign_id, wiki or default_wiki()).pages.get(action.sold)
         value = page.game.item.value_pennies if page is not None and page.game.item is not None else None
@@ -2078,7 +2079,7 @@ def _resolve_earn(conn: sqlite3.Connection, campaign_id: str, player_id: str, ac
     if pennies <= 0:
         return Rejected("nothing_to_give", "Nothing is paid.")
     return Accepted([AddMoney(pennies=pennies), *(
-        [TakeFromNpc(npc_id=action.npc_id, pennies=taken)] if action.npc_id is not None else [])])
+        [TakeFromNpc(npc_id=action.npc_id, pennies=taken)] if taken else [])])
 
 
 def _resolve_buy(conn: sqlite3.Connection, campaign_id: str, player_id: str, action: BuyItem, wiki: Wiki | None) -> Resolution:
