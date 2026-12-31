@@ -2457,3 +2457,18 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
        A link past the head, one main part and one title a page, and the way one is on is marked.
      - A page that is not there says so and leads back to the characters. Deleting a key asks once more. The address of the model at home is shown whole.
      Tests hold the headings, the main part, the search and the rule about pointing. Measured in a browser only; not tried on a real phone.
+412. **The clock keeps up with the player's words** (the author: "on to the next point": the freedom beside the timetable, played with real models). Extends 254, 336, 353, 360 and 404.
+     - Played before the change, two days beside the school by four small free models: nobody nagged about missed lessons, and work, ferry and town went well. What broke the free days was the clock.
+     - **Evening is evening.** "It gets dark. I stay out here tonight" stood at half past two, and the night under the boat became a nap of ninety minutes. Words that have reached the evening ("It gets dark", "In the
+       evening I sit in the tavern", "I sleep here tonight", "I wait until it gets dark") now take the clock there first: seven o'clock, or when the sun is down in that season. Whoever was with the character stays. Words that only
+       speak of the evening, plan for it or stop before it take it nowhere. Breakfast said in the evening is the next morning's.
+     - **Until the evening.** A roll in a day's work ended the day after six hours; the night after it was refused, the story told a new morning, and a day was lost. The clock now runs on to the evening behind the roll. Only a fumble
+       ends the day early.
+     - **At table.** "What did I miss?", asked of somebody at supper, is said at supper. The last line of the prompt named the place they came from, against the line above it; it names the place of the scene now.
+     - **The inn.** Who is told of it and says "I sleep" lies in it and pays there; before, they lay in the lane. Asking for a bed is no longer sleeping in it: the price is told first.
+     - **Bad work.** After a failed roll for wages the storyteller may still pay up to half of what was at stake; before, "one Pfennig for the effort" was taken back.
+     - **Marks.** A roll in a room where a lesson happens to be is a mark only when it is about the subject: its own skill, magic, learning or the body. Talking somebody round or reading a face is none. In an exam everything
+       counts, as before.
+     - Whoever is spoken to and stands in the next room is still gone to (336); the prompt says so now as a walk, where a small model had played on without it.
+     Measured with small free models, four plays of the old version and six of the new one, the town and the lake over the same lines: nights slept out, evenings and a day's work are at their hour now and no day is lost. One of
+     the six showed the bed that was slept in when only asked for; that is mended here, and the town played once more after it. Few tries; larger models not measured.
