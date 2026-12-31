@@ -348,5 +348,6 @@ def test_an_idea_that_does_not_fit_costs_no_second_call(conn):
     reply = {"text": "The wind tears at the lanterns.", "changes": [], "roll": None,
              "ideas": [{"kind": "action", "text": "x" * 300}, "nonsense", {"kind": "speech", "text": "Hello."}]}
     transport = FakeTransport(chat(json.dumps(reply)))
-    assert teller(conn, transport).play("t1", "I look around.").narration == "The wind tears at the lanterns."
+    result = teller(conn, transport).play("t1", "I look around.")
+    assert result.narration == "The wind tears at the lanterns." and [i.text for i in result.ideas] == ["Hello."]
     assert len(transport.requests) == 1

@@ -92,7 +92,7 @@ def test_the_glass_asks_for_no_die(conn, words):
     put(conn, TRIAL, "storm_hall")
     transport = FakeTransport(story("The mist gathers under your palm and glows green for a moment."))
     teller(conn, transport).play("t", words)
-    assert '"roll": null}' in transport.requests[0]["body"]["messages"][-1]["content"] and status(conn).open_roll is None
+    assert '"roll": null, "ideas"' in transport.requests[0]["body"]["messages"][-1]["content"] and status(conn).open_roll is None
 
 
 @pytest.mark.parametrize("told, right", [

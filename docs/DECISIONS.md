@@ -2490,3 +2490,25 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - **Nameless people.** A day's work for "the town scribe" is paid when the roll is won. What is stolen from "the baker" is won with the die and not bought afterwards.
      Measured with small free models over the same three routes: five plays before, six after, and six short ones of the lines mended last. Few tries; larger models not measured. Known and left: weeks of work reckon a room again that is
      already paid for, and a journey "by ship" that is only told at its end counts as one on foot. Tests: `tests/academy/test_far_away.py`.
+414. **What to say next comes out of what was just said** (the author: "the suggestions, whom to talk to and what to answer, should fit the last text and the person who said something, and not come out of the
+     situation or the people present"). Replaces the buttons of 381; brings back, in another form, what 300 had taken out.
+     - The buttons were made by the code from the timetable, the character's skills and whoever stood about: "Feel for magic here" while Ida explained her ledger.
+     - **The storyteller writes them with the story**, two or three, after it and in the same call: if somebody spoke to the character, at least two are answers to exactly those words, each in a direction of its own;
+       otherwise each takes up what was told last. The button names whom it answers ("To Ida"). A tap only fills the field.
+     - The code leaves out an idea that names somebody the story does not, repeats it, or answers somebody who has left. None before a roll. The ideas are kept with the turn, so they are the same after a reload.
+     - A turn without any offers one button, to answer whoever spoke last in it, and nothing when nobody did.
+     - The words that ask for them are in the engine room ("What the player might say or do next"), with a switch. Off: none are asked for.
+     Measured with two small free models on two routes with much talk: in 13 of 13 turns without an open roll the new ones took up the last lines; the old ones never did beyond the name of who had spoken. After that the
+     line against walking off elsewhere was added and is not measured. They cost some 60 tokens a turn, written after the story. Tests: `tests/academy/test_next_words.py`.
+415. **A picture shows what stands before the character's eyes, and it looks like a school of magic** (the author: the scenes "should focus strongly on what the player sees right before them and be made from the last few
+     pieces of text … at the moment the pictures always look like a meeting of people in the Middle Ages. It may all look more magical, more like Harry Potter"). Changes 346, 387 and 403.
+     - **Three causes.** The picture was made from the first 500 characters of a turn, not from where it ended; up to three people named anywhere in the text were described and sent along as faces; and every prompt began
+       with "The late Middle Ages, around the year 1400" and ended with "a quiet historical film".
+     - **One short call says what is seen** (`scene.look`): the language model reads the last three turns and tells what is before the character's eyes in the last moment, nearest things first. It is kept with the turn and stands
+       in the prompt to look over (403). Only people in it are described and sent along. The character is not in the picture, at most their hands. Without a model, or switched off, the story's last sentences stand for it.
+     - **The look.** `pictures.period` tells of a world of magic without machines, robes and cloaks for those who study it and hand-sewn wool for the others. Scenes, places and creatures look like a big fantasy film about a school of
+       magic (`pictures.look`). In the college one or two small signs of magic may be seen: crystal lamps with storm light, candles that hang in the air (`pictures.magic`); outside it magic is rare. No film is named, so that no actor's face comes in.
+     - A picture of a turn before the first move is set where the game began, not where the character is today.
+     - The pictures still come from the author's ComfyUI, by the same workflows. Painted ones stay; a prompt the author has rewritten in the engine room stays theirs and shows that there is a newer one (410).
+     Measured with two small free models on 14 played turns: all 14 told the last moment from the character's side, and nobody who was only spoken of was in it ("I write a letter to Ida": the folded letter, no Ida). No picture has been painted
+     with it yet: that is for the author's ComfyUI to show. Tests: `tests/academy/test_sight.py`, `tests/test_pictures.py`.

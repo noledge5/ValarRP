@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
-from valar import apply, approach, atlas, bonds, cli, continent, days, gm, graduation, hearing, journal, own_picture, pictures, queries, regard, resolve, rules, schedule, sheet, trades, travel
+from valar import apply, approach, atlas, bonds, cli, continent, days, gm, graduation, hearing, journal, nexts, own_picture, pictures, queries, regard, resolve, rules, schedule, sheet, trades, travel
 from valar import speech as voices
 from valar.context import mentioned, span
 from valar.icons import icon
@@ -202,67 +202,35 @@ def first_card(session: cli.Session, location_id: str) -> str:
     return place_card(location_id, place.name, place_image(location_id, place.name, "kapitel-bild", land=place.land)) if place else ""
 
 
-# --- What one might do (decision 381) ---
-
-# skill: icon, colour, what the button says, what it writes into the field; {who} is the one who spoke last here
-WITH_PEOPLE = {
-    "SKILL-301": ("rede", "blau", "Win {who} over", "I try to win {who} over."),
-    "SKILL-304": ("suchen", "blau", "Find out what {who} holds back", "I try to find out what {who} is holding back."),
-    "SKILL-302": ("maske", "rot", "Tell {who} a lie", "I tell {who} something that is not true: "),
-    "SKILL-303": ("handlung", "rot", "Put {who} under pressure", "I put {who} under pressure."),
-    "SKILL-405": ("maske", "gruen", "Take something from {who} unnoticed", "I try to take something from {who} without being noticed."),
-}
-ANYWHERE = {
-    "SKILL-404": ("suchen", "gruen", "Take a closer look around", "I take a closer look around."),
-    "SKILL-403": ("maske", "gruen", "Slip away unseen", "I try to slip away without being seen."),
-    "SKILL-105": ("koennen", "violett", "Feel for magic here", "I feel for magic in this place."),
-    "SKILL-203": ("handlung", "violett", "Read the sky", "I look at the sky and try to read the weather."),
-    "SKILL-206": ("suchen", "gruen", "Look for tracks", "I look for the tracks of animals."),
-}
-MAX_IDEAS = 4
-
+# --- What one might say or do next (decision 414) ---
 
 def render_ideas(session: cli.Session, status: queries.StatusResult, with_master: bool) -> str:
-    """Up to four things one might do now, under the last turn: made by the code from who is here, what is due and what the
-    character is good at. A tap only fills the field; anything else can be written as before."""
-    if not with_master or status.open_roll or status.location_id not in session.content.locations:
+    """What the player might say or do next, under the last turn: written by the storyteller out of its last lines (decision 414).
+    Where a turn has none, one button to answer whoever spoke last in it, and nothing when nobody did. A tap only fills the field."""
+    if not nexts.ON or not with_master or status.open_roll or status.location_id not in session.content.locations:
         return ""
     last = session.conn.execute(
-        "SELECT exchange_id, narration FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
+        "SELECT narration, ideas FROM exchange WHERE campaign_id = ? AND player_id = ? ORDER BY exchange_id DESC LIMIT 1",
         (session.campaign_id, session.player_id)).fetchone()
     if last is None or not last["narration"]:
         return ""
-    turn, told = last["exchange_id"], voices.unmarked(last["narration"])
-    known = {s.skill_id: s.value for s in status.skills if s.value}
-
-    def told_at(name: str) -> int:
-        return max((told.rfind(part) for part in name.split() if part not in NAME_SKIP), default=-1)
-
-    here = sorted(session.look().npcs, key=lambda npc: -told_at(npc.name))
-    spoke = [_named(name.strip(), here)[0] for name in voices.ANY_MARK.findall(last["narration"])]  # the last one to speak, if still here
-    who = next((npc.name for npc in here if spoke and npc.npc_id == spoke[-1]), "")
-    who = who or (here[0].name if here and (len(here) == 1 or told_at(here[0].name) >= 0) else "")
-    ideas = []
-    if who:
-        first = next((part for part in who.split() if part not in NAME_SKIP), who)
-        ideas.append(("rede", "blau", u("Talk"), u("Say something to {who}", who=who), f"{first}, ", "rede"))
-    due = next((x for x in status.expected if not x.here), None)
-    if due is not None:
-        ideas.append(("gehen", "gelb", u("Way"), u("Go to {place}: {what}", place=due.place, what=due.what), go_prompt(due.place, True), "handlung"))
-    for table in ((WITH_PEOPLE,) if who else ()) + (ANYWHERE,):
-        able = [key for key in table if key in known and key in rules.SKILLS] or ["SKILL-404"] * (table is ANYWHERE and "SKILL-404" in rules.SKILLS)
-        if able:
-            key = able[turn % len(able)]  # another one each turn, the same one after a reload
-            sign, tone, label, text = table[key]
-            ideas.append((sign, tone, u(rules.SKILLS[key].name), u(label, who=who), u(text, who=who), "handlung"))
-    ready = [f for f in status.magic.formulas if f.cost <= status.magic.charge] if status.magic is not None else []
-    if ready:
-        formula = ready[turn % len(ready)]
-        ideas.append(("ladung", "violett", u("Magic"), u("Cast {formula}", formula=formula.name), u("I cast {formula}.", formula=formula.name), "handlung"))
-    rows = "".join(
-        f'<li><button type="button" class="idee t-{tone}" data-eingabe="{e(text)}" data-art="{kind}">{icon(sign)}<span><b>{e(skill)}</b> {e(label)}</span></button></li>'
-        for sign, tone, skill, label, text, kind in ideas[:MAX_IDEAS])
-    return f'<ul class="ideen nur-js" aria-label="{u("What you might do")}">{rows}</ul>' if rows else ""
+    voice = nexts.last_voice(last["narration"])
+    known = {npc.name: npc.npc_id for npc in queries.npcs(session.conn, campaign_id=session.campaign_id)}
+    gone = voice in known and known[voice] not in {npc.npc_id for npc in session.look().npcs}  # said something and left
+    first = next((part for part in voice.split() if part not in NAME_SKIP), voice) if voice[:1].isupper() else voice  # "the fisherman"
+    rows = []
+    for kind, text in nexts.unpacked(last["ideas"]):
+        if kind == "rede" and not gone:
+            rows.append(("rede", "blau", u("To {who}", who=first) if voice else u("Say"), f"“{text}”", text, "rede"))
+        elif kind == "handlung":
+            rows.append(("handlung", "gruen", "", text, text, "handlung"))
+    if not rows and voice and not gone:
+        rows = [("rede", "blau", u("Answer {who}", who=first), "", f"{first}, ", "rede")]
+    shown = "".join(
+        f'<li><button type="button" class="idee t-{tone}" data-eingabe="{e(text)}" data-art="{kind}">{icon(sign)}<span>'
+        f'{f"<b>{e(head)}</b> " if head else ""}{e(label)}</span></button></li>'
+        for sign, tone, head, label, text, kind in rows)
+    return f'<ul class="ideen nur-js" aria-label="{u("What you might say or do")}">{shown}</ul>' if shown else ""
 
 
 # --- Verlauf ---
@@ -391,7 +359,7 @@ def render_scene(url: str, turn: str, painted: Iterable[tuple[str, Path, str, st
         return f'<div class="szene">{shown}{look}</div>'
     problem = f'<p class="klein">{u("That did not work. Is ComfyUI running? The reason stands in the engine room under Pictures.")}</p>' if failed else ""
     form = f'<form method="post" action="{e(url)}/szene" data-szene-malen><input type="hidden" name="zug" value="{e(turn)}">'
-    first = "" if painted else f'{form}<button class="leise klein">{u("Paint this scene")}</button></form>'
+    first = "" if painted else f'{form}<button class="leise klein" data-dabei="{u("Looking at the scene …")}">{u("Paint this scene")}</button></form>'
     again = [("", u("This scene once more"))] if painted else []
     named = "".join(f'<button class="leise klein" name="was" value="{e(key)}" formnovalidate>{e(name)}</button>' for key, name in [*again, *subjects])
     return (f'<div class="szene">{shown}{problem}<div class="werkzeug">{first}<details class="melden"><summary>{u("Paint something else")}</summary>'

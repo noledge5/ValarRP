@@ -9,6 +9,7 @@ import urllib.error
 
 import pytest
 
+from tests.helpers import FakeTransport, chat
 from tests.test_web import SHEET, Browser, make_app, test_wiki  # noqa: F401 (fixture)
 from valar import engine, pictures, webview
 
@@ -181,7 +182,8 @@ def test_the_address_is_a_rule_of_the_engine_room(tmp_path):
 def test_a_scene_is_painted_from_the_turn_when_asked(tmp_path, test_wiki, monkeypatch):  # decision 346
     from contextlib import closing
     comfy = FakeComfy()
-    app = make_app(tmp_path / "daten", test_wiki)
+    transport = FakeTransport()
+    app = make_app(tmp_path / "daten", test_wiki, transport)
     app.painter.open = comfy
     turn = "web-" + "b" * 32
     try:
@@ -197,13 +199,15 @@ def test_a_scene_is_painted_from_the_turn_when_asked(tmp_path, test_wiki, monkey
         assert browser.post("/spiel/grete-mueller/szene", {"zug": turn}).code == 409
         monkeypatch.setattr(pictures, "COMFY_URL", "http://comfy.test:8188")
         assert "Paint this scene" in browser.get("/spiel/grete-mueller").text
+        transport.replies.append(chat(json.dumps({"sight": "Rain runs down an old wall and gathers between the stones."})))
         asked = browser.post("/spiel/grete-mueller/szene", {"zug": turn}, headers={"HTTP_ACCEPT": "application/json"})
         look = json.loads(asked.text)  # decision 403: first the prompt, nothing is sent yet
         assert asked.code == 200 and not look["wartet"] and not app.painter.busy() and not comfy.sent and "style=" not in look["szene"]
         prompt = html.unescape(re.search(r"<textarea[^>]*>(.*?)</textarea>", look["szene"], re.S).group(1))
-        assert prompt.startswith("The late Middle Ages") and "hooded robe" in prompt
+        assert prompt.startswith("A world of magic without machines") and "through their own eyes" in prompt and "runs down an old wall" in prompt
         plain = browser.post("/spiel/grete-mueller/szene", {"zug": turn})  # without the script a page of its own
         assert plain.code == 200 and "Before it is painted" in plain.text and 'name="text"' in plain.text and not comfy.sent
+        assert not transport.replies and prompt in html.unescape(plain.text)  # the model was asked once, its words stay with the turn (415)
         left = browser.post("/spiel/grete-mueller/szene", {"zug": turn, "text": prompt, "lassen": "1"}, headers={"HTTP_ACCEPT": "application/json"})
         assert "Paint this scene" in json.loads(left.text)["szene"] and not comfy.sent and not app.painter.busy()
         assert browser.post("/spiel/grete-mueller/szene", {"zug": turn, "text": "x" * (pictures.MAX_PROMPT + 1)}).code == 400
@@ -387,6 +391,15 @@ def test_a_prompt_the_player_wrote_is_there_again_after_a_failure(tmp_path, comf
     assert "by the fire" not in painter.drafted("szenen", "t1", fields)
 
 
+def test_without_a_model_the_end_of_the_story_is_painted_not_its_beginning():  # decision 415
+    from valar import scene
+    told = "The coach rolls into the square. " + "Its iron wheels grind over the stones. " * 14 + "Bailiffs in grey march past. A cat washes itself on a step."
+    seen = scene.moment(told)
+    assert seen.endswith("Bailiffs in grey march past. A cat washes itself on a step.") and seen.startswith("Its iron wheels") and len(seen) <= scene.MAX_MOMENT
+    endless = "stone " * 200
+    assert scene.moment(endless).startswith("…stone") and len(scene.moment(endless)) <= scene.MAX_MOMENT + 1
+
+
 def test_no_she_says_is_left_where_the_words_were(monkeypatch):  # decision 403
     from valar import scene
     told = "Ida holds the book against her chest. “Not there,” she says. The rain beats on the windows. “Go,” he mutters, “now.”"
@@ -407,5 +420,19 @@ def test_what_stopped_a_workflow_is_said_in_its_own_words(tmp_path):  # decision
 
 def test_the_period_stands_before_people_and_places_not_before_a_beast(monkeypatch):  # decision 403
     person, place = {"name": "Ida", "role": "student", "description": ""}, {"name": "Hall", "within": "", "description": ""}
-    assert all(pictures.prompt_for(kind, fields).startswith("The late Middle Ages, around the year 1400") for kind, fields in (("leute", person), ("orte", place)))
+    assert all(pictures.prompt_for(kind, fields).startswith("A world of magic without machines") for kind, fields in (("leute", person), ("orte", place)))
     assert pictures.prompt_for("welt", {"name": "Snow owl", "what": "a creature", "description": ""}).startswith("A photograph of Snow owl")
+
+
+def test_scenes_and_places_look_like_a_school_of_magic(monkeypatch):  # decision 415
+    there = pictures.prompt_for("orte", pictures.place_fields("Storm Hall", "Five tables", college=True))
+    away = pictures.prompt_for("orte", pictures.place_fields("Drowned Bell", "Low beams"))
+    assert pictures.MAGIC in there and pictures.LOOK in there and pictures.MAGIC_AWAY in away and pictures.MAGIC not in away
+    monkeypatch.setattr(pictures, "LOOK", "Drawn in ink.")
+    old = {"place": "Library", "description": "", "light": "daylight", "people": "", "character": "an adult student", "moment": "Ida reads."}  # painted before 415
+    assert "Drawn in ink." in (again := pictures.prompt_for("szenen", old)) and "eye level: Ida reads." in again
+    for kind, words in (("szenen", pictures.SCENE_PROMPT), ("orte", pictures.PLACE_PROMPT), ("welt", pictures.WORLD_PROMPT), ("worte", pictures.WORDS_PROMPT)):
+        assert "{look}" in words and pictures.check_prompt(kind)(words) is None
+    theirs = "{place}. {description} {light} {people} {character} {moment}"  # a version of the author's own from before still works
+    monkeypatch.setattr(pictures, "SCENE_PROMPT", theirs)
+    assert pictures.check_prompt("szenen")(theirs) is None and "Ida reads." in pictures.prompt_for("szenen", old)

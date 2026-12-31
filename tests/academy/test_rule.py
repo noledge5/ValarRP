@@ -10,7 +10,7 @@ from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, teller, turn  # n
 from tests.academy.test_drift import WAR, YEAR, seen, stand
 from tests.academy.test_realm_deeds import OPENED, reply, value
 from tests.academy.test_taking import put
-from tests.helpers import FakeTransport, NO_TIES
+from tests.helpers import FakeTransport, AS_BEFORE
 from valar import apply, cli, db, drift, drift_web, queries, sheet, webview
 from valar.models import Abdicate, Decree, HappeningNow, RepealDecree, RulerNow, WorldDrift
 from valar.turns import stored_result
@@ -266,7 +266,7 @@ def test_the_sheet_shows_the_rule_in_words_and_only_to_who_rules(conn):
 def test_an_older_save_gets_the_table(tmp_path):
     old = db.connect(tmp_path / "old.db")
     db.init_schema(old)
-    old.executescript(NO_TIES + "DROP TABLE realm_decree;")
+    old.executescript(AS_BEFORE + "DROP TABLE realm_decree;")
     old.execute("PRAGMA user_version = 44")
     db.init_schema(old)
     assert old.execute("SELECT count(*) FROM realm_decree").fetchone()[0] == 0

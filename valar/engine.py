@@ -236,6 +236,9 @@ def _texts() -> dict[str, Text]:
         Text("prompt.closer", "How much is told: when the player looks", "Prompts",
              "The same place, when the player looks around, examines something or comes to a place for the first time.",
              "366", *_attribute("valar.turn_pipeline", "CLOSER"), check=_not_empty),
+        Text("prompt.ideas", "What the player might say or do next", "Prompts",
+             "In the task of every turn: how the storyteller writes the suggestions under the story, out of its last lines.", "414",
+             *_attribute("valar.nexts", "TASK"), check=_not_empty),
         Text("prompt.night", "The night", "Prompts",
              "The system prompt of the night: what the world does while the character sleeps (word that travels, what"
              " people decide, who is summoned).", "295, 298", *_attribute("valar.night", "PROMPT"), check=_not_empty),
@@ -248,9 +251,21 @@ def _texts() -> dict[str, Text]:
     ]
     from valar import pictures
     items += [
-        Text("pictures.period", "The Middle Ages in every picture", "Pictures",
-             "Stands before every prompt with people or a place, so that a picture shows the Middle Ages and nothing modern. Say"
-             " what is to be seen: naming modern things to forbid them rather brings them in.", "403",
+        Text("pictures.sight", "What the character sees", "Pictures",
+             "The system prompt for Paint this scene: the model reads the last three turns and says what stands before the"
+             " character's eyes at the end of the newest. Its words become {sight} in the prompt for the picture. One short call for"
+             " a scene, kept with the turn.", "415", *_attribute("valar.scene", "SIGHT_PROMPT"), check=_not_empty),
+        Text("pictures.look", "How scenes and places look", "Pictures",
+             "Stands at the end of the prompts for a scene, a place and a picture in your own words, as {look}: the kind of film they"
+             " could come from.", "415", *_attribute("valar.pictures", "LOOK"), check=_not_empty),
+        Text("pictures.magic", "Magic in pictures of the college", "Pictures",
+             "Filled in for {magic} in scenes and places of the college: which small signs of magic may be seen there.", "415",
+             *_attribute("valar.pictures", "MAGIC"), check=_not_empty),
+        Text("pictures.magic_away", "Magic in pictures of the world outside", "Pictures",
+             "Filled in for {magic} everywhere else.", "415", *_attribute("valar.pictures", "MAGIC_AWAY"), check=_not_empty),
+        Text("pictures.period", "The world in every picture", "Pictures",
+             "Stands before every prompt with people or a place: clothes, buildings, light and things of Valar, so that nothing modern"
+             " comes in. Say what is to be seen: naming modern things to forbid them rather brings them in.", "403, 415",
              *_attribute("valar.pictures", "PERIOD"), check=_not_empty),
         Text("pictures.portrait", "A portrait", "Pictures",
              "The text ComfyUI paints a person from: {name}, {role} (what they are, e.g. teacher, student) and"
@@ -258,16 +273,17 @@ def _texts() -> dict[str, Text]:
              " pictures page paints one from this text as it is now.", "302, 303", *_attribute("valar.pictures", "PORTRAIT_PROMPT"),
              check=pictures.check_prompt("leute")),
         Text("pictures.place", "A place", "Pictures",
-             "The text ComfyUI paints a place from: {name}, {within} (the larger place it belongs to) and {description}.",
-             "302, 303", *_attribute("valar.pictures", "PLACE_PROMPT"), check=pictures.check_prompt("orte")),
+             "The text ComfyUI paints a place from: {name}, {within} (the larger place it belongs to), {description}, {magic} and"
+             " {look}.", "302, 303, 415", *_attribute("valar.pictures", "PLACE_PROMPT"), check=pictures.check_prompt("orte")),
         Text("pictures.scene", "A scene", "Pictures",
-             "The text ComfyUI paints a moment from, when you choose Paint this scene under a turn: {place}, {description}"
-             " (of the place), {light} (by the hour), {people} (up to three who are named in it, with their looks),"
-             " {character} (yours) and {moment} (the narration without the spoken words).", "346",
+             "The text ComfyUI paints a moment from, when you choose Paint this scene under a turn: {sight} (what your character"
+             " sees at the end of it), {people} (up to three of whom it names, with their looks), {place}, {description} (of the"
+             " place), {light} (by the hour), {magic} and {look}. {moment} is the same as {sight}, and {character} is yours, for"
+             " versions from before.", "346, 415",
              *_attribute("valar.pictures", "SCENE_PROMPT"), check=pictures.check_prompt("szenen")),
         Text("pictures.words", "A picture in your own words", "Pictures",
              "The text ComfyUI paints from when you write under a turn what you want to see: {words}, {place} and {light} (of the"
-             " turn) and {people} (up to three you name, with their looks).", "387",
+             " turn), {people} (up to three you name, with their looks), {magic} and {look}.", "387, 415",
              *_attribute("valar.pictures", "WORDS_PROMPT"), check=pictures.check_prompt("worte")),
         Text("pictures.world", "A creature, a plant, a thing or a landscape", "Pictures",
              "The text ComfyUI paints an entry of the world from: {name}, {what} (e.g. creature, plant) and {description}.", "387",
@@ -327,6 +343,10 @@ def _knobs() -> dict[str, Knob]:
         Knob("rule.scene_references", "Scenes follow the pictures of the place and the people", "Pictures",
              "On: Paint this scene sends those pictures along, so that a face and a room stay the same; the workflow for it is among"
              " the texts, Pictures. Off: scenes are painted from words alone, by the workflow of all other pictures.", "403", ((P, "REFERENCES"),), "bool"),
+        Knob("rule.scene_sight", "The model says what is seen", "Pictures",
+             "On: Paint this scene first has the language model read the last three turns and say what stands before the character's"
+             " eyes (the text What the character sees). Off: the story's last sentences stand for it, without a call.", "415",
+             (("valar.scene", "LOOKS"),), "bool"),
         Knob("rule.own_pictures_first", "Your ComfyUI's pictures first", "Pictures",
              "The written people and places come with fixed pictures. On: your ComfyUI paints them too, and its picture is"
              " shown instead as soon as there is one. Off: ComfyUI paints only who and what the game invented.", "345",
@@ -335,6 +355,9 @@ def _knobs() -> dict[str, Knob]:
              "When someone rolls against the character, something can be lost, or magic is drawn raw or beyond the charge"
              " held, the roll stands on a page of its own with the scene and who is there. Off: always the small sheet.", "387",
              (("valar.webview", "BIG_ROLLS"),), "bool"),
+        Knob("rule.ideas", "Suggestions under the story", turn, "Two or three things to say or do next, written by the storyteller out of the"
+             " last lines. A tap only fills the field. Off: none are asked for, and a turn is ready a little sooner.", "414",
+             (("valar.nexts", "ON"),), "bool"),
         Knob("rule.ways", "Choose how to go about a weighty roll", turn, "Before such a roll the player chooses: carefully, as said or all in; with"
              " magic also how much charge. Off: the roll is only rolled.", "389", (("valar.approach", "ON"),), "bool"),
         Knob("rule.careful_malus", "Carefully: off the roll", turn, "", "389", (("valar.approach", "CAREFUL_MALUS"),), "int", 0, 10),

@@ -49,27 +49,26 @@ def test_a_name_from_the_player_stays_text_in_the_head(conn):
     assert "<script" not in head and "&lt;script&gt;" in head
 
 
-def test_what_one_might_do_follows_the_scene_and_only_fills_the_field(conn):
+def test_without_ideas_whoever_spoke_last_can_be_answered(conn):  # decision 414
     here = standing(conn, "pfaff", "kessler")
     assert ideas(conn) == ""  # nothing told yet
     told(conn, f'{here["pfaff"]} laughs. [[{here["kessler"]}]]"Sit down."\n\n{here["pfaff"]} sits.')
 
     row = ideas(conn)
 
-    assert f'Say something to {here["kessler"]}' in row  # who spoke last, not who was named last
-    assert 1 < row.count("<li>") <= webview.MAX_IDEAS and row.count("data-eingabe=") == row.count("<button") == row.count('type="button"')
-    assert not re.search(r"\d+ ?%|DC", row)  # decision 296: no chances
+    assert "Answer Ida" in row and 'data-eingabe="Ida, "' in row and 'data-art="rede"' in row  # who spoke last, not who was named last
+    assert row.count("<li>") == row.count("data-eingabe=") == row.count("<button") == row.count('type="button"') == 1
     assert ideas(conn) == row  # the same after a reload
     assert ideas(conn, with_master=False) == ""
 
 
-def test_what_one_might_do_changes_and_names_nobody_who_left(conn):
+def test_nothing_is_suggested_out_of_the_situation_alone(conn):  # decision 414: no skills, no timetable, nobody who only stands about
+    standing(conn, "pfaff", "kessler")
+    told(conn, "Wendel Pfaff and Ida Kessler look up. Rain runs down the glass.")
+    assert ideas(conn) == ""
     standing(conn)
-    told(conn, '[[Wendel Pfaff]]"I am off." He goes.')
-    first = ideas(conn)
-    assert "Pfaff" not in first and "<li>" in first
-    told(conn, "The hall is empty.", 2)
-    assert "<li>" in ideas(conn)
+    told(conn, '[[Wendel Pfaff]]"I am off." He goes.', 2)
+    assert ideas(conn) == ""  # he has left
 
 
 def test_a_story_begins_with_its_place_and_turns_get_a_card_where_it_changes(conn):

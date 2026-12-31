@@ -248,7 +248,7 @@ def edit_narration(conn: sqlite3.Connection, campaign_id: str, player_id: str, r
         raise ValueError(f"The story text needs 1 to {MAX_NARRATION} characters.")
     with conn:
         changed = conn.execute(
-            "UPDATE exchange SET narration = ? WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
+            "UPDATE exchange SET narration = ?, ideas = '', sight = '' WHERE campaign_id = ? AND player_id = ? AND request_id = ?",
             (text, campaign_id, player_id, request_id),
         ).rowcount
     return changed == 1
@@ -1079,6 +1079,16 @@ def amend_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: s
     )
     if cursor.rowcount != 1:
         raise ApplyError(f"Exchange {request_id!r} has no narration")
+
+
+def keep_ideas(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, ideas: str) -> None:
+    """What the player might say or do next (decision 414), with the turn it grew out of. For the page only."""
+    conn.execute("UPDATE exchange SET ideas = ? WHERE campaign_id = ? AND request_id = ?", (ideas, campaign_id, request_id))
+
+
+def keep_sight(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, sight: str) -> None:
+    """What stands before the character's eyes at the end of a turn (decision 415). For pictures only."""
+    conn.execute("UPDATE exchange SET sight = ? WHERE campaign_id = ? AND request_id = ?", (sight, campaign_id, request_id))
 
 
 def set_narration(conn: sqlite3.Connection, *, campaign_id: str, request_id: str, narration: str) -> None:

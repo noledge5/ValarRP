@@ -1176,6 +1176,8 @@ class App:
         look = ""
         with closing(self._connect()) as conn:
             campaign_id = self._player(conn, player_id)
+            if pictures.COMFY_URL and PICTURE_KEY.fullmatch(turn) and not (subject or words or prompt or form.get("lassen")):
+                self._look(conn, campaign_id, player_id, turn)
             fields = scene.fields(conn, self.content, campaign_id, player_id, turn, words) if PICTURE_KEY.fullmatch(turn) else None
             if fields is None:
                 raise HttpError("404 Not Found", u("There is no such turn."))
@@ -1201,6 +1203,15 @@ class App:
             return Response("200 OK", page(u("Paint this scene"), f'<div class="blatt"><h1>{u("Before it is painted")}</h1><div class="szene">{look}</div></div>'))
         return redirect(play_url(player_id) + ("" if form.get("lassen") else "?ok=szene"))
 
+    def _look(self, conn: sqlite3.Connection, campaign_id: str, player_id: str, turn: str) -> None:
+        """Has the language model say once what the character sees at the end of a turn (decision 415), and keeps it with the turn."""
+        known = conn.execute("SELECT 1 FROM exchange WHERE campaign_id = ? AND player_id = ? AND request_id = ? AND narration IS NOT NULL AND sight = ''",
+                             (campaign_id, player_id, turn)).fetchone()
+        master, _ = self._game_master(conn, player_id, turn) if known and scene.LOOKS else (None, None)
+        seen = scene.look(master.client, conn, self.content, campaign_id, player_id, turn) if master is not None else ""
+        if seen:
+            apply.keep_sight(conn, campaign_id=campaign_id, request_id=turn, sight=seen)
+
     def _subject_fields(self, conn: sqlite3.Connection, player_id: str, turn: str, subject: str) -> dict:
         """Only whom or what the turn offers is painted: the name in the form is not trusted."""
         session, _ = self._session(conn, player_id, io.StringIO(), "web-unused", master=False)
@@ -1225,7 +1236,7 @@ class App:
         if kind == "orte":
             place = session.content.locations.get(key)
             parent = session.content.locations.get(place.parent_id) if place and place.parent_id else None
-            return pictures.place_fields(place.name, place.description, parent.name if parent else "") if place is not None else None
+            return pictures.place_fields(place.name, place.description, parent.name if parent else "", scene.at_college(self.content, key)) if place is not None else None
         found = (session.wiki or default_wiki()).pages.get(key)
         what = {"Tier": "a creature", "Pflanze": "a plant", "Landschaft": "a landscape"}
         return pictures.thing_fields(found.title, what.get(found.type, "a thing"), ties.about(found)) if found is not None else None
@@ -1450,7 +1461,7 @@ class App:
                                                 description=me.background))
         if wanted("orte", seen.location_id, webview.place_picture(seen.location_id)):
             parent = session.content.locations.get(seen.parent_id) if seen.parent_id else None
-            self.painter.place(seen.location_id, seen.name, seen.description, parent.name if parent else "")
+            self.painter.place(seen.location_id, seen.name, seen.description, parent.name if parent else "", scene.at_college(self.content, seen.location_id))
 
     # --- the engine room (decision 301) ---
 
