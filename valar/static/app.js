@@ -627,9 +627,10 @@ function initPlay() {
 
   // Decision 346: the scene is painted beside play; the box under the turn asks until the picture is there.
   async function paintScene(form, submitter) {
-    const button = submitter || $("button", form), data = new FormData(form);
+    const button = submitter || $("button", form), data = new FormData(form), label = button.textContent;
     if (submitter?.name) data.set(submitter.name, submitter.value); // the person or creature tapped (387)
     button.disabled = true;
+    if (button.dataset.dabei) button.textContent = button.dataset.dabei; // the model reads the last turns first (415)
     try {
       const response = await fetch(form.getAttribute("action"), {
         method: "POST", body: new URLSearchParams(data),
@@ -640,6 +641,7 @@ function initPlay() {
       swapScene(form.closest(".szene"), answer);
     } catch (error) {
       button.disabled = false;
+      button.textContent = label;
       notice(error instanceof TypeError ? t("No connection to the server. Sending again takes effect only once.") : error.message);
     }
   }

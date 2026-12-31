@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.helpers import add_campaign, add_player, CAMPAIGN, FakeTransport, NO_TIES, PLAYER
+from tests.helpers import add_campaign, add_player, CAMPAIGN, FakeTransport, AS_BEFORE, PLAYER
 from valar import llm, recall, vectors
 from valar.content import CONTENT
 
@@ -110,7 +110,7 @@ def test_pieces_lose_nothing(text):
 
 def test_an_older_save_loses_its_vectors_and_nothing_else(world):  # decision 331
     from valar import db
-    world.executescript(NO_TIES + "DROP TABLE recall_vec; CREATE TABLE recall_vec (record INTEGER NOT NULL, campaign_id TEXT NOT NULL,"
+    world.executescript(AS_BEFORE + "DROP TABLE recall_vec; CREATE TABLE recall_vec (record INTEGER NOT NULL, campaign_id TEXT NOT NULL,"
                         " model TEXT NOT NULL, crc INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY (record, model)) STRICT;"
                         " ALTER TABLE npc DROP COLUMN origin; PRAGMA user_version = 36;")
     notes = world.execute("SELECT COUNT(*) FROM recall").fetchone()[0]

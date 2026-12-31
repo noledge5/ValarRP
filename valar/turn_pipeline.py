@@ -22,7 +22,7 @@ from types import SimpleNamespace
 
 from pydantic import BaseModel
 
-from valar import apply, approach, bonds, cards, climate, continent, dice, drift, gathering, graduation, hearing, practice, queries, resolve, rules, schedule, sky, speech, table, travel, weeks
+from valar import apply, approach, bonds, cards, climate, continent, dice, drift, gathering, graduation, hearing, nexts, practice, queries, resolve, rules, schedule, sky, speech, table, travel, weeks
 from valar import said as said_in  # what the player's words mean (decisions 310 and 359)
 from valar.changes import (
     NUMBERS,
@@ -87,12 +87,10 @@ from valar.gm import (
     SUCCESS,
     GameMaster,
     GmResult,
-    Idea,
     RollFirst,
     _check_input,
     _clean,
     _Exchange,
-    _ideas,
     _Memory,
 )
 from valar.llm import ModelClient, ModelError
@@ -1205,7 +1203,7 @@ class Storyteller(GameMaster):
             applied.steps.append((session.action, session.result))
         if session is not None and session.kind == "refused":  # the player reads it, whatever the story made of it (343)
             applied.corrections.insert(0, t("not_happened", what=session.why))
-        ideas = _suggestions(reply.value.ideas)
+        ideas = reply.value.ideas
         story = self._with_arrival(story, applied.steps)
 
         turn = None
@@ -1673,7 +1671,7 @@ class Storyteller(GameMaster):
                 earlier.steps + applied.steps, earlier.npcs + applied.npcs, earlier.notes + applied.notes,
                 earlier.bonds + applied.bonds, earlier.place + applied.place, earlier.corrections + applied.corrections,
             )
-        return self._result(request_id, narration, turn, applied, _suggestions(reply.value.ideas),
+        return self._result(request_id, narration, turn, applied, reply.value.ideas,
                             reply.budget_warning or budget_warning)
 
     def _learning(self, check: CheckResult) -> str:
@@ -1715,7 +1713,7 @@ class Storyteller(GameMaster):
         narration = self._voiced(_story(reply.value.text))
         applied = self._apply(request_id, reply.value.changes, check=None)
         self._record_story(request_id, OPENING_INPUT, None, narration, applied, [])
-        return self._result(request_id, narration, None, applied, _suggestions(reply.value.ideas), reply.budget_warning)
+        return self._result(request_id, narration, None, applied, reply.value.ideas, reply.budget_warning)
 
     # --- changes ---
 
@@ -2908,7 +2906,7 @@ class Storyteller(GameMaster):
             story = self._voiced(_unrepeated(_story(reply.value.text), "\n".join(memory.history)))
             self._wake(request_id, "s", story, told=True)
             changes = tuple(_as_said(change, text, reply.value.text, memory.last_narration) for change in reply.value.changes)
-            ideas, warning = _suggestions(reply.value.ideas), reply.budget_warning
+            ideas, warning = reply.value.ideas, reply.budget_warning
         except ModelError as error:
             failed = error
             story = " ".join([*weeks.report(effects, content, self.player_id)[:1], u("It is {day}, in the morning, and you are at {place}.",
@@ -4331,7 +4329,7 @@ class Storyteller(GameMaster):
                           and not (model is MilestoneChange and not self._status().milestone_ready)
                           and not (model in (RealmChange, RulerChange, *RULING, OfferChange) and model not in offered))
         adapter = reply_adapter(templates=tuple(templates), skills=skills, roll=roll, kinds=kinds, must=must, speaks=speaks, die=die,
-                                learns=check is not None and check.worth > 0)
+                                learns=check is not None and check.worth > 0, ideas=nexts.ON)
         seen = queries.look(self.conn, campaign_id=self.campaign_id, player_id=self.player_id, content=self.content, wiki=self.wiki)
         people = [n.name + (" (comes along with the character)" if n.follows else "") for n in seen.npcs]
         allowed = {model.model_fields["type"].default for model in kinds} if kinds else None
@@ -4343,7 +4341,8 @@ class Storyteller(GameMaster):
             'Answer with {' + (DIE_FORM if roll and die else "") + ('"answer": {"who": "name", "words": "…"}, ' if speaks else "")
             + ('"learned": "step", ' if check is not None and check.worth else "")
             + '"text": "…", "changes": [ … ], "roll": ' + ("{…}" if must and not die else "null or {…}" if roll else "null")
-            + "}. " + TEXT_FORM,  # decision 300: no ideas asked for; the page shows none
+            + (', "ideas": [ … ]' if nexts.ON else "") + "}. " + TEXT_FORM,
+            *([nexts.TASK] if nexts.ON else []),  # decision 414
             "Forms in changes:", *forms,
             "People here: " + (", ".join(people) or "nobody"),
         ]
@@ -4429,9 +4428,13 @@ class Storyteller(GameMaster):
         ))
 
     def _result(
-        self, request_id: str, narration: str, turn: TurnResult | None, applied: _Applied, ideas: tuple[Idea, ...],
+        self, request_id: str, narration: str, turn: TurnResult | None, applied: _Applied, ideas: tuple,
         budget_warning: bool,
     ) -> GmResult:
+        waits = applied.opened is not None or turn is not None and turn.status == "awaiting_roll"  # the die is next, not the player's words
+        people = [npc.name for npc in queries.npcs(self.conn, campaign_id=self.campaign_id)] if ideas and not waits else ()
+        ideas = nexts.usable(ideas, narration, people) if nexts.ON and not waits else ()
+        self._write(lambda: apply.keep_ideas(self.conn, campaign_id=self.campaign_id, request_id=request_id, ideas=nexts.packed(ideas)))
         return GmResult(
             request_id, narration, turn, tuple(applied.notes), budget_warning=budget_warning, npcs=tuple(applied.npcs),
             more=tuple(r for _, r in applied.steps), bonds=tuple(applied.bonds), place=tuple(applied.place), ideas=ideas,
@@ -4709,10 +4712,6 @@ def _without_announcement(text: str) -> str:
     # its last sentence alone, at the end of the run-up (measured: Gemini Flash-Lite, it stood there twice, 353)
     told = re.sub(rf"\s*{re.escape(t('announce_end'))}\s*$", "", "\n\n".join(kept)).strip()
     return told or text
-
-
-def _suggestions(ideas) -> tuple[Idea, ...]:
-    return _ideas(tuple(Idea(kind="handlung" if i.kind == "action" else "rede", text=i.text) for i in ideas))
 
 
 def _describe(change: BaseModel) -> str:

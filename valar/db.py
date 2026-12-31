@@ -8,7 +8,7 @@ from pathlib import Path
 
 from valar.rules import ATTRIBUTES
 
-SCHEMA_VERSION = 49
+SCHEMA_VERSION = 50
 # Saves from this version on are migrated, older ones are set aside (decision 250).
 FIRST_MIGRATABLE = 13
 # The app sets saves from before this version aside and starts afresh, though they could be migrated (decisions 365 and 383).
@@ -291,6 +291,8 @@ CREATE TABLE IF NOT EXISTS exchange (
     narration       TEXT CHECK (narration IS NULL OR length(narration) BETWEEN 1 AND 2000),
     chronicle       TEXT,
     corrections     TEXT NOT NULL DEFAULT '',  -- what the code refused or trimmed, one line each (decision 252)
+    ideas           TEXT NOT NULL DEFAULT '',  -- what the player might say or do next, JSON (decision 414)
+    sight           TEXT NOT NULL DEFAULT '',  -- what the character sees at the end of it, for a picture (decision 415)
     UNIQUE (campaign_id, request_id),
     FOREIGN KEY (campaign_id, player_id) REFERENCES player (campaign_id, player_id)
 ) STRICT;
@@ -857,6 +859,9 @@ INSERT INTO recall (rowid, text, campaign_id, player_id, source, minutes, day)
 MIGRATIONS[48] = ("ALTER TABLE npc_bond ADD COLUMN tie TEXT NOT NULL DEFAULT ''"
                   " CHECK (tie IN ('', 'lover', 'affair', 'friend', 'ally', 'rival', 'enemy'));"
                   " ALTER TABLE npc_bond ADD COLUMN tie_since INTEGER")
+# decisions 414 and 415: what might be said next, and what stands before the character's eyes, kept with the turn it belongs to
+MIGRATIONS[49] = ("ALTER TABLE exchange ADD COLUMN ideas TEXT NOT NULL DEFAULT '';"
+                  " ALTER TABLE exchange ADD COLUMN sight TEXT NOT NULL DEFAULT ''")
 
 
 def connect(path: str | Path) -> sqlite3.Connection:

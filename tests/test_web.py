@@ -888,8 +888,8 @@ def test_9_the_stake_stands_in_the_die_field_before_the_roll(game_db, data_dir, 
 
 
 
-def test_10_no_suggestion_buttons_and_no_display_setting(game_db, data_dir, test_wiki):
-    """Decision 300 (replaces 201): the page shows no suggestion buttons; the model's ideas are not shown."""
+def test_10_the_two_call_form_shows_no_suggestions_and_has_no_display_setting(game_db, data_dir, test_wiki):
+    """Decision 300 (replaces 201). The one-call form writes them with the story since 414: tests/academy/test_next_words.py."""
     ideas = [{"kind": "handlung", "text": "Ich frage nach Arbeit."}]
     transport = FakeTransport(decide(TO_TOWN), chat(json.dumps({"text": "Du trittst hinaus.", "ideas": ideas})))
     browser = Browser(make_app(data_dir, test_wiki, transport))

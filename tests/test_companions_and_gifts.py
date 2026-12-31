@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.helpers import add_campaign, add_player, CAMPAIGN, money, NO_TIES, PLAYER, submit, TEST_WIKI, write_wiki
+from tests.helpers import add_campaign, add_player, CAMPAIGN, money, AS_BEFORE, PLAYER, submit, TEST_WIKI, write_wiki
 from valar import db, queries, rules, wiki
 from valar.content import BOOMTOWN, GUILD_HALL
 from valar.models import GiveItem, JoinNpc, LeaveNpc, MeetNpc, Move, ReceiveGift
@@ -107,7 +107,7 @@ def test_a_schema_13_save_gets_companions_and_corrections(tmp_path):
     conn = db.connect(path)
     db.init_schema(conn)
     add_campaign(conn, CAMPAIGN)
-    conn.executescript(NO_TIES + "ALTER TABLE npc DROP COLUMN follows; ALTER TABLE exchange DROP COLUMN corrections;"
+    conn.executescript(AS_BEFORE + "ALTER TABLE npc DROP COLUMN follows; ALTER TABLE exchange DROP COLUMN corrections;"
                        " ALTER TABLE campaign DROP COLUMN setting; ALTER TABLE player DROP COLUMN circle;"
                        " ALTER TABLE player DROP COLUMN charge; ALTER TABLE player DROP COLUMN charge_at;"
                        " ALTER TABLE player DROP COLUMN burn; ALTER TABLE player DROP COLUMN storm_marks;"

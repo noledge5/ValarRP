@@ -359,5 +359,7 @@ class FakeTransport:
         return ["\n".join(m["content"] for m in r["body"]["messages"]) for r in self.requests]
 
 
-# A save from before schema 49 has no ties between people (decision 401): tests that rebuild an older save take them out
-NO_TIES = "ALTER TABLE npc_bond DROP COLUMN tie; ALTER TABLE npc_bond DROP COLUMN tie_since;"
+# A save from before schema 49 has no ties between people (401), one from before 50 neither ideas nor sight (414, 415): tests that
+# rebuild an older save take them out
+AS_BEFORE = ("ALTER TABLE npc_bond DROP COLUMN tie; ALTER TABLE npc_bond DROP COLUMN tie_since;"
+             "ALTER TABLE exchange DROP COLUMN ideas; ALTER TABLE exchange DROP COLUMN sight;")

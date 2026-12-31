@@ -10,7 +10,7 @@ from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, teller, turn  # n
 from tests.academy.test_climate import day
 from tests.academy.test_drift import YEAR, seen, stand
 from tests.academy.test_taking import put
-from tests.helpers import chat, FakeTransport, NO_TIES
+from tests.helpers import chat, FakeTransport, AS_BEFORE
 from valar import cli, db, drift, drift_web, queries, turn_pipeline, webview
 from valar.models import LoseNpc, MoveRealm
 from valar.turns import stored_result
@@ -263,7 +263,7 @@ def test_the_engine_room_lists_the_deeds_and_the_switch_turns_them_off(conn, mon
 def test_an_older_save_gets_the_table(tmp_path):
     old = db.connect(tmp_path / "old.db")
     db.init_schema(old)
-    old.executescript(NO_TIES + "DROP TABLE realm_deed;")
+    old.executescript(AS_BEFORE + "DROP TABLE realm_deed;")
     old.execute("PRAGMA user_version = 43")
     db.init_schema(old)
     assert old.execute("SELECT count(*) FROM realm_deed").fetchone()[0] == 0

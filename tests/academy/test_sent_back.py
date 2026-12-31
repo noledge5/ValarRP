@@ -7,7 +7,7 @@ import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, conn, story, teller  # noqa: F401 (fixture)
 from tests.academy.test_dice import ROLL, beside_ida, told
-from tests.helpers import FakeTransport, NO_TIES
+from tests.helpers import FakeTransport, AS_BEFORE
 from tests.test_web import SETTINGS, Browser
 from valar import cards, changes, db, dice, queries, rules, web
 from valar.llm import TransportError
@@ -139,7 +139,7 @@ def test_the_author_can_lay_all_cards_out(conn, monkeypatch):
 def test_a_game_of_schema_47_keeps_its_progress_as_experience(tmp_path):
     old = db.connect(tmp_path / "old.db")
     db.init_schema(old)
-    old.executescript(NO_TIES + "DROP TABLE milestone; PRAGMA foreign_keys = OFF;"
+    old.executescript(AS_BEFORE + "DROP TABLE milestone; PRAGMA foreign_keys = OFF;"
                       " INSERT INTO player_skill (campaign_id, player_id, skill_id, value, ticks) VALUES ('c', 'p', 'SKILL-101', 0, 1), ('c', 'p', 'SKILL-102', 30, 4), ('c', 'p', 'SKILL-103', 100, 0);"
                       " INSERT INTO player_formula (campaign_id, player_id, formula_id, mastery, ticks) VALUES ('c', 'p', 'FORM-121', 45, 6);"
                       " PRAGMA user_version = 47;")

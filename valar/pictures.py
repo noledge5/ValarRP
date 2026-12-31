@@ -28,27 +28,36 @@ from typing import Callable, Iterable
 COMFY_URL = ""  # e.g. http://192.168.1.179:8188 (the PC in the home network); empty: no pictures
 PORTRAIT_PX = 768  # the side of a portrait as kept (decision 309: big enough to be shown large)
 PLACE_PX = 1024  # the width of a place picture as kept (decision 309)
-PERIOD = ("The late Middle Ages, around the year 1400. Whoever is in the picture wears hand-sewn clothes of that time: long woollen"
-          " robes, tunics, hoods, cloaks, linen shirts, belts, plain leather shoes. Buildings are rough stone, plaster and dark oak"
-          " with small leaded windows; light is the sky, candles, torches or an open fire; furniture is heavy oak, books are"
-          " parchment bound in leather, tools are wood, iron and clay.")  # decision 403: stands before every picture with people or places
-STYLE = ("A real photograph, not a painting or illustration, like a frame from a quiet historical film: natural light,"
+PERIOD = ("A world of magic without machines, in an age of castles, candles and sailing ships. Students and teachers of magic wear long"
+          " dark robes with wide sleeves and hooded cloaks lined in the colour of their Circle; everybody else wears hand-sewn wool,"
+          " linen and leather. Buildings are old: rough stone, vaults, pointed arches, winding stairs, dark"
+          " oak, small leaded windows. Light is the sky, candles, torches, an open fire or a glowing crystal; books are parchment"
+          " bound in leather, tools are wood, brass, glass and iron.")  # decisions 403 and 415: stands before every picture with people or places
+STYLE = ("A real photograph, not a painting or illustration, like a frame from a film about a school of magic: natural light,"
          " muted colours, true-to-life skin, hair, wool, leather and stone, shot on a full-frame camera with a 50 mm lens,"
          " shallow depth of field, fine film grain. Nothing modern. No text, no frame, no border.")
+# decision 415: scenes and places look like a film about a school of magic, no longer like a gathering in the Middle Ages
+LOOK = ("It looks like a frame from a big, lovingly made fantasy film about a school of magic: real people, real sets and costumes,"
+        " photographed, not painted or drawn. Deep blue shadows against warm gold, light that glows in dust and mist, tall dark"
+        " spaces, rich colour, fine detail; wonder with a little danger in it. No text, no frame, no border.")
+MAGIC = ("Magic is at home here, and one or two small signs of it are in the picture without anybody minding them: crystal lamps with"
+         " storm light moving inside, candles that hang in the air, sparks drifting upwards, a book that turns its own page.")
+MAGIC_AWAY = "Magic is rare here and real: at most one small sign of it, a crystal that glows or storm light at the edge of the clouds."
 # decision 303: photographs, no longer oil paintings; decision 345: the look of the pictures that ship
 PORTRAIT_PROMPT = ("Photographic head-and-shoulders portrait, square format, face centred in the upper two thirds, looking"
                    " slightly toward the camera, soft window light from the left, plain dark warm-grey backdrop. {name},"
-                   " {role}, in the world of Sturmfels, a castle college for mages; an adult, in plain heavy wool and"
-                   " linen of an older century. {description} " + STYLE)
+                   " {role}, in the world of Sturmfels, a castle college for mages; an adult, in the clothes of that"
+                   " world. {description} " + STYLE)
 PLACE_PROMPT = ("A wide photograph of {name}{within}, in a rough old country of lakes, storms and stone around"
-                " Sturmfels, a castle college for mages, taken on location. {description} No people in the foreground. " + STYLE)
-SCENE_PROMPT = ("A wide photograph of one moment as it happens, not posed. The place: {place}. {description} The light: {light}."
-                " {people} The main character, {character}, is seen from behind or in half profile, the face not shown. What"
-                " happens, from the story, only what can be seen of it: {moment} " + STYLE)  # decision 346
-WORDS_PROMPT = ("A photograph of this: {words} Taken in a rough old country of lakes, storms and stone, at or near {place}, in"
-                " {light}. {people} " + STYLE)  # decision 387: what the player asked for in words of their own
+                " Sturmfels, a castle college for mages, taken on location. {description} {magic} No people in the foreground. {look}")
+SCENE_PROMPT = ("What one person sees right before them at this moment, through their own eyes and at eye level: {sight} What is named"
+                " first is nearest, large and sharp, and fills the middle of the picture; everything else falls back behind it. Nobody"
+                " poses, and nobody stands about who is not named. Whoever is looking is not in the picture. {people} Behind it all:"
+                " {place}. {description} The light: {light}. {magic} {look}")  # decisions 346 and 415
+WORDS_PROMPT = ("This is to be seen: {words} At or near {place}, in a rough old country of lakes, storms and stone, in {light}."
+                " {people} {magic} {look}")  # decision 387: what the player asked for in words of their own
 WORLD_PROMPT = ("A photograph of {name}, {what}, seen whole and close in the place where it belongs, in a rough old country of"
-                " lakes, storms and stone. {description} No people. " + STYLE)  # decision 387
+                " lakes, storms and stone where magic is real. {description} No people. {look}")  # decision 387
 WORKFLOW = json.dumps({
     "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "Krea2_Turbo_convrot_int8mixed.safetensors", "weight_dtype": "default"}},
     "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3-vl-4b-heretic_int8.safetensors", "type": "krea2", "device": "default"}},
@@ -67,9 +76,9 @@ WORKFLOW = json.dumps({
                                                         "lossless": False, "quality": 80, "method": "default"}},
 }, indent=1)
 PLACEHOLDERS = {"prompt", "seed", "width", "height", "out_width", "out_height"}
-FIELDS = {"leute": {"name", "role", "description"}, "orte": {"name", "within", "description"},
-          "szenen": {"place", "description", "light", "people", "character", "moment"},
-          "worte": {"words", "place", "light", "people"}, "welt": {"name", "what", "description"}}
+FIELDS = {"leute": {"name", "role", "description"}, "orte": {"name", "within", "description", "magic", "look"},
+          "szenen": {"place", "description", "light", "people", "character", "moment", "sight", "magic", "look"},
+          "worte": {"words", "place", "light", "people", "magic", "look"}, "welt": {"name", "what", "description", "look"}}
 KINDS = {"leute": (1024, 1024), "orte": (1344, 768), "szenen": (1344, 768), "welt": (1344, 768)}  # what is painted; kept smaller (PORTRAIT_PX, PLACE_PX)
 TIMEOUT = 300  # seconds a picture may take
 DOWN_SECONDS = 120  # after ComfyUI did not answer, nothing is asked of it for this long
@@ -110,7 +119,7 @@ REFERENCES = True  # scenes follow the pictures of the place and the people
 PLACE_REFERENCE = ("Image {number} shows the place, {name}: keep its walls, windows, furniture and stone, seen from where the moment is"
                    " best seen and in the light named above.")
 PERSON_REFERENCE = ("Image {number} shows {name}: keep the face, hair, age and build, so that they are known at once; the pose, the"
-                    " look and the place are those of the moment, the clothes medieval in the same colours. Nobody else has this face.")
+                    " look and the place are those of the moment, the clothes those of this world in the same colours. Nobody else has this face.")
 FIELDS["vorlage"] = {"number", "name"}
 MODELS = {"ideogram_4.6": "Ideogram 4.6", "krea2": "Krea 2"}  # how a model's file begins, and its name
 MAX_REFERENCES = 4  # the place and three people: as many as the workflow has "{imageN}"
@@ -170,6 +179,7 @@ def prompt_for(kind: str, fields: dict) -> str:
     """The prompt as it is now: the engine room may have changed it. A picture under a turn is painted from the turn, or
     from the player's own words (decision 387)."""
     wanted = {"leute": PORTRAIT_PROMPT, "orte": PLACE_PROMPT, "szenen": SCENE_PROMPT, "worte": WORDS_PROMPT, "welt": WORLD_PROMPT}
+    fields = {"magic": MAGIC if fields.get("college") else MAGIC_AWAY, "sight": fields.get("moment", ""), "look": LOOK} | fields
     asked = wanted["worte" if kind == "szenen" and "words" in fields else kind].format(**fields)
     return asked if kind == "welt" or not PERIOD.strip() else f"{PERIOD.strip()}\n\n{asked}"  # a creature alone wears nothing
 
@@ -305,8 +315,8 @@ def person_fields(npc) -> dict:
     return {"name": npc.name, "role": npc.template_title or "someone", "description": _sentence(npc.description)}
 
 
-def place_fields(name: str, description: str, within: str = "") -> dict:
-    return {"name": name, "within": f" in {within}" if within else "", "description": _sentence(description)}
+def place_fields(name: str, description: str, within: str = "", college: bool = False) -> dict:
+    return {"name": name, "within": f" in {within}" if within else "", "description": _sentence(description), "college": college}
 
 
 def thing_fields(name: str, what: str, description: str) -> dict:
@@ -362,8 +372,8 @@ class Painter:
     def person(self, npc) -> bool:
         return self.ask("leute", npc.npc_id, fields=person_fields(npc))
 
-    def place(self, location_id: str, name: str, description: str, within: str = "") -> bool:
-        return self.ask("orte", location_id, fields=place_fields(name, description, within))
+    def place(self, location_id: str, name: str, description: str, within: str = "", college: bool = False) -> bool:
+        return self.ask("orte", location_id, fields=place_fields(name, description, within, college))
 
     def scenes(self, turn: str) -> list[str]:
         """The keys of the pictures under a turn, in the order they were asked for."""

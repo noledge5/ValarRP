@@ -6,7 +6,7 @@ import pytest
 
 from tests.academy.test_academy import CAMPAIGN, PLAYER, clock, conn, story, teller, turn  # noqa: F401 (fixture)
 from tests.academy.test_threads import at, seen, setup
-from tests.helpers import FakeTransport, NO_TIES
+from tests.helpers import FakeTransport, AS_BEFORE
 from valar import db, places, recall
 from valar.content import CONTENT
 from valar.models import IntroduceNpc, KeepLore, Move, OpenPlace
@@ -153,7 +153,7 @@ def test_someone_known_who_is_elsewhere_is_no_correction(conn):
 def test_an_older_save_gets_the_tables(tmp_path):
     connection = db.connect(tmp_path / "old.db")
     db.init_schema(connection)
-    connection.executescript(NO_TIES + "DROP TABLE grown_place; DROP TABLE lore; ALTER TABLE npc DROP COLUMN edges;"
+    connection.executescript(AS_BEFORE + "DROP TABLE grown_place; DROP TABLE lore; ALTER TABLE npc DROP COLUMN edges;"
                              " DROP TABLE body_condition; DROP TABLE deed; ALTER TABLE npc DROP COLUMN state; ALTER TABLE npc DROP COLUMN state_at;"
                              " ALTER TABLE player DROP COLUMN gender; ALTER TABLE player DROP COLUMN away_pressed; ALTER TABLE npc DROP COLUMN origin; PRAGMA user_version = 28;")  # 31: decision 293
     db.init_schema(connection)

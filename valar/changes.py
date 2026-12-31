@@ -612,7 +612,7 @@ class Suggestion(BaseModel):
 
 
 def _usable_ideas(value):
-    """Nobody sees the ideas any more (decision 300): one that does not fit is dropped, it never costs a second call."""
+    """An idea that does not fit is dropped: it never costs a second call."""
     kept = []
     for one in value if isinstance(value, (list, tuple)) else ():
         try:
@@ -679,11 +679,10 @@ class StoryReply(BaseModel):
     text: str = Field(min_length=MIN_TEXT, max_length=MAX_TEXT)
     changes: Annotated[tuple[Change, ...], FirstChanges] = Field(default=(), max_length=MAX_CHANGES)
     roll: RollProposal | None = None
-    # not in the schema a provider gets: small models wrote ideas nobody sees, before the story (decision 321)
-    ideas: SkipJsonSchema[Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)]] = Field(default=(), max_length=3)
-
     answer: SkipJsonSchema[Annotated[Answer | None, BeforeValidator(_usable_answer)]] = None  # asked for by `speaks`
     learned: SkipJsonSchema[Annotated[Growth, BeforeValidator(_usable_growth)]] = "step"  # asked for by `learns`
+    # asked for by `ideas` (decision 414), and last: small models wrote them before the story, and the player waited (321)
+    ideas: SkipJsonSchema[Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)]] = Field(default=(), max_length=3)
 
     @model_validator(mode="before")
     @classmethod
@@ -744,11 +743,12 @@ class AskedReply(StoryReply):
 
 def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: bool,
                   kinds: tuple[type[BaseModel], ...] | None = None, must: str = "",
-                  speaks: bool = False, die: str = "", learns: bool = False) -> TypeAdapter:
+                  speaks: bool = False, die: str = "", learns: bool = False, ideas: bool = False) -> TypeAdapter:
     """The reply for this turn, with fixed choices where the code has them (templates, skill names). Names of people,
     places and things stay free text; the code matches them (decision 252). Without `roll`, no roll field. `die`: "yes" or "open"
     (decision 377). `must`: the die has to fall (decision 400); "code": where the reply forgets it, the code rolls, so nothing is
-    asked twice; "again": the reply is sent back; "own": the code rolls anyway. `learns`: an outcome says how much was learned."""
+    asked twice; "again": the reply is sent back; "own": the code rolls anyway. `learns`: an outcome says how much was learned. `ideas`: what the
+    player might say or do next (decision 414)."""
     members = []
     for model in kinds or Change.__args__:
         if model is NewPerson:
@@ -782,6 +782,8 @@ def reply_adapter(*, templates: tuple[str, ...], skills: tuple[str, ...], roll: 
         fields["answer"] = (Annotated[Answer | None, BeforeValidator(_usable_answer), WithJsonSchema(Answer.model_json_schema())], None)
     if learns:
         fields["learned"] = (Annotated[Growth, BeforeValidator(_usable_growth), WithJsonSchema({"enum": ["none", "step", "leap"], "type": "string"})], "step")
+    if ideas:
+        fields["ideas"] = (Annotated[tuple[Suggestion, ...], BeforeValidator(_usable_ideas)], Field(default=(), max_length=3))
     if roll and die:
         fields["die"] = (Annotated[Die | None, BeforeValidator(_usable_die), WithJsonSchema(Die.model_json_schema())], None)
     base = StoryReply if not roll or must == "code" else AskedReply if must == "again" else RuledReply if die == "yes" else (
