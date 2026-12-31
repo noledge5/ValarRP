@@ -167,6 +167,10 @@ def unclaimed(names: dict[str, str], story: str) -> str:
     return left if len(left) > 40 else story
 
 
+_TONIGHT = _rx(r"\btonight\b")
+_LEAVES = _rx(r"\bI\s+(?:\w+ly\s+)?(?:leave|set\s+(?:out|off)|depart)\b|^\W*(?:leave|set\s+(?:out|off)|depart)\b")
+
+
 def by_night(plain: str) -> str | None:
     """"night" or "midnight" when the character sets out at that hour in these very words, not as a plan or a habit."""
     if "?" in plain or not_now(plain):
@@ -176,6 +180,8 @@ def by_night(plain: str) -> str | None:
         return None
     # "At night, I sneak to the vault": the hour may stand in a clause of its own
     goes = [part for part in clauses(plain) if _GOES.search(part)]
+    if hour == "night" and goes and _LEAVES.search(goes[0]) and not re.search(r"\bat\s+night\b|\bcurfew\b", plain, re.IGNORECASE):
+        return None  # "I leave the college tonight": a quarter past eleven, and no ferry goes (measured, 413)
     return hour if goes and not any(SLEEP.search(part) or _TALK.search(part) for part in goes) else None
 
 
@@ -185,12 +191,26 @@ _ACTS = _rx(r"\b(?:I|we)\s+(?!(?:promise|say|tell|ask|explain|think|dream|want|w
             r"|wake)\b)\w+")
 
 
+_SPEAKS = _rx(r"\b(?:I|we)\s+(?:say|tell|ask|explain)\b")
+_LEADS = re.compile(r"(?:^|[.!;,])\W*(?:(?:and|then|so|but|now|early|later)\s+)*$", re.IGNORECASE)
+
+
 def by_morning(plain: str) -> bool:
     """The character does something the next morning in these very words: they sleep first. Not a plan for others."""
-    if "?" in plain or not BY_MORNING.search(plain) or _WHEN.search(BY_MORNING.sub(" ", plain)):
+    found = BY_MORNING.search(plain)
+    if "?" in plain or found is None or _WHEN.search(BY_MORNING.sub(" ", plain)):
         return False
     acts = [part for part in clauses(BY_MORNING.sub(" ", plain)) if part]
-    return bool(acts) and _ACTS.search(acts[0]) is not None
+    return bool(acts) and _does(acts[0], _LEADS.search(plain[:found.start()]) is not None)
+
+
+def _does(clause: str, leads: bool) -> bool:
+    """The clause is something they do. To speak to somebody counts where the hour stands before it: "In the morning I ask the
+    innkeeper", not "I tell Ida we leave in the morning" (413)."""
+    act, speaks = _ACTS.search(clause), _SPEAKS.search(clause)
+    if speaks is not None and (act is None or speaks.start() < act.start()):
+        return leads
+    return act is not None
 
 
 # --- the hour the player's words have reached (decision 412) ---
@@ -207,6 +227,8 @@ _BY_EVENING = _rx(r"(?<!until\s)(?<!till\s)(?<!before\s)\b(?:(?:later\s+)?(?:in|
 _DIMS = _rx(r"\b(?:candles?|lamps?|lanterns?|torch(?:es)?|lights?|eyes|shutters?|curtains?|lid|blindfold\w*)\b[^.!?]*\bdark\b")  # it is they who made it dark
 _FOR_LATER = _rx(r"\b(?:agree|arrange|invite|suggest|propose|offer|remind|warn|remember|wonder|decide|need|prefer|like|love|know|expect|look\s+forward|mention|appoint|try\s+to\s+remember|'ll|’ll)\b")
 _NIGHT_HERE = _rx(r"\b(?:I|we)(?:['’]ll|\s+will)?\s+(?:\w+\s+){0,3}?(?:sleep|lie\s+down|curl\s+up|bed\s+down|camp|stay|spend)\b(?=[^.!?;]*\b(?:tonight|for\s+the\s+night|the\s+(?:whole\s+)?night|overnight|all\s+night)\b)")
+# "until I find an empty hut, and stay there for the night" (413)
+_STAYS_ON = _rx(r"^\W*(?:(?:and|then)\s+)*(?:sleep|lie\s+down|curl\s+up|bed\s+down|camp|stay|spend)\b(?=[^.!?;]*\b(?:tonight|for\s+the\s+night|the\s+(?:whole\s+)?night|overnight|all\s+night)\b)")
 _NO_NIGHT = _rx(r"\b(?:not|never|don['’]t|won['’]t|can['’]t|cannot|ask|wonder|want|wish|hope|plan|like|might|could|would|should|whether|if|where)\b")
 UNTIL_EVENING = _rx(r"\b(?:until|till|['’]til)\s+(?:(?:the|late|early|it\s+is|it['’]s|it\s+gets|it\s+grows|in\s+the)\s+)*(?P<till>evening|dusk|dark|nightfall|night(?:\s+falls)?|sunset|sundown|sun\s+(?:sets|goes\s+down))\b"
                     r"|\b(?:all\s+day(?:\s+long)?|the\s+(?:whole|entire|rest\s+of\s+the)\s+day)\b"
@@ -228,13 +250,20 @@ def by_evening(plain: str) -> str | None:
             return "dark"
     if any(_NIGHT_HERE.search(part) and not _NO_NIGHT.search(part) for part in clauses(plain)):
         return "evening"
-    return "evening" if _BY_EVENING.search(plain) and _acts_now(_BY_EVENING.sub(" ", plain)) else None
+    for sentence in re.split(r"[.!?;]", plain):
+        parts = [part for part in clauses(sentence) if part.strip()]
+        if any(_STAYS_ON.search(part) and not _NO_NIGHT.search(part) for part in parts[1:]) and _ACTS.search(parts[0]) and not _TALK.search(parts[0]):
+            return "evening"
+    if _TONIGHT.search(plain) and any(_LEAVES.search(part) for part in clauses(plain)) and _acts_now(plain):
+        return "evening"
+    found = _BY_EVENING.search(plain)
+    return "evening" if found and _acts_now(_BY_EVENING.sub(" ", plain), _LEADS.search(plain[:found.start()]) is not None) else None
 
 
-def _acts_now(plain: str) -> bool:
+def _acts_now(plain: str, leads: bool = False) -> bool:
     """The first thing these words do is done now, not wished, told or arranged."""
     first = next((part for part in clauses(plain) if re.search(r"\w", part)), "")
-    return _ACTS.search(first) is not None and not (_FOR_LATER.search(first) or _LATER.search(first) or _WHEN.search(first))
+    return _does(first, leads) and not (_FOR_LATER.search(first) or _LATER.search(first) or _WHEN.search(first))
 
 
 def until_evening(plain: str) -> str | None:
@@ -401,6 +430,27 @@ def boards(plain: str) -> bool:
     return not _IF.search(plain) and any(
         found is not None and not _LATER.search(clause) and not _TALK.search(clause[:found.start()])
         for clause in _parts(plain) for found in [_BOARDS.search(clause)])
+
+
+# decision 413: "I ask in the harbour for a ship that goes north to Kaldvik", a good roll, and they were there, thirteen days later
+_ASKS_WAY = _rx(r"\b(?:ask(?![^.!?]*\bto\s+(?:take|bring|carry|drive|row|let|come)\b)|inquire|enquire|look(?:\s+around)?\s+for|search\s+for|find\s+out|wonder|want\s+to\s+know)\b")
+_GOES_OFF = _rx(r"(?:\b(?:I|we|and|then|let['’]?s|let\s+us)|(?:['’](?:ll|re|m))|^\W*)\s*(?:(?:then|\w+ly|start|begin|keep|to)\s+)*(?:go(?:ing)?|walk(?:ing)?|rid(?:e|ing)|sail(?:ing)?|travel(?:ling|ing)?"
+                r"|journey|board|embark|set\s+(?:out|off|sail)|leave|leaving|depart|head|follow|march|hike|wander|continue|return|cross|flee|run|fly|drive|hurry|hire|join|stow\s+away|sneak|hitch\w*"
+                r"|make\s+(?:for|(?:my|our)\s+way)|(?:take|catch)\s+(?:the|a|an|my|our|that|this)|(?:get|climb|step|hop)\s+(?:on|in|into|onto|up|aboard)|let\s+\w+\s+(?:take|bring)|sign\s+on|accept)\b")
+
+
+def only_asks_the_way(plain: str, names: tuple[str, ...] = ()) -> bool:
+    """The words ask or look for a passage and do not begin the journey: nothing after the asking goes, nor does anything before it
+    go to a place by one of `names`."""
+    parts = clauses(plain)
+    asks = [number for number, part in enumerate(parts) if _ASKS_WAY.search(part)]
+    if not asks or any(_GOES_OFF.search(part) for part in parts[asks[-1] + 1:]):
+        return False
+    return not any(_GOES_OFF.search(part) and not _ASKS_WAY.search(part) and any(_place(name).search(part) for name in names) for part in parts)
+
+
+# whoever gives a lift goes their own way at the end of it (413)
+LIFT = _rx(r"\b(?:take|bring|carry|drive|give)\s+(?:me|us)\s+(?:along|with|a\s+(?:lift|ride)|to|as\s+far|part\s+of)\b|\bride\s+along\b|\ba\s+(?:lift|ride)\b|\bhitch\b")
 
 
 def names_place(names: tuple[str, ...], plain: str) -> bool:
@@ -571,6 +621,11 @@ WORKS = _rx(r"\b(?:(?:work|toil|labou?r|haul|unload|scrub|sew|mend|repair|harves
             r"|(?:sing|play|dance|juggle)\b[^.!?;]*\b(?:for\s+(?:money|coins?|pennies|a\s+few|supper)|crowd|guests|patrons|tavern|inn|taproom|market)"
             r"|(?:stand|keep)\s+(?:guard|watch)|escort(?:ing)?|wait(?:ing)?\s+tables|lend\s+a\s+hand|(?:take|do|finish)\s+(?:the|a|this|that)\s+(?:job|shift|commission))\b")
 SELLS = _rx(r"\b(?:sell|pawn)\b")
+# weeks in a hut of one's own had cost what a room at the inn costs, and the fish they lived on as well (measured twice of two, 413)
+OWN_ROOF = _rx(r"\b(?:(?:hut|cabin|cottage|cave|tent|shack|camp|ruin|shelter|barn|hermitage)|my\s+(?:own\s+|new\s+)?(?:house|home|room|place|rooms|farm))\b")
+OWN_FOOD = _rx(r"\b(?:fish(?:ing)?|hunt(?:ing)?|trap(?:s|ping)?|forag(?:e|ing)|gather(?:ing)?|live\s+(?:off|on)\s+the\s+land|(?:grow|plant|dig|tend|farm)\w*[^.!?;]*\b(?:garden|field|vegetables?|turnips?|cabbages?|food))\b")
+FOR_HIRE = _rx(r"\b(?:work(?:ing)?\s+(?:for|as|at|in|there|here)|earn|sell|job|wages?|hire\w*|for\s+(?:money|pay|coins?)|help(?:ing)?|lend\w*\s+a\s+hand|haul|unload|harvest|deliver|escort|guard)\b")
+A_CHARGE = _rx(r"\b(?:costs?|rent|you\s+(?:owe|pay)|(?:room|bed|stall|stable|lodging)\s+is|for\s+(?:the|a|this)\s+(?:room|bed|stall|stable|horse))\b")  # so much a day, and no wage
 
 # --- people ---
 

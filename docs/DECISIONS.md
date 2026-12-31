@@ -2472,3 +2472,21 @@ travel in minutes, turn-in quests) is superseded by the rework and will be remov
      - Whoever is spoken to and stands in the next room is still gone to (336); the prompt says so now as a walk, where a small model had played on without it.
      Measured with small free models, four plays of the old version and six of the new one, the town and the lake over the same lines: nights slept out, evenings and a day's work are at their hour now and no day is lost. One of
      the six showed the bed that was slept in when only asked for; that is mended here, and the town played once more after it. Few tries; larger models not measured.
+413. **A life far from the college** (the author: "on to the next point": leave for good, travel the continent, live in a strange town, played with real models). Extends 360, 376, 378, 382, 394 and 412; replaces
+     the purse that fills again every week from 393.
+     - Played before the change, five plays by small free models: the storyteller carries such a life well. What broke it was the reckoning of roads, nights and money.
+     - **Asking is not leaving.** "I ask in the harbour for a ship to Kaldvik", a good roll, and they stood in Kaldvik thirteen days later. Whoever only asks or looks for a passage stays; whoever says that they go, goes.
+     - **The road.** What the storyteller says they travel by counts ("ship" had been a walk). The mail coach has its price a seat. The map says where the first ship lies, when none goes from here. A journey of days ends by
+       daylight, not at eleven at night. The ferry is taken from the court as well. Whoever gives a lift goes their own way at the end of it; friends stay.
+     - **The night.** Leaving tonight is in the evening, before the last ferry. A room taken for the night and "I sleep" is the night, in the afternoon too. "In the morning I ask the innkeeper" is the morning. Looking for a place to
+       sleep is not sleeping yet.
+     - **A room of one's own.** Rent for a week is asked for once and not again every evening, and "I sleep in my room" goes there. Lodging, a passage or a seat is paid and lies in no bag; a key does.
+     - **Places and people.** A tavern told of and entered in one turn is there; before, "there is no such place" stood under the story. Who is new in a turn that goes somewhere stands where it ends: the landlady of a tavern had
+       stood out in the street. The market of a town lies in the town, the forest before its gates twenty minutes off.
+     - **Weeks of work.** What was agreed by the day holds for the weeks; only what somebody in the story promised counts, not what the player asks for. Wages for a week and more come out of the trade and not out of the pocket of
+       the one who pays; two weeks had brought nine Pfennig, all that a merchant had on them. A single day stays with the purse (360).
+     - **Weeks of living.** They cost what working people spend, straw and a plain meal; the room at the inn only for whoever took one. A roof of one's own costs nothing, nor does what one catches or grows. A month in an empty hut
+       had cost fourteen Gulden.
+     - **Nameless people.** A day's work for "the town scribe" is paid when the roll is won. What is stolen from "the baker" is won with the die and not bought afterwards.
+     Measured with small free models over the same three routes: five plays before, six after, and six short ones of the lines mended last. Few tries; larger models not measured. Known and left: weeks of work reckon a room again that is
+     already paid for, and a journey "by ship" that is only told at its end counts as one on foot. Tests: `tests/academy/test_far_away.py`.

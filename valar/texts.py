@@ -25,6 +25,7 @@ TEXTS: dict[str, str] = {
     "announce": "The roll:",
     "announce_end": "Now the die decides.",
     "chronicle_talk": "Day {day}, {time}: “{text}”",
+    "no_check": "No roll: {why}",
     "no_skill": "there is no skill “{skill}”",
     "roll_first": "A roll is open: roll your d20 first.",
     "wait_busy": "skipping ahead ({what} is going on here)",
